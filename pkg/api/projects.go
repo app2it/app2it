@@ -46,6 +46,9 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("GET /api/projects/{slug}/env", h.listEnv)
 	mux.HandleFunc("POST /api/projects/{slug}/env", h.setEnv)
 	mux.HandleFunc("DELETE /api/projects/{slug}/env/{key}", h.deleteEnv)
+	mux.HandleFunc("POST /api/projects/{slug}/database", h.createDatabase)
+	mux.HandleFunc("GET /api/projects/{slug}/database", h.getDatabase)
+	mux.HandleFunc("DELETE /api/projects/{slug}/database", h.deleteDatabase)
 	return RequireUser(st, mux)
 }
 

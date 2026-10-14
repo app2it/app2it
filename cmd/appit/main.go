@@ -35,8 +35,7 @@ func main() {
 	case "env":
 		exitOnError("env", runEnv(os.Args[2:]))
 	case "db":
-		fmt.Println("Managing Aurora database resources...")
-		// Will wire in Phase 5
+		exitOnError("db", runDB(os.Args[2:]))
 	case "help", "--help", "-h":
 		printHelp()
 	default:
@@ -66,7 +65,7 @@ Available Commands:
   deployments List recent deployments and their status
   logs        Show a deployment's build log: logs <deployment-id>
   env         Manage environment variables: env list | set [--secret] KEY=VALUE... | unset KEY...
-  db          Inspect or manage provisioned Aurora Serverless v2 database
+  db          Manage the project's Postgres database: db create | info [--url] | destroy --confirm <slug>
   admin       Admin tasks: create-user --email <email> [--name] [--admin]
   version     Show appit CLI version
   help        Help about any command

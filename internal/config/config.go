@@ -68,10 +68,14 @@ type Config struct {
 	CloudFrontDistributionID string
 	CloudFrontWildcardDomain string
 
-	// Amazon Aurora Serverless v2 & RDS Proxy
-	AuroraMasterSecretARN  string
-	AuroraRDSProxyEndpoint string
-	AuroraPort             int
+	// Tenant databases on the shared Aurora cluster (D17, D19). Configure
+	// TenantDBAdminURL (development) or AuroraMasterSecretARN (production).
+	TenantDBAdminURL        string
+	AuroraMasterSecretARN   string
+	TenantDBHost            string // cluster endpoint apps connect to
+	TenantDBPort            int
+	TenantDBSSLMode         string // default: require in production, disable otherwise
+	TenantDBConnectionLimit int
 }
 
 // Load loads configuration from environment variables with fallback defaults.
@@ -116,9 +120,12 @@ func Load() *Config {
 		AWSLambdaSecurityGroupID: getEnv("AWS_LAMBDA_SECURITY_GROUP_ID", "sg-0123456789abcdef0"),
 		CloudFrontDistributionID: getEnv("CLOUDFRONT_DISTRIBUTION_ID", ""),
 		CloudFrontWildcardDomain: getEnv("CLOUDFRONT_WILDCARD_DOMAIN", "appit.dev"),
+		TenantDBAdminURL:         getEnv("TENANT_DB_ADMIN_URL", ""),
 		AuroraMasterSecretARN:    getEnv("AURORA_MASTER_SECRET_ARN", ""),
-		AuroraRDSProxyEndpoint:   getEnv("AURORA_RDS_PROXY_ENDPOINT", "localhost"),
-		AuroraPort:               getEnvInt("AURORA_PORT", 5432),
+		TenantDBHost:             getEnv("TENANT_DB_HOST", ""),
+		TenantDBPort:             getEnvInt("TENANT_DB_PORT", 5432),
+		TenantDBSSLMode:          getEnv("TENANT_DB_SSLMODE", ""),
+		TenantDBConnectionLimit:  getEnvInt("TENANT_DB_CONNECTION_LIMIT", 20),
 	}
 }
 
@@ -162,6 +169,22 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("unknown BUILD_EXECUTOR %q (want container or local)", c.BuildExecutor)
 	}
+	if c.TenantDBAdminURL != "" && c.AuroraMasterSecretARN != "" {
+		return errors.New("set either TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN, not both")
+	}
+	if c.AuroraMasterSecretARN != "" && c.TenantDBHost == "" {
+		return errors.New("AURORA_MASTER_SECRET_ARN requires TENANT_DB_HOST (the cluster endpoint)")
+	}
+	if c.AppEnv == "production" && c.TenantDBAdminURL != "" {
+		return errors.New("TENANT_DB_ADMIN_URL is for development; use AURORA_MASTER_SECRET_ARN when APP_ENV=production")
+	}
+	if c.AppEnv == "production" && c.TenantDBSSLMode == "disable" {
+		return errors.New("TENANT_DB_SSLMODE=disable is not allowed when APP_ENV=production")
+	}
+	if c.TenantDBConnectionLimit < 1 {
+		return errors.New("TENANT_DB_CONNECTION_LIMIT must be at least 1")
+	}
+
 	switch c.Deployer {
 	case "none":
 		if c.AppEnv == "production" {
@@ -190,6 +213,23 @@ func (c *Config) Validate() error {
 		return errors.New("BUILD_TIMEOUT must be positive")
 	}
 	return nil
+}
+
+// TenantDBEnabled reports whether tenant database provisioning is configured.
+func (c *Config) TenantDBEnabled() bool {
+	return c.TenantDBAdminURL != "" || c.AuroraMasterSecretARN != ""
+}
+
+// TenantSSLMode is the sslmode put in tenant DATABASE_URLs.
+func (c *Config) TenantSSLMode() string {
+	switch {
+	case c.TenantDBSSLMode != "":
+		return c.TenantDBSSLMode
+	case c.AppEnv == "production":
+		return "require"
+	default:
+		return "disable"
+	}
 }
 
 func getEnv(key, defaultVal string) string {

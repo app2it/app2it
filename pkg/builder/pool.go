@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
@@ -37,6 +38,9 @@ type Pool struct {
 	Artifacts ArtifactStore
 	// Releaser deploys successful builds. Nil means builds end as BUILT.
 	Releaser Releaser
+	// Databases provisions databases for projects whose appit.toml enables
+	// one. Nil means such builds fail with an explanation.
+	Databases dbprov.Manager
 	// DeployTimeout bounds one release. Default 10m.
 	DeployTimeout time.Duration
 
@@ -290,6 +294,18 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		return nil, err
 	}
 	fmt.Fprintf(logw, "# detected %s app (%s); entry file: %s\n", plan.Runtime, plan.PackageManager, plan.Entry)
+	if plan.Database {
+		if p.Databases == nil {
+			return nil, errors.New("appit.toml enables a database, but this appit server has no database provisioner configured")
+		}
+		db, created, err := dbprov.Ensure(ctx, p.Store, p.Databases, project)
+		if err != nil {
+			return nil, err
+		}
+		if created {
+			fmt.Fprintf(logw, "# provisioned database %s (from [database] enabled in appit.toml)\n", db.DBName)
+		}
+	}
 	for _, w := range plan.Warnings {
 		fmt.Fprintf(logw, "# warning: %s\n", w)
 	}
@@ -317,9 +333,19 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err != nil {
 		return nil, fmt.Errorf("upload artifact: %w", err)
 	}
-	vals := make(map[string]string, len(vars))
+	// The release (not the build) gets DATABASE_URL: build containers can't
+	// reach the database's VPC in production (D19).
+	vals := make(map[string]string, len(vars)+1)
 	for _, v := range vars {
 		vals[v.Key] = v.Value
+	}
+	db, err := p.Store.GetDatabaseResourceByProject(ctx, project.ID)
+	switch {
+	case err == nil:
+		vals[dbprov.EnvKey] = db.ConnectionURL
+		fmt.Fprintf(logw, "# %s will be set for database %s\n", dbprov.EnvKey, db.DBName)
+	case !errors.Is(err, store.ErrNotFound):
+		return nil, fmt.Errorf("load database: %w", err)
 	}
 	return &Artifact{Key: key, Version: version, Plan: plan, Env: vals}, nil
 }

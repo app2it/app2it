@@ -339,3 +339,67 @@ func TestPoolRecordsFailedRelease(t *testing.T) {
 		t.Fatalf("dep_2 = %+v", d)
 	}
 }
+
+type fakeDatabases struct{ creates int }
+
+func (f *fakeDatabases) Create(_ context.Context, id string) (*models.DatabaseResource, error) {
+	f.creates++
+	return &models.DatabaseResource{ID: "db_1", ProjectID: id, DBName: "appit_" + id, ConnectionURL: "postgres://appit_" + id + ":pw@cluster/appit_" + id}, nil
+}
+
+func (f *fakeDatabases) Destroy(context.Context, string) error { return nil }
+
+func TestPoolProvisionsDatabaseFromManifest(t *testing.T) {
+	files := map[string]string{"appit.toml": "[database]\nenabled = true\n"}
+	for k, v := range nodeApp {
+		files[k] = v
+	}
+	f := newPool(t, files)
+	dbs := &fakeDatabases{}
+	rel := &fakeReleaser{}
+	f.pool.Databases, f.pool.Releaser = dbs, rel
+	f.start(t)
+	for i, id := range []string{"dep_1", "dep_2"} {
+		f.queue(t, id, models.TriggerManual, time.Now().Add(time.Duration(i)*time.Second))
+	}
+	f.pool.Notify()
+	f.waitFor(t, "dep_1")
+	d := f.waitFor(t, "dep_2")
+	if d.Status != models.StatusReady {
+		t.Fatalf("dep_2 = %+v\n%s", d, d.BuildLog)
+	}
+
+	if dbs.creates != 1 {
+		t.Fatalf("database provisioned %d times, want once across deploys", dbs.creates)
+	}
+	if p, _ := f.st.GetProjectByID(context.Background(), "prj_1"); !p.DatabaseEnabled {
+		t.Error("project not marked as using a database")
+	}
+	// DATABASE_URL reaches every release, but never the build.
+	for _, r := range rel.reqs {
+		if r.Env["DATABASE_URL"] != "postgres://appit_prj_1:pw@cluster/appit_prj_1" {
+			t.Errorf("release env DATABASE_URL = %q", r.Env["DATABASE_URL"])
+		}
+	}
+	for _, b := range f.exe.Builds() {
+		for _, kv := range b.Env {
+			if strings.HasPrefix(kv, "DATABASE_URL=") {
+				t.Fatal("DATABASE_URL must not be passed to builds")
+			}
+		}
+	}
+}
+
+func TestPoolFailsDatabaseManifestWithoutProvisioner(t *testing.T) {
+	files := map[string]string{"appit.toml": "[database]\nenabled = true\n"}
+	for k, v := range nodeApp {
+		files[k] = v
+	}
+	f := newPool(t, files)
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_1"); d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "no database provisioner") {
+		t.Fatalf("deployment = %+v", d)
+	}
+}

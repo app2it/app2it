@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/appit-platform/appit/pkg/api"
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/builder"
+	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/gitengine"
 	"github.com/appit-platform/appit/pkg/secrets"
@@ -136,6 +139,18 @@ func main() {
 	} else {
 		log.Printf("[appit-control-plane] No deployer configured (DEPLOYER=none): successful builds end as BUILT")
 	}
+	apiOpts := []api.Option{api.WithOnQueued(pool.Notify)}
+	if cfg.TenantDBEnabled() {
+		prov, err := newProvisioner(cfg)
+		if err != nil {
+			log.Fatalf("[appit-control-plane] Tenant databases: %v", err)
+		}
+		pool.Databases = prov
+		apiOpts = append(apiOpts, api.WithDatabases(prov))
+		log.Printf("[appit-control-plane] Tenant databases on %s:%d (sslmode=%s, %d connections per project)", prov.Host, prov.Port, prov.SSLMode, prov.ConnectionLimit)
+	} else {
+		log.Printf("[appit-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)")
+	}
 	poolCtx, stopPool := context.WithCancel(context.Background())
 	poolDone := make(chan struct{})
 	go func() {
@@ -151,8 +166,8 @@ func main() {
 	if cfg.InternalAPIToken == "" {
 		log.Printf("[appit-control-plane] WARNING: APPIT_INTERNAL_TOKEN is not set; /internal/ endpoints are unauthenticated")
 	}
-	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken, api.WithOnQueued(pool.Notify)))
-	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, api.WithOnQueued(pool.Notify)))
+	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken, apiOpts...))
+	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, apiOpts...))
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.HTTPPort),
@@ -186,4 +201,38 @@ func main() {
 	case <-time.After(15 * time.Second):
 		log.Printf("[appit-control-plane] Builder did not stop in time")
 	}
+}
+
+// newProvisioner builds the tenant database provisioner from configuration:
+// a fixed admin URL in development, or the Aurora master secret in
+// production (D19).
+func newProvisioner(cfg *config.Config) (*dbprov.Provisioner, error) {
+	prov := &dbprov.Provisioner{
+		Host:            cfg.TenantDBHost,
+		Port:            cfg.TenantDBPort,
+		SSLMode:         cfg.TenantSSLMode(),
+		ConnectionLimit: cfg.TenantDBConnectionLimit,
+	}
+	if cfg.TenantDBAdminURL != "" {
+		u, err := url.Parse(cfg.TenantDBAdminURL)
+		if err != nil {
+			return nil, fmt.Errorf("parse TENANT_DB_ADMIN_URL: %w", err)
+		}
+		if prov.Host == "" {
+			prov.Host = u.Hostname()
+			if p, err := strconv.Atoi(u.Port()); err == nil {
+				prov.Port = p
+			}
+		}
+		prov.Admin = dbprov.StaticAdmin(cfg.TenantDBAdminURL)
+		return prov, nil
+	}
+	admin, err := dbprov.NewSecretsManagerAdmin(context.Background(), cfg.AWSRegion, cfg.AWSEndpointURL, dbprov.SecretsManagerAdmin{
+		SecretID: cfg.AuroraMasterSecretARN, Host: cfg.TenantDBHost, Port: cfg.TenantDBPort, SSLMode: cfg.TenantSSLMode(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	prov.Admin = admin
+	return prov, nil
 }

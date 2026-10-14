@@ -206,6 +206,18 @@ type EnvVarView struct {
 	Secret bool   `json:"secret"`
 }
 
+// DatabaseInfo describes a project's database. ConnectionURL (which holds
+// the password) is included only when explicitly requested.
+type DatabaseInfo struct {
+	Engine        string    `json:"engine"`
+	Host          string    `json:"host"`
+	Port          int       `json:"port"`
+	DBName        string    `json:"db_name"`
+	DBUser        string    `json:"db_user"`
+	CreatedAt     time.Time `json:"created_at"`
+	ConnectionURL string    `json:"connection_url,omitempty"`
+}
+
 // CreateProjectRequest is the body of POST /api/projects. Slug defaults to
 // one derived from Name.
 type CreateProjectRequest struct {

@@ -101,6 +101,36 @@ func (c *Client) UnsetEnv(ctx context.Context, slug, key string) error {
 	return c.do(ctx, http.MethodDelete, "/api/projects/"+url.PathEscape(slug)+"/env/"+url.PathEscape(key), nil, nil)
 }
 
+// CreateDatabase provisions the project's database, or returns the
+// existing one.
+func (c *Client) CreateDatabase(ctx context.Context, slug string) (*models.DatabaseInfo, error) {
+	var info models.DatabaseInfo
+	if err := c.do(ctx, http.MethodPost, "/api/projects/"+url.PathEscape(slug)+"/database", nil, &info); err != nil {
+		return nil, err
+	}
+	return &info, nil
+}
+
+// GetDatabase describes the project's database; withURL includes the
+// connection URL and password.
+func (c *Client) GetDatabase(ctx context.Context, slug string, withURL bool) (*models.DatabaseInfo, error) {
+	path := "/api/projects/" + url.PathEscape(slug) + "/database"
+	if withURL {
+		path += "?include=connection_url"
+	}
+	var info models.DatabaseInfo
+	if err := c.do(ctx, http.MethodGet, path, nil, &info); err != nil {
+		return nil, err
+	}
+	return &info, nil
+}
+
+// DestroyDatabase drops the project's database; confirm must equal slug.
+func (c *Client) DestroyDatabase(ctx context.Context, slug, confirm string) error {
+	path := "/api/projects/" + url.PathEscape(slug) + "/database?confirm=" + url.QueryEscape(confirm)
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
+}
+
 // Me returns the authenticated user.
 func (c *Client) Me(ctx context.Context) (*models.User, error) {
 	var u models.User

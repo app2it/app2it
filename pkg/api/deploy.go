@@ -7,6 +7,7 @@ import (
 	"log"
 
 	"github.com/appit-platform/appit/internal/ids"
+	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -26,7 +27,13 @@ type CommitResolver interface {
 type Option func(*options)
 
 type options struct {
-	onQueued func()
+	onQueued  func()
+	databases dbprov.Manager
+}
+
+// WithDatabases enables the database endpoints using m (Phase 5).
+func WithDatabases(m dbprov.Manager) Option {
+	return func(o *options) { o.databases = m }
 }
 
 // WithOnQueued registers f to be called after every deployment is queued,

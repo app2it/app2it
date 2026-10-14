@@ -34,6 +34,14 @@ func TestValidateStoreDriver(t *testing.T) {
 		{"lambdaweb concurrency too high", with(prod(), func(c *Config) { c.LambdaMaxConcurrency = 129 }), true},
 		{"unknown deployer", with(dev(), func(c *Config) { c.Deployer = "ecs" }), true},
 		{"production without KMS", with(prod(), func(c *Config) { c.SecretsKMSKeyID = "" }), true},
+		{"tenant db admin url in dev", with(dev(), func(c *Config) { c.TenantDBAdminURL = "postgres://x" }), false},
+		{"tenant db admin url in production", with(prod(), func(c *Config) { c.TenantDBAdminURL = "postgres://x" }), true},
+		{"aurora secret in production", with(prod(), func(c *Config) { c.AuroraMasterSecretARN, c.TenantDBHost = "arn:secret", "cluster.example" }), false},
+		{"aurora secret without host", with(prod(), func(c *Config) { c.AuroraMasterSecretARN = "arn:secret" }), true},
+		{"both admin sources", with(dev(), func(c *Config) {
+			c.TenantDBAdminURL, c.AuroraMasterSecretARN, c.TenantDBHost = "postgres://x", "arn", "h"
+		}), true},
+		{"sslmode disable in production", with(prod(), func(c *Config) { c.TenantDBSSLMode = "disable" }), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -46,7 +54,7 @@ func TestValidateStoreDriver(t *testing.T) {
 
 // dev returns a valid development configuration.
 func dev() Config {
-	return Config{AppEnv: "development", StoreDriver: "memory", ArtifactStore: "local", BuildExecutor: "container", Deployer: "none",
+	return Config{AppEnv: "development", StoreDriver: "memory", ArtifactStore: "local", BuildExecutor: "container", Deployer: "none", TenantDBConnectionLimit: 20,
 		AWSArtifactBucket: "appit-bundles", BuildConcurrency: 2, BuildTimeout: time.Minute}
 }
 

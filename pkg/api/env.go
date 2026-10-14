@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/appit-platform/appit/internal/ids"
+	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -93,8 +94,14 @@ func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
 	for _, v := range existing {
 		merged[v.Key] = len(v.Key) + len(v.Value)
 	}
+	_, dbErr := h.store.GetDatabaseResourceByProject(r.Context(), p.ID)
+	hasDatabase := dbErr == nil
 	seen := make(map[string]bool, len(req))
 	for _, in := range req {
+		if in.Key == dbprov.EnvKey && hasDatabase {
+			writeJSON(w, http.StatusConflict, apiError{"DATABASE_URL is set by appit from this project's database; remove the database with `appit db destroy` to use your own"})
+			return
+		}
 		if err := validateEnvKey(in.Key); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiError{err.Error()})
 			return

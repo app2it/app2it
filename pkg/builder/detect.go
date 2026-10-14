@@ -40,6 +40,9 @@ type Plan struct {
 	// runtime imports. It may be produced by the build, so it is checked
 	// after the build with CheckEntry.
 	Entry string `json:"entry"`
+	// Database is true when appit.toml enables a database ([database]
+	// enabled = true); the pool provisions it on first build (D19).
+	Database bool `json:"database,omitempty"`
 	// Warnings are surfaced in the build log but do not fail the build.
 	Warnings []string `json:"warnings,omitempty"`
 }
@@ -70,7 +73,7 @@ func Detect(dir string) (*Plan, error) {
 		return nil, fmt.Errorf("parse package.json: %w", err)
 	}
 
-	plan := &Plan{Runtime: "nodejs"}
+	plan := &Plan{Runtime: "nodejs", Database: manifest.Database.Enabled}
 	pm, err := detectPackageManager(dir, pkg)
 	if err != nil {
 		return nil, err
