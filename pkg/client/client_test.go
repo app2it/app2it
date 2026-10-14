@@ -1,0 +1,47 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/appit-platform/appit/pkg/models"
+)
+
+func TestDeploy(t *testing.T) {
+	var gotPath string
+	var gotReq models.DeployRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.Method + " " + r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&gotReq)
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(models.Deployment{ID: "dep_1", CommitSHA: "abc", Trigger: models.TriggerManual})
+	}))
+	defer srv.Close()
+
+	dep, err := (&Client{BaseURL: srv.URL}).Deploy(context.Background(), "demo", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "POST /api/projects/demo/deployments" || gotReq.Ref != "main" {
+		t.Errorf("request = %s %+v", gotPath, gotReq)
+	}
+	if dep.ID != "dep_1" {
+		t.Errorf("deployment = %+v", dep)
+	}
+}
+
+func TestDeployReturnsAPIError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"project \"ghost\" not found"}`))
+	}))
+	defer srv.Close()
+
+	_, err := (&Client{BaseURL: srv.URL}).Deploy(context.Background(), "ghost", "")
+	if err == nil || err.Error() != `project "ghost" not found` {
+		t.Fatalf("err = %v, want API error message", err)
+	}
+}

@@ -1,0 +1,75 @@
+// Package client is the Go client for the control plane's public API, used by
+// the appit CLI.
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/appit-platform/appit/pkg/models"
+)
+
+// Client calls the control plane API.
+type Client struct {
+	// BaseURL is the control plane origin, e.g. http://localhost:4000.
+	BaseURL string
+	// HTTP defaults to an http.Client with a 30 second timeout.
+	HTTP *http.Client
+}
+
+// Deploy queues a deployment of ref (a branch or full commit SHA) for the
+// project. An empty ref deploys the tip of the project's default branch.
+func (c *Client) Deploy(ctx context.Context, slug, ref string) (*models.Deployment, error) {
+	body, err := json.Marshal(models.DeployRequest{Ref: ref})
+	if err != nil {
+		return nil, err
+	}
+	var dep models.Deployment
+	path := "/api/projects/" + url.PathEscape(slug) + "/deployments"
+	if err := c.do(ctx, http.MethodPost, path, body, &dep); err != nil {
+		return nil, err
+	}
+	return &dep, nil
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body []byte, out any) error {
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.BaseURL, "/")+path, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("build request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := c.HTTP
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("reach control plane: %w", err)
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return fmt.Errorf("read response: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		var apiErr struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(data, &apiErr) == nil && apiErr.Error != "" {
+			return fmt.Errorf("%s", apiErr.Error)
+		}
+		return fmt.Errorf("control plane returned %s", resp.Status)
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("decode response: %w", err)
+	}
+	return nil
+}

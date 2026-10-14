@@ -15,30 +15,42 @@ const (
 
 // Project represents an application registered on the appit PaaS.
 type Project struct {
-	ID              string    `json:"id" db:"id"`
-	Slug            string    `json:"slug" db:"slug"`
-	Name            string    `json:"name" db:"name"`
-	GitRepoPath     string    `json:"git_repo_path" db:"git_repo_path"`
-	DefaultBranch   string    `json:"default_branch" db:"default_branch"`
-	DatabaseEnabled bool      `json:"database_enabled" db:"database_enabled"`
-	CreatedAt       time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at" db:"updated_at"`
+	ID              string `json:"id" db:"id"`
+	Slug            string `json:"slug" db:"slug"`
+	Name            string `json:"name" db:"name"`
+	GitRepoPath     string `json:"git_repo_path" db:"git_repo_path"`
+	DefaultBranch   string `json:"default_branch" db:"default_branch"`
+	DatabaseEnabled bool   `json:"database_enabled" db:"database_enabled"`
+	// ManualDeploy turns off deploy-on-push; deployments then only start from
+	// an explicit deploy request. The zero value keeps auto-deploy on.
+	ManualDeploy bool      `json:"manual_deploy" db:"manual_deploy"`
+	CreatedAt    time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at" db:"updated_at"`
 }
+
+// DeploymentTrigger records what started a deployment.
+type DeploymentTrigger string
+
+const (
+	TriggerPush   DeploymentTrigger = "push"   // git push to the default branch
+	TriggerManual DeploymentTrigger = "manual" // explicit deploy request (CLI, API, rollback)
+)
 
 // Deployment represents an immutable build and deployment event for a specific commit.
 type Deployment struct {
-	ID            string           `json:"id" db:"id"`
-	ProjectID     string           `json:"project_id" db:"project_id"`
-	CommitSHA     string           `json:"commit_sha" db:"commit_sha"`
-	Branch        string           `json:"branch" db:"branch"`
-	Status        DeploymentStatus `json:"status" db:"status"`
-	BuildLog      string           `json:"build_log,omitempty" db:"build_log"`
-	S3ArtifactKey string           `json:"s3_artifact_key,omitempty" db:"s3_artifact_key"`
-	FunctionARN   string           `json:"function_arn,omitempty" db:"function_arn"`
-	DeployedURL   string           `json:"deployed_url" db:"deployed_url"`
-	ErrorMessage  string           `json:"error_message,omitempty" db:"error_message"`
-	CreatedAt     time.Time        `json:"created_at" db:"created_at"`
-	CompletedAt   *time.Time       `json:"completed_at,omitempty" db:"completed_at"`
+	ID            string            `json:"id" db:"id"`
+	ProjectID     string            `json:"project_id" db:"project_id"`
+	CommitSHA     string            `json:"commit_sha" db:"commit_sha"`
+	Branch        string            `json:"branch" db:"branch"` // empty when deployed by commit SHA
+	Trigger       DeploymentTrigger `json:"trigger" db:"trigger"`
+	Status        DeploymentStatus  `json:"status" db:"status"`
+	BuildLog      string            `json:"build_log,omitempty" db:"build_log"`
+	S3ArtifactKey string            `json:"s3_artifact_key,omitempty" db:"s3_artifact_key"`
+	FunctionARN   string            `json:"function_arn,omitempty" db:"function_arn"`
+	DeployedURL   string            `json:"deployed_url" db:"deployed_url"`
+	ErrorMessage  string            `json:"error_message,omitempty" db:"error_message"`
+	CreatedAt     time.Time         `json:"created_at" db:"created_at"`
+	CompletedAt   *time.Time        `json:"completed_at,omitempty" db:"completed_at"`
 }
 
 // EnvVar represents an environment variable attached to a project.
@@ -73,12 +85,44 @@ type DomainMapping struct {
 }
 
 // PushEvent represents a Git push notification dispatched to the control plane.
+// The git server only knows the repository slug; the control plane resolves
+// ProjectID from it.
 type PushEvent struct {
-	ProjectID string `json:"project_id"`
-	CommitSHA string `json:"commit_sha"`
-	Branch    string `json:"branch"`
-	PushedBy  string `json:"pushed_by"`
-	Message   string `json:"message,omitempty"`
+	ProjectID   string `json:"project_id,omitempty"`
+	ProjectSlug string `json:"project_slug"`
+	CommitSHA   string `json:"commit_sha"`
+	Branch      string `json:"branch"`
+	PushedBy    string `json:"pushed_by"`
+	Message     string `json:"message,omitempty"`
+}
+
+// PushOutcome values describe how the control plane handled a PushEvent.
+const (
+	PushQueued  = "queued"
+	PushIgnored = "ignored"
+	PushError   = "error"
+)
+
+// PushResult is the control plane's response to a PushEvent.
+type PushResult struct {
+	Status       string `json:"status"` // PushQueued, PushIgnored, or PushError
+	DeploymentID string `json:"deployment_id,omitempty"`
+	Message      string `json:"message"`
+}
+
+// CommitInfo describes a commit resolved from a project's repository.
+type CommitInfo struct {
+	SHA     string `json:"sha"`
+	Branch  string `json:"branch,omitempty"` // set when resolved from a branch name
+	Message string `json:"message"`
+	Author  string `json:"author"`
+}
+
+// DeployRequest asks the control plane to deploy a commit explicitly.
+type DeployRequest struct {
+	// Ref is a branch name or full commit SHA. Empty means the tip of the
+	// project's default branch.
+	Ref string `json:"ref,omitempty"`
 }
 
 // AppitManifest models the optional `appit.toml` project manifest file.

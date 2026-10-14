@@ -13,26 +13,31 @@ type Config struct {
 	AppEnv   string // "development", "test", "production"
 
 	// Git Server settings
-	GitHTTPPort  int
-	GitReposRoot string
+	GitHTTPPort     int
+	GitReposRoot    string
+	ControlPlaneURL string // Where the git server sends push events
+	GitServerURL    string // Where the control plane resolves commits
+
+	// Shared secret for internal service-to-service calls (empty disables the check)
+	InternalAPIToken string
 
 	// State Database (for appit control plane metadata)
 	DatabaseURL string
 
 	// AWS Infrastructure
-	AWSRegion                 string
-	AWSEndpointURL            string // Optional: for Floci / LocalStack testing
-	AWSArtifactBucket         string
-	AWSExecutionRoleARN       string
-	AWSAppSubnetIDs           []string
-	AWSLambdaSecurityGroupID  string
-	CloudFrontDistributionID  string
-	CloudFrontWildcardDomain  string
+	AWSRegion                string
+	AWSEndpointURL           string // Optional: for Floci / LocalStack testing
+	AWSArtifactBucket        string
+	AWSExecutionRoleARN      string
+	AWSAppSubnetIDs          []string
+	AWSLambdaSecurityGroupID string
+	CloudFrontDistributionID string
+	CloudFrontWildcardDomain string
 
 	// Amazon Aurora Serverless v2 & RDS Proxy
-	AuroraMasterSecretARN string
+	AuroraMasterSecretARN  string
 	AuroraRDSProxyEndpoint string
-	AuroraPort            int
+	AuroraPort             int
 }
 
 // Load loads configuration from environment variables with fallback defaults.
@@ -42,6 +47,9 @@ func Load() *Config {
 		AppEnv:                   getEnv("APP_ENV", "development"),
 		GitHTTPPort:              getEnvInt("GIT_HTTP_PORT", 8080),
 		GitReposRoot:             getEnv("GIT_REPOS_ROOT", "./data/repos"),
+		ControlPlaneURL:          getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
+		GitServerURL:             getEnv("GIT_SERVER_URL", "http://localhost:8080"),
+		InternalAPIToken:         getEnv("APPIT_INTERNAL_TOKEN", ""),
 		DatabaseURL:              getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
 		AWSRegion:                getEnv("AWS_REGION", "us-east-1"),
 		AWSEndpointURL:           getEnv("AWS_ENDPOINT_URL", ""),

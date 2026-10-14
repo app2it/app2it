@@ -22,8 +22,10 @@ func main() {
 		fmt.Println("Initializing appit project in current directory...")
 		// Will wire to control plane in Phase 2/8
 	case "deploy":
-		fmt.Println("Packaging and deploying to AWS Lambda Web Functions...")
-		// Will wire in Phase 3/4
+		if err := runDeploy(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "appit deploy: %v\n", err)
+			os.Exit(1)
+		}
 	case "logs":
 		fmt.Println("Streaming real-time logs...")
 		// Will wire in Phase 7
@@ -47,7 +49,7 @@ Usage:
 
 Available Commands:
   init        Initialize current directory as an appit project and configure git remote
-  deploy      Trigger a build and deploy directly to Lambda Web Functions
+  deploy      Deploy a pushed branch or commit (use a commit SHA to roll back)
   logs        Stream real-time build and application logs (-f to follow)
   db          Inspect or manage provisioned Aurora Serverless v2 database
   version     Show appit CLI version

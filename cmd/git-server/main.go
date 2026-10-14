@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/appit-platform/appit/internal/config"
+	"github.com/appit-platform/appit/pkg/gitengine"
 )
 
 func main() {
@@ -18,23 +19,36 @@ func main() {
 
 	log.Printf("[appit-git-server] Starting Git Smart HTTP server on port %d...", cfg.GitHTTPPort)
 	log.Printf("[appit-git-server] Repositories directory: %s", cfg.GitReposRoot)
+	log.Printf("[appit-git-server] Dispatching push events to %s", cfg.ControlPlaneURL)
 
-	// Ensure repository directory exists
-	if err := os.MkdirAll(cfg.GitReposRoot, 0755); err != nil {
-		log.Fatalf("[appit-git-server] Failed to create repo root: %v", err)
+	repos, err := gitengine.NewManager(cfg.GitReposRoot)
+	if err != nil {
+		log.Fatalf("[appit-git-server] Failed to open repo root: %v", err)
 	}
+	if cfg.InternalAPIToken == "" {
+		log.Printf("[appit-git-server] WARNING: APPIT_INTERNAL_TOKEN is not set; control plane calls are unauthenticated")
+	}
+
+	gitHandler := gitengine.NewHandler(repos, gitengine.HandlerOptions{
+		Hook:       &gitengine.Dispatcher{BaseURL: cfg.ControlPlaneURL, Token: cfg.InternalAPIToken},
+		AutoCreate: true,
+	})
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		fmt.Fprintf(w, `{"status":"ok","service":"git-server"}`+"\n")
 	})
+	mux.Handle("/git/", gitHandler)
+	mux.Handle("/internal/", gitengine.NewInternalHandler(repos, cfg.InternalAPIToken))
 
+	// Pushes and clones can stream large packfiles, so only the headers get a
+	// short deadline; MaxPushBytes bounds request bodies.
 	srv := &http.Server{
-		Addr:         fmt.Sprintf(":%d", cfg.GitHTTPPort),
-		Handler:      mux,
-		ReadTimeout:  60 * time.Second,
-		WriteTimeout: 60 * time.Second,
+		Addr:              fmt.Sprintf(":%d", cfg.GitHTTPPort),
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	go func() {
@@ -51,5 +65,7 @@ func main() {
 	log.Println("[appit-git-server] Shutting down...")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	srv.Shutdown(ctx)
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("[appit-git-server] Forced shutdown: %v", err)
+	}
 }

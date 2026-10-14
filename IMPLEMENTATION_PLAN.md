@@ -380,7 +380,7 @@ type DomainMapping struct {
   * `github.com/charmbracelet/bubbletea` + `lipgloss`: Terminal styling, status spinners, and clean log streaming.
 * **CLI Commands:**
   * `appit init`: Registers project with control plane and configures Git remote `git remote add appit <url>`.
-  * `appit deploy`: Manually triggers a build/deploy from local code.
+  * `appit deploy [ref]`: Deploys a pushed branch or commit (rollback = an older SHA). Push-to-deploy can be turned off per project (`manual_deploy`), in which case pushes only store code. Deploying unpushed local code is a later addition.
   * `appit logs [-f]`: Connects to SSE log endpoint and streams real-time logs.
   * `appit env set KEY=VAL` / `appit env list`: Manages environment variables.
   * `appit db info`: Outputs provisioned database connection string and stats.
@@ -397,7 +397,7 @@ type DomainMapping struct {
 
 ### Phase 2: Git Server Daemon (`cmd/git-server` & `pkg/gitengine`)
 * Implement Smart HTTP Git service using `go-git`.
-* Add SSH Git server using `golang.org/x/crypto/ssh`.
+* Add SSH Git server using `golang.org/x/crypto/ssh`. *(Deferred until after Phase 4; see DECISIONS.md D3.)*
 * Implement post-receive hook handler to parse commits and dispatch webhook payloads to the control plane.
 * Test with standard `git clone` and `git push` commands.
 

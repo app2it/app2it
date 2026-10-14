@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/appit-platform/appit/internal/config"
+	"github.com/appit-platform/appit/pkg/api"
+	"github.com/appit-platform/appit/pkg/gitengine"
 	"github.com/appit-platform/appit/pkg/store"
 )
 
@@ -28,6 +30,12 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		fmt.Fprintf(w, `{"status":"ok","time":"%s"}`+"\n", time.Now().UTC().Format(time.RFC3339))
 	})
+	if cfg.InternalAPIToken == "" {
+		log.Printf("[appit-control-plane] WARNING: APPIT_INTERNAL_TOKEN is not set; /internal/ endpoints are unauthenticated")
+	}
+	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken))
+	gitServer := &gitengine.Client{BaseURL: cfg.GitServerURL, Token: cfg.InternalAPIToken}
+	mux.Handle("/api/", api.NewHandler(st, gitServer))
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.HTTPPort),
