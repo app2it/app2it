@@ -51,7 +51,7 @@ appit/
 
 ## ⚠️ Build isolation
 
-Builds currently run through `LocalExecutor`: user build scripts (`npm ci`, `npm run build`) execute **unsandboxed on the control plane machine** with its privileges and network access. Only build code you trust. Replacing it with an isolated executor (container or CodeBuild) is required before any multi-tenant or public use (see `DECISIONS.md` D7).
+By default, builds run in a throwaway Linux arm64 container (`BUILD_EXECUTOR=container`, the Lambda Node 24 image), using Apple `container` on macOS or Docker elsewhere. This keeps build scripts off the host and makes native modules match production. The containers still run on the control plane machine with network access, so hosting builds for untrusted users needs a separate, hardened build fleet or CodeBuild (`DECISIONS.md` D7, D10). `BUILD_EXECUTOR=local` runs builds directly on the host, unsandboxed; use it only for quick local experiments.
 
 ## Development
 

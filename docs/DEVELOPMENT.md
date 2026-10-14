@@ -120,7 +120,10 @@ appit deploy [ref]        # deploy or roll back explicitly
 | `APPIT_PROJECT` | from the `appit` git remote | CLI |
 | `BUILD_CONCURRENCY` | `2` | control plane — builds run at once |
 | `BUILD_TIMEOUT` | `15m` | control plane — per build, including packaging and upload |
-| `BUILD_WORK_DIR` | OS temp dir | control plane — temporary build directories |
+| `BUILD_EXECUTOR` | `container` | control plane — `container` (Linux arm64, isolated) or `local` (host, unsandboxed; refused in production) |
+| `BUILD_IMAGE` | `public.ecr.aws/lambda/nodejs:24` | control plane — container build image |
+| `BUILD_CPUS`, `BUILD_MEMORY` | `2`, `4G` | control plane — limits per build container |
+| `BUILD_WORK_DIR` | OS temp dir | control plane — temporary build directories (must be mountable by the container runtime) |
 | `BUILD_CACHE_DIR` | *(none)* | control plane — npm cache shared between builds |
 | `ARTIFACT_STORE` | `local` | control plane — `local` or `s3`; `local` is refused when `APP_ENV=production` |
 | `ARTIFACT_DIR` | `./data/artifacts` | control plane — local artifact store |
@@ -135,7 +138,7 @@ Pushes to a project's default branch queue a deployment. Build workers inside th
 
 * **Node.js with npm only, for now:** `npm ci` (or `npm install` without a lockfile), `npm run build` if defined, then `npm prune --omit=dev`. Projects with a yarn, pnpm, or bun lockfile fail with a clear message.
 * **Packaging:** the result is zipped, including `node_modules` and `.appit/build.json`, which records the start command. It's stored as `<project_id>/<deployment_id>.zip`, and the deployment moves to `DEPLOYING` for Phase 4.
-* **Isolation:** builds run **unsandboxed** on the control plane machine (see the README warning).
+* **Where builds run:** each step runs in a fresh `public.ecr.aws/lambda/nodejs:24` container (`linux/arm64`, Amazon Linux 2023, the same OS as Lambda Web Functions), with the source mounted at `/workspace`. The first build pulls the image (about 10s); later steps start in about 1.5s. The image has no compiler, so native modules need linux-arm64 prebuilds. `BUILD_EXECUTOR=local` runs on the host instead (see the README warning).
 
 With `ARTIFACT_STORE=local`, bundles land in `ARTIFACT_DIR`. To use S3 against Floci, set `ARTIFACT_STORE=s3 AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test`, and create the bucket once (`aws --endpoint-url http://localhost:4566 s3 mb s3://appit-bundles`).
 

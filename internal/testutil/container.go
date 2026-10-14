@@ -7,48 +7,20 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net"
-	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"time"
+
+	"github.com/appit-platform/appit/internal/container"
 )
 
 // RuntimeEnv overrides container runtime detection, e.g. "docker" or "podman".
-const RuntimeEnv = "APPIT_CONTAINER_RUNTIME"
+const RuntimeEnv = container.RuntimeEnv
 
 // ContainerRuntime returns the CLI used to run test containers, or "" when
-// none is available. On macOS Apple's `container` is preferred; elsewhere the
-// first of docker, podman, or nerdctl on PATH is used. All of them accept the
-// same `run -d --rm --name -e -p` flags this package relies on.
+// none is available. See container.Detect.
 func ContainerRuntime() string {
-	if rt := os.Getenv(RuntimeEnv); rt != "" {
-		if _, err := exec.LookPath(rt); err == nil {
-			return rt
-		}
-		return ""
-	}
-	candidates := []string{"docker", "podman", "nerdctl"}
-	if runtime.GOOS == "darwin" {
-		candidates = append([]string{"container"}, candidates...)
-	}
-	for _, c := range candidates {
-		if _, err := exec.LookPath(c); err == nil && runtimeReady(c) {
-			return c
-		}
-	}
-	return ""
-}
-
-// runtimeReady reports whether the runtime's daemon or system service is up.
-func runtimeReady(rt string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	args := []string{"info"}
-	if rt == "container" {
-		args = []string{"system", "status"}
-	}
-	return exec.CommandContext(ctx, rt, args...).Run() == nil
+	return container.Detect()
 }
 
 // Container is a running test container with one published TCP port.

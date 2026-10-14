@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
+	"github.com/appit-platform/appit/internal/container"
 	"github.com/appit-platform/appit/internal/testutil"
 	"github.com/appit-platform/appit/pkg/api"
 	"github.com/appit-platform/appit/pkg/builder"
@@ -27,22 +28,27 @@ import (
 
 var appFiles = map[string]string{
 	"package.json": `{"name":"app","version":"1.0.0","scripts":{"build":"node build.js","start":"node server.js"}}`,
-	"build.js":     `require('fs').mkdirSync('dist',{recursive:true}); require('fs').writeFileSync('dist/out.txt','built for '+process.env.APP_NAME)`,
-	"server.js":    `require('http').createServer((q,s)=>s.end('ok')).listen(process.env.PORT || 3000)`,
+	"build.js": `require('fs').mkdirSync('dist',{recursive:true}); require('fs').writeFileSync('dist/out.txt','built for '+process.env.APP_NAME);` +
+		` require('fs').writeFileSync('dist/platform.txt', process.platform+' '+process.arch)`,
+	"server.js": `require('http').createServer((q,s)=>s.end('ok')).listen(process.env.PORT || 3000)`,
 }
 
 // TestPushBuildsArtifact runs push -> queue -> build -> artifact with the real
 // git server, control plane handler, npm, and an artifact store.
 func TestPushBuildsArtifact(t *testing.T) {
-	for _, tool := range []string{"git", "npm"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("%s not installed", tool)
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	requireNpm := func(t *testing.T) {
+		if _, err := exec.LookPath("npm"); err != nil {
+			t.Skip("npm not installed")
 		}
 	}
 
 	t.Run("local artifacts", func(t *testing.T) {
+		requireNpm(t)
 		dir := t.TempDir()
-		key := runPipeline(t, &builder.LocalArtifacts{Dir: dir})
+		key := runPipeline(t, &builder.LocalExecutor{CacheDir: t.TempDir()}, &builder.LocalArtifacts{Dir: dir})
 		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(key)))
 		if err != nil {
 			t.Fatal(err)
@@ -50,7 +56,25 @@ func TestPushBuildsArtifact(t *testing.T) {
 		checkBundle(t, data)
 	})
 
+	t.Run("container executor", func(t *testing.T) {
+		rt := container.Detect()
+		if rt == "" {
+			t.Skip("no container runtime available")
+		}
+		dir := t.TempDir()
+		exe := &builder.ContainerExecutor{Runtime: rt, CacheDir: t.TempDir()}
+		key := runPipeline(t, exe, &builder.LocalArtifacts{Dir: dir})
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(key)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if files := checkBundle(t, data); files["dist/platform.txt"] != "linux arm64" {
+			t.Errorf("bundle built on %q, want linux arm64", files["dist/platform.txt"])
+		}
+	})
+
 	t.Run("s3 on floci", func(t *testing.T) {
+		requireNpm(t)
 		endpoint, skip, err := testutil.FlociURL()
 		if skip {
 			t.Skip(err)
@@ -68,7 +92,7 @@ func TestPushBuildsArtifact(t *testing.T) {
 		const bucket = "appit-e2e-bundles"
 		_, _ = client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)})
 
-		key := runPipeline(t, builder.NewS3Artifacts(client, bucket))
+		key := runPipeline(t, &builder.LocalExecutor{CacheDir: t.TempDir()}, builder.NewS3Artifacts(client, bucket))
 		out, err := client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
 		if err != nil {
 			t.Fatalf("get s3://%s/%s: %v", bucket, key, err)
@@ -80,7 +104,7 @@ func TestPushBuildsArtifact(t *testing.T) {
 }
 
 // runPipeline pushes the app and returns the artifact key of its deployment.
-func runPipeline(t *testing.T, artifacts builder.ArtifactStore) string {
+func runPipeline(t *testing.T, exe builder.Executor, artifacts builder.ArtifactStore) string {
 	t.Helper()
 	ctx := context.Background()
 	st := store.NewMemStore()
@@ -109,7 +133,7 @@ func runPipeline(t *testing.T, artifacts builder.ArtifactStore) string {
 	pool := &builder.Pool{
 		Store:        st,
 		Source:       &gitengine.Client{BaseURL: gitServer.URL},
-		Executor:     &builder.LocalExecutor{CacheDir: t.TempDir()},
+		Executor:     exe,
 		Artifacts:    artifacts,
 		Timeout:      2 * time.Minute,
 		PollInterval: time.Hour, // only the queue notification may wake the workers
@@ -169,7 +193,7 @@ func runPipeline(t *testing.T, artifacts builder.ArtifactStore) string {
 	return ""
 }
 
-func checkBundle(t *testing.T, data []byte) {
+func checkBundle(t *testing.T, data []byte) map[string]string {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -188,6 +212,7 @@ func checkBundle(t *testing.T, data []byte) {
 	if !strings.Contains(files[builder.ManifestPath], `"npm",`) || files["server.js"] == "" {
 		t.Errorf("bundle missing manifest or source: %v", keys(files))
 	}
+	return files
 }
 
 func keys(m map[string]string) []string {

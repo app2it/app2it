@@ -36,6 +36,10 @@ type Config struct {
 	// Builder (Phase 3)
 	BuildConcurrency int
 	BuildTimeout     time.Duration
+	BuildExecutor    string // "container" or "local"
+	BuildImage       string // container executor image
+	BuildCPUs        string
+	BuildMemory      string
 	BuildWorkDir     string // temporary build directories; empty = OS temp dir
 	BuildCacheDir    string // npm cache shared by builds; empty = no shared cache
 	ArtifactStore    string // "local" or "s3"
@@ -74,6 +78,10 @@ func Load() *Config {
 		DatabaseURL:              getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
 		BuildConcurrency:         getEnvInt("BUILD_CONCURRENCY", 2),
 		BuildTimeout:             getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
+		BuildExecutor:            getEnv("BUILD_EXECUTOR", "container"),
+		BuildImage:               getEnv("BUILD_IMAGE", "public.ecr.aws/lambda/nodejs:24"),
+		BuildCPUs:                getEnv("BUILD_CPUS", "2"),
+		BuildMemory:              getEnv("BUILD_MEMORY", "4G"),
 		BuildWorkDir:             getEnv("BUILD_WORK_DIR", ""),
 		BuildCacheDir:            getEnv("BUILD_CACHE_DIR", ""),
 		ArtifactStore:            getEnv("ARTIFACT_STORE", "local"),
@@ -118,6 +126,15 @@ func (c *Config) Validate() error {
 		}
 	default:
 		return fmt.Errorf("unknown ARTIFACT_STORE %q (want local or s3)", c.ArtifactStore)
+	}
+	switch c.BuildExecutor {
+	case "container":
+	case "local":
+		if c.AppEnv == "production" {
+			return errors.New("BUILD_EXECUTOR=local runs builds unsandboxed and is not allowed when APP_ENV=production")
+		}
+	default:
+		return fmt.Errorf("unknown BUILD_EXECUTOR %q (want container or local)", c.BuildExecutor)
 	}
 	if c.BuildConcurrency < 1 {
 		return errors.New("BUILD_CONCURRENCY must be at least 1")

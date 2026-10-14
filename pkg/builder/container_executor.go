@@ -1,0 +1,113 @@
+package builder
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/appit-platform/appit/internal/container"
+)
+
+// Defaults for ContainerExecutor: the Lambda runtime's own image, so glibc
+// and native module prebuilds match production (DECISIONS.md D10).
+const (
+	DefaultBuildImage    = "public.ecr.aws/lambda/nodejs:24"
+	DefaultBuildPlatform = "linux/arm64"
+)
+
+// ContainerExecutor runs each build step in a fresh Linux container with the
+// source directory bind-mounted at /workspace. It isolates builds from the
+// host and produces Linux arm64 output, matching Lambda Web Functions.
+type ContainerExecutor struct {
+	Runtime  string // container CLI, from container.Detect()
+	Image    string // default DefaultBuildImage
+	Platform string // default DefaultBuildPlatform
+	CPUs     string // e.g. "2"; empty for the runtime default
+	Memory   string // e.g. "4G"; empty for the runtime default
+	CacheDir string // host directory mounted as the npm cache; optional
+}
+
+// Run executes each step in its own container, streaming output to log.
+// Cancelling ctx kills the running container.
+func (e *ContainerExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writer) error {
+	if e.Runtime == "" {
+		return errors.New("no container runtime configured")
+	}
+	for _, step := range spec.Steps {
+		fmt.Fprintf(log, "\n$ %s\n", step)
+		start := time.Now()
+		if err := e.runStep(ctx, spec, step, log); err != nil {
+			if ctx.Err() != nil {
+				return fmt.Errorf("%s: %w", step.Name, ctx.Err())
+			}
+			return fmt.Errorf("%s step failed (%s): %w", step.Name, step, err)
+		}
+		fmt.Fprintf(log, "# %s finished in %s\n", step.Name, time.Since(start).Round(100*time.Millisecond))
+	}
+	return nil
+}
+
+func (e *ContainerExecutor) runStep(ctx context.Context, spec BuildSpec, step Step, log io.Writer) error {
+	name := "appit-build-" + randomHex(6)
+	args := []string{"run", "--rm", "--name", name,
+		"--platform", firstNonEmpty(e.Platform, DefaultBuildPlatform),
+		"-v", spec.Dir + ":/workspace", "-w", "/workspace",
+		"--entrypoint", step.Cmd[0],
+	}
+	if e.CPUs != "" {
+		args = append(args, "--cpus", e.CPUs)
+	}
+	if e.Memory != "" {
+		args = append(args, "--memory", e.Memory)
+	}
+	if !container.IsApple(e.Runtime) {
+		// Docker-style runtimes write bind-mounted files as the container
+		// user; run as the host user so the build dir stays deletable.
+		args = append(args, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()))
+	}
+	// Project variables first so the build's own settings win.
+	env := append([]string{}, spec.Env...)
+	env = append(env, "HOME=/tmp", "CI=true", "npm_config_update_notifier=false", "COREPACK_ENABLE_DOWNLOAD_PROMPT=0")
+	if e.CacheDir != "" {
+		args = append(args, "-v", e.CacheDir+":/cache")
+		env = append(env, "npm_config_cache=/cache/npm", "COREPACK_HOME=/cache/corepack")
+	}
+	for _, kv := range env {
+		args = append(args, "-e", kv)
+	}
+	args = append(args, firstNonEmpty(e.Image, DefaultBuildImage))
+	args = append(args, step.Cmd[1:]...)
+
+	cmd := exec.CommandContext(ctx, e.Runtime, args...)
+	cmd.Stdout = log
+	cmd.Stderr = log
+	cmd.WaitDelay = 10 * time.Second
+	cmd.Cancel = func() error {
+		// Killing the CLI alone can leave the container running.
+		container.Kill(e.Runtime, name)
+		return cmd.Process.Kill()
+	}
+	return cmd.Run()
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/appit-platform/appit/internal/config"
+	"github.com/appit-platform/appit/internal/container"
 	"github.com/appit-platform/appit/pkg/api"
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/builder"
@@ -57,18 +58,30 @@ func main() {
 	if err != nil {
 		log.Fatalf("[appit-control-plane] Artifact store: %v", err)
 	}
+	var executor builder.Executor
+	switch cfg.BuildExecutor {
+	case "container":
+		rt := container.Detect()
+		if rt == "" {
+			log.Fatalf("[appit-control-plane] BUILD_EXECUTOR=container but no container runtime was found (install Apple container on macOS or Docker elsewhere, or set BUILD_EXECUTOR=local)")
+		}
+		executor = &builder.ContainerExecutor{Runtime: rt, Image: cfg.BuildImage, CPUs: cfg.BuildCPUs, Memory: cfg.BuildMemory, CacheDir: cfg.BuildCacheDir}
+		log.Printf("[appit-control-plane] Builds run in %s containers (%s, %s)", rt, cfg.BuildImage, builder.DefaultBuildPlatform)
+	case "local":
+		executor = &builder.LocalExecutor{CacheDir: cfg.BuildCacheDir}
+		log.Printf("[appit-control-plane] WARNING: builds run unsandboxed on this machine (BUILD_EXECUTOR=local); do not build untrusted code, and native modules will not match Lambda")
+	}
 	gitServer := &gitengine.Client{BaseURL: cfg.GitServerURL, Token: cfg.InternalAPIToken}
 	pool := &builder.Pool{
 		Store:       st,
 		Source:      gitServer,
-		Executor:    &builder.LocalExecutor{CacheDir: cfg.BuildCacheDir},
+		Executor:    executor,
 		Artifacts:   artifacts,
 		Concurrency: cfg.BuildConcurrency,
 		Timeout:     cfg.BuildTimeout,
 		WorkDir:     cfg.BuildWorkDir,
 	}
 	log.Printf("[appit-control-plane] Builder: %d worker(s), %s timeout, %s artifacts", cfg.BuildConcurrency, cfg.BuildTimeout, cfg.ArtifactStore)
-	log.Printf("[appit-control-plane] WARNING: builds run unsandboxed on this machine (LocalExecutor); do not build untrusted code")
 	poolCtx, stopPool := context.WithCancel(context.Background())
 	poolDone := make(chan struct{})
 	go func() {
