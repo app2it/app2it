@@ -443,12 +443,70 @@ type DomainMapping struct {
 
 ---
 
-## 6. Prerequisites & Getting Started
+## 6. Testing Strategy with Floci
+
+To test the entire deployment lifecycle locally and in CI without incurring AWS costs or managing complex cloud infrastructure, `appit` uses **[Floci](https://floci.io/)** as a lightweight cloud emulator.
+
+### Why Floci for `appit`
+* **Real PostgreSQL**: When testing RDS/Aurora, Floci automatically spins up real Docker containers running genuine PostgreSQL, ensuring all `CREATE USER` and `CREATE DATABASE` queries execute against authentic PostgreSQL wire protocol.
+* **Fast Startup & Low Footprint**: Built with GraalVM/Quarkus, Floci starts up in under a second and uses minimal RAM.
+* **Go SDK Integration**: Pointing the Go AWS client to Floci requires only setting the base endpoint:
+  ```go
+  // In internal/testutil/aws.go
+  func NewTestAWSConfig(ctx context.Context) (aws.Config, error) {
+      return config.LoadDefaultConfig(ctx,
+          config.WithBaseEndpoint("http://localhost:4566"), // Floci endpoint
+          config.WithRegion("us-east-1"),
+          config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("test", "test", "")),
+      )
+  }
+  ```
+
+### Automated Integration Testing with Testcontainers
+Integration tests in `pkg/deployer` and `pkg/dbprov` spin up Floci via `testcontainers-go`, execute a full build-and-deploy cycle, and verify:
+1. S3 bundle upload and checksum.
+2. Lambda function creation and active state.
+3. Aurora/PostgreSQL logical database and user creation.
+4. Correct generation and injection of `DATABASE_URL`.
+
+---
+
+## 7. Scope Delineation: V1 (MVP) vs. V2 (Preview Environments)
+
+To ensure rapid delivery of a rock-solid, production-grade foundation, features are scoped into two distinct milestones:
+
+### V1 (Core MVP) — Focused Scope
+* **Single Environment Deployments**: Stable deployments triggered by `git push appit main` or `appit deploy`.
+* **Persistent Project Database Lifecycle**:
+  * One database per project (`db_<project_slug>`), provisioned once and persisted across all deployments.
+  * **Opt-in database provisioning**: Projects only get a database if explicitly enabled via `appit db create` or `appit.toml`.
+  * Automatic injection of `DATABASE_URL` routing through Amazon RDS Proxy.
+* **Lambda Web Functions Engine**: Native HTTP server model on `process.env.PORT || 3000`, multi-request concurrency, and active-CPU billing.
+* **Edge DNS**: Wildcard subdomains (`<project>.appit.dev`) with CloudFront dynamic origin routing and custom domains.
+* **Telemetry**: Real-time log streaming over Server-Sent Events (SSE) via `appit logs -f`.
+* **Developer CLI**: Commands: `init`, `deploy`, `logs`, `env`, `db`.
+
+### V2 (Advanced Capabilities & Preview Environments)
+* **Ephemeral Branch / PR Preview Environments**:
+  * Any push to a non-main branch (or GitHub Pull Request webhook) automatically provisions an isolated preview URL: `https://pr-123.<project>.appit.dev`.
+* **Ephemeral Preview Databases**:
+  * Automatically spin up a dedicated preview database (`db_<project>_pr123`) for testing pull requests.
+  * Automated cleanup routine that drops `db_<project>_pr123` when the pull request is merged or closed.
+* **Database Branching & Seeding**:
+  * Optional schema cloning or synthetic data seeding from the primary database into preview databases.
+* **Traffic Splitting & Canaries**:
+  * Weighted routing between Lambda function versions (e.g. 90% traffic to stable, 10% to canary) via CloudFront / Lambda alias weights.
+* **Team & Role-Based Access Control (RBAC)**:
+  * Multi-user organizations, collaborator invites, and audit logs.
+
+---
+
+## 8. Prerequisites & Getting Started
 
 ### Required Development Tools
-* **Go**: `v1.22+` (Install via `brew install go`)
-* **AWS CLI**: Configured with credentials possessing permissions for Lambda, S3, CloudFront, Route 53, and IAM.
-* **PostgreSQL / Aurora**: Local PostgreSQL instance (via Docker or Homebrew) for local testing; Aurora Serverless v2 cluster for AWS deployment.
+* **Go**: `v1.27+` (Managed via `mise`: `mise use go@latest`)
+* **AWS CLI**: Configured for deployment to AWS (or Floci for local development).
+* **Docker / Floci**: For local containerized integration testing.
 * **Git**: System git client.
 
 ### Building the Binaries
