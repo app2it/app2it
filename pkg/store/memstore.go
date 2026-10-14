@@ -13,6 +13,10 @@ import (
 // It follows the same contract as Postgres, which storetest verifies for both.
 type MemStore struct {
 	mu          sync.RWMutex
+	users       map[string]*models.User
+	emailToID   map[string]string
+	tokens      map[string]*models.APIToken // id -> token
+	hashToID    map[string]string
 	projects    map[string]*models.Project
 	slugToID    map[string]string
 	deployments map[string]*models.Deployment
@@ -25,6 +29,10 @@ type MemStore struct {
 // NewMemStore returns a new initialized MemStore.
 func NewMemStore() *MemStore {
 	return &MemStore{
+		users:       make(map[string]*models.User),
+		emailToID:   make(map[string]string),
+		tokens:      make(map[string]*models.APIToken),
+		hashToID:    make(map[string]string),
 		projects:    make(map[string]*models.Project),
 		slugToID:    make(map[string]string),
 		deployments: make(map[string]*models.Deployment),
@@ -35,15 +43,6 @@ func NewMemStore() *MemStore {
 	}
 }
 
-// timestamp defaults zero times to now and truncates to the microsecond
-// precision Postgres stores, so both stores return identical values.
-func timestamp(t time.Time) time.Time {
-	if t.IsZero() {
-		return now()
-	}
-	return t.UTC().Truncate(time.Microsecond)
-}
-
 // requireProject must be called with s.mu held.
 func (s *MemStore) requireProject(id string) error {
 	if _, ok := s.projects[id]; !ok {
@@ -52,9 +51,141 @@ func (s *MemStore) requireProject(id string) error {
 	return nil
 }
 
+func (s *MemStore) CreateUser(_ context.Context, u *models.User) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.users[u.ID]; exists {
+		return ErrAlreadyExists
+	}
+	if _, exists := s.emailToID[u.Email]; exists {
+		return ErrAlreadyExists
+	}
+	uCopy := *u
+	uCopy.CreatedAt = timestamp(u.CreatedAt)
+	s.users[u.ID] = &uCopy
+	s.emailToID[u.Email] = u.ID
+	return nil
+}
+
+func (s *MemStore) GetUserByID(_ context.Context, id string) (*models.User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	u, exists := s.users[id]
+	if !exists {
+		return nil, ErrNotFound
+	}
+	uCopy := *u
+	return &uCopy, nil
+}
+
+func (s *MemStore) GetUserByEmail(_ context.Context, email string) (*models.User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	id, exists := s.emailToID[email]
+	if !exists {
+		return nil, ErrNotFound
+	}
+	uCopy := *s.users[id]
+	return &uCopy, nil
+}
+
+func (s *MemStore) CountUsers(_ context.Context) (int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.users), nil
+}
+
+func (s *MemStore) CreateAPIToken(_ context.Context, t *models.APIToken) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.users[t.UserID]; !exists {
+		return ErrNotFound
+	}
+	if _, exists := s.tokens[t.ID]; exists {
+		return ErrAlreadyExists
+	}
+	if _, exists := s.hashToID[t.TokenHash]; exists {
+		return ErrAlreadyExists
+	}
+	tCopy := *t
+	tCopy.CreatedAt = timestamp(t.CreatedAt)
+	s.tokens[t.ID] = &tCopy
+	s.hashToID[t.TokenHash] = t.ID
+	return nil
+}
+
+func (s *MemStore) GetAPITokenByHash(_ context.Context, hash string) (*models.APIToken, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	id, exists := s.hashToID[hash]
+	if !exists {
+		return nil, ErrNotFound
+	}
+	tCopy := *s.tokens[id]
+	return &tCopy, nil
+}
+
+// ListAPITokensByUser returns the user's tokens oldest first.
+func (s *MemStore) ListAPITokensByUser(_ context.Context, userID string) ([]*models.APIToken, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var list []*models.APIToken
+	for _, t := range s.tokens {
+		if t.UserID == userID {
+			tCopy := *t
+			list = append(list, &tCopy)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if !list[i].CreatedAt.Equal(list[j].CreatedAt) {
+			return list[i].CreatedAt.Before(list[j].CreatedAt)
+		}
+		return list[i].ID < list[j].ID
+	})
+	return list, nil
+}
+
+func (s *MemStore) TouchAPIToken(_ context.Context, id string, usedAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	t, exists := s.tokens[id]
+	if !exists {
+		return ErrNotFound
+	}
+	used := timestamp(usedAt)
+	t.LastUsedAt = &used
+	return nil
+}
+
+func (s *MemStore) DeleteAPIToken(_ context.Context, userID, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	t, exists := s.tokens[id]
+	if !exists || t.UserID != userID {
+		return ErrNotFound
+	}
+	delete(s.hashToID, t.TokenHash)
+	delete(s.tokens, id)
+	return nil
+}
+
 func (s *MemStore) CreateProject(_ context.Context, p *models.Project) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if p.OwnerID != "" {
+		if _, exists := s.users[p.OwnerID]; !exists {
+			return ErrNotFound
+		}
+	}
 
 	if _, exists := s.slugToID[p.Slug]; exists {
 		return ErrAlreadyExists
@@ -98,13 +229,24 @@ func (s *MemStore) GetProjectBySlug(_ context.Context, slug string) (*models.Pro
 
 // ListProjects returns projects oldest first.
 func (s *MemStore) ListProjects(_ context.Context) ([]*models.Project, error) {
+	return s.listProjects(func(*models.Project) bool { return true }), nil
+}
+
+// ListProjectsByOwner returns the owner's projects oldest first.
+func (s *MemStore) ListProjectsByOwner(_ context.Context, ownerID string) ([]*models.Project, error) {
+	return s.listProjects(func(p *models.Project) bool { return p.OwnerID == ownerID }), nil
+}
+
+func (s *MemStore) listProjects(keep func(*models.Project) bool) []*models.Project {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	list := make([]*models.Project, 0, len(s.projects))
 	for _, p := range s.projects {
-		pCopy := *p
-		list = append(list, &pCopy)
+		if keep(p) {
+			pCopy := *p
+			list = append(list, &pCopy)
+		}
 	}
 	sort.Slice(list, func(i, j int) bool {
 		if !list[i].CreatedAt.Equal(list[j].CreatedAt) {
@@ -112,7 +254,7 @@ func (s *MemStore) ListProjects(_ context.Context) ([]*models.Project, error) {
 		}
 		return list[i].ID < list[j].ID
 	})
-	return list, nil
+	return list
 }
 
 func (s *MemStore) UpdateProject(_ context.Context, p *models.Project) error {
@@ -122,6 +264,11 @@ func (s *MemStore) UpdateProject(_ context.Context, p *models.Project) error {
 	existing, exists := s.projects[p.ID]
 	if !exists {
 		return ErrNotFound
+	}
+	if p.OwnerID != "" {
+		if _, exists := s.users[p.OwnerID]; !exists {
+			return ErrNotFound
+		}
 	}
 	if p.Slug != existing.Slug {
 		if _, taken := s.slugToID[p.Slug]; taken {

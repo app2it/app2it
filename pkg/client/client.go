@@ -20,6 +20,8 @@ import (
 type Client struct {
 	// BaseURL is the control plane origin, e.g. http://localhost:4000.
 	BaseURL string
+	// Token is the user's API token, sent as a bearer credential.
+	Token string
 	// HTTP defaults to an http.Client with a 30 second timeout.
 	HTTP *http.Client
 }
@@ -39,12 +41,37 @@ func (c *Client) Deploy(ctx context.Context, slug, ref string) (*models.Deployme
 	return &dep, nil
 }
 
+// Me returns the authenticated user.
+func (c *Client) Me(ctx context.Context) (*models.User, error) {
+	var u models.User
+	if err := c.do(ctx, http.MethodGet, "/api/me", nil, &u); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// CreateUser creates a user (admin only) and returns their first token.
+func (c *Client) CreateUser(ctx context.Context, req models.CreateUserRequest) (*models.CreateUserResponse, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	var res models.CreateUserResponse
+	if err := c.do(ctx, http.MethodPost, "/api/admin/users", body, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body []byte, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.BaseURL, "/")+path, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
 	client := c.HTTP
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}

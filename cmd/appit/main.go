@@ -22,10 +22,11 @@ func main() {
 		fmt.Println("Initializing appit project in current directory...")
 		// Will wire to control plane in Phase 2/8
 	case "deploy":
-		if err := runDeploy(os.Args[2:]); err != nil {
-			fmt.Fprintf(os.Stderr, "appit deploy: %v\n", err)
-			os.Exit(1)
-		}
+		exitOnError("deploy", runDeploy(os.Args[2:]))
+	case "login":
+		exitOnError("login", runLogin(os.Args[2:]))
+	case "admin":
+		exitOnError("admin", runAdmin(os.Args[2:]))
 	case "logs":
 		fmt.Println("Streaming real-time logs...")
 		// Will wire in Phase 7
@@ -41,6 +42,13 @@ func main() {
 	}
 }
 
+func exitOnError(command string, err error) {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "appit %s: %v\n", command, err)
+		os.Exit(1)
+	}
+}
+
 func printHelp() {
 	fmt.Printf(`appit — Serverless PaaS on AWS Lambda Web Functions (v%s)
 
@@ -48,10 +56,12 @@ Usage:
   appit <command> [options]
 
 Available Commands:
+  login       Save an API token for this machine (--token, or paste when prompted)
   init        Initialize current directory as an appit project and configure git remote
   deploy      Deploy a pushed branch or commit (use a commit SHA to roll back)
   logs        Stream real-time build and application logs (-f to follow)
   db          Inspect or manage provisioned Aurora Serverless v2 database
+  admin       Admin tasks: create-user --email <email> [--name] [--admin]
   version     Show appit CLI version
   help        Help about any command
 

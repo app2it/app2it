@@ -76,17 +76,90 @@ func (s *Postgres) execOne(ctx context.Context, sql string, args ...any) error {
 	return nil
 }
 
-// now matches the microsecond precision of TIMESTAMPTZ so values read back
-// compare equal to the ones written.
-func now() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
+// Users
+
+func scanUser(row pgx.Row) (*models.User, error) {
+	var u models.User
+	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.CreatedAt); err != nil {
+		return nil, mapErr(err)
+	}
+	u.CreatedAt = u.CreatedAt.UTC()
+	return &u, nil
+}
+
+func (s *Postgres) CreateUser(ctx context.Context, u *models.User) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO users (id, email, name, is_admin, created_at)
+		VALUES ($1, $2, $3, $4, $5)`, u.ID, u.Email, u.Name, u.IsAdmin, timestamp(u.CreatedAt))
+	return mapErr(err)
+}
+
+func (s *Postgres) GetUserByID(ctx context.Context, id string) (*models.User, error) {
+	return scanUser(s.pool.QueryRow(ctx, `SELECT id, email, name, is_admin, created_at FROM users WHERE id = $1`, id))
+}
+
+func (s *Postgres) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
+	return scanUser(s.pool.QueryRow(ctx, `SELECT id, email, name, is_admin, created_at FROM users WHERE email = $1`, email))
+}
+
+func (s *Postgres) CountUsers(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&n)
+	return n, err
+}
+
+// API tokens
+
+const tokenColumns = `id, user_id, name, prefix, token_hash, created_at, last_used_at`
+
+func scanToken(row pgx.Row) (*models.APIToken, error) {
+	var t models.APIToken
+	if err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.TokenHash, &t.CreatedAt, &t.LastUsedAt); err != nil {
+		return nil, mapErr(err)
+	}
+	t.CreatedAt = t.CreatedAt.UTC()
+	if t.LastUsedAt != nil {
+		used := t.LastUsedAt.UTC()
+		t.LastUsedAt = &used
+	}
+	return &t, nil
+}
+
+func (s *Postgres) CreateAPIToken(ctx context.Context, t *models.APIToken) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO api_tokens (`+tokenColumns+`)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		t.ID, t.UserID, t.Name, t.Prefix, t.TokenHash, timestamp(t.CreatedAt), t.LastUsedAt)
+	return mapErr(err)
+}
+
+func (s *Postgres) GetAPITokenByHash(ctx context.Context, hash string) (*models.APIToken, error) {
+	return scanToken(s.pool.QueryRow(ctx, `SELECT `+tokenColumns+` FROM api_tokens WHERE token_hash = $1`, hash))
+}
+
+func (s *Postgres) ListAPITokensByUser(ctx context.Context, userID string) ([]*models.APIToken, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+tokenColumns+` FROM api_tokens
+		WHERE user_id = $1 ORDER BY created_at, id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, scanToken)
+}
+
+func (s *Postgres) TouchAPIToken(ctx context.Context, id string, usedAt time.Time) error {
+	return s.execOne(ctx, `UPDATE api_tokens SET last_used_at = $2 WHERE id = $1`, id, timestamp(usedAt))
+}
+
+func (s *Postgres) DeleteAPIToken(ctx context.Context, userID, id string) error {
+	return s.execOne(ctx, `DELETE FROM api_tokens WHERE id = $1 AND user_id = $2`, id, userID)
+}
 
 // Projects
 
-const projectColumns = `id, slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at`
+// owner_id is NULL for projects without an owner; the model uses "".
+const projectColumns = `id, COALESCE(owner_id, ''), slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at`
 
 func scanProject(row pgx.Row) (*models.Project, error) {
 	var p models.Project
-	err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.GitRepoPath, &p.DefaultBranch,
+	err := row.Scan(&p.ID, &p.OwnerID, &p.Slug, &p.Name, &p.GitRepoPath, &p.DefaultBranch,
 		&p.DatabaseEnabled, &p.ManualDeploy, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return nil, mapErr(err)
@@ -96,13 +169,11 @@ func scanProject(row pgx.Row) (*models.Project, error) {
 }
 
 func (s *Postgres) CreateProject(ctx context.Context, p *models.Project) error {
-	created := p.CreatedAt.UTC().Truncate(time.Microsecond)
-	if p.CreatedAt.IsZero() {
-		created = now()
-	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO projects (`+projectColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
-		p.ID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, created)
+	created := timestamp(p.CreatedAt)
+	_, err := s.pool.Exec(ctx, `INSERT INTO projects (id, owner_id, slug, name, git_repo_path,
+		default_branch, database_enabled, manual_deploy, created_at, updated_at)
+		VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8, $9, $9)`,
+		p.ID, p.OwnerID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, created)
 	return mapErr(err)
 }
 
@@ -122,11 +193,20 @@ func (s *Postgres) ListProjects(ctx context.Context) ([]*models.Project, error) 
 	return collect(rows, scanProject)
 }
 
+func (s *Postgres) ListProjectsByOwner(ctx context.Context, ownerID string) ([]*models.Project, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+projectColumns+` FROM projects
+		WHERE owner_id = $1 ORDER BY created_at, id`, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, scanProject)
+}
+
 func (s *Postgres) UpdateProject(ctx context.Context, p *models.Project) error {
 	return s.execOne(ctx, `UPDATE projects SET slug = $2, name = $3, git_repo_path = $4,
-		default_branch = $5, database_enabled = $6, manual_deploy = $7, updated_at = $8
-		WHERE id = $1`,
-		p.ID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, now())
+		default_branch = $5, database_enabled = $6, manual_deploy = $7, updated_at = $8,
+		owner_id = NULLIF($9, '') WHERE id = $1`,
+		p.ID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, now(), p.OwnerID)
 }
 
 func (s *Postgres) DeleteProject(ctx context.Context, id string) error {
@@ -154,10 +234,7 @@ func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 }
 
 func (s *Postgres) CreateDeployment(ctx context.Context, d *models.Deployment) error {
-	created := d.CreatedAt.UTC().Truncate(time.Microsecond)
-	if d.CreatedAt.IsZero() {
-		created = now()
-	}
+	created := timestamp(d.CreatedAt)
 	_, err := s.pool.Exec(ctx, `INSERT INTO deployments (`+deploymentColumns+`)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 		d.ID, d.ProjectID, d.CommitSHA, d.Branch, d.Trigger, d.Status, d.BuildLog,
@@ -228,10 +305,7 @@ func (s *Postgres) DeleteEnvVar(ctx context.Context, projectID, key string) erro
 // Database resources
 
 func (s *Postgres) SaveDatabaseResource(ctx context.Context, db *models.DatabaseResource) error {
-	created := db.CreatedAt.UTC().Truncate(time.Microsecond)
-	if db.CreatedAt.IsZero() {
-		created = now()
-	}
+	created := timestamp(db.CreatedAt)
 	_, err := s.pool.Exec(ctx, `INSERT INTO database_resources
 		(project_id, id, engine, host, port, db_name, db_user, connection_url, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)

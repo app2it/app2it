@@ -66,7 +66,26 @@ DATABASE_URL='postgres://postgres:appit@127.0.0.1:5432/appit_control_plane?sslmo
 make run-control-plane
 ```
 
-Migrations in `pkg/store/migrations/` apply automatically on startup. In another terminal:
+Migrations in `pkg/store/migrations/` apply automatically on startup.
+
+### Users and login
+
+Every `/api/` call needs a token. To create the first admin, set a token of your own when starting the control plane. It is used only when the store has no users yet:
+
+```bash
+export APPIT_BOOTSTRAP_ADMIN_EMAIL=you@example.com
+export APPIT_BOOTSTRAP_ADMIN_TOKEN="appit_$(openssl rand -hex 32)"   # keep this; it's the admin's token
+make run-control-plane
+
+appit login --token "$APPIT_BOOTSTRAP_ADMIN_TOKEN"     # saves to <config dir>/appit/credentials.json (0600)
+appit admin create-user --email dev@example.com        # prints the new user's token once
+```
+
+Bootstrap tokens must start with `appit_` and be at least 38 characters long. On macOS the credentials file is `~/Library/Application Support/appit/credentials.json`; on Linux it's `~/.config/appit/credentials.json`.
+
+### Git server
+
+In another terminal:
 
 ```bash
 make run-git-server
@@ -87,7 +106,9 @@ git push appit main
 | `CONTROL_PLANE_URL` | `http://localhost:4000` | git server → control plane |
 | `GIT_SERVER_URL` | `http://localhost:8080` | control plane → git server |
 | `APPIT_INTERNAL_TOKEN` | *(empty: unauthenticated)* | both — shared secret for internal calls |
-| `APPIT_API_URL`, `APPIT_PROJECT` | `http://localhost:4000`, from `appit` remote | CLI |
+| `APPIT_BOOTSTRAP_ADMIN_EMAIL`, `APPIT_BOOTSTRAP_ADMIN_TOKEN` | *(unset)* | control plane — first admin, only when no users exist; set both or neither |
+| `APPIT_API_URL`, `APPIT_TOKEN` | saved by `appit login`, else `http://localhost:4000` | CLI — override the credentials file |
+| `APPIT_PROJECT` | from the `appit` git remote | CLI |
 | `APPIT_CONTAINER_RUNTIME` | auto-detect | tests |
 | `APPIT_TEST_DATABASE_URL` | *(unset: start a container)* | tests |
 

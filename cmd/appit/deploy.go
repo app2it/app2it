@@ -48,7 +48,13 @@ func runDeploy(args []string) error {
 		}
 	}
 
-	api := &client.Client{BaseURL: envOr("APPIT_API_URL", "http://localhost:4000")}
+	api, err := client.Resolve("")
+	if err != nil {
+		return err
+	}
+	if api.Token == "" {
+		return fmt.Errorf("not logged in; run `appit login`")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	dep, err := api.Deploy(ctx, slug, ref)
@@ -86,11 +92,4 @@ func looksLikeSHA(s string) bool {
 		}
 	}
 	return true
-}
-
-func envOr(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
 }

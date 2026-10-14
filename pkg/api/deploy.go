@@ -2,12 +2,11 @@ package api
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
 
+	"github.com/appit-platform/appit/internal/ids"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -27,7 +26,7 @@ type CommitResolver interface {
 // push or manual, goes through here so deployments are created consistently.
 func queueDeployment(ctx context.Context, st store.Store, p *models.Project, sha, branch string, trigger models.DeploymentTrigger) (*models.Deployment, error) {
 	dep := &models.Deployment{
-		ID:        newID("dep"),
+		ID:        ids.New("dep"),
 		ProjectID: p.ID,
 		CommitSHA: sha,
 		Branch:    branch,
@@ -53,13 +52,4 @@ func shortSHA(sha string) string {
 		return sha[:7]
 	}
 	return sha
-}
-
-// newID returns a random identifier such as "dep_1f2e3d4c5b6a7980".
-func newID(prefix string) string {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		panic(fmt.Sprintf("crypto/rand failed: %v", err))
-	}
-	return prefix + "_" + hex.EncodeToString(b)
 }

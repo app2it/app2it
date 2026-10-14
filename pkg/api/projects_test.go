@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -33,13 +34,47 @@ func (f *fakeResolver) ResolveCommit(_ context.Context, slug, rev string) (*mode
 	return nil, ErrCommitNotFound
 }
 
+// apiFixture is the public API with an owner, a second user, and an admin.
+type apiFixture struct {
+	h                        http.Handler
+	st                       *store.MemStore
+	owner, other, adminToken string
+}
+
 func newProjectAPI(t *testing.T, resolver CommitResolver) (http.Handler, *store.MemStore) {
 	t.Helper()
+	f := newFixture(t, resolver)
+	return withToken(f.h, f.owner), f.st
+}
+
+func newFixture(t *testing.T, resolver CommitResolver) *apiFixture {
+	t.Helper()
+	ctx := context.Background()
 	st := store.NewMemStore()
-	if err := st.CreateProject(context.Background(), &models.Project{ID: "prj_1", Slug: "demo", DefaultBranch: "main", ManualDeploy: true}); err != nil {
+	owner, ownerTok, err := auth.CreateUser(ctx, st, "owner@example.com", "Owner", false)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return NewHandler(st, resolver), st
+	_, otherTok, err := auth.CreateUser(ctx, st, "other@example.com", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, adminTok, err := auth.CreateUser(ctx, st, "admin@example.com", "Admin", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateProject(ctx, &models.Project{ID: "prj_1", OwnerID: owner.ID, Slug: "demo", DefaultBranch: "main", ManualDeploy: true}); err != nil {
+		t.Fatal(err)
+	}
+	return &apiFixture{h: NewHandler(st, resolver), st: st, owner: ownerTok, other: otherTok, adminToken: adminTok}
+}
+
+// withToken wraps h so every request carries token as a bearer credential.
+func withToken(h http.Handler, token string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+token)
+		h.ServeHTTP(w, r)
+	})
 }
 
 func do(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
@@ -138,5 +173,49 @@ func TestUpdateProjectTogglesManualDeploy(t *testing.T) {
 
 	if rec := do(h, http.MethodPatch, "/api/projects/ghost", `{}`); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown project status = %d, want 404", rec.Code)
+	}
+}
+
+func TestProjectRoutesRequireAccess(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+
+	// Unauthenticated and invalid tokens are rejected before routing.
+	rec := do(f.h, http.MethodPost, "/api/projects/demo/deployments", "")
+	if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") == "" {
+		t.Fatalf("no token: status %d, WWW-Authenticate %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
+	}
+	if rec := do(withToken(f.h, "appit_bogus"), http.MethodPost, "/api/projects/demo/deployments", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("bogus token: status %d", rec.Code)
+	}
+
+	// Another user's project looks like it does not exist.
+	for _, req := range []struct{ method, path, body string }{
+		{http.MethodPost, "/api/projects/demo/deployments", ""},
+		{http.MethodPatch, "/api/projects/demo", `{"manual_deploy":false}`},
+	} {
+		if rec := do(withToken(f.h, f.other), req.method, req.path, req.body); rec.Code != http.StatusNotFound {
+			t.Errorf("non-owner %s %s: status %d, want 404", req.method, req.path, rec.Code)
+		}
+	}
+	if deps, _ := f.st.ListDeploymentsByProject(context.Background(), "prj_1"); len(deps) != 0 {
+		t.Fatalf("non-owner created deployments: %+v", deps)
+	}
+
+	// Admins can manage any project.
+	if rec := do(withToken(f.h, f.adminToken), http.MethodPost, "/api/projects/demo/deployments", ""); rec.Code != http.StatusAccepted {
+		t.Fatalf("admin deploy: status %d: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestOwnerlessProjectsAreAdminOnly(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	if err := f.st.CreateProject(context.Background(), &models.Project{ID: "prj_old", Slug: "legacy", DefaultBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := do(withToken(f.h, f.owner), http.MethodPost, "/api/projects/legacy/deployments", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("regular user on ownerless project: status %d, want 404", rec.Code)
+	}
+	if rec := do(withToken(f.h, f.adminToken), http.MethodPost, "/api/projects/legacy/deployments", ""); rec.Code != http.StatusAccepted {
+		t.Errorf("admin on ownerless project: status %d, want 202", rec.Code)
 	}
 }

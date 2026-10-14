@@ -23,6 +23,10 @@ type Config struct {
 	// Shared secret for internal service-to-service calls (empty disables the check)
 	InternalAPIToken string
 
+	// First admin, created on startup only when no users exist
+	BootstrapAdminEmail string
+	BootstrapAdminToken string
+
 	// State Database (for appit control plane metadata)
 	StoreDriver string // "memory" or "postgres"
 	DatabaseURL string
@@ -52,6 +56,8 @@ func Load() *Config {
 		GitReposRoot:             getEnv("GIT_REPOS_ROOT", "./data/repos"),
 		ControlPlaneURL:          getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
 		GitServerURL:             getEnv("GIT_SERVER_URL", "http://localhost:8080"),
+		BootstrapAdminEmail:      getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
+		BootstrapAdminToken:      getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),
 		InternalAPIToken:         getEnv("APPIT_INTERNAL_TOKEN", ""),
 		StoreDriver:              getEnv("STORE_DRIVER", "memory"),
 		DatabaseURL:              getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),

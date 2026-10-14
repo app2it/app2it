@@ -18,9 +18,31 @@ func (s DeploymentStatus) Terminal() bool {
 	return s == StatusReady || s == StatusFailed
 }
 
+// User is a developer account. Admins can manage users and access every project.
+type User struct {
+	ID        string    `json:"id" db:"id"`
+	Email     string    `json:"email" db:"email"`
+	Name      string    `json:"name" db:"name"`
+	IsAdmin   bool      `json:"is_admin" db:"is_admin"`
+	CreatedAt time.Time `json:"created_at" db:"created_at"`
+}
+
+// APIToken is a personal access token. Only the SHA-256 hash of the token is
+// stored; Prefix identifies it in listings.
+type APIToken struct {
+	ID         string     `json:"id" db:"id"`
+	UserID     string     `json:"user_id" db:"user_id"`
+	Name       string     `json:"name" db:"name"`
+	Prefix     string     `json:"prefix" db:"prefix"`
+	TokenHash  string     `json:"-" db:"token_hash"`
+	CreatedAt  time.Time  `json:"created_at" db:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty" db:"last_used_at"`
+}
+
 // Project represents an application registered on the appit PaaS.
 type Project struct {
 	ID              string `json:"id" db:"id"`
+	OwnerID         string `json:"owner_id" db:"owner_id"` // empty for projects created before auth
 	Slug            string `json:"slug" db:"slug"`
 	Name            string `json:"name" db:"name"`
 	GitRepoPath     string `json:"git_repo_path" db:"git_repo_path"`
@@ -128,6 +150,30 @@ type DeployRequest struct {
 	// Ref is a branch name or full commit SHA. Empty means the tip of the
 	// project's default branch.
 	Ref string `json:"ref,omitempty"`
+}
+
+// CreateUserRequest is the body of POST /api/admin/users.
+type CreateUserRequest struct {
+	Email string `json:"email"`
+	Name  string `json:"name,omitempty"`
+	Admin bool   `json:"admin,omitempty"`
+}
+
+// CreateUserResponse returns the new user and their first token, shown once.
+type CreateUserResponse struct {
+	User  User   `json:"user"`
+	Token string `json:"token"`
+}
+
+// CreateTokenRequest is the body of POST /api/tokens.
+type CreateTokenRequest struct {
+	Name string `json:"name"`
+}
+
+// CreateTokenResponse returns a new token's plaintext, shown once.
+type CreateTokenResponse struct {
+	Token    string   `json:"token"`
+	APIToken APIToken `json:"api_token"`
 }
 
 // AppitManifest models the optional `appit.toml` project manifest file.

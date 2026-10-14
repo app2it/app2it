@@ -29,6 +29,9 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"DatabaseResource", testDatabaseResource},
 		{"DomainMappings", testDomainMappings},
 		{"ConcurrentWrites", testConcurrentWrites},
+		{"Users", testUsers},
+		{"APITokens", testAPITokens},
+		{"ProjectOwnership", testProjectOwnership},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -436,4 +439,130 @@ func testConcurrentWrites(t *testing.T, s store.Store) {
 	if losers != n-1 {
 		t.Errorf("expected exactly one project to claim the slug, got %d losers of %d", losers, n)
 	}
+}
+
+func mustCreateUser(t *testing.T, s store.Store, id, email string) *models.User {
+	t.Helper()
+	u := &models.User{ID: id, Email: email, Name: "User " + id}
+	if err := s.CreateUser(ctx, u); err != nil {
+		t.Fatalf("create user %s: %v", id, err)
+	}
+	return u
+}
+
+func testUsers(t *testing.T, s store.Store) {
+	if n, err := s.CountUsers(ctx); err != nil || n != 0 {
+		t.Fatalf("empty store: count = %d, %v", n, err)
+	}
+	u := &models.User{ID: "usr_1", Email: "ada@example.com", Name: "Ada", IsAdmin: true, CreatedAt: base}
+	if err := s.CreateUser(ctx, u); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	wantErr(t, s.CreateUser(ctx, &models.User{ID: "usr_2", Email: "ada@example.com"}), store.ErrAlreadyExists, "duplicate email")
+	wantErr(t, s.CreateUser(ctx, &models.User{ID: "usr_1", Email: "other@example.com"}), store.ErrAlreadyExists, "duplicate id")
+
+	got, err := s.GetUserByID(ctx, "usr_1")
+	if err != nil || *got != *u {
+		t.Fatalf("get by id:\n got %+v (%v)\nwant %+v", got, err, *u)
+	}
+	byEmail, err := s.GetUserByEmail(ctx, "ada@example.com")
+	if err != nil || byEmail.ID != "usr_1" {
+		t.Fatalf("get by email: %+v, %v", byEmail, err)
+	}
+	_, err = s.GetUserByID(ctx, "nope")
+	wantErr(t, err, store.ErrNotFound, "missing id")
+	_, err = s.GetUserByEmail(ctx, "nope@example.com")
+	wantErr(t, err, store.ErrNotFound, "missing email")
+
+	mustCreateUser(t, s, "usr_2", "bob@example.com")
+	if n, _ := s.CountUsers(ctx); n != 2 {
+		t.Fatalf("count = %d, want 2", n)
+	}
+}
+
+func testAPITokens(t *testing.T, s store.Store) {
+	mustCreateUser(t, s, "usr_1", "ada@example.com")
+	mustCreateUser(t, s, "usr_2", "bob@example.com")
+
+	tok := &models.APIToken{ID: "tok_1", UserID: "usr_1", Name: "laptop", Prefix: "appit_ABCDEF", TokenHash: "hash1", CreatedAt: base}
+	if err := s.CreateAPIToken(ctx, tok); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	wantErr(t, s.CreateAPIToken(ctx, &models.APIToken{ID: "tok_2", UserID: "usr_1", TokenHash: "hash1"}), store.ErrAlreadyExists, "duplicate hash")
+	wantErr(t, s.CreateAPIToken(ctx, &models.APIToken{ID: "tok_1", UserID: "usr_1", TokenHash: "hashX"}), store.ErrAlreadyExists, "duplicate id")
+	wantErr(t, s.CreateAPIToken(ctx, &models.APIToken{ID: "tok_3", UserID: "ghost", TokenHash: "hash3"}), store.ErrNotFound, "unknown user")
+
+	got, err := s.GetAPITokenByHash(ctx, "hash1")
+	if err != nil || *got != *tok {
+		t.Fatalf("get by hash:\n got %+v (%v)\nwant %+v", got, err, *tok)
+	}
+	_, err = s.GetAPITokenByHash(ctx, "nope")
+	wantErr(t, err, store.ErrNotFound, "missing hash")
+
+	used := base.Add(time.Hour)
+	if err := s.TouchAPIToken(ctx, "tok_1", used); err != nil {
+		t.Fatalf("touch: %v", err)
+	}
+	got, _ = s.GetAPITokenByHash(ctx, "hash1")
+	if got.LastUsedAt == nil || !got.LastUsedAt.Equal(used) {
+		t.Fatalf("LastUsedAt = %v, want %v", got.LastUsedAt, used)
+	}
+	wantErr(t, s.TouchAPIToken(ctx, "nope", used), store.ErrNotFound, "touch missing")
+
+	if err := s.CreateAPIToken(ctx, &models.APIToken{ID: "tok_4", UserID: "usr_1", TokenHash: "hash4", CreatedAt: base.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateAPIToken(ctx, &models.APIToken{ID: "tok_5", UserID: "usr_2", TokenHash: "hash5"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListAPITokensByUser(ctx, "usr_1")
+	if err != nil || len(list) != 2 || list[0].ID != "tok_1" || list[1].ID != "tok_4" {
+		t.Fatalf("list should be the user's tokens oldest first: %+v, %v", list, err)
+	}
+
+	// Users can only delete their own tokens.
+	wantErr(t, s.DeleteAPIToken(ctx, "usr_2", "tok_1"), store.ErrNotFound, "delete another user's token")
+	if err := s.DeleteAPIToken(ctx, "usr_1", "tok_1"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	_, err = s.GetAPITokenByHash(ctx, "hash1")
+	wantErr(t, err, store.ErrNotFound, "deleted token")
+	wantErr(t, s.DeleteAPIToken(ctx, "usr_1", "tok_1"), store.ErrNotFound, "delete twice")
+}
+
+func testProjectOwnership(t *testing.T, s store.Store) {
+	mustCreateUser(t, s, "usr_1", "ada@example.com")
+	mustCreateUser(t, s, "usr_2", "bob@example.com")
+	for i, p := range []*models.Project{
+		{ID: "proj_a", Slug: "a", OwnerID: "usr_1"},
+		{ID: "proj_b", Slug: "b", OwnerID: "usr_2"},
+		{ID: "proj_c", Slug: "c", OwnerID: "usr_1"},
+		{ID: "proj_d", Slug: "d"}, // created before auth: no owner
+	} {
+		p.CreatedAt = base.Add(time.Duration(i) * time.Minute)
+		if err := s.CreateProject(ctx, p); err != nil {
+			t.Fatalf("create %s: %v", p.ID, err)
+		}
+	}
+	wantErr(t, s.CreateProject(ctx, &models.Project{ID: "proj_x", Slug: "x", OwnerID: "ghost"}), store.ErrNotFound, "unknown owner")
+
+	list, err := s.ListProjectsByOwner(ctx, "usr_1")
+	if err != nil || len(list) != 2 || list[0].ID != "proj_a" || list[1].ID != "proj_c" {
+		t.Fatalf("usr_1 projects: %+v, %v", list, err)
+	}
+	if d, _ := s.GetProjectByID(ctx, "proj_d"); d.OwnerID != "" {
+		t.Fatalf("ownerless project OwnerID = %q", d.OwnerID)
+	}
+
+	// Ownership can be assigned and transferred.
+	d, _ := s.GetProjectByID(ctx, "proj_d")
+	d.OwnerID = "usr_2"
+	if err := s.UpdateProject(ctx, d); err != nil {
+		t.Fatalf("assign owner: %v", err)
+	}
+	if list, _ := s.ListProjectsByOwner(ctx, "usr_2"); len(list) != 2 {
+		t.Fatalf("usr_2 should own 2 projects, got %+v", list)
+	}
+	d.OwnerID = "ghost"
+	wantErr(t, s.UpdateProject(ctx, d), store.ErrNotFound, "assign unknown owner")
 }

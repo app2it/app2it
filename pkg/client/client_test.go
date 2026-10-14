@@ -45,3 +45,20 @@ func TestDeployReturnsAPIError(t *testing.T) {
 		t.Fatalf("err = %v, want API error message", err)
 	}
 }
+
+func TestClientSendsBearerToken(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+		_ = json.NewEncoder(w).Encode(models.User{Email: "ada@example.com"})
+	}))
+	defer srv.Close()
+
+	u, err := (&Client{BaseURL: srv.URL, Token: "appit_secret"}).Me(context.Background())
+	if err != nil || u.Email != "ada@example.com" {
+		t.Fatalf("Me: %+v, %v", u, err)
+	}
+	if got != "Bearer appit_secret" {
+		t.Fatalf("Authorization = %q", got)
+	}
+}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/appit-platform/appit/internal/config"
 	"github.com/appit-platform/appit/pkg/api"
+	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/gitengine"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -36,6 +37,18 @@ func main() {
 	log.Printf("[appit-control-plane] Using %s store", cfg.StoreDriver)
 	if cfg.StoreDriver == "memory" {
 		log.Printf("[appit-control-plane] WARNING: memory store loses all state on restart")
+	}
+
+	bootCtx, cancelBoot := context.WithTimeout(context.Background(), 10*time.Second)
+	created, err := auth.Bootstrap(bootCtx, st, cfg.BootstrapAdminEmail, cfg.BootstrapAdminToken)
+	cancelBoot()
+	switch {
+	case err != nil:
+		log.Fatalf("[appit-control-plane] Bootstrap admin: %v", err)
+	case created:
+		log.Printf("[appit-control-plane] Created bootstrap admin %s", cfg.BootstrapAdminEmail)
+	case cfg.BootstrapAdminEmail != "":
+		log.Printf("[appit-control-plane] Users already exist; ignoring APPIT_BOOTSTRAP_ADMIN_* settings")
 	}
 
 	mux := http.NewServeMux()

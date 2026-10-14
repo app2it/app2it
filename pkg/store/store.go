@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/appit-platform/appit/pkg/models"
 )
@@ -14,11 +15,25 @@ var (
 
 // Store defines the persistent storage operations required by the appit control plane.
 type Store interface {
+	// Users
+	CreateUser(ctx context.Context, u *models.User) error // ErrAlreadyExists on duplicate ID or email
+	GetUserByID(ctx context.Context, id string) (*models.User, error)
+	GetUserByEmail(ctx context.Context, email string) (*models.User, error)
+	CountUsers(ctx context.Context) (int, error)
+
+	// API tokens
+	CreateAPIToken(ctx context.Context, t *models.APIToken) error // ErrNotFound if the user does not exist
+	GetAPITokenByHash(ctx context.Context, hash string) (*models.APIToken, error)
+	ListAPITokensByUser(ctx context.Context, userID string) ([]*models.APIToken, error) // oldest first
+	TouchAPIToken(ctx context.Context, id string, usedAt time.Time) error
+	DeleteAPIToken(ctx context.Context, userID, id string) error // ErrNotFound unless the token belongs to userID
+
 	// Projects
 	CreateProject(ctx context.Context, p *models.Project) error
 	GetProjectByID(ctx context.Context, id string) (*models.Project, error)
 	GetProjectBySlug(ctx context.Context, slug string) (*models.Project, error)
 	ListProjects(ctx context.Context) ([]*models.Project, error)
+	ListProjectsByOwner(ctx context.Context, ownerID string) ([]*models.Project, error) // oldest first
 	UpdateProject(ctx context.Context, p *models.Project) error
 	DeleteProject(ctx context.Context, id string) error
 
@@ -47,4 +62,17 @@ type Store interface {
 
 	// Close cleanly terminates connections
 	Close() error
+}
+
+// now matches the microsecond precision of Postgres TIMESTAMPTZ so values read
+// back compare equal to the ones written, in every Store.
+func now() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
+
+// timestamp defaults a zero time to now and normalizes others to UTC
+// microseconds.
+func timestamp(t time.Time) time.Time {
+	if t.IsZero() {
+		return now()
+	}
+	return t.UTC().Truncate(time.Microsecond)
 }

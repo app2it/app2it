@@ -23,13 +23,19 @@ type ProjectSettings struct {
 	ManualDeploy *bool `json:"manual_deploy,omitempty"`
 }
 
-// NewHandler returns the developer-facing API used by the appit CLI.
+// NewHandler returns the developer-facing API used by the appit CLI. Every
+// route requires a bearer token.
 func NewHandler(st store.Store, commits CommitResolver) http.Handler {
 	h := &handler{store: st, commits: commits}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/me", h.me)
+	mux.HandleFunc("POST /api/tokens", h.createToken)
+	mux.HandleFunc("GET /api/tokens", h.listTokens)
+	mux.HandleFunc("DELETE /api/tokens/{id}", h.deleteToken)
+	mux.HandleFunc("POST /api/admin/users", h.createUser)
 	mux.HandleFunc("PATCH /api/projects/{slug}", h.updateProject)
 	mux.HandleFunc("POST /api/projects/{slug}/deployments", h.createDeployment)
-	return mux
+	return RequireUser(st, mux)
 }
 
 type handler struct {
@@ -38,10 +44,14 @@ type handler struct {
 }
 
 // project loads the project named in the URL, writing an error response and
-// returning nil when it cannot.
+// returning nil when it cannot. Projects the caller may not access are
+// reported as not found, so other users' slugs are not revealed.
 func (h *handler) project(w http.ResponseWriter, r *http.Request) *models.Project {
 	slug := r.PathValue("slug")
 	p, err := h.store.GetProjectBySlug(r.Context(), slug)
+	if err == nil && !canAccess(CurrentUser(r.Context()), p) {
+		err = store.ErrNotFound
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("project %q not found", slug)})
 		return nil

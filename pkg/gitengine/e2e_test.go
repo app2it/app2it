@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/appit-platform/appit/pkg/api"
+	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/gitengine"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
@@ -73,7 +74,11 @@ func TestManualDeployAndRollbackEndToEnd(t *testing.T) {
 	const token = "internal-secret"
 
 	st := store.NewMemStore()
-	if err := st.CreateProject(ctx, &models.Project{ID: "prj_1", Slug: "demo", DefaultBranch: "main", ManualDeploy: true}); err != nil {
+	owner, ownerToken, err := auth.CreateUser(ctx, st, "owner@example.com", "Owner", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateProject(ctx, &models.Project{ID: "prj_1", OwnerID: owner.ID, Slug: "demo", DefaultBranch: "main", ManualDeploy: true}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -114,7 +119,9 @@ func TestManualDeployAndRollbackEndToEnd(t *testing.T) {
 
 	deploy := func(body string) (int, models.Deployment) {
 		t.Helper()
-		resp, err := http.Post(cpServer.URL+"/api/projects/demo/deployments", "application/json", strings.NewReader(body))
+		req, _ := http.NewRequest(http.MethodPost, cpServer.URL+"/api/projects/demo/deployments", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+ownerToken)
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
