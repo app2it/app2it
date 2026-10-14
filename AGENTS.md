@@ -1,0 +1,92 @@
+# AGENTS.md — AI Agent Guidelines for `appit`
+
+Welcome, AI Agent! This document outlines the architecture, toolchains, operational guidelines, and conventions for working on the **`appit`** codebase.
+
+---
+
+## 1. Project Overview & Core Mission
+
+`appit` is a developer-first Platform-as-a-Service (PaaS) written in **Go**, designed to run full-stack web applications on top of **AWS Lambda Web Functions** and **Amazon Aurora Serverless v2 PostgreSQL** (with Amazon RDS Proxy).
+
+* **Core MVP (V1 Scope)**:
+  * Single/main branch deployments (`git push appit main` or `appit deploy`).
+  * Persistent per-project database lifecycle (databases are **opt-in** and provisioned **once per project**, never recreated per deployment).
+  * Direct port-listening serverless compute on AWS Lambda Web Functions.
+  * Wildcard subdomain routing (`*.appit.dev`) via CloudFront and Route 53.
+  * Real-time build and application log streaming over Server-Sent Events (SSE).
+  * Developer CLI (`appit init`, `appit deploy`, `appit logs -f`, `appit env`, `appit db`).
+* **V2 (Future / Out of Scope for MVP)**:
+  * PR preview environments, ephemeral branch databases, database cloning/branching, canary traffic splitting.
+
+---
+
+## 2. Environment & Toolchains
+
+* **Language**: Go `v1.27.2+`
+* **Version Manager**: [`mise`](https://mise.jdx.dev/). Go is configured in `.mise.toml`.
+  * If running commands via shell, `go` is available directly. If invoking within restricted environments, prepend `mise exec --`.
+* **Testing & Local Cloud Emulation**: **[Floci](https://floci.io/)** (emulates AWS on `http://localhost:4566` with real containerized PostgreSQL instances).
+* **Key Dependencies**:
+  * Git: `github.com/go-git/go-git/v5` + `golang.org/x/crypto/ssh`
+  * AWS: `github.com/aws/aws-sdk-go-v2`
+  * PostgreSQL: `github.com/jackc/pgx/v5`
+  * HTTP Routing: `github.com/go-chi/chi/v5`
+  * CLI & TUI: `github.com/spf13/cobra` + `github.com/charmbracelet/bubbletea`
+
+---
+
+## 3. Repository Architecture & Layout
+
+```
+appit/
+├── cmd/
+│   ├── appit/                 # Developer CLI binary
+│   ├── control-plane/         # Central orchestration API daemon
+│   └── git-server/            # Git Smart HTTP & SSH daemon
+├── pkg/
+│   ├── models/                # Core domain entities (Project, Deployment, etc.)
+│   ├── store/                 # State persistence (Store interface, MemStore, Postgres)
+│   ├── gitengine/             # Bare repository management & go-git integration
+│   ├── builder/               # Build sandbox, stack detection, zip packaging, S3 upload
+│   ├── deployer/              # AWS Lambda Web Functions lifecycle client
+│   ├── dbprov/                # Aurora Serverless v2 & RDS Proxy tenant provisioner
+│   ├── router/                # CloudFront, Route 53, and ACM management
+│   ├── logger/                # CloudWatch subscription ingestion & SSE log broker
+│   └── api/                   # HTTP REST handlers & middleware
+├── internal/
+│   ├── config/                # Environment variables & configuration parsing
+│   └── testutil/              # Test helpers, mocks, and fixture loaders
+├── Makefile                   # Automation for build and test workflows
+├── IMPLEMENTATION_PLAN.md      # Detailed multi-phase blueprint
+├── SESSION_HANDOFF.md         # Current status & handoff instructions
+└── AGENTS.md                  # This file
+```
+
+---
+
+## 4. Engineering Standards & Rules for AI Agents
+
+1. **Idiomatic Go Conventions**:
+   * Keep package names short, concise, and focused.
+   * `cmd/` entrypoints should remain thin: parse config, wire dependencies, handle OS signals, and start servers.
+   * Business logic belongs in `pkg/`.
+   * Wrap errors with context using `fmt.Errorf("...: %w", err)`.
+2. **Concurrency & Thread Safety**:
+   * Always guard shared state with `sync.RWMutex` or use channels.
+   * Test all concurrent code with Go's race detector: `go test -race ./...`.
+   * Daemons must implement graceful shutdown using `context.WithTimeout` and `os/signal`.
+3. **Database Rules**:
+   * **Never** write logic that recreates databases per deployment. Databases belong to the **Project**, not the commit.
+   * Always route tenant database connections through the **Amazon RDS Proxy** endpoint.
+4. **Verification Requirement**:
+   * **Never declare a task or phase complete without running the tests.**
+   * Run `make test` and `make build` to verify clean compilation and zero test failures before responding to the user.
+
+---
+
+## 5. Roadmap Status & Where to Resume
+
+* **Phase 1 (Scaffolding & Store)**: **DONE** (Models, Config, Store interface, MemStore, CLI/Daemon mains).
+* **Phase 2 (Git Server & Hook Engine)**: **NEXT UP**.
+  * Location: `pkg/gitengine/` and `cmd/git-server/main.go`.
+  * Task: Smart HTTP Git handler, bare repo creation, and post-receive push dispatcher to control plane.
