@@ -1,247 +1,413 @@
 # `appit` Implementation Plan
-## A Serverless PaaS Built on AWS Lambda Web Functions
+## A Serverless PaaS Built on AWS Lambda Web Functions (Go Architecture)
 
-`appit` is a lightweight, developer-first Platform-as-a-Service (PaaS) built on top of **AWS Lambda Web Functions**. It provides a Heroku/Render/Vercel-style developer experience: developers push code to a Git remote (`git push appit main`), and the platform automatically handles source control, building, deploying to serverless HTTP endpoints, real-time logging, DNS routing, and per-tenant database provisioning.
+`appit` is a high-performance, developer-first Platform-as-a-Service (PaaS) written in **Go**, designed to run and orchestrate full-stack web applications on top of **AWS Lambda Web Functions**. 
 
----
-
-## 1. System Architecture & Component Mapping
-
-```
-                                      +---------------------------------------------+
-                                      |                 Developer                   |
-                                      +---------------------------------------------+
-                                             |                            ^
-                                    git push |                            | appit logs / web UI
-                                             v                            |
-                                      +-----------------+                 |
-                                      | @appit/git-serv |                 |
-                                      +-----------------+                 |
-                                             | post-receive hook          |
-                                             v                            |
-+-------------------------------------------------------------------------+--------------------+
-|                                    @appit/control-plane                                      |
-|                                                                                              |
-|  - Manages Projects, Deployments, Domains, Environment Variables                             |
-|  - Coordinates Build, Deploy, DNS, and Database Pipelines                                    |
-|  - State Storage: SQLite / PostgreSQL (PaaS metadata)                                        |
-+----------------------------------------------------------------------------------------------+
-         |                          |                           |                      |
-         v                          v                           v                      v
-+-----------------+        +------------------+        +-----------------+    +----------------+
-| @appit/builder  |        | @appit/deployer  |        | @appit/router   |    | @appit/db-prov |
-+-----------------+        +------------------+        +-----------------+    +----------------+
-| - Pulls commit  |        | - AWS Lambda     |        | - Route 53 DNS  |    | - Provisions   |
-| - npm run build |        |   Web Functions  |        | - CloudFront    |    |   logical DB   |
-| - Packages zip  |        | - Injects env    |        |   wildcards     |    |   per project  |
-| - Uploads S3    |        | - Sets up role   |        | - Custom domain |    | - Injects      |
-+-----------------+        +------------------+        +-----------------+    |   DATABASE_URL |
-         |                          |                           |             +----------------+
-         v                          v                           v                      |
-  [S3 Artifacts]             [Lambda Web Func]            [CloudFront]                 v
-                                    |                                           [Aurora / PG]
-                                    v
-                           [CloudWatch Logs]
-                                    |
-                                    v
-                           +-----------------+
-                           |  @appit/logger  | ---> Real-time log streaming via SSE / WS
-                           +-----------------+
-```
+Developers push code via Git (`git push appit main`) or through the `appit` CLI. The platform automatically handles source control, dependency resolution, building, artifact packaging, serverless deployment, edge DNS routing, log streaming, and per-tenant PostgreSQL database provisioning.
 
 ---
 
-## 2. Core Entities & Data Model
+## 1. Architectural Blueprint
 
-Stored in the PaaS Control Plane metadata database:
-
-### Projects
-```typescript
-interface Project {
-  id: string;              // "proj_abc123"
-  slug: string;            // "my-web-app"
-  name: string;
-  gitRepoPath: string;     // "/var/appit/repos/my-web-app.git"
-  defaultBranch: string;   // "main"
-  createdAt: Date;
-  updatedAt: Date;
-}
 ```
-
-### Deployments
-```typescript
-interface Deployment {
-  id: string;              // "dep_xyz789"
-  projectId: string;
-  commitSha: string;
-  branch: string;
-  status: "QUEUED" | "BUILDING" | "DEPLOYING" | "READY" | "FAILED";
-  buildLogUrl?: string;
-  s3ArtifactKey?: string;
-  functionArn?: string;
-  functionUrl?: string;
-  deployedUrl: string;     // "https://my-web-app.appit.dev"
-  errorMessage?: string;
-  createdAt: Date;
-  completedAt?: Date;
-}
-```
-
-### Environment Variables
-```typescript
-interface EnvVar {
-  id: string;
-  projectId: string;
-  key: string;             // e.g. "NODE_ENV", "DATABASE_URL"
-  value: string;
-  isSecret: boolean;
-}
-```
-
-### Databases
-```typescript
-interface DatabaseResource {
-  id: string;
-  projectId: string;
-  engine: "POSTGRESQL";
-  host: string;
-  port: number;
-  dbName: string;
-  dbUser: string;
-  connectionUrl: string;   // "postgres://user:pass@host:5432/dbname"
-  createdAt: Date;
-}
-```
-
-### Domains
-```typescript
-interface DomainMapping {
-  id: string;
-  projectId: string;
-  hostname: string;        // "app.mycustomdomain.com"
-  status: "PENDING_VERIFICATION" | "ACTIVE" | "FAILED";
-  acmCertificateArn?: string;
-}
+                                    +-----------------------------------------------+
+                                    |              Developer / Client               |
+                                    +-----------------------------------------------+
+                                            |                            ^
+                                   git push |                            | appit logs -f (SSE)
+                                            v                            |
+                             +-----------------------------+             |
+                             |       cmd/git-server        |             |
+                             |  (Smart HTTP / SSH Daemon)  |             |
+                             +-----------------------------+             |
+                                            | post-receive event         |
+                                            v                            |
++------------------------------------------------------------------------+-------------------+
+|                                      cmd/control-plane                                     |
+|                                                                                            |
+|   Package: pkg/store                                                                       |
+|   - State Storage: SQLite (Local/Dev) / PostgreSQL (Prod)                                  |
+|   - Models: Projects, Deployments, Databases, Domains, EnvVars                             |
+|                                                                                            |
+|   Package: pkg/pipeline (Orchestrator)                                                     |
+|   - Coordinates Build -> S3 -> Lambda Web Functions -> DB -> DNS                          |
++--------------------------------------------------------------------------------------------+
+       |                         |                           |                       |
+       v                         v                           v                       v
++---------------+        +------------------+        +-----------------+     +---------------+
+|  pkg/builder  |        |   pkg/deployer   |        |   pkg/router    |     |  pkg/dbprov   |
++---------------+        +------------------+        +-----------------+     +---------------+
+| - Git checkout|        | - AWS SDK Go v2  |        | - Route 53 API  |     | - pgxpool     |
+| - Detect stack|        | - Lambda Web     |        | - CloudFront    |     | - CREATE USER |
+| - Build bundle|        |   Function API   |        |   Wildcard CDN  |     | - CREATE DB   |
+| - archive/zip |        | - Sync Env Vars  |        | - ACM SSL certs |     | - Return      |
+| - Upload S3   |        | - Concurrency    |        +-----------------+     |   DATABASE_URL|
++---------------+        +------------------+                 |              +---------------+
+       |                         |                            v                      |
+       v                         v                       [CloudFront]                v
+[S3 Artifacts]            [Lambda Web Func]                   |               [Aurora Postgres]
+                                 |                            v
+                                 |                      [End User App]
+                                 v
+                         [CloudWatch Logs]
+                                 |
+                                 v
+                         +---------------+
+                         |  pkg/logger   |  --> Long-lived HTTP SSE / WebSocket Stream
+                         +---------------+
 ```
 
 ---
 
-## 3. Milestones & Implementation Roadmap
+## 2. Go Project Structure
 
-### Milestone 1: Workspace Scaffolding & Core Shared Types
-* **Goal**: Establish the monorepo structure, shared TypeScript interfaces, configuration management, and database schema for the control plane.
-* **Deliverables**:
-  - Root `package.json` with npm/pnpm workspaces.
-  - Root `tsconfig.json` with strict type checking.
-  - `@appit/shared`: Export interfaces (`Project`, `Deployment`, `EnvVar`, `DatabaseResource`, `DomainMapping`).
-  - Metadata storage setup (SQLite for local development, PostgreSQL ready for production).
+The project follows standard Go conventions for multi-binary systems:
 
-### Milestone 2: Git Server & Hook Engine (`@appit/git-server`)
-* **Goal**: Enable Git operations over Smart HTTP/SSH, authenticate pushes, and trigger automated builds.
-* **Deliverables**:
-  - HTTP Git server endpoint (`http://git.appit.local/:projectSlug.git`) utilizing Node.js streams or `git-http-backend`.
-  - Repository manager to initialize bare repositories (`git init --bare`).
-  - Automated `hooks/post-receive` generation on repo creation.
-  - Webhook delivery to the Control Plane API (`POST /api/deployments/webhook`).
-
-### Milestone 3: Builder Engine (`@appit/builder`)
-* **Goal**: Checkout code, detect dependencies, execute builds, validate the Lambda Web Function contract, and upload zip artifacts to S3.
-* **Deliverables**:
-  - Isolated build workspace creation per commit.
-  - Framework auto-detection (Express, Hono, Next.js, Fastify, static Node.js).
-  - Validation check: ensure code listens on `process.env.PORT || 3000`.
-  - Automated packaging into a zip bundle (excluding devDependencies).
-  - S3 artifact upload service (`s3://appit-artifacts/<projectId>/<commitSha>.zip`).
-
-### Milestone 4: Lambda Web Function Deployer (`@appit/deployer`)
-* **Goal**: Provision and configure AWS Lambda Web Functions using the AWS SDK v3.
-* **Deliverables**:
-  - IAM Execution Role generator with CloudWatch & VPC execution policies.
-  - Function creator/updater:
-    - Create function with runtime `nodejs20.x` or container image.
-    - Set execution mode to **Web Function** (listening directly on port).
-    - Configure concurrency and warm instance parameters.
-  - Environment variable sync (`PORT=3000`, user env vars, and provisioned `DATABASE_URL`).
-  - Health check polling: verify that the deployed endpoint responds with HTTP 200 before cutting over.
-
-### Milestone 5: Database Provisioning Engine (`@appit/db-provisioner`)
-* **Goal**: Automatically provision isolated databases for deployed applications.
-* **Deliverables**:
-  - Master connection pool to a PostgreSQL / Aurora Serverless v2 cluster.
-  - Isolated tenant database generation:
-    - Secure username & random password generation.
-    - `CREATE USER`, `CREATE DATABASE`, and privilege grant queries.
-  - Connection string assembly and automated injection into the project's environment variables.
-  - Teardown & cleanup routine on project deletion.
-
-### Milestone 6: Edge Routing & Domain Management (`@appit/router`)
-* **Goal**: Route traffic dynamically to the correct Lambda Web Function using CloudFront and Route 53.
-* **Deliverables**:
-  - Wildcard CloudFront distribution with `*.appit.dev` wildcard certificate.
-  - CloudFront Function (Edge URL rewrite) inspecting the `Host` header to route requests to the matching Lambda Web Function origin.
-  - Custom domain registration API:
-    - Route 53 record validation.
-    - AWS Certificate Manager (ACM) SSL certificate request & validation loop.
-
-### Milestone 7: Telemetry & Real-Time Logging (`@appit/logger`)
-* **Goal**: Stream build logs and runtime application logs to the developer in real-time.
-* **Deliverables**:
-  - Build log capture: streaming stdout/stderr during the build phase to Redis/memory.
-  - Runtime log ingestion: CloudWatch Logs Subscription Filter attached to `/aws/lambda/paas-app-<projectId>`.
-  - Server-Sent Events (SSE) / WebSocket endpoint (`GET /api/projects/:id/logs`) for streaming logs live to the CLI and Web Dashboard.
-
-### Milestone 8: Developer CLI (`@appit/cli`)
-* **Goal**: Provide an intuitive CLI tool for developers to interact with the platform.
-* **Commands**:
-  - `appit init`: Detects current directory, creates project on control plane, adds Git remote `appit`.
-  - `appit deploy`: Triggers manual deployment or pushes to Git remote.
-  - `appit logs [-f]`: Streams real-time runtime or build logs.
-  - `appit env set KEY=VAL` / `appit env list`: Manages project environment variables.
-  - `appit db info`: Retrieves database connection details and status.
-  - `appit domains add <domain>`: Configures a custom domain.
+```
+appit/
+├── cmd/
+│   ├── appit/                 # Developer CLI binary (Cobra + Bubbletea)
+│   ├── control-plane/         # Central orchestration API daemon
+│   └── git-server/            # Git Smart HTTP & SSH daemon
+├── pkg/
+│   ├── models/                # Core domain entities & validation
+│   ├── store/                 # State persistence (SQLite / PostgreSQL with sqlc or pgx)
+│   ├── gitengine/             # Bare repository management & go-git integration
+│   ├── builder/               # Build sandbox, stack detection, zip packaging, S3 upload
+│   ├── deployer/              # AWS Lambda Web Functions lifecycle client (AWS SDK Go v2)
+│   ├── dbprov/                # Dynamic PostgreSQL database & user provisioning (pgx/v5)
+│   ├── router/                # CloudFront, Route 53, and ACM management
+│   ├── logger/                # CloudWatch subscription ingestion & SSE log broker
+│   └── api/                   # HTTP REST handlers & middleware (chi router)
+├── internal/
+│   ├── config/                # Environment variables & configuration parsing
+│   └── testutil/              # Test helpers, mocks, and fixture loaders
+├── go.mod
+├── go.sum
+├── Makefile
+├── IMPLEMENTATION_PLAN.md
+└── README.md
+```
 
 ---
 
-## 4. Verification & Testing Strategy
+## 3. Core Domain Models (`pkg/models`)
 
-1. **Unit & Integration Tests**:
-   - Test Git Smart HTTP protocol handling with standard `git clone` / `git push`.
-   - Test build runner with sample Express and Hono starter apps.
-   - Test database provisioning against local PostgreSQL instance (Docker) and AWS Aurora.
-2. **End-to-End Test Workflow**:
-   ```bash
-   # 1. Initialize starter app
-   mkdir test-app && cd test-app && npm init -y && npm install hono
-   
-   # 2. Add sample Web Function server
-   cat << 'EOF' > index.js
-   import { Hono } from 'hono';
-   import { serve } from '@hono/node-server';
-   const app = new Hono();
-   app.get('/', (c) => c.text('Hello from appit on Lambda Web Functions!'));
-   serve({ fetch: app.fetch, port: process.env.PORT || 3000 });
-   EOF
+```go
+package models
 
-   # 3. Deploy via appit
-   git init && git add . && git commit -m "initial commit"
-   appit init
-   git push appit main
+import "time"
 
-   # 4. Verification
-   # - Check build logs via `appit logs -f`
-   # - Query live URL: curl https://test-app.appit.dev
-   # - Verify HTTP streaming and response time
-   ```
+type DeploymentStatus string
+
+const (
+	StatusQueued    DeploymentStatus = "QUEUED"
+	StatusBuilding  DeploymentStatus = "BUILDING"
+	StatusDeploying DeploymentStatus = "DEPLOYING"
+	StatusReady     DeploymentStatus = "READY"
+	StatusFailed    DeploymentStatus = "FAILED"
+)
+
+// Project represents a user's registered application.
+type Project struct {
+	ID            string    `json:"id" db:"id"`
+	Slug          string    `json:"slug" db:"slug"`
+	Name          string    `json:"name" db:"name"`
+	GitRepoPath   string    `json:"git_repo_path" db:"git_repo_path"`
+	DefaultBranch string    `json:"default_branch" db:"default_branch"`
+	CreatedAt     time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at" db:"updated_at"`
+}
+
+// Deployment represents an immutable build & release record for a specific commit.
+type Deployment struct {
+	ID            string           `json:"id" db:"id"`
+	ProjectID     string           `json:"project_id" db:"project_id"`
+	CommitSHA     string           `json:"commit_sha" db:"commit_sha"`
+	Branch        string           `json:"branch" db:"branch"`
+	Status        DeploymentStatus `json:"status" db:"status"`
+	BuildLog      string           `json:"build_log,omitempty" db:"build_log"`
+	S3ArtifactKey string           `json:"s3_artifact_key,omitempty" db:"s3_artifact_key"`
+	FunctionARN   string           `json:"function_arn,omitempty" db:"function_arn"`
+	DeployedURL   string           `json:"deployed_url" db:"deployed_url"`
+	ErrorMessage  string           `json:"error_message,omitempty" db:"error_message"`
+	CreatedAt     time.Time        `json:"created_at" db:"created_at"`
+	CompletedAt   *time.Time       `json:"completed_at,omitempty" db:"completed_at"`
+}
+
+// EnvVar holds encrypted or plaintext environment variables for a project.
+type EnvVar struct {
+	ID        string `json:"id" db:"id"`
+	ProjectID string `json:"project_id" db:"project_id"`
+	Key       string `json:"key" db:"key"`
+	Value     string `json:"value" db:"value"`
+	IsSecret  bool   `json:"is_secret" db:"is_secret"`
+}
+
+// DatabaseResource represents an isolated logical database allocated to a project.
+type DatabaseResource struct {
+	ID            string    `json:"id" db:"id"`
+	ProjectID     string    `json:"project_id" db:"project_id"`
+	Engine        string    `json:"engine" db:"engine"` // "POSTGRESQL"
+	Host          string    `json:"host" db:"host"`
+	Port          int       `json:"port" db:"port"`
+	DBName        string    `json:"db_name" db:"db_name"`
+	DBUser        string    `json:"db_user" db:"db_user"`
+	ConnectionURL string    `json:"connection_url" db:"connection_url"`
+	CreatedAt     time.Time `json:"created_at" db:"created_at"`
+}
+
+// DomainMapping represents a custom domain linked to a project.
+type DomainMapping struct {
+	ID                string `json:"id" db:"id"`
+	ProjectID         string `json:"project_id" db:"project_id"`
+	Hostname          string `json:"hostname" db:"hostname"`
+	Status            string `json:"status" db:"status"` // "PENDING", "ACTIVE", "FAILED"
+	ACMCertificateARN string `json:"acm_certificate_arn,omitempty" db:"acm_certificate_arn"`
+}
+```
 
 ---
 
-## 5. Security & Isolation Considerations
+## 4. Subsystem Specifications & Go Library Stack
 
-1. **Network Security**:
-   - Lambda Web Functions run within dedicated VPC subnets with Security Groups allowing only inbound traffic from CloudFront.
-   - Aurora Serverless v2 PostgreSQL is private within the VPC; functions access it via VPC endpoints or internal subnets.
-2. **Tenant Isolation**:
-   - Each project has its own dedicated AWS IAM role with least-privilege permissions.
-   - Database users are strictly restricted to their own database (`db_<projectId>`) with no cross-database read permissions.
-3. **Secret Storage**:
-   - All environment variables are encrypted at rest (AES-256-GCM or AWS KMS) before storage in the control plane database.
+### Subsystem 1: Git Engine & Server (`pkg/gitengine` + `cmd/git-server`)
+* **Core Responsibilities:**
+  * Serve Git repositories via Smart HTTP (`/git/:slug.git`) and SSH.
+  * Initialize bare repositories (`/var/appit/repos/:slug.git`).
+  * Capture incoming packfiles, verify commits, and dispatch push events to the control plane.
+* **Go Libraries:**
+  * `github.com/go-git/go-git/v5`: Pure Go Git protocol handling and repository manipulation.
+  * `golang.org/x/crypto/ssh`: Native Go SSH server for developer keys (`git push appit main`).
+* **Mechanism:**
+  * Standard Smart HTTP handler inspects `git-receive-pack` and executes an internal post-receive callback invoking the control plane deployment dispatcher:
+    ```go
+    type PushEvent struct {
+        ProjectID string `json:"project_id"`
+        CommitSHA string `json:"commit_sha"`
+        Branch    string `json:"branch"`
+        PushedBy  string `json:"pushed_by"`
+    }
+    ```
+
+### Subsystem 2: Builder Engine (`pkg/builder`)
+* **Core Responsibilities:**
+  * Checkout commit to an isolated temporary directory (`os.MkdirTemp`).
+  * Detect project framework:
+    * Look for `package.json` -> check for `build` script or standard server entrypoint (`index.js`, `server.js`, `app.js`).
+    * Verify that the web server binds to `process.env.PORT || 3000`.
+  * Run build command via `os/exec.CommandContext` with real-time log capturing.
+  * Archive the output artifacts into a `.zip` stream (`archive/zip`) and stream directly to S3 via `aws-sdk-go-v2/service/s3` manager.
+* **Stream Packaging Example:**
+  ```go
+  // Direct in-memory / streaming zip upload without writing massive zip files to disk
+  pr, pw := io.Pipe()
+  go func() {
+      defer pw.Close()
+      zipWriter := zip.NewWriter(pw)
+      defer zipWriter.Close()
+      builder.ArchiveDirectory(buildDir, zipWriter)
+  }()
+  
+  uploader := manager.NewUploader(s3Client)
+  _, err := uploader.Upload(ctx, &s3.PutObjectInput{
+      Bucket: aws.String("appit-bundles"),
+      Key:    aws.String(fmt.Sprintf("%s/%s.zip", projectID, commitSHA)),
+      Body:   pr,
+  })
+  ```
+
+### Subsystem 3: Lambda Web Functions Deployer (`pkg/deployer`)
+* **Core Responsibilities:**
+  * Interacts with AWS Lambda via `aws-sdk-go-v2/service/lambda`.
+  * Deploys function using the new **Lambda Web Functions** configuration.
+  * Configures function properties:
+    * Runtime: `nodejs20.x` (or custom container).
+    * Execution Type: Web Function (port-listening).
+    * Memory, Timeout, and Multi-request Concurrency limits.
+  * Injects environment variables: `PORT=3000`, `NODE_ENV=production`, user-defined variables, and the dynamic `DATABASE_URL`.
+  * Manages zero-downtime updates: wait for function state `Active` / `LastUpdateStatus: Successful`.
+* **Go SDK Call Structure:**
+  ```go
+  func (d *Deployer) DeployWebFunction(ctx context.Context, dep *models.Deployment, envVars map[string]string) error {
+      fnName := fmt.Sprintf("appit-%s", dep.ProjectID)
+      
+      // Update code if function exists, otherwise create
+      _, err := d.lambdaClient.UpdateFunctionCode(ctx, &lambda.UpdateFunctionCodeInput{
+          FunctionName: aws.String(fnName),
+          S3Bucket:     aws.String(d.config.ArtifactBucket),
+          S3Key:        aws.String(dep.S3ArtifactKey),
+          Publish:      true,
+      })
+      if err != nil {
+          // If ResourceNotFoundException -> call CreateFunction with Web Function config
+      }
+      
+      // Sync environment variables (including DATABASE_URL)
+      _, err = d.lambdaClient.UpdateFunctionConfiguration(ctx, &lambda.UpdateFunctionConfigurationInput{
+          FunctionName: aws.String(fnName),
+          Environment: &types.Environment{
+              Variables: envVars,
+          },
+      })
+      return err
+  }
+  ```
+
+### Subsystem 4: Dynamic Database Provisioner (`pkg/dbprov`)
+* **Core Responsibilities:**
+  * Connect to a centralized Aurora Serverless v2 PostgreSQL cluster via a master connection pool.
+  * Dynamically provision isolated logical databases and credentials per project.
+  * Enforce strict tenant isolation: no user can access another project's database.
+* **Go Libraries:**
+  * `github.com/jackc/pgx/v5`: Ultra-fast, pure-Go PostgreSQL driver with connection pooling (`pgxpool`).
+* **Implementation Logic:**
+  ```go
+  func (p *DBProvisioner) ProvisionProjectDB(ctx context.Context, projectID string) (*models.DatabaseResource, error) {
+      cleanID := strings.ReplaceAll(projectID, "-", "_")
+      dbName := fmt.Sprintf("db_%s", cleanID)
+      dbUser := fmt.Sprintf("usr_%s", cleanID)
+      password := generateSecureToken(32)
+
+      conn, err := p.masterPool.Acquire(ctx)
+      if err != nil {
+          return nil, err
+      }
+      defer conn.Release()
+
+      // Create isolated role and database
+      queries := []string{
+          fmt.Sprintf("CREATE USER %s WITH LOGIN PASSWORD '%s';", dbUser, password),
+          fmt.Sprintf("CREATE DATABASE %s OWNER %s;", dbName, dbUser),
+          fmt.Sprintf("REVOKE ALL ON DATABASE %s FROM PUBLIC;", dbName),
+          fmt.Sprintf("GRANT ALL PRIVILEGES ON DATABASE %s TO %s;", dbName, dbUser),
+      }
+      for _, q := range queries {
+          if _, err := conn.Exec(ctx, q); err != nil {
+              return nil, fmt.Errorf("failed executing %q: %w", q, err)
+          }
+      }
+
+      connURL := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=require", dbUser, password, p.host, p.port, dbName)
+      return &models.DatabaseResource{
+          ID:            uuid.NewString(),
+          ProjectID:     projectID,
+          Engine:        "POSTGRESQL",
+          Host:          p.host,
+          Port:          p.port,
+          DBName:        dbName,
+          DBUser:        dbUser,
+          ConnectionURL: connURL,
+          CreatedAt:     time.Now().UTC(),
+      }, nil
+  }
+  ```
+
+### Subsystem 5: Edge Routing, Domains & DNS (`pkg/router`)
+* **Core Responsibilities:**
+  * Route requests to `https://<slug>.appit.dev` to the corresponding Lambda Web Function.
+  * Route custom domains (`app.usercompany.com`) with automated TLS certificate issuance.
+* **Go Libraries:**
+  * `aws-sdk-go-v2/service/cloudfront`
+  * `aws-sdk-go-v2/service/route53`
+  * `aws-sdk-go-v2/service/acm`
+* **Routing Strategy:**
+  * A single **CloudFront Distribution** with a wildcard CNAME (`*.appit.dev`) and wildcard ACM certificate.
+  * **CloudFront Function** inspects the incoming `Host` header, looks up the corresponding function name or origin URL, and rewrites the request origin seamlessly.
+
+### Subsystem 6: Real-Time Telemetry & Log Broker (`pkg/logger`)
+* **Core Responsibilities:**
+  * Ingest build logs during the compilation phase.
+  * Ingest runtime logs from Amazon CloudWatch Logs via Subscription Filters.
+  * Multiplex and stream logs in real-time to developers using Server-Sent Events (SSE) or WebSockets.
+* **Go Concurrency Pattern:**
+  * Central in-process pub/sub broker using Go channels (`chan []byte`).
+  * When a client connects (`GET /api/projects/:id/logs?follow=true`), subscribe to the project channel and flush bytes down the HTTP connection using `http.Flusher`.
+
+### Subsystem 7: Developer CLI (`cmd/appit`)
+* **Core Responsibilities:**
+  * Developer-facing static binary distributed via Homebrew, GitHub releases, or direct download.
+* **Go Libraries:**
+  * `github.com/spf13/cobra`: CLI argument parsing, subcommands, and flags.
+  * `github.com/charmbracelet/bubbletea` + `lipgloss`: Terminal styling, status spinners, and clean log streaming.
+* **CLI Commands:**
+  * `appit init`: Registers project with control plane and configures Git remote `git remote add appit <url>`.
+  * `appit deploy`: Manually triggers a build/deploy from local code.
+  * `appit logs [-f]`: Connects to SSE log endpoint and streams real-time logs.
+  * `appit env set KEY=VAL` / `appit env list`: Manages environment variables.
+  * `appit db info`: Outputs provisioned database connection string and stats.
+
+---
+
+## 5. Phased Implementation Roadmap
+
+### Phase 1: Project Scaffolding & State Store
+* Initialize Go module: `go mod init github.com/appit-platform/appit`.
+* Define core models in `pkg/models`.
+* Implement persistence layer in `pkg/store` (SQLite for local development; PostgreSQL for production).
+* Implement configuration management in `internal/config` using environment variables.
+
+### Phase 2: Git Server Daemon (`cmd/git-server` & `pkg/gitengine`)
+* Implement Smart HTTP Git service using `go-git`.
+* Add SSH Git server using `golang.org/x/crypto/ssh`.
+* Implement post-receive hook handler to parse commits and dispatch webhook payloads to the control plane.
+* Test with standard `git clone` and `git push` commands.
+
+### Phase 3: Builder & Artifact Pipeline (`pkg/builder`)
+* Implement directory build isolate (`os.MkdirTemp`).
+* Detect frameworks and run `npm ci && npm run build`.
+* Validate that code listens on `process.env.PORT`.
+* Implement streaming zip packager using `archive/zip` and direct S3 multipart uploader.
+
+### Phase 4: Lambda Web Functions Deployer (`pkg/deployer`)
+* Configure AWS SDK for Go v2 client.
+* Implement IAM execution role automation with least-privilege policies.
+* Implement `CreateFunction` / `UpdateFunctionCode` targeting the Lambda Web Functions runtime.
+* Implement environment variable synchronization (`PORT=3000`, `DATABASE_URL`, user vars).
+* Implement readiness check (polling function active state and performing health ping).
+
+### Phase 5: Tenant Database Provisioner (`pkg/dbprov`)
+* Implement connection pooling to Aurora Serverless v2 PostgreSQL using `pgxpool`.
+* Implement logical database and user creation queries with random passwords.
+* Add database credential injection into the project's environment variables.
+* Add database teardown logic on project deletion.
+
+### Phase 6: Edge Routing & Domain Management (`pkg/router`)
+* Set up Route 53 wildcard DNS management.
+* Implement CloudFront distribution creation with wildcard SSL certificate from ACM.
+* Deploy CloudFront Function for dynamic `Host` header routing.
+* Implement custom domain addition and ACM DNS-01 validation routine.
+
+### Phase 7: Real-Time Logging Engine (`pkg/logger`)
+* Implement in-memory / Redis channel pub/sub broker.
+* Connect CloudWatch Logs subscription filter to a log ingestion HTTP endpoint.
+* Implement Server-Sent Events (SSE) streaming handler in `pkg/api`.
+* Add historical log buffer retrieval.
+
+### Phase 8: Developer CLI (`cmd/appit`)
+* Build Cobra CLI structure (`init`, `deploy`, `logs`, `env`, `db`).
+* Add Bubbletea terminal UI for interactive progress and spinners during builds.
+* Add SSE client in Go to consume real-time logs from the control plane and print to stdout.
+* Create release build script producing cross-compiled static binaries (`darwin-arm64`, `darwin-amd64`, `linux-amd64`, `linux-arm64`).
+
+---
+
+## 6. Prerequisites & Getting Started
+
+### Required Development Tools
+* **Go**: `v1.22+` (Install via `brew install go`)
+* **AWS CLI**: Configured with credentials possessing permissions for Lambda, S3, CloudFront, Route 53, and IAM.
+* **PostgreSQL / Aurora**: Local PostgreSQL instance (via Docker or Homebrew) for local testing; Aurora Serverless v2 cluster for AWS deployment.
+* **Git**: System git client.
+
+### Building the Binaries
+```bash
+# Build the developer CLI
+go build -o bin/appit ./cmd/appit
+
+# Build the control plane daemon
+go build -o bin/control-plane ./cmd/control-plane
+
+# Build the Git server daemon
+go build -o bin/git-server ./cmd/git-server
+```
