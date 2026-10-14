@@ -142,7 +142,7 @@ func TestPoolBuildsAndPackages(t *testing.T) {
 	f.pool.Notify() // PollInterval is an hour, so only Notify can wake the workers
 
 	d := f.waitFor(t, "dep_1")
-	if d.Status != models.StatusDeploying || d.S3ArtifactKey != "prj_1/dep_1.zip" {
+	if d.Status != models.StatusBuilt || d.S3ArtifactKey != "prj_1/dep_1.zip" || d.CompletedAt == nil {
 		t.Fatalf("deployment = %+v\nlog:\n%s", d, d.BuildLog)
 	}
 	for _, want := range []string{"detected nodejs app", "$ npm ci", "$ npm run build", "build succeeded"} {
@@ -172,8 +172,8 @@ func TestPoolBuildsAndPackages(t *testing.T) {
 	var plan Plan
 	_ = json.NewDecoder(rc).Decode(&plan)
 	rc.Close()
-	if strings.Join(plan.Start, " ") != "npm start" {
-		t.Errorf("manifest start = %v", plan.Start)
+	if plan.Entry != "server.js" || plan.PackageManager != "npm" {
+		t.Errorf("manifest = %+v", plan)
 	}
 	if entries, _ := os.ReadDir(f.pool.WorkDir); len(entries) != 0 {
 		t.Errorf("build directory not cleaned up: %v", entries)
@@ -239,7 +239,7 @@ func TestPoolSkipsSupersededPushes(t *testing.T) {
 	f.start(t)
 	f.pool.Notify()
 
-	if d := f.waitFor(t, "dep_b"); d.Status != models.StatusDeploying {
+	if d := f.waitFor(t, "dep_b"); d.Status != models.StatusBuilt {
 		t.Fatalf("dep_b = %+v", d)
 	}
 	if d := f.waitFor(t, "dep_a"); d.Status != models.StatusSkipped {
@@ -259,5 +259,19 @@ func TestTailBuffer(t *testing.T) {
 	io.WriteString(b, "abc")
 	if got := b.String(); got != "[... earlier output truncated ...]\n3456789abc" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestPoolFailsWhenEntryIsMissingAfterBuild(t *testing.T) {
+	f := newPool(t, map[string]string{
+		"package.json":      `{"scripts":{"build":"x","start":"node dist/server.js"}}`,
+		"package-lock.json": "{}",
+	})
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "dist/server.js") {
+		t.Fatalf("deployment = %+v", d)
 	}
 }

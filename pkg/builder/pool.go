@@ -161,8 +161,11 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	fmt.Fprintf(logBuf, "# appit build %s for commit %s\n", dep.ID, dep.CommitSHA)
 	log.Printf("[builder] building %s (%s)", dep.ID, shortSHA(dep.CommitSHA))
 
-	key, err := p.runBuild(buildCtx, dep, logBuf)
-	result := models.BuildResult{Status: models.StatusDeploying, ArtifactKey: key}
+	art, err := p.runBuild(buildCtx, dep, logBuf)
+	var result models.BuildResult
+	if err == nil {
+		result = models.BuildResult{Status: models.StatusBuilt, ArtifactKey: art.Key, ArtifactVersion: art.Version}
+	}
 	if err != nil {
 		if errors.Is(buildCtx.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("build timed out after %s", p.Timeout)
@@ -172,7 +175,7 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 		fmt.Fprintf(logBuf, "\n# build failed: %v\n", err)
 		result = models.BuildResult{Status: models.StatusFailed, Error: err.Error()}
 	} else {
-		fmt.Fprintf(logBuf, "\n# build succeeded in %s; artifact %s\n", time.Since(started).Round(time.Second), key)
+		fmt.Fprintf(logBuf, "\n# build succeeded in %s; artifact %s\n", time.Since(started).Round(time.Second), art.Key)
 	}
 	result.Log = logBuf.String()
 
@@ -186,42 +189,49 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	log.Printf("[builder] %s %s in %s", dep.ID, strings.ToLower(string(result.Status)), time.Since(started).Round(100*time.Millisecond))
 }
 
-func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Writer) (string, error) {
+// Artifact is a built, stored bundle.
+type Artifact struct {
+	Key     string
+	Version string // S3 object version; "" for unversioned stores
+	Plan    *Plan
+}
+
+func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Writer) (*Artifact, error) {
 	project, err := p.Store.GetProjectByID(ctx, dep.ProjectID)
 	if err != nil {
-		return "", fmt.Errorf("load project: %w", err)
+		return nil, fmt.Errorf("load project: %w", err)
 	}
 	vars, err := p.Store.GetEnvVarsByProject(ctx, project.ID)
 	if err != nil {
-		return "", fmt.Errorf("load environment variables: %w", err)
+		return nil, fmt.Errorf("load environment variables: %w", err)
 	}
 
 	dir, err := os.MkdirTemp(p.WorkDir, "appit-build-"+dep.ID+"-")
 	if err != nil {
-		return "", fmt.Errorf("create build dir: %w", err)
+		return nil, fmt.Errorf("create build dir: %w", err)
 	}
 	defer os.RemoveAll(dir)
 	src := filepath.Join(dir, "src")
 	if err := os.Mkdir(src, 0o755); err != nil {
-		return "", err
+		return nil, err
 	}
 
 	fmt.Fprintf(logw, "# fetching source\n")
 	archive, err := p.Source.Archive(ctx, project.Slug, dep.CommitSHA)
 	if err != nil {
-		return "", fmt.Errorf("fetch source: %w", err)
+		return nil, fmt.Errorf("fetch source: %w", err)
 	}
 	err = ExtractTar(archive, src)
 	archive.Close()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	plan, err := Detect(src)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	fmt.Fprintf(logw, "# detected %s app; start command: %s\n", plan.Runtime, strings.Join(plan.Start, " "))
+	fmt.Fprintf(logw, "# detected %s app (%s); entry file: %s\n", plan.Runtime, plan.PackageManager, plan.Entry)
 	for _, w := range plan.Warnings {
 		fmt.Fprintf(logw, "# warning: %s\n", w)
 	}
@@ -231,22 +241,25 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		env = append(env, v.Key+"="+v.Value)
 	}
 	if err := p.Executor.Run(ctx, BuildSpec{Dir: src, Steps: plan.Steps, Env: env}, logw); err != nil {
-		return "", err
+		return nil, err
+	}
+	if err := CheckEntry(src, plan); err != nil {
+		return nil, err
 	}
 
 	if err := writeManifest(src, plan); err != nil {
-		return "", err
+		return nil, err
 	}
 	key := fmt.Sprintf("%s/%s.zip", project.ID, dep.ID)
 	fmt.Fprintf(logw, "\n# packaging and uploading %s\n", key)
 	pr, pw := io.Pipe()
 	go func() { pw.CloseWithError(WriteZip(src, pw)) }()
-	err = p.Artifacts.Put(ctx, key, pr)
+	version, err := p.Artifacts.Put(ctx, key, pr)
 	pr.CloseWithError(err) // unblock the zip writer if the upload stopped early
 	if err != nil {
-		return "", fmt.Errorf("upload artifact: %w", err)
+		return nil, fmt.Errorf("upload artifact: %w", err)
 	}
-	return key, nil
+	return &Artifact{Key: key, Version: version, Plan: plan}, nil
 }
 
 func writeManifest(src string, plan *Plan) error {

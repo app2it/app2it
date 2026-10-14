@@ -216,12 +216,12 @@ func (s *Postgres) DeleteProject(ctx context.Context, id string) error {
 // Deployments
 
 const deploymentColumns = `id, project_id, commit_sha, branch, trigger, status, build_log,
-	s3_artifact_key, function_arn, deployed_url, error_message, created_at, started_at, completed_at`
+	s3_artifact_key, artifact_version, function_arn, deployed_url, error_message, created_at, started_at, completed_at`
 
 func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 	var d models.Deployment
 	err := row.Scan(&d.ID, &d.ProjectID, &d.CommitSHA, &d.Branch, &d.Trigger, &d.Status, &d.BuildLog,
-		&d.S3ArtifactKey, &d.FunctionARN, &d.DeployedURL, &d.ErrorMessage, &d.CreatedAt, &d.StartedAt, &d.CompletedAt)
+		&d.S3ArtifactKey, &d.ArtifactVersion, &d.FunctionARN, &d.DeployedURL, &d.ErrorMessage, &d.CreatedAt, &d.StartedAt, &d.CompletedAt)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -234,9 +234,9 @@ func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 func (s *Postgres) CreateDeployment(ctx context.Context, d *models.Deployment) error {
 	created := timestamp(d.CreatedAt)
 	_, err := s.pool.Exec(ctx, `INSERT INTO deployments (`+deploymentColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 		d.ID, d.ProjectID, d.CommitSHA, d.Branch, d.Trigger, d.Status, d.BuildLog,
-		d.S3ArtifactKey, d.FunctionARN, d.DeployedURL, d.ErrorMessage, created, d.StartedAt, d.CompletedAt)
+		d.S3ArtifactKey, d.ArtifactVersion, d.FunctionARN, d.DeployedURL, d.ErrorMessage, created, d.StartedAt, d.CompletedAt)
 	return mapErr(err)
 }
 
@@ -358,8 +358,8 @@ func (s *Postgres) FinishBuild(ctx context.Context, id string, r models.BuildRes
 		completed = &t
 	}
 	return s.execOne(ctx, `UPDATE deployments SET status = $2, build_log = $3, s3_artifact_key = $4,
-		error_message = $5, completed_at = $6 WHERE id = $1 AND status = 'BUILDING'`,
-		id, r.Status, r.Log, r.ArtifactKey, r.Error, completed)
+		artifact_version = $5, error_message = $6, completed_at = $7 WHERE id = $1 AND status = 'BUILDING'`,
+		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed)
 }
 
 func (s *Postgres) FailStaleBuilds(ctx context.Context, cutoff time.Time, errMsg string) (int, error) {

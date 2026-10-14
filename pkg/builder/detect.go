@@ -7,12 +7,21 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/appit-platform/appit/pkg/models"
 )
 
 // ErrUnsupported is returned when no supported project type is detected.
 var ErrUnsupported = errors.New("unsupported project")
+
+// ManifestFile is the optional project configuration file (DECISIONS.md D11).
+const ManifestFile = "appit.toml"
 
 // Step is one build command, run in the source directory.
 type Step struct {
@@ -22,24 +31,33 @@ type Step struct {
 
 func (s Step) String() string { return strings.Join(s.Cmd, " ") }
 
-// Plan describes how to build and start a project.
+// Plan describes how to build and run a project.
 type Plan struct {
-	Runtime string `json:"runtime"`
-	Steps   []Step `json:"steps"`
-	// Start is the command that starts the app; the app must listen on $PORT.
-	Start []string `json:"start"`
+	Runtime        string `json:"runtime"`
+	PackageManager string `json:"package_manager"` // npm, pnpm, or yarn
+	Steps          []Step `json:"steps"`
+	// Entry is the file, relative to the bundle root, that the Web Functions
+	// runtime imports. It may be produced by the build, so it is checked
+	// after the build with CheckEntry.
+	Entry string `json:"entry"`
 	// Warnings are surfaced in the build log but do not fail the build.
 	Warnings []string `json:"warnings,omitempty"`
 }
 
 type packageJSON struct {
-	Main    string            `json:"main"`
-	Scripts map[string]string `json:"scripts"`
+	Main           string            `json:"main"`
+	Scripts        map[string]string `json:"scripts"`
+	PackageManager string            `json:"packageManager"`
 }
 
 // Detect inspects a source tree and returns its build plan. V1 supports
-// Node.js projects built with npm.
+// Node.js projects using npm, pnpm, or yarn, configured by package.json and
+// an optional appit.toml.
 func Detect(dir string) (*Plan, error) {
+	manifest, err := LoadManifest(dir)
+	if err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, "package.json"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%w: no package.json found (appit currently deploys Node.js apps)", ErrUnsupported)
@@ -52,48 +70,185 @@ func Detect(dir string) (*Plan, error) {
 		return nil, fmt.Errorf("parse package.json: %w", err)
 	}
 
-	hasNpmLock := exists(dir, "package-lock.json") || exists(dir, "npm-shrinkwrap.json")
-	if !hasNpmLock {
-		for _, lock := range []string{"yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock"} {
-			if exists(dir, lock) {
-				return nil, fmt.Errorf("%w: found %s, but only npm is supported so far; commit a package-lock.json", ErrUnsupported, lock)
-			}
-		}
-	}
-
 	plan := &Plan{Runtime: "nodejs"}
-	if hasNpmLock {
-		plan.Steps = append(plan.Steps, Step{"install", []string{"npm", "ci"}})
-	} else {
-		plan.Steps = append(plan.Steps, Step{"install", []string{"npm", "install"}})
-		plan.Warnings = append(plan.Warnings, "no package-lock.json: dependency versions are not pinned; commit a lockfile for reproducible builds")
+	pm, err := detectPackageManager(dir, pkg)
+	if err != nil {
+		return nil, err
 	}
-	if _, ok := pkg.Scripts["build"]; ok {
-		plan.Steps = append(plan.Steps, Step{"build", []string{"npm", "run", "build"}})
-	}
-	plan.Steps = append(plan.Steps, Step{"prune", []string{"npm", "prune", "--omit=dev"}})
+	plan.PackageManager = pm.name
+	plan.Warnings = append(plan.Warnings, pm.warnings...)
 
+	plan.Steps = append(plan.Steps, Step{"install", pm.install})
 	switch {
-	case pkg.Scripts["start"] != "":
-		plan.Start = []string{"npm", "start"}
-	case pkg.Main != "" && exists(dir, pkg.Main):
-		plan.Start = []string{"node", pkg.Main}
-	default:
-		for _, entry := range []string{"server.js", "index.js", "app.js"} {
-			if exists(dir, entry) {
-				plan.Start = []string{"node", entry}
-				break
-			}
-		}
+	case manifest.Build.Command != "":
+		plan.Steps = append(plan.Steps, Step{"build", []string{"sh", "-c", manifest.Build.Command}})
+	case pkg.Scripts["build"] != "":
+		plan.Steps = append(plan.Steps, Step{"build", pm.runBuild})
 	}
-	if plan.Start == nil {
-		return nil, fmt.Errorf("%w: no way to start the app; add a \"start\" script to package.json", ErrUnsupported)
+	if pm.prune != nil {
+		plan.Steps = append(plan.Steps, Step{"prune", pm.prune})
 	}
+
+	entry, warnings, err := resolveEntry(dir, pkg, manifest)
+	if err != nil {
+		return nil, err
+	}
+	plan.Entry = entry
+	plan.Warnings = append(plan.Warnings, warnings...)
 
 	if !mentionsPort(dir) {
-		plan.Warnings = append(plan.Warnings, "no reference to process.env.PORT found; the app must listen on the port in $PORT (default 3000)")
+		plan.Warnings = append(plan.Warnings, "no reference to process.env.PORT found; the app must listen on the port in $PORT (3000 on Lambda Web Functions)")
 	}
 	return plan, nil
+}
+
+// LoadManifest reads appit.toml from dir. A missing file yields an empty
+// manifest; unknown keys are errors, so typos don't silently do nothing.
+func LoadManifest(dir string) (*models.AppitManifest, error) {
+	var m models.AppitManifest
+	md, err := toml.DecodeFile(filepath.Join(dir, ManifestFile), &m)
+	if errors.Is(err, fs.ErrNotExist) {
+		return &m, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", ManifestFile, err)
+	}
+	if undecoded := md.Undecoded(); len(undecoded) > 0 {
+		keys := make([]string, len(undecoded))
+		for i, k := range undecoded {
+			keys[i] = k.String()
+		}
+		return nil, fmt.Errorf("%s: unknown setting(s) %s", ManifestFile, strings.Join(keys, ", "))
+	}
+	return &m, nil
+}
+
+type packageManager struct {
+	name     string
+	install  []string
+	runBuild []string
+	prune    []string // nil when the manager has no portable prune
+	warnings []string
+}
+
+var yarnNodeModulesLinker = regexp.MustCompile(`(?m)^\s*nodeLinker:\s*["']?node-modules["']?\s*$`)
+
+// detectPackageManager picks npm, pnpm, or yarn from the packageManager
+// field, falling back to whichever lockfile is present.
+func detectPackageManager(dir string, pkg packageJSON) (*packageManager, error) {
+	name := strings.SplitN(pkg.PackageManager, "@", 2)[0]
+	if name == "" {
+		switch {
+		case exists(dir, "package-lock.json") || exists(dir, "npm-shrinkwrap.json"):
+			name = "npm"
+		case exists(dir, "pnpm-lock.yaml"):
+			name = "pnpm"
+		case exists(dir, "yarn.lock"):
+			name = "yarn"
+		case exists(dir, "bun.lock") || exists(dir, "bun.lockb"):
+			name = "bun"
+		default:
+			name = "npm"
+		}
+	}
+
+	switch name {
+	case "npm":
+		pm := &packageManager{name: "npm", runBuild: []string{"npm", "run", "build"}, prune: []string{"npm", "prune", "--omit=dev"}}
+		if exists(dir, "package-lock.json") || exists(dir, "npm-shrinkwrap.json") {
+			pm.install = []string{"npm", "ci"}
+		} else {
+			pm.install = []string{"npm", "install"}
+			pm.warnings = append(pm.warnings, "no package-lock.json: dependency versions are not pinned; commit a lockfile for reproducible builds")
+		}
+		return pm, nil
+	case "pnpm":
+		return &packageManager{
+			name:     "pnpm",
+			install:  []string{"corepack", "pnpm", "install", "--frozen-lockfile"},
+			runBuild: []string{"corepack", "pnpm", "run", "build"},
+			prune:    []string{"corepack", "pnpm", "prune", "--prod"},
+		}, nil
+	case "yarn":
+		pm := &packageManager{name: "yarn", runBuild: []string{"corepack", "yarn", "run", "build"}}
+		rc, err := os.ReadFile(filepath.Join(dir, ".yarnrc.yml"))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			// Yarn 1 (classic) always installs into node_modules.
+			pm.install = []string{"corepack", "yarn", "install", "--frozen-lockfile"}
+		case err != nil:
+			return nil, err
+		case !yarnNodeModulesLinker.Match(rc):
+			return nil, fmt.Errorf("%w: Yarn Plug'n'Play is not supported; add \"nodeLinker: node-modules\" to .yarnrc.yml", ErrUnsupported)
+		default:
+			pm.install = []string{"corepack", "yarn", "install", "--immutable"}
+		}
+		pm.warnings = append(pm.warnings, "yarn has no portable prune: dev dependencies are included in the bundle")
+		return pm, nil
+	case "bun":
+		return nil, fmt.Errorf("%w: bun is not supported; use npm, pnpm, or yarn", ErrUnsupported)
+	default:
+		return nil, fmt.Errorf("%w: unknown packageManager %q in package.json", ErrUnsupported, pkg.PackageManager)
+	}
+}
+
+// resolveEntry finds the file the runtime imports (DECISIONS.md D11): the
+// manifest's run.entry, a "node <file>" start script, package.json main, or
+// a conventional entry file.
+func resolveEntry(dir string, pkg packageJSON, m *models.AppitManifest) (string, []string, error) {
+	if m.Run.Entry != "" {
+		entry, err := cleanEntry(m.Run.Entry)
+		return entry, nil, err
+	}
+
+	var warnings []string
+	if start := strings.TrimSpace(pkg.Scripts["start"]); start != "" {
+		fields := strings.Fields(start)
+		var files, flags []string
+		for _, f := range fields[1:] {
+			if strings.HasPrefix(f, "-") {
+				flags = append(flags, f)
+			} else {
+				files = append(files, f)
+			}
+		}
+		switch {
+		case fields[0] != "node" || len(files) != 1 || strings.ContainsAny(start, "&|;$`<>"):
+			return "", nil, fmt.Errorf("%w: the start script %q can't run on Lambda Web Functions, which import a file instead of running a command; set [run] entry in %s", ErrUnsupported, start, ManifestFile)
+		case files[0] != ".":
+			if len(flags) > 0 {
+				warnings = append(warnings, fmt.Sprintf("node flags in the start script (%s) are not applied on Lambda Web Functions", strings.Join(flags, " ")))
+			}
+			entry, err := cleanEntry(files[0])
+			return entry, warnings, err
+		}
+	}
+	if pkg.Main != "" {
+		entry, err := cleanEntry(pkg.Main)
+		return entry, warnings, err
+	}
+	for _, candidate := range []string{"server.js", "index.js", "app.js"} {
+		if exists(dir, candidate) {
+			return candidate, warnings, nil
+		}
+	}
+	return "", nil, fmt.Errorf("%w: no entry file found; add server.js or index.js, set \"main\" in package.json, or set [run] entry in %s", ErrUnsupported, ManifestFile)
+}
+
+func cleanEntry(p string) (string, error) {
+	clean := path.Clean(filepath.ToSlash(p))
+	if path.IsAbs(clean) || clean == "." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("%w: entry %q must be a file inside the project", ErrUnsupported, p)
+	}
+	return clean, nil
+}
+
+// CheckEntry verifies, after the build, that the plan's entry file exists.
+func CheckEntry(dir string, plan *Plan) error {
+	if !exists(dir, filepath.FromSlash(plan.Entry)) {
+		return fmt.Errorf("entry file %q does not exist after the build; check [run] entry in %s or your build output", plan.Entry, ManifestFile)
+	}
+	return nil
 }
 
 func exists(dir, name string) bool {

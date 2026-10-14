@@ -17,8 +17,9 @@ import (
 
 // ArtifactStore keeps built deployment bundles.
 type ArtifactStore interface {
-	// Put stores the stream under key, replacing any existing object.
-	Put(ctx context.Context, key string, r io.Reader) error
+	// Put stores the stream under key, replacing any existing object, and
+	// returns the stored object's version ("" for unversioned stores).
+	Put(ctx context.Context, key string, r io.Reader) (version string, err error)
 }
 
 // LocalArtifacts stores bundles as files under Dir, for local development
@@ -27,29 +28,29 @@ type LocalArtifacts struct {
 	Dir string
 }
 
-// Put writes the stream to Dir/key atomically.
-func (l *LocalArtifacts) Put(_ context.Context, key string, r io.Reader) error {
+// Put writes the stream to Dir/key atomically. Local files are unversioned.
+func (l *LocalArtifacts) Put(_ context.Context, key string, r io.Reader) (string, error) {
 	if key == "" || strings.Contains(key, "..") || filepath.IsAbs(key) {
-		return fmt.Errorf("invalid artifact key %q", key)
+		return "", fmt.Errorf("invalid artifact key %q", key)
 	}
 	dst := filepath.Join(l.Dir, filepath.FromSlash(key))
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return fmt.Errorf("create artifact dir: %w", err)
+		return "", fmt.Errorf("create artifact dir: %w", err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(dst), ".upload-*")
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err := io.Copy(tmp, r); err != nil {
 		tmp.Close()
 		os.Remove(tmp.Name())
-		return fmt.Errorf("write artifact: %w", err)
+		return "", fmt.Errorf("write artifact: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(tmp.Name())
-		return err
+		return "", err
 	}
-	return os.Rename(tmp.Name(), dst)
+	return "", os.Rename(tmp.Name(), dst)
 }
 
 // S3Artifacts stores bundles in an S3 bucket, streaming multipart uploads so
@@ -64,18 +65,19 @@ func NewS3Artifacts(client *s3.Client, bucket string) *S3Artifacts {
 	return &S3Artifacts{Bucket: bucket, uploader: transfermanager.New(client)}
 }
 
-// Put uploads the stream to s3://Bucket/key.
-func (a *S3Artifacts) Put(ctx context.Context, key string, r io.Reader) error {
-	_, err := a.uploader.UploadObject(ctx, &transfermanager.UploadObjectInput{
+// Put uploads the stream to s3://Bucket/key and returns the object version
+// ("" if the bucket does not have versioning enabled).
+func (a *S3Artifacts) Put(ctx context.Context, key string, r io.Reader) (string, error) {
+	out, err := a.uploader.UploadObject(ctx, &transfermanager.UploadObjectInput{
 		Bucket:      aws.String(a.Bucket),
 		Key:         aws.String(key),
 		Body:        r,
 		ContentType: aws.String("application/zip"),
 	})
 	if err != nil {
-		return fmt.Errorf("upload s3://%s/%s: %w", a.Bucket, key, err)
+		return "", fmt.Errorf("upload s3://%s/%s: %w", a.Bucket, key, err)
 	}
-	return nil
+	return aws.ToString(out.VersionID), nil
 }
 
 // NewS3Client loads AWS configuration from the environment for region. A

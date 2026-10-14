@@ -12,19 +12,21 @@ const (
 	StatusReady     DeploymentStatus = "READY"
 	StatusFailed    DeploymentStatus = "FAILED"
 	StatusSkipped   DeploymentStatus = "SKIPPED" // superseded by a newer queued deployment
+	StatusBuilt     DeploymentStatus = "BUILT"   // artifact built; no deployer configured
 )
 
 // Terminal reports whether no further transitions happen from this status.
 func (s DeploymentStatus) Terminal() bool {
-	return s == StatusReady || s == StatusFailed || s == StatusSkipped
+	return s == StatusReady || s == StatusFailed || s == StatusSkipped || s == StatusBuilt
 }
 
 // BuildResult is what the builder records when a build finishes.
 type BuildResult struct {
-	Status      DeploymentStatus // StatusDeploying on success, StatusFailed otherwise
-	Log         string
-	ArtifactKey string // set on success
-	Error       string // set on failure
+	Status          DeploymentStatus // StatusDeploying or StatusBuilt on success, StatusFailed otherwise
+	Log             string
+	ArtifactKey     string // set on success
+	ArtifactVersion string // S3 object version, when the store is versioned
+	Error           string // set on failure
 }
 
 // User is a developer account. Admins can manage users and access every project.
@@ -82,12 +84,15 @@ type Deployment struct {
 	Status        DeploymentStatus  `json:"status" db:"status"`
 	BuildLog      string            `json:"build_log,omitempty" db:"build_log"`
 	S3ArtifactKey string            `json:"s3_artifact_key,omitempty" db:"s3_artifact_key"`
-	FunctionARN   string            `json:"function_arn,omitempty" db:"function_arn"`
-	DeployedURL   string            `json:"deployed_url" db:"deployed_url"`
-	ErrorMessage  string            `json:"error_message,omitempty" db:"error_message"`
-	CreatedAt     time.Time         `json:"created_at" db:"created_at"`
-	StartedAt     *time.Time        `json:"started_at,omitempty" db:"started_at"` // when a worker claimed it
-	CompletedAt   *time.Time        `json:"completed_at,omitempty" db:"completed_at"`
+	// ArtifactVersion is the S3 object version of the bundle (Web Functions
+	// require versioned code).
+	ArtifactVersion string     `json:"artifact_version,omitempty" db:"artifact_version"`
+	FunctionARN     string     `json:"function_arn,omitempty" db:"function_arn"`
+	DeployedURL     string     `json:"deployed_url" db:"deployed_url"`
+	ErrorMessage    string     `json:"error_message,omitempty" db:"error_message"`
+	CreatedAt       time.Time  `json:"created_at" db:"created_at"`
+	StartedAt       *time.Time `json:"started_at,omitempty" db:"started_at"` // when a worker claimed it
+	CompletedAt     *time.Time `json:"completed_at,omitempty" db:"completed_at"`
 }
 
 // EnvVar represents an environment variable attached to a project.
@@ -218,17 +223,19 @@ type AuthorizeResponse struct {
 	Email  string `json:"email"`
 }
 
-// AppitManifest models the optional `appit.toml` project manifest file.
+// AppitManifest models the optional `appit.toml` project manifest file
+// (DECISIONS.md D11).
 type AppitManifest struct {
 	Project struct {
-		Name string `toml:"name"`
+		Name string `toml:"name"` // informational
 	} `toml:"project"`
 	Build struct {
-		Command string `toml:"command"`
-		Output  string `toml:"output"`
+		Command string `toml:"command"` // replaces the package manager's "run build"
 	} `toml:"build"`
+	Run struct {
+		Entry string `toml:"entry"` // file the Web Functions runtime imports
+	} `toml:"run"`
 	Database struct {
-		Enabled bool   `toml:"enabled"`
-		Engine  string `toml:"engine"`
+		Enabled bool `toml:"enabled"` // Phase 5
 	} `toml:"database"`
 }

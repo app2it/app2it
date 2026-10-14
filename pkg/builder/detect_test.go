@@ -38,41 +38,76 @@ func stepCmds(p *Plan) []string {
 func TestDetect(t *testing.T) {
 	const listens = "require('http').createServer().listen(process.env.PORT || 3000)"
 	tests := []struct {
-		name      string
-		files     map[string]string
-		steps     string
-		start     string
-		warnings  int
-		wantError bool
+		name     string
+		files    map[string]string
+		pm       string
+		steps    string
+		entry    string
+		warnings int
+		wantErr  string
 	}{
 		{
-			name:  "lockfile, build and start scripts",
+			name:  "npm lockfile, build, node start script",
 			files: map[string]string{"package.json": `{"scripts":{"build":"tsc","start":"node dist/server.js"}}`, "package-lock.json": "{}", "src/server.ts": listens},
-			steps: "npm ci|npm run build|npm prune --omit=dev", start: "npm start",
+			pm:    "npm", steps: "npm ci|npm run build|npm prune --omit=dev", entry: "dist/server.js",
 		},
 		{
 			name:  "no lockfile, main field",
-			files: map[string]string{"package.json": `{"main":"app/main.js"}`, "app/main.js": listens},
-			steps: "npm install|npm prune --omit=dev", start: "node app/main.js", warnings: 1,
+			files: map[string]string{"package.json": `{"main":"./app/main.js"}`, "app/main.js": listens},
+			pm:    "npm", steps: "npm install|npm prune --omit=dev", entry: "app/main.js", warnings: 1,
 		},
 		{
 			name:  "conventional entry file, no PORT",
 			files: map[string]string{"package.json": `{}`, "package-lock.json": "{}", "index.js": "listen(8080)"},
-			steps: "npm ci|npm prune --omit=dev", start: "node index.js", warnings: 1,
+			pm:    "npm", steps: "npm ci|npm prune --omit=dev", entry: "index.js", warnings: 1,
 		},
-		{name: "PORT only in node_modules", files: map[string]string{"package.json": `{}`, "package-lock.json": "{}", "server.js": "", "node_modules/x/i.js": listens},
-			steps: "npm ci|npm prune --omit=dev", start: "node server.js", warnings: 1},
-		{name: "no package.json", files: map[string]string{"main.go": "package main"}, wantError: true},
-		{name: "yarn", files: map[string]string{"package.json": `{"scripts":{"start":"x"}}`, "yarn.lock": ""}, wantError: true},
-		{name: "no start", files: map[string]string{"package.json": `{"scripts":{"build":"x"}}`}, wantError: true},
-		{name: "bad json", files: map[string]string{"package.json": `{`}, wantError: true},
+		{
+			name:  "node flags warn",
+			files: map[string]string{"package.json": `{"scripts":{"start":"node --enable-source-maps server.js"}}`, "package-lock.json": "{}", "server.js": listens},
+			pm:    "npm", steps: "npm ci|npm prune --omit=dev", entry: "server.js", warnings: 1,
+		},
+		{
+			name: "appit.toml overrides build and entry",
+			files: map[string]string{"package.json": `{"scripts":{"build":"tsc","start":"next start"}}`, "package-lock.json": "{}",
+				"appit.toml": "[project]\nname = \"x\"\n[build]\ncommand = \"npm run compile\"\n[run]\nentry = \"out/index.mjs\"\n", "s.js": listens},
+			pm: "npm", steps: "npm ci|sh -c npm run compile|npm prune --omit=dev", entry: "out/index.mjs",
+		},
+		{
+			name:  "pnpm",
+			files: map[string]string{"package.json": `{"scripts":{"build":"vite build"}}`, "pnpm-lock.yaml": "", "server.js": listens},
+			pm:    "pnpm", steps: "corepack pnpm install --frozen-lockfile|corepack pnpm run build|corepack pnpm prune --prod", entry: "server.js",
+		},
+		{
+			name:  "yarn classic",
+			files: map[string]string{"package.json": `{}`, "yarn.lock": "", "server.js": listens},
+			pm:    "yarn", steps: "corepack yarn install --frozen-lockfile", entry: "server.js", warnings: 1,
+		},
+		{
+			name:  "yarn berry with node_modules linker",
+			files: map[string]string{"package.json": `{"packageManager":"yarn@4.5.0"}`, "yarn.lock": "", ".yarnrc.yml": "nodeLinker: node-modules\n", "server.js": listens},
+			pm:    "yarn", steps: "corepack yarn install --immutable", entry: "server.js", warnings: 1,
+		},
+		{
+			name:  "packageManager field wins over lockfiles",
+			files: map[string]string{"package.json": `{"packageManager":"pnpm@9.0.0"}`, "package-lock.json": "{}", "server.js": listens},
+			pm:    "pnpm", steps: "corepack pnpm install --frozen-lockfile|corepack pnpm prune --prod", entry: "server.js",
+		},
+		{name: "no package.json", files: map[string]string{"main.go": "package main"}, wantErr: "no package.json"},
+		{name: "yarn pnp", files: map[string]string{"package.json": `{}`, "yarn.lock": "", ".yarnrc.yml": "enableTelemetry: false\n"}, wantErr: "Plug'n'Play"},
+		{name: "bun", files: map[string]string{"package.json": `{}`, "bun.lock": ""}, wantErr: "bun"},
+		{name: "start script is not node <file>", files: map[string]string{"package.json": `{"scripts":{"start":"next start"}}`}, wantErr: "[run] entry"},
+		{name: "start script with shell", files: map[string]string{"package.json": `{"scripts":{"start":"node a.js && node b.js"}}`}, wantErr: "[run] entry"},
+		{name: "no entry", files: map[string]string{"package.json": `{"scripts":{"build":"x"}}`}, wantErr: "no entry file"},
+		{name: "entry escapes project", files: map[string]string{"package.json": `{}`, "appit.toml": "[run]\nentry = \"../x.js\"\n"}, wantErr: "inside the project"},
+		{name: "unknown manifest key", files: map[string]string{"package.json": `{}`, "server.js": "", "appit.toml": "[build]\ncmd = \"x\"\n"}, wantErr: "build.cmd"},
+		{name: "bad json", files: map[string]string{"package.json": `{`}, wantErr: "parse package.json"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			plan, err := Detect(writeFiles(t, tt.files))
-			if tt.wantError {
-				if err == nil {
-					t.Fatalf("expected error, got plan %+v", plan)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want it to mention %q (plan %+v)", err, tt.wantErr, plan)
 				}
 				return
 			}
@@ -82,8 +117,8 @@ func TestDetect(t *testing.T) {
 			if got := strings.Join(stepCmds(plan), "|"); got != tt.steps {
 				t.Errorf("steps = %q, want %q", got, tt.steps)
 			}
-			if got := strings.Join(plan.Start, " "); got != tt.start {
-				t.Errorf("start = %q, want %q", got, tt.start)
+			if plan.PackageManager != tt.pm || plan.Entry != tt.entry {
+				t.Errorf("pm=%q entry=%q, want %q %q", plan.PackageManager, plan.Entry, tt.pm, tt.entry)
 			}
 			if len(plan.Warnings) != tt.warnings {
 				t.Errorf("warnings = %v, want %d", plan.Warnings, tt.warnings)
@@ -95,6 +130,16 @@ func TestDetect(t *testing.T) {
 	}
 }
 
+func TestCheckEntry(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"dist/server.js": ""})
+	if err := CheckEntry(dir, &Plan{Entry: "dist/server.js"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckEntry(dir, &Plan{Entry: "dist/missing.js"}); err == nil {
+		t.Fatal("missing entry should fail")
+	}
+}
+
 func TestLocalExecutorRunsNpm(t *testing.T) {
 	if _, err := exec.LookPath("npm"); err != nil {
 		t.Skip("npm not installed")
@@ -102,7 +147,7 @@ func TestLocalExecutorRunsNpm(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"package.json": `{"name":"t","version":"1.0.0","scripts":{"build":"node -e \"require('fs').writeFileSync('built.txt', process.env.GREETING)\""}}`,
 	})
-	plan, err := Detect(writeFiles(t, map[string]string{"package.json": `{"scripts":{"build":"x","start":"x"}}`}))
+	plan, err := Detect(writeFiles(t, map[string]string{"package.json": `{"scripts":{"build":"x"}}`, "index.js": ""}))
 	if err != nil {
 		t.Fatal(err)
 	}

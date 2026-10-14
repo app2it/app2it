@@ -136,11 +136,42 @@ appit deploy [ref]        # deploy or roll back explicitly
 
 Pushes to a project's default branch queue a deployment. Build workers inside the control plane claim it, fetch the commit as a tarball from the git server, and build it:
 
-* **Node.js with npm only, for now:** `npm ci` (or `npm install` without a lockfile), `npm run build` if defined, then `npm prune --omit=dev`. Projects with a yarn, pnpm, or bun lockfile fail with a clear message.
-* **Packaging:** the result is zipped, including `node_modules` and `.appit/build.json`, which records the start command. It's stored as `<project_id>/<deployment_id>.zip`, and the deployment moves to `DEPLOYING` for Phase 4.
+* **Package managers:** npm, pnpm, or yarn, chosen by `packageManager` in package.json or by lockfile. pnpm and yarn run through corepack.
+
+  | Manager | Install | Build | Prune |
+  |---|---|---|---|
+  | npm | `npm ci` (`npm install` without a lockfile) | `npm run build` | `npm prune --omit=dev` |
+  | pnpm | `pnpm install --frozen-lockfile` | `pnpm run build` | `pnpm prune --prod` |
+  | yarn 1 | `yarn install --frozen-lockfile` | `yarn run build` | none (dev dependencies stay in the bundle) |
+  | yarn 2+ | `yarn install --immutable` | `yarn run build` | none |
+
+  Yarn 2+ needs `nodeLinker: node-modules` (Plug'n'Play isn't supported). bun isn't supported.
+* **Entry file:** Lambda Web Functions import a file rather than running a command. appit resolves it in order:
+  1. `[run] entry` in `appit.toml`
+  2. a `"start": "node <file>"` script
+  3. `main` in package.json
+  4. `server.js`, `index.js`, or `app.js`
+
+  Other start commands (for example `next start`) need `[run] entry`. The entry is checked after the build, so it can be build output such as `dist/server.js`.
+* **Packaging:** the result is zipped, including `node_modules` and `.appit/build.json` (package manager, steps, entry). It's stored as `<project_id>/<deployment_id>.zip`; with a versioned S3 bucket, the object version is recorded too. Without a deployer, the deployment ends `BUILT`.
 * **Where builds run:** each step runs in a fresh `public.ecr.aws/lambda/nodejs:24` container (`linux/arm64`, Amazon Linux 2023, the same OS as Lambda Web Functions), with the source mounted at `/workspace`. The first build pulls the image (about 10s); later steps start in about 1.5s. The image has no compiler, so native modules need linux-arm64 prebuilds. `BUILD_EXECUTOR=local` runs on the host instead (see the README warning).
 
 With `ARTIFACT_STORE=local`, bundles land in `ARTIFACT_DIR`. To use S3 against Floci, set `ARTIFACT_STORE=s3 AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test`, and create the bucket once (`aws --endpoint-url http://localhost:4566 s3 mb s3://appit-bundles`).
+
+### `appit.toml`
+
+Optional, at the repository root. Unknown keys are errors.
+
+```toml
+[build]
+command = "npm run compile"   # replaces "<package manager> run build"
+
+[run]
+entry = "dist/server.js"      # file the runtime imports; must listen on process.env.PORT
+
+[database]
+enabled = true                # Phase 5
+```
 
 ## Floci (AWS emulation)
 

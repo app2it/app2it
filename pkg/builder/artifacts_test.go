@@ -11,6 +11,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/appit-platform/appit/internal/testutil"
 )
@@ -23,14 +24,14 @@ func TestMain(m *testing.M) {
 
 func TestLocalArtifacts(t *testing.T) {
 	store := &LocalArtifacts{Dir: t.TempDir()}
-	if err := store.Put(context.Background(), "prj_1/dep_1.zip", bytes.NewReader([]byte("zip bytes"))); err != nil {
+	if version, err := store.Put(context.Background(), "prj_1/dep_1.zip", bytes.NewReader([]byte("zip bytes"))); err != nil || version != "" {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(store.Dir, "prj_1", "dep_1.zip")); err != nil || string(b) != "zip bytes" {
 		t.Fatalf("got %q, %v", b, err)
 	}
 	for _, bad := range []string{"", "../escape.zip", "/abs.zip"} {
-		if err := store.Put(context.Background(), bad, bytes.NewReader(nil)); err == nil {
+		if _, err := store.Put(context.Background(), bad, bytes.NewReader(nil)); err == nil {
 			t.Errorf("Put(%q) should fail", bad)
 		}
 	}
@@ -57,6 +58,13 @@ func newFlociS3(t *testing.T) (*s3.Client, string) {
 	if _, err := client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)}); err != nil {
 		t.Fatalf("create bucket: %v", err)
 	}
+	// Web Functions load code by object version, so artifact buckets are versioned.
+	if _, err := client.PutBucketVersioning(ctx, &s3.PutBucketVersioningInput{
+		Bucket:                  aws.String(bucket),
+		VersioningConfiguration: &s3types.VersioningConfiguration{Status: s3types.BucketVersioningStatusEnabled},
+	}); err != nil {
+		t.Fatalf("enable versioning: %v", err)
+	}
 	return client, bucket
 }
 
@@ -80,10 +88,14 @@ func TestS3ArtifactsOnFloci(t *testing.T) {
 			_, err := pw.Write(body)
 			pw.CloseWithError(err)
 		}()
-		if err := store.Put(ctx, key, pr); err != nil {
+		version, err := store.Put(ctx, key, pr)
+		if err != nil {
 			t.Fatalf("put %s: %v", key, err)
 		}
-		out, err := client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
+		if version == "" {
+			t.Fatalf("put %s to a versioned bucket returned no version", key)
+		}
+		out, err := client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(key), VersionId: aws.String(version)})
 		if err != nil {
 			t.Fatalf("get %s: %v", key, err)
 		}

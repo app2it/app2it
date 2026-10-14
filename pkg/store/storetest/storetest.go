@@ -688,11 +688,11 @@ func testFinishBuild(t *testing.T, s store.Store) {
 	claim(t, s)
 	claim(t, s)
 
-	if err := s.FinishBuild(ctx, "ok", models.BuildResult{Status: models.StatusDeploying, Log: "built", ArtifactKey: "proj_1/ok.zip"}); err != nil {
+	if err := s.FinishBuild(ctx, "ok", models.BuildResult{Status: models.StatusDeploying, Log: "built", ArtifactKey: "proj_1/ok.zip", ArtifactVersion: "v42"}); err != nil {
 		t.Fatal(err)
 	}
 	d := status(t, s, "ok")
-	if d.Status != models.StatusDeploying || d.BuildLog != "built" || d.S3ArtifactKey != "proj_1/ok.zip" || d.CompletedAt != nil {
+	if d.Status != models.StatusDeploying || d.BuildLog != "built" || d.S3ArtifactKey != "proj_1/ok.zip" || d.ArtifactVersion != "v42" || d.CompletedAt != nil {
 		t.Fatalf("after success: %+v", d)
 	}
 

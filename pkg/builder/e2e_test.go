@@ -175,7 +175,7 @@ func runPipeline(t *testing.T, exe builder.Executor, artifacts builder.ArtifactS
 		if len(deps) == 1 {
 			d := deps[0]
 			switch d.Status {
-			case models.StatusDeploying:
+			case models.StatusBuilt:
 				if d.S3ArtifactKey != "prj_1/"+d.ID+".zip" {
 					t.Fatalf("artifact key = %q", d.S3ArtifactKey)
 				}
@@ -209,7 +209,7 @@ func checkBundle(t *testing.T, data []byte) map[string]string {
 	if files["dist/out.txt"] != "built for demo" {
 		t.Errorf("build output = %q (project env must reach the build)", files["dist/out.txt"])
 	}
-	if !strings.Contains(files[builder.ManifestPath], `"npm",`) || files["server.js"] == "" {
+	if !strings.Contains(files[builder.ManifestPath], `"entry": "server.js"`) || files["server.js"] == "" {
 		t.Errorf("bundle missing manifest or source: %v", keys(files))
 	}
 	return files

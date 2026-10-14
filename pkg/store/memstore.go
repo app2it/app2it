@@ -464,6 +464,7 @@ func (s *MemStore) FinishBuild(_ context.Context, id string, r models.BuildResul
 	d.Status = r.Status
 	d.BuildLog = r.Log
 	d.S3ArtifactKey = r.ArtifactKey
+	d.ArtifactVersion = r.ArtifactVersion
 	d.ErrorMessage = r.Error
 	if r.Status.Terminal() {
 		t := now()
