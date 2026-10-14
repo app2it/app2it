@@ -83,6 +83,40 @@ func TestCloneAndFetch(t *testing.T) {
 	}
 }
 
+// Normal incremental pushes use deltas against objects from an earlier
+// push. Filesystem's packfile writer cannot index these thin packs by itself.
+func TestPushThinPackResolvesExistingBase(t *testing.T) {
+	g := newGitCLI(t)
+	hook := &recordingHook{}
+	_, base := startGitServer(t, gitengine.HandlerOptions{Hook: hook, AutoCreate: true})
+	remote := base + "/git/thin-pack.git"
+	work := g.initRepo()
+	var source strings.Builder
+	for i := range 1000 {
+		fmt.Fprintf(&source, "const value%d = %d;\n", i, i)
+	}
+	original := source.String()
+	g.commit(work, "server.js", original, "Large source file")
+	g.run(work, "push", remote, "main")
+	changed := strings.Replace(original, "const value500 = 500;", "const value500 = 501;", 1)
+	want := g.commit(work, "server.js", changed, "Small source change")
+	g.run(work, "push", remote, "main")
+	clone := filepath.Join(t.TempDir(), "clone")
+	g.run(t.TempDir(), "clone", "-q", remote, clone)
+	if got := g.head(clone, "HEAD"); got != want {
+		t.Fatalf("clone HEAD = %s, want %s", got, want)
+	}
+	if body, err := os.ReadFile(filepath.Join(clone, "server.js")); err != nil || string(body) != changed {
+		t.Fatalf("cloned changed file differs: %v", err)
+	}
+	if body := g.run(clone, "show", "HEAD~1:server.js"); body != original {
+		t.Fatal("earlier delta base was lost")
+	}
+	if events := hook.Events(); len(events) != 2 || events[1].CommitSHA != want {
+		t.Fatalf("push events = %+v", events)
+	}
+}
+
 func TestCloneEmptyRepository(t *testing.T) {
 	g := newGitCLI(t)
 	mgr, base := startGitServer(t, gitengine.HandlerOptions{})

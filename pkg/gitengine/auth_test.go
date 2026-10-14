@@ -74,7 +74,12 @@ func TestGitRequiresCredentials(t *testing.T) {
 	if ev := hook.Events(); len(ev) != 1 || ev[0].PushedBy != "pusher@example.com" {
 		t.Fatalf("expected authenticated pusher, got %+v", ev)
 	}
-	g.run(t.TempDir(), "clone", "-q", withCreds("good-token", "demo"), "clone")
+	cloneRoot := t.TempDir()
+	g.run(cloneRoot, "clone", "-q", withCreds("good-token", "demo"), "clone")
+	g.run(cloneRoot+"/clone", "fetch", "-q", "origin")
+	if out, err := g.tryRun(cloneRoot+"/clone", "fetch", "-q", base+"/git/demo.git"); err == nil {
+		t.Fatalf("anonymous fetch succeeded:\n%s", out)
+	}
 	if out, err := g.tryRun(t.TempDir(), "clone", "-q", base+"/git/demo.git", "anon"); err == nil {
 		t.Fatalf("anonymous clone succeeded:\n%s", out)
 	}

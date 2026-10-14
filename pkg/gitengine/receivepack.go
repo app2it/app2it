@@ -73,7 +73,15 @@ func (m *Manager) receivePack(ctx context.Context, slug string, body io.Reader) 
 	// The client omits the packfile when every command is a delete.
 	if needsPackfile(req.Commands) {
 		pack := &ctxReader{ctx: ctx, r: req.Packfile}
-		if err := packfile.UpdateObjectStorage(st, pack); err != nil {
+		// Git normally sends thin packs whose delta bases are already in the
+		// repository. UpdateObjectStorage selects filesystem's PackfileWriter,
+		// which indexes without access to those bases. Parse with the existing
+		// storage explicitly so subsequent pushes can resolve external deltas.
+		parser, err := packfile.NewParserWithStorage(packfile.NewScanner(pack), st)
+		if err == nil {
+			_, err = parser.Parse()
+		}
+		if err != nil {
 			res.unpack = fmt.Errorf("unpack: %w", err)
 		}
 	}
