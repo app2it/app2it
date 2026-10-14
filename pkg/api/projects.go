@@ -41,6 +41,8 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("POST /api/admin/users", h.createUser)
 	mux.HandleFunc("PATCH /api/projects/{slug}", h.updateProject)
 	mux.HandleFunc("POST /api/projects/{slug}/deployments", h.createDeployment)
+	mux.HandleFunc("GET /api/projects/{slug}/deployments", h.listDeployments)
+	mux.HandleFunc("GET /api/projects/{slug}/deployments/{id}", h.getDeployment)
 	return RequireUser(st, mux)
 }
 
@@ -212,4 +214,53 @@ func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, dep)
+}
+
+// maxListedDeployments bounds GET /api/projects/{slug}/deployments.
+const maxListedDeployments = 50
+
+// listDeployments returns the project's most recent deployments, newest
+// first, without build logs.
+func (h *handler) listDeployments(w http.ResponseWriter, r *http.Request) {
+	p := h.project(w, r)
+	if p == nil {
+		return
+	}
+	deps, err := h.store.ListDeploymentsByProject(r.Context(), p.ID)
+	if err != nil {
+		log.Printf("[api] list deployments for %s: %v", p.Slug, err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+	if len(deps) > maxListedDeployments {
+		deps = deps[:maxListedDeployments]
+	}
+	out := make([]*models.Deployment, 0, len(deps))
+	for _, d := range deps {
+		d.BuildLog = ""
+		out = append(out, d)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// getDeployment returns one deployment of the project, including its build log.
+func (h *handler) getDeployment(w http.ResponseWriter, r *http.Request) {
+	p := h.project(w, r)
+	if p == nil {
+		return
+	}
+	d, err := h.store.GetDeploymentByID(r.Context(), r.PathValue("id"))
+	if err == nil && d.ProjectID != p.ID {
+		err = store.ErrNotFound
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("deployment %q not found in %s", r.PathValue("id"), p.Slug)})
+		return
+	}
+	if err != nil {
+		log.Printf("[api] get deployment: %v", err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
 }

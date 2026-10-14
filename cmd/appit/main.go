@@ -28,9 +28,10 @@ func main() {
 		exitOnError("login", runLogin(os.Args[2:]))
 	case "admin":
 		exitOnError("admin", runAdmin(os.Args[2:]))
+	case "deployments":
+		exitOnError("deployments", runDeployments(os.Args[2:]))
 	case "logs":
-		fmt.Println("Streaming real-time logs...")
-		// Will wire in Phase 7
+		exitOnError("logs", runLogs(os.Args[2:]))
 	case "db":
 		fmt.Println("Managing Aurora database resources...")
 		// Will wire in Phase 5
@@ -60,7 +61,8 @@ Available Commands:
   login       Save an API token for this machine (--token, or paste when prompted)
   init        Create a project for this git repository and add the "appit" git remote
   deploy      Deploy a pushed branch or commit (use a commit SHA to roll back)
-  logs        Stream real-time build and application logs (-f to follow)
+  deployments List recent deployments and their status
+  logs        Show a deployment's build log: logs <deployment-id>
   db          Inspect or manage provisioned Aurora Serverless v2 database
   admin       Admin tasks: create-user --email <email> [--name] [--admin]
   version     Show appit CLI version

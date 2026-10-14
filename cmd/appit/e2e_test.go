@@ -163,6 +163,20 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected deploy output:\n%s", out)
 	}
 
+	// Deployment status and logs are visible from the CLI.
+	out = alice.run(repo, "appit", "deployments")
+	if strings.Count(out, "QUEUED") != 2 || !strings.Contains(out, "push") || !strings.Contains(out, "manual") || !strings.Contains(out, "main@"+head[:7]) {
+		t.Fatalf("unexpected deployments output:\n%s", out)
+	}
+	deps, _ := st.ListDeploymentsByProject(ctx, project.ID)
+	out = alice.run(repo, "appit", "logs", deps[0].ID)
+	if !strings.Contains(out, "Deployment "+deps[0].ID) || !strings.Contains(out, "QUEUED") || !strings.Contains(out, "no build output yet") {
+		t.Fatalf("unexpected logs output:\n%s", out)
+	}
+	if out, err := alice.try(repo, "appit", "logs", "dep_missing"); err == nil || !strings.Contains(out, "not found") {
+		t.Fatalf("logs for an unknown deployment should fail, err=%v:\n%s", err, out)
+	}
+
 	// A second init must not replace the remote or create an orphan project.
 	if out, err := alice.try(repo, "appit", "init", "--slug", "my-app-2"); err == nil || !strings.Contains(out, "already exists") {
 		t.Fatalf("expected re-init to refuse, err=%v:\n%s", err, out)
@@ -184,6 +198,9 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 		if err == nil || !strings.Contains(out, "not found") {
 			t.Fatalf("push to %s should be refused as not found, err=%v:\n%s", target, err, out)
 		}
+	}
+	if out, err := bob.try(bobRepo, "appit", "deployments", "--project", "my-app"); err == nil || !strings.Contains(out, "not found") {
+		t.Fatalf("bob must not see alice's deployments, err=%v:\n%s", err, out)
 	}
 	if repos.Exists("unregistered") {
 		t.Fatal("a refused push created a repository")

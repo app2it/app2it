@@ -97,6 +97,8 @@ Then, inside any git repository:
 appit init                # creates the project (slug from the directory name; --name/--slug to override)
 git push appit main       # authenticated by the appit credential helper; queues a deployment
 appit deploy [ref]        # deploy or roll back explicitly
+appit deployments         # recent deployments and their status
+appit logs <id>           # a deployment's build log
 ```
 
 `appit init` adds the `appit` remote and points git's credential helper for the git server at `appit git-credential`, which answers with your saved token. It also clears inherited helpers such as osxkeychain for that host, so your token isn't copied into another store. Without it, git prompts: use any username and your API token as the password.

@@ -54,6 +54,26 @@ func (c *Client) CreateProject(ctx context.Context, req models.CreateProjectRequ
 	return &info, nil
 }
 
+// ListDeployments returns the project's recent deployments, newest first,
+// without build logs.
+func (c *Client) ListDeployments(ctx context.Context, slug string) ([]*models.Deployment, error) {
+	var deps []*models.Deployment
+	if err := c.do(ctx, http.MethodGet, "/api/projects/"+url.PathEscape(slug)+"/deployments", nil, &deps); err != nil {
+		return nil, err
+	}
+	return deps, nil
+}
+
+// GetDeployment returns one deployment, including its build log.
+func (c *Client) GetDeployment(ctx context.Context, slug, id string) (*models.Deployment, error) {
+	var d models.Deployment
+	path := "/api/projects/" + url.PathEscape(slug) + "/deployments/" + url.PathEscape(id)
+	if err := c.do(ctx, http.MethodGet, path, nil, &d); err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
 // Me returns the authenticated user.
 func (c *Client) Me(ctx context.Context) (*models.User, error) {
 	var u models.User

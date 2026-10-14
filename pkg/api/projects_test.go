@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/models"
@@ -217,5 +218,51 @@ func TestOwnerlessProjectsAreAdminOnly(t *testing.T) {
 	}
 	if rec := do(withToken(f.h, f.adminToken), http.MethodPost, "/api/projects/legacy/deployments", ""); rec.Code != http.StatusAccepted {
 		t.Errorf("admin on ownerless project: status %d, want 202", rec.Code)
+	}
+}
+
+func TestListAndGetDeployments(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	ctx := context.Background()
+	other, _ := f.st.GetUserByEmail(ctx, "other@example.com")
+	if err := f.st.CreateProject(ctx, &models.Project{ID: "prj_2", OwnerID: other.ID, Slug: "theirs"}); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().Add(-time.Hour)
+	for i, d := range []*models.Deployment{
+		{ID: "dep_old", ProjectID: "prj_1", BuildLog: "old log"},
+		{ID: "dep_new", ProjectID: "prj_1", BuildLog: "new log", Status: models.StatusFailed, ErrorMessage: "boom"},
+		{ID: "dep_theirs", ProjectID: "prj_2", BuildLog: "secret"},
+	} {
+		d.CreatedAt = base.Add(time.Duration(i) * time.Minute)
+		if err := f.st.CreateDeployment(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	owner := withToken(f.h, f.owner)
+
+	rec := do(owner, http.MethodGet, "/api/projects/demo/deployments", "")
+	var list []models.Deployment
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	if len(list) != 2 || list[0].ID != "dep_new" || list[1].ID != "dep_old" {
+		t.Fatalf("list should be newest first: %+v", list)
+	}
+	if list[0].BuildLog != "" || list[0].ErrorMessage != "boom" {
+		t.Errorf("list must omit logs but keep errors: %+v", list[0])
+	}
+
+	rec = do(owner, http.MethodGet, "/api/projects/demo/deployments/dep_new", "")
+	var d models.Deployment
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &d) != nil || d.BuildLog != "new log" {
+		t.Fatalf("get: %d %s", rec.Code, rec.Body)
+	}
+
+	// Deployments of other projects are not reachable through this one, or at all.
+	for _, path := range []string{"/api/projects/demo/deployments/dep_theirs", "/api/projects/theirs/deployments/dep_theirs", "/api/projects/theirs/deployments"} {
+		if rec := do(owner, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: status %d, want 404", path, rec.Code)
+		}
 	}
 }

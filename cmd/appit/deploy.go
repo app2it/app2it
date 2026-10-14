@@ -4,18 +4,15 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
-
-	"github.com/appit-platform/appit/pkg/client"
 )
 
 // runDeploy implements `appit deploy [--project <slug>] [ref]`.
 func runDeploy(args []string) error {
 	fs := flag.NewFlagSet("deploy", flag.ContinueOnError)
-	project := fs.String("project", os.Getenv("APPIT_PROJECT"), "project slug (default: from the `appit` git remote)")
+	project := projectFlag(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: appit deploy [--project <slug>] [branch | commit-sha]")
 		fmt.Fprintln(fs.Output(), "\nDeploys the given branch or commit (default: the project's default branch).")
@@ -30,12 +27,9 @@ func runDeploy(args []string) error {
 		return fmt.Errorf("expected at most one ref")
 	}
 
-	slug := *project
-	if slug == "" {
-		slug = slugFromRemote()
-	}
-	if slug == "" {
-		return fmt.Errorf("could not determine the project; pass --project or add an `appit` git remote")
+	slug, err := resolveProject(*project)
+	if err != nil {
+		return err
 	}
 
 	ref := fs.Arg(0)
@@ -48,12 +42,9 @@ func runDeploy(args []string) error {
 		}
 	}
 
-	api, err := client.Resolve("")
+	api, err := loggedIn()
 	if err != nil {
 		return err
-	}
-	if api.Token == "" {
-		return fmt.Errorf("not logged in; run `appit login`")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
