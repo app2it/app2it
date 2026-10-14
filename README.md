@@ -61,6 +61,13 @@ Setup, the container runtime (Apple `container` on macOS, Docker elsewhere), run
 
 Background research (Lambda Web Functions, hosting alternatives and cold starts, Floci) is in [`docs/research/`](./docs/research/), and designs are in [`docs/design/`](./docs/design/). Decisions are recorded in [`DECISIONS.md`](./DECISIONS.md).
 
+## Milestone status
+
+M1–M11 are implemented and verified, including two real-AWS Web Function releases
+and local Postgres/container integration. See the [completion audit](docs/design/milestone-completion.md).
+Aurora/VPC infrastructure, wildcard routing, live log streaming, SSH, and the
+Cobra/Bubbletea CLI release work remain in later phases.
+
 ## Implementation Plan
 
 For the detailed architecture, data structures, Go libraries, and phased roadmap, refer to [**`IMPLEMENTATION_PLAN.md`**](./IMPLEMENTATION_PLAN.md).

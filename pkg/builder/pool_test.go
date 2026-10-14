@@ -115,7 +115,7 @@ func (f *poolFixture) start(t *testing.T) context.CancelFunc {
 	return cancel
 }
 
-// waitFor polls until the deployment reaches a status other than QUEUED/BUILDING.
+// waitFor polls until the deployment reaches a terminal status.
 func (f *poolFixture) waitFor(t *testing.T, id string) *models.Deployment {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -124,7 +124,7 @@ func (f *poolFixture) waitFor(t *testing.T, id string) *models.Deployment {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d.Status != models.StatusQueued && d.Status != models.StatusBuilding {
+		if d.Status != models.StatusQueued && d.Status != models.StatusBuilding && d.Status != models.StatusDeploying {
 			return d
 		}
 		time.Sleep(10 * time.Millisecond)

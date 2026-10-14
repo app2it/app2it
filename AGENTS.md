@@ -6,7 +6,7 @@ Welcome, AI Agent! This document outlines the architecture, toolchains, operatio
 
 ## 1. Project Overview & Core Mission
 
-`appit` is a developer-first Platform-as-a-Service (PaaS) written in **Go**, designed to run full-stack web applications on top of **AWS Lambda Web Functions** and **Amazon Aurora Serverless v2 PostgreSQL** (with Amazon RDS Proxy).
+`appit` is a developer-first Platform-as-a-Service (PaaS) written in **Go**, designed to run full-stack web applications on top of **AWS Lambda Web Functions** and **Amazon Aurora Serverless v2 PostgreSQL** (direct tenant connections with per-project limits; D17).
 
 * **Core MVP (V1 Scope)**:
   * Single/main branch deployments (`git push appit main` or `appit deploy`).
@@ -93,6 +93,7 @@ appit/
 * **Phase 1 (Scaffolding & Store)**: **DONE** (Models, Config, Store interface, MemStore, CLI/Daemon mains).
 * **Phase 2 (Git Server & Hook Engine)**: **Smart HTTP DONE**. SSH deferred until after Phase 4 (DECISIONS.md D3).
 * **Milestones M1–M4** in [`DECISIONS.md`](./DECISIONS.md): **DONE** (Postgres store, users/tokens/auth, git auth + `appit init`, Phase 3 builder). Read `DECISIONS.md` before starting new work; its decisions and unattended run rules take precedence over older plan text.
-* **Milestones M5–M8**: **DONE**: container builds, appit.toml/pnpm/yarn, deployment visibility, and the Phase 4 Lambda Web Functions deployer (fake-tested; first real-AWS run pending).
+* **Milestones M5–M8**: **DONE**: container builds, appit.toml/pnpm/yarn, deployment visibility, and the Phase 4 Lambda Web Functions deployer (fake-tested and verified against real AWS).
 * **Milestones M9–M11**: **DONE**: secret encryption, tenant database provisioner, and database API/CLI/deployment integration, including a binary end-to-end test against real Postgres.
-* **NEXT UP**: run `pkg/deployer/aws_test.go` against real AWS, then Phase 5 AWS infrastructure (Aurora/VPC/network connector). See `SESSION_HANDOFF.md`.
+* **M1–M11 audit**: [`docs/design/milestone-completion.md`](./docs/design/milestone-completion.md) maps requirements to verified tests; first and subsequent real-AWS releases passed.
+* **NEXT UP**: Phase 5 AWS infrastructure (Aurora/VPC/network connector), then the Phase 6 routing prototype. See `SESSION_HANDOFF.md`.

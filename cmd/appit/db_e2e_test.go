@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +26,44 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// Each control plane gets its own real metadata database and migrations.
+func testControlPlaneDatabase(t *testing.T, adminURL string) string {
+	t.Helper()
+	ctx := context.Background()
+	admin, err := pgx.Connect(ctx, adminURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+	suffix := make([]byte, 8)
+	if _, err := rand.Read(suffix); err != nil {
+		t.Fatal(err)
+	}
+	name := "appit_test_" + hex.EncodeToString(suffix)
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		conn, err := pgx.Connect(ctx, adminURL)
+		if err != nil {
+			t.Errorf("cleanup metadata connection: %v", err)
+			return
+		}
+		defer conn.Close(ctx)
+		if _, err := conn.Exec(ctx, "DROP DATABASE "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)"); err != nil {
+			t.Errorf("cleanup metadata database: %v", err)
+		}
+	})
+	u, err := url.Parse(adminURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + name
+	return u.String()
+}
+
 // Exercise the installed CLI against the control-plane binary and real
 // Postgres, including startup configuration and the encrypting store wiring.
 func TestDatabaseBinariesEndToEnd(t *testing.T) {
@@ -33,6 +74,7 @@ func TestDatabaseBinariesEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	metadataURL := testControlPlaneDatabase(t, adminURL)
 	cli := buildCLI(t)
 	dir := t.TempDir()
 	cp := filepath.Join(dir, "control-plane")
@@ -56,7 +98,7 @@ func TestDatabaseBinariesEndToEnd(t *testing.T) {
 	cmd := exec.Command(cp)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir,
-		fmt.Sprintf("HTTP_PORT=%d", port), "STORE_DRIVER=memory", "BUILD_EXECUTOR=local",
+		fmt.Sprintf("HTTP_PORT=%d", port), "STORE_DRIVER=postgres", "DATABASE_URL=" + metadataURL, "BUILD_EXECUTOR=local",
 		"APPIT_BOOTSTRAP_ADMIN_EMAIL=db-test@example.com", "APPIT_BOOTSTRAP_ADMIN_TOKEN=" + token,
 		"TENANT_DB_ADMIN_URL=" + adminURL, "TENANT_DB_CONNECTION_LIMIT=7"}
 	cmd.Stdout, cmd.Stderr = logFile, logFile
@@ -99,6 +141,21 @@ func TestDatabaseBinariesEndToEnd(t *testing.T) {
 	}
 	dev := newDeveloper(t, cli, apiURL)
 	dev.run("", "appit", "login", "--token", token)
+	createdUser := dev.run("", "appit", "admin", "create-user", "--email", "developer@example.com", "--name", "Developer")
+	var userToken string
+	for _, field := range strings.Fields(createdUser) {
+		if strings.HasPrefix(field, "appit_") {
+			userToken = field
+		}
+	}
+	if userToken == "" || !strings.Contains(createdUser, "Created user developer@example.com") {
+		t.Fatalf("admin create-user output: %s", createdUser)
+	}
+	other := newDeveloper(t, cli, apiURL)
+	other.run("", "appit", "login", "--token", userToken)
+	if out, err := other.try("", "appit", "admin", "create-user", "--email", "forbidden@example.com"); err == nil || !strings.Contains(out, "admin access required") {
+		t.Fatalf("non-admin user creation: err=%v, output=%s", err, out)
+	}
 	repo := dev.newRepo("database-app")
 	dev.run(repo, "appit", "init")
 	if out, err := dev.try(repo, "appit", "db", "info"); err == nil || !strings.Contains(out, "has no database") {

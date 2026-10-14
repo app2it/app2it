@@ -216,7 +216,7 @@ type DatabaseResource struct {
     * code from the versioned S3 object (`Bucket`, `Key`, `VersionId`)
     * runtime `nodejs24.x` (arm64)
     * the shared execution role
-    * environment: project variables plus `NODE_ENV=production`, `PORT=3000`, and `AWS_LAMBDA_NODEJS_ENTRYPOINT=/var/task/<entry>`
+    * environment: project variables plus `NODE_ENV=production`, `PORT=3000`, and `AWS_LAMBDA_NODEJS_ENTRYPOINT=<entry>`
     * optional `EgressNetworkConnectorArn` for VPC access (Phase 5)
   * Wait for the revision to become `Active` (a `Failed` revision reports its errors and never receives traffic), set the endpoint weights to 100% for it, wait for the update, and record `READY` with `https://<endpoint domain>`.
   * Time the first request after the switch and log it as a cold-start baseline.
@@ -352,6 +352,10 @@ type DatabaseResource struct {
 
 ## 5. Phased Implementation Roadmap
 
+The named M1–M11 milestones are complete and mapped to evidence in
+[`docs/design/milestone-completion.md`](./docs/design/milestone-completion.md).
+Later phase work below remains outside those milestones.
+
 ### Phase 1: Project Scaffolding & State Store
 * Initialize Go module: `go mod init github.com/appit-platform/appit`.
 * Define core models in `pkg/models`.
@@ -371,20 +375,20 @@ type DatabaseResource struct {
 * Build in a linux/arm64 container (Lambda Node 24 image).
 * Streaming zip packager plus S3 multipart upload (versioned) or a local artifact store.
 
-### Phase 4: Lambda Web Functions Deployer (`pkg/deployer`): **DONE** (M8; first real-AWS run pending)
+### Phase 4: Lambda Web Functions Deployer (`pkg/deployer`): **DONE** (M8; first and subsequent real-AWS releases verified)
 * `service/lambdaweb` client, with an endpoint override for emulators.
 * `CreateWebFunction` (function + first revision + `production` endpoint), then `CreateWebFunctionRevision` per deploy.
 * Environment synchronization: project variables plus `PORT=3000`, `NODE_ENV`, and `AWS_LAMBDA_NODEJS_ENTRYPOINT` (`DATABASE_URL` arrives in Phase 5).
 * Readiness: poll the revision until `Active`, switch the endpoint weights, poll the endpoint update, then probe the URL and log the cold start.
 * Deferred to Phase 5: VPC access through a Lambda network connector (`EgressNetworkConnectorArn`) instead of `VpcConfig` and security groups; execution role automation. V1 uses one shared role.
 
-### Phase 5: AWS Aurora Serverless v2 & RDS Proxy Provisioner (`pkg/dbprov`)
-* Connect to Amazon Aurora Serverless v2 PostgreSQL (0.5 - 16 ACUs) via `pgxpool`.
-* Retrieve master credentials dynamically from AWS Secrets Manager.
-* Implement logical database and user creation queries with cryptographically secure random passwords.
-* Construct `DATABASE_URL` routing through **Amazon RDS Proxy** for connection multiplexing.
-* Add database credential injection into the project's environment variables.
-* Add database teardown logic on project deletion.
+### Phase 5: Aurora tenant databases (`pkg/dbprov`): **M9–M11 DONE; AWS infrastructure remains**
+* Secret values and connection URLs are envelope-encrypted at rest (M9/D18).
+* Opt-in persistent logical tenant databases, per-project roles with connection limits, SCRAM verifiers, and isolated access are tested against Postgres (M10/D17/D19).
+* Admin credentials are supplied by a development URL or Secrets Manager; apps connect directly to Aurora (D17 supersedes the original RDS Proxy plan).
+* API/CLI create/info/destroy and manifest provisioning are implemented and tested end to end. DATABASE_URL is injected into releases, never managed build environments (M11).
+* **Remaining AWS infrastructure:** VPC/subnets/security groups, shared Aurora Serverless v2 cluster, and a version-qualified Lambda network connector; verify Aurora-specific privileges and VPC connectivity.
+* Database destruction is explicit with slug confirmation. Project deletion is out of scope (D2).
 
 ### Phase 6: Edge Routing (`pkg/router`)
 *Design: [`docs/design/phase6-routing.md`](./docs/design/phase6-routing.md). Start with its prototype plan.*

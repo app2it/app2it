@@ -186,8 +186,8 @@ With `DEPLOYER=lambdaweb`, each successful build is released:
    * the project's variables
    * `NODE_ENV=production`, unless the project overrides it
    * `PORT=3000`
-   * `AWS_LAMBDA_NODEJS_ENTRYPOINT=/var/task/<entry>`
-3. **Release:** once the revision is `Active`, the endpoint is switched to it 100%. The deployment ends `READY` with its `https://…on.aws` URL, and the time to the first response (a cold start) is written to the deployment log.
+   * `AWS_LAMBDA_NODEJS_ENTRYPOINT=<entry>`
+3. **Release:** once the revision and endpoint are `Active` and the endpoint is idle, traffic is switched to the revision 100%. The deployment ends `READY` with its `https://…on.aws` URL, and the time to the first response (a cold start) is written to the deployment log.
 
 Requirements:
 * a **versioned** S3 bucket (`ARTIFACT_STORE=s3`) that `lambda.amazonaws.com` can read
@@ -196,7 +196,7 @@ Requirements:
 
 `infra/aws` (Terraform) creates all three, plus an IAM policy for the control plane's credentials. See [`infra/aws/README.md`](../infra/aws/README.md). `terraform output -raw control_plane_env` prints the settings, and `scripts/aws-real-test.sh` runs the real-AWS test against them.
 
-Floci doesn't emulate Web Functions yet, so the deployer is tested against a fake. `pkg/deployer/aws_test.go` deploys to real AWS when `APPIT_TEST_LAMBDAWEB=1`, `APPIT_TEST_LAMBDAWEB_BUCKET`, `APPIT_TEST_LAMBDAWEB_ROLE_ARN`, and `AWS_REGION` are set. It deletes the function afterwards.
+Floci doesn't emulate Web Functions yet, so the deployer is tested against a fake. `pkg/deployer/aws_test.go` deploys to real AWS when `APPIT_TEST_LAMBDAWEB=1`, `APPIT_TEST_LAMBDAWEB_BUCKET`, `APPIT_TEST_LAMBDAWEB_ROLE_ARN`, and `AWS_REGION` are set. It verifies a first and subsequent revision at the same endpoint, then deletes the function and its test bundle versions. This test passed in us-east-1; see the [research record](research/lambda-web-functions.md#real-aws-verification-october-13-2026).
 
 ### `appit.toml`
 
@@ -254,12 +254,15 @@ Destroy requires the exact project slug, terminates database connections, and
 permanently deletes its data. Remove `[database] enabled = true` from the manifest
 if the next build should not provision a new database.
 
-`TestDatabaseBinariesEndToEnd` runs the CLI and control-plane binaries against
-real Postgres, covering creation, persistent data, URL visibility, environment
-conflicts, confirmation, and deletion. Run it with:
+`TestDatabaseBinariesEndToEnd` runs the CLI and control-plane binaries with
+Postgres metadata and tenant databases, covering bootstrap/admin commands,
+creation, persistent data, URL visibility, conflicts, confirmation, deletion,
+and graceful shutdown. `TestDatabaseDeployEndToEnd` additionally drives real
+Git pushes, npm builds, manifest opt-in, and persistent tenant connections at
+the local release boundary across three deployments. Run it with:
 
 ```bash
-go test -race ./cmd/appit -run TestDatabaseBinariesEndToEnd -v
+go test -race ./cmd/appit -run TestDatabase -v
 ```
 
 It uses `APPIT_TEST_DATABASE_URL` or starts a throwaway Postgres container, and
