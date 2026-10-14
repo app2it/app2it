@@ -1,0 +1,57 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/appit-platform/appit/internal/config"
+	"github.com/appit-platform/appit/pkg/store"
+)
+
+func main() {
+	cfg := config.Load()
+
+	log.Printf("[appit-control-plane] Initializing in %s mode on port %d...", cfg.AppEnv, cfg.HTTPPort)
+
+	// Initialize State Store
+	st := store.NewMemStore()
+	defer st.Close()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `{"status":"ok","time":"%s"}`+"\n", time.Now().UTC().Format(time.RFC3339))
+	})
+
+	srv := &http.Server{
+		Addr:         fmt.Sprintf(":%d", cfg.HTTPPort),
+		Handler:      mux,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 15 * time.Second,
+	}
+
+	go func() {
+		log.Printf("[appit-control-plane] Listening on http://localhost:%d", cfg.HTTPPort)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("[appit-control-plane] HTTP server failed: %v", err)
+		}
+	}()
+
+	// Graceful shutdown
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	log.Println("[appit-control-plane] Shutting down gracefully...")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("[appit-control-plane] Forced shutdown: %v", err)
+	}
+}

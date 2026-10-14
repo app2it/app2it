@@ -1,0 +1,97 @@
+package models
+
+import "time"
+
+// DeploymentStatus represents the current state of a deployment pipeline.
+type DeploymentStatus string
+
+const (
+	StatusQueued    DeploymentStatus = "QUEUED"
+	StatusBuilding  DeploymentStatus = "BUILDING"
+	StatusDeploying DeploymentStatus = "DEPLOYING"
+	StatusReady     DeploymentStatus = "READY"
+	StatusFailed    DeploymentStatus = "FAILED"
+)
+
+// Project represents an application registered on the appit PaaS.
+type Project struct {
+	ID              string    `json:"id" db:"id"`
+	Slug            string    `json:"slug" db:"slug"`
+	Name            string    `json:"name" db:"name"`
+	GitRepoPath     string    `json:"git_repo_path" db:"git_repo_path"`
+	DefaultBranch   string    `json:"default_branch" db:"default_branch"`
+	DatabaseEnabled bool      `json:"database_enabled" db:"database_enabled"`
+	CreatedAt       time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at" db:"updated_at"`
+}
+
+// Deployment represents an immutable build and deployment event for a specific commit.
+type Deployment struct {
+	ID            string           `json:"id" db:"id"`
+	ProjectID     string           `json:"project_id" db:"project_id"`
+	CommitSHA     string           `json:"commit_sha" db:"commit_sha"`
+	Branch        string           `json:"branch" db:"branch"`
+	Status        DeploymentStatus `json:"status" db:"status"`
+	BuildLog      string           `json:"build_log,omitempty" db:"build_log"`
+	S3ArtifactKey string           `json:"s3_artifact_key,omitempty" db:"s3_artifact_key"`
+	FunctionARN   string           `json:"function_arn,omitempty" db:"function_arn"`
+	DeployedURL   string           `json:"deployed_url" db:"deployed_url"`
+	ErrorMessage  string           `json:"error_message,omitempty" db:"error_message"`
+	CreatedAt     time.Time        `json:"created_at" db:"created_at"`
+	CompletedAt   *time.Time       `json:"completed_at,omitempty" db:"completed_at"`
+}
+
+// EnvVar represents an environment variable attached to a project.
+type EnvVar struct {
+	ID        string `json:"id" db:"id"`
+	ProjectID string `json:"project_id" db:"project_id"`
+	Key       string `json:"key" db:"key"`
+	Value     string `json:"value" db:"value"`
+	IsSecret  bool   `json:"is_secret" db:"is_secret"`
+}
+
+// DatabaseResource represents a logical database provisioned in Amazon Aurora Serverless v2.
+type DatabaseResource struct {
+	ID            string    `json:"id" db:"id"`
+	ProjectID     string    `json:"project_id" db:"project_id"`
+	Engine        string    `json:"engine" db:"engine"` // "AURORA_POSTGRESQL"
+	Host          string    `json:"host" db:"host"`     // RDS Proxy endpoint
+	Port          int       `json:"port" db:"port"`
+	DBName        string    `json:"db_name" db:"db_name"`
+	DBUser        string    `json:"db_user" db:"db_user"`
+	ConnectionURL string    `json:"connection_url" db:"connection_url"`
+	CreatedAt     time.Time `json:"created_at" db:"created_at"`
+}
+
+// DomainMapping represents a custom domain pointing to a project.
+type DomainMapping struct {
+	ID                string `json:"id" db:"id"`
+	ProjectID         string `json:"project_id" db:"project_id"`
+	Hostname          string `json:"hostname" db:"hostname"`
+	Status            string `json:"status" db:"status"` // "PENDING", "ACTIVE", "FAILED"
+	ACMCertificateARN string `json:"acm_certificate_arn,omitempty" db:"acm_certificate_arn"`
+}
+
+// PushEvent represents a Git push notification dispatched to the control plane.
+type PushEvent struct {
+	ProjectID string `json:"project_id"`
+	CommitSHA string `json:"commit_sha"`
+	Branch    string `json:"branch"`
+	PushedBy  string `json:"pushed_by"`
+	Message   string `json:"message,omitempty"`
+}
+
+// AppitManifest models the optional `appit.toml` project manifest file.
+type AppitManifest struct {
+	Project struct {
+		Name string `toml:"name"`
+	} `toml:"project"`
+	Build struct {
+		Command string `toml:"command"`
+		Output  string `toml:"output"`
+	} `toml:"build"`
+	Database struct {
+		Enabled bool   `toml:"enabled"`
+		Engine  string `toml:"engine"`
+	} `toml:"database"`
+}

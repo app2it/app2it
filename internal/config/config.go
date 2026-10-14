@@ -1,0 +1,90 @@
+package config
+
+import (
+	"os"
+	"strconv"
+	"strings"
+)
+
+// Config holds all runtime configurations for the appit platform.
+type Config struct {
+	// Control Plane HTTP server settings
+	HTTPPort int
+	AppEnv   string // "development", "test", "production"
+
+	// Git Server settings
+	GitHTTPPort  int
+	GitReposRoot string
+
+	// State Database (for appit control plane metadata)
+	DatabaseURL string
+
+	// AWS Infrastructure
+	AWSRegion                 string
+	AWSEndpointURL            string // Optional: for Floci / LocalStack testing
+	AWSArtifactBucket         string
+	AWSExecutionRoleARN       string
+	AWSAppSubnetIDs           []string
+	AWSLambdaSecurityGroupID  string
+	CloudFrontDistributionID  string
+	CloudFrontWildcardDomain  string
+
+	// Amazon Aurora Serverless v2 & RDS Proxy
+	AuroraMasterSecretARN string
+	AuroraRDSProxyEndpoint string
+	AuroraPort            int
+}
+
+// Load loads configuration from environment variables with fallback defaults.
+func Load() *Config {
+	return &Config{
+		HTTPPort:                 getEnvInt("HTTP_PORT", 4000),
+		AppEnv:                   getEnv("APP_ENV", "development"),
+		GitHTTPPort:              getEnvInt("GIT_HTTP_PORT", 8080),
+		GitReposRoot:             getEnv("GIT_REPOS_ROOT", "./data/repos"),
+		DatabaseURL:              getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
+		AWSRegion:                getEnv("AWS_REGION", "us-east-1"),
+		AWSEndpointURL:           getEnv("AWS_ENDPOINT_URL", ""),
+		AWSArtifactBucket:        getEnv("AWS_ARTIFACT_BUCKET", "appit-bundles"),
+		AWSExecutionRoleARN:      getEnv("AWS_EXECUTION_ROLE_ARN", "arn:aws:iam::123456789012:role/appit-lambda-role"),
+		AWSAppSubnetIDs:          getEnvSlice("AWS_APP_SUBNET_IDS", []string{"subnet-0123456789abcdef0", "subnet-0123456789abcdef1"}),
+		AWSLambdaSecurityGroupID: getEnv("AWS_LAMBDA_SECURITY_GROUP_ID", "sg-0123456789abcdef0"),
+		CloudFrontDistributionID: getEnv("CLOUDFRONT_DISTRIBUTION_ID", ""),
+		CloudFrontWildcardDomain: getEnv("CLOUDFRONT_WILDCARD_DOMAIN", "appit.dev"),
+		AuroraMasterSecretARN:    getEnv("AURORA_MASTER_SECRET_ARN", ""),
+		AuroraRDSProxyEndpoint:   getEnv("AURORA_RDS_PROXY_ENDPOINT", "localhost"),
+		AuroraPort:               getEnvInt("AURORA_PORT", 5432),
+	}
+}
+
+func getEnv(key, defaultVal string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return defaultVal
+}
+
+func getEnvInt(key string, defaultVal int) int {
+	if val := os.Getenv(key); val != "" {
+		if i, err := strconv.Atoi(val); err == nil {
+			return i
+		}
+	}
+	return defaultVal
+}
+
+func getEnvSlice(key string, defaultVal []string) []string {
+	if val := os.Getenv(key); val != "" {
+		parts := strings.Split(val, ",")
+		var cleaned []string
+		for _, p := range parts {
+			if s := strings.TrimSpace(p); s != "" {
+				cleaned = append(cleaned, s)
+			}
+		}
+		if len(cleaned) > 0 {
+			return cleaned
+		}
+	}
+	return defaultVal
+}
