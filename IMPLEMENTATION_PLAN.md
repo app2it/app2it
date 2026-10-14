@@ -26,28 +26,37 @@ Developers push code via Git (`git push appit main`) or through the `appit` CLI.
 |                                      cmd/control-plane                                     |
 |                                                                                            |
 |   Package: pkg/store                                                                       |
-|   - State Storage: SQLite (Local/Dev) / PostgreSQL (Prod)                                  |
+|   - State Storage: Amazon Aurora Serverless v2 (database: 'appit_control_plane')           |
 |   - Models: Projects, Deployments, Databases, Domains, EnvVars                             |
 |                                                                                            |
 |   Package: pkg/pipeline (Orchestrator)                                                     |
-|   - Coordinates Build -> S3 -> Lambda Web Functions -> DB -> DNS                          |
+|   - Coordinates Build -> S3 -> Lambda Web Functions -> Aurora DB -> DNS                   |
 +--------------------------------------------------------------------------------------------+
        |                         |                           |                       |
        v                         v                           v                       v
 +---------------+        +------------------+        +-----------------+     +---------------+
 |  pkg/builder  |        |   pkg/deployer   |        |   pkg/router    |     |  pkg/dbprov   |
 +---------------+        +------------------+        +-----------------+     +---------------+
-| - Git checkout|        | - AWS SDK Go v2  |        | - Route 53 API  |     | - pgxpool     |
-| - Detect stack|        | - Lambda Web     |        | - CloudFront    |     | - CREATE USER |
-| - Build bundle|        |   Function API   |        |   Wildcard CDN  |     | - CREATE DB   |
-| - archive/zip |        | - Sync Env Vars  |        | - ACM SSL certs |     | - Return      |
-| - Upload S3   |        | - Concurrency    |        +-----------------+     |   DATABASE_URL|
-+---------------+        +------------------+                 |              +---------------+
-       |                         |                            v                      |
-       v                         v                       [CloudFront]                v
-[S3 Artifacts]            [Lambda Web Func]                   |               [Aurora Postgres]
-                                 |                            v
-                                 |                      [End User App]
+| - Git checkout|        | - AWS SDK Go v2  |        | - Route 53 API  |     | - AWS Secrets |
+| - Detect stack|        | - Lambda Web     |        | - CloudFront    |     |   Manager     |
+| - Build bundle|        |   Function API   |        |   Wildcard CDN  |     | - pgxpool     |
+| - archive/zip |        | - Attach VPC cfg |        | - ACM SSL certs |     | - CREATE USER |
+| - Upload S3   |        | - Sync Env Vars  |        +-----------------+     | - CREATE DB   |
++---------------+        +------------------+                 |              | - Returns     |
+       |                         |                            v              |   DATABASE_URL|
+       v                         v                       [CloudFront]        +---------------+
+[S3 Artifacts]       =============================            |                      |
+                     =       AWS VPC BOUNDARY    =            v                      |
+                     =                           =      [End User App]               |
+                     =  [Lambda Web Function]    =                                   |
+                     =          | (port 5432)    =                                   |
+                     =          v                =                                   |
+                     =  [Amazon RDS Proxy] <-----------------------------------------+
+                     =          |                =   (Dynamic User / DB Provisioning)
+                     =          v                =
+                     = [Aurora Serverless v2 PG] =
+                     =============================
+                                 |
                                  v
                          [CloudWatch Logs]
                                  |
@@ -240,10 +249,26 @@ type DomainMapping struct {
           Publish:      true,
       })
       if err != nil {
-          // If ResourceNotFoundException -> call CreateFunction with Web Function config
+          // If ResourceNotFoundException -> create Web Function with VPC attachment
+          _, err = d.lambdaClient.CreateFunction(ctx, &lambda.CreateFunctionInput{
+              FunctionName: aws.String(fnName),
+              Runtime:      types.RuntimeNodejs20x,
+              Role:         aws.String(d.config.ExecutionRoleARN),
+              Handler:      aws.String("index.handler"),
+              Code: &types.FunctionCode{
+                  S3Bucket: aws.String(d.config.ArtifactBucket),
+                  S3Key:    aws.String(dep.S3ArtifactKey),
+              },
+              VpcConfig: &types.VpcConfig{
+                  SubnetIds:        d.config.AppSubnetIDs,
+                  SecurityGroupIds: []string{d.config.LambdaSecurityGroupID},
+              },
+              Timeout:    aws.Int32(30),
+              MemorySize: aws.Int32(1024),
+          })
       }
       
-      // Sync environment variables (including DATABASE_URL)
+      // Sync environment variables (including DATABASE_URL pointing to RDS Proxy)
       _, err = d.lambdaClient.UpdateFunctionConfiguration(ctx, &lambda.UpdateFunctionConfigurationInput{
           FunctionName: aws.String(fnName),
           Environment: &types.Environment{
@@ -254,13 +279,33 @@ type DomainMapping struct {
   }
   ```
 
-### Subsystem 4: Dynamic Database Provisioner (`pkg/dbprov`)
-* **Core Responsibilities:**
-  * Connect to a centralized Aurora Serverless v2 PostgreSQL cluster via a master connection pool.
-  * Dynamically provision isolated logical databases and credentials per project.
-  * Enforce strict tenant isolation: no user can access another project's database.
+### Subsystem 4: AWS Aurora Serverless v2 & RDS Proxy Provisioner (`pkg/dbprov`)
+* **AWS Aurora Topology:**
+  * **Engine**: **Amazon Aurora PostgreSQL-Compatible (v16+) Serverless v2**.
+  * **Scaling Configuration**: Configured with automatic scaling from **0.5 ACU** (baseline idle, 1 GB RAM) up to **16 ACUs** (32 GB RAM) based on instantaneous workload demand.
+  * **Network Placement**: Aurora cluster resides across private database subnets in 3 Availability Zones.
+  * **Connection Multiplexing with Amazon RDS Proxy**:
+    * An Amazon RDS Proxy instance sits directly in front of the Aurora cluster in the VPC.
+    * Serves as the connection pooling layer for all Lambda Web Functions, preventing connection exhaustion and reducing connection setup latency to under 3ms.
+    * Master administrative credentials are securely managed and rotated in **AWS Secrets Manager**.
+* **Dynamic Tenant Isolation Model:**
+  * `appit` does not provision slow, expensive physical clusters per project. Instead, it utilizes **logical tenant isolation** within the managed Aurora Serverless v2 cluster.
+  * When a new project is created, `pkg/dbprov` connects to Aurora using the master pool, creates a cryptographically secure role and database, and strictly restricts permissions:
+    ```sql
+    CREATE USER usr_<slug> WITH LOGIN PASSWORD '<random_secure_password>';
+    CREATE DATABASE db_<slug> OWNER usr_<slug>;
+    REVOKE ALL ON DATABASE db_<slug> FROM PUBLIC;
+    GRANT ALL PRIVILEGES ON DATABASE db_<slug> TO usr_<slug>;
+    ```
+  * Constructs the application's `DATABASE_URL` targeting the **Amazon RDS Proxy** endpoint:
+    `postgres://usr_<slug>:<password>@<rds-proxy-endpoint>.proxy-xxxx.<region>.rds.amazonaws.com:5432/db_<slug>?sslmode=require`
+  * Automatically registers or updates the RDS Proxy target group user secrets in AWS Secrets Manager.
+* **PaaS Control Plane State Storage:**
+  * The `appit` control plane metadata itself resides in an isolated system database on the same Aurora cluster: `appit_control_plane`. This provides enterprise-grade durability, automated backups, and Point-In-Time Recovery (PITR) for all PaaS state.
 * **Go Libraries:**
-  * `github.com/jackc/pgx/v5`: Ultra-fast, pure-Go PostgreSQL driver with connection pooling (`pgxpool`).
+  * `github.com/jackc/pgx/v5`: Pure-Go PostgreSQL driver with connection pooling (`pgxpool`).
+  * `github.com/aws/aws-sdk-go-v2/service/secretsmanager`: For retrieving cluster master credentials and managing RDS Proxy secrets.
+  * `github.com/aws/aws-sdk-go-v2/service/rds`: For managing RDS Proxy target groups and cluster telemetry.
 * **Implementation Logic:**
   ```go
   func (p *DBProvisioner) ProvisionProjectDB(ctx context.Context, projectID string) (*models.DatabaseResource, error) {
@@ -271,11 +316,11 @@ type DomainMapping struct {
 
       conn, err := p.masterPool.Acquire(ctx)
       if err != nil {
-          return nil, err
+          return nil, fmt.Errorf("failed acquiring master Aurora connection: %w", err)
       }
       defer conn.Release()
 
-      // Create isolated role and database
+      // Create isolated role and database in Aurora
       queries := []string{
           fmt.Sprintf("CREATE USER %s WITH LOGIN PASSWORD '%s';", dbUser, password),
           fmt.Sprintf("CREATE DATABASE %s OWNER %s;", dbName, dbUser),
@@ -284,16 +329,19 @@ type DomainMapping struct {
       }
       for _, q := range queries {
           if _, err := conn.Exec(ctx, q); err != nil {
-              return nil, fmt.Errorf("failed executing %q: %w", q, err)
+              return nil, fmt.Errorf("failed executing %q on Aurora: %w", q, err)
           }
       }
 
-      connURL := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=require", dbUser, password, p.host, p.port, dbName)
+      // Point connection URL to the RDS Proxy endpoint for connection pooling
+      connURL := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=require", 
+          dbUser, password, p.rdsProxyEndpoint, p.port, dbName)
+
       return &models.DatabaseResource{
           ID:            uuid.NewString(),
           ProjectID:     projectID,
-          Engine:        "POSTGRESQL",
-          Host:          p.host,
+          Engine:        "AURORA_POSTGRESQL",
+          Host:          p.rdsProxyEndpoint,
           Port:          p.port,
           DBName:        dbName,
           DBUser:        dbUser,
@@ -344,7 +392,7 @@ type DomainMapping struct {
 ### Phase 1: Project Scaffolding & State Store
 * Initialize Go module: `go mod init github.com/appit-platform/appit`.
 * Define core models in `pkg/models`.
-* Implement persistence layer in `pkg/store` (SQLite for local development; PostgreSQL for production).
+* Implement persistence layer in `pkg/store` (Aurora Serverless v2 PostgreSQL database: `appit_control_plane`).
 * Implement configuration management in `internal/config` using environment variables.
 
 ### Phase 2: Git Server Daemon (`cmd/git-server` & `pkg/gitengine`)
@@ -361,14 +409,17 @@ type DomainMapping struct {
 
 ### Phase 4: Lambda Web Functions Deployer (`pkg/deployer`)
 * Configure AWS SDK for Go v2 client.
-* Implement IAM execution role automation with least-privilege policies.
-* Implement `CreateFunction` / `UpdateFunctionCode` targeting the Lambda Web Functions runtime.
+* Implement IAM execution role automation with VPC & CloudWatch least-privilege policies.
+* Implement `CreateFunction` / `UpdateFunctionCode` targeting the Lambda Web Functions runtime with VPC attachment (`VpcConfig`).
+* Configure Security Group rules allowing Lambda egress to RDS Proxy on port 5432.
 * Implement environment variable synchronization (`PORT=3000`, `DATABASE_URL`, user vars).
 * Implement readiness check (polling function active state and performing health ping).
 
-### Phase 5: Tenant Database Provisioner (`pkg/dbprov`)
-* Implement connection pooling to Aurora Serverless v2 PostgreSQL using `pgxpool`.
-* Implement logical database and user creation queries with random passwords.
+### Phase 5: AWS Aurora Serverless v2 & RDS Proxy Provisioner (`pkg/dbprov`)
+* Connect to Amazon Aurora Serverless v2 PostgreSQL (0.5 - 16 ACUs) via `pgxpool`.
+* Retrieve master credentials dynamically from AWS Secrets Manager.
+* Implement logical database and user creation queries with cryptographically secure random passwords.
+* Construct `DATABASE_URL` routing through **Amazon RDS Proxy** for connection multiplexing.
 * Add database credential injection into the project's environment variables.
 * Add database teardown logic on project deletion.
 
