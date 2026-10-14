@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -273,5 +274,68 @@ func TestPoolFailsWhenEntryIsMissingAfterBuild(t *testing.T) {
 	d := f.waitFor(t, "dep_1")
 	if d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "dist/server.js") {
 		t.Fatalf("deployment = %+v", d)
+	}
+}
+
+// fakeReleaser records release requests and succeeds unless fail is set.
+type fakeReleaser struct {
+	mu   sync.Mutex
+	reqs []deployer.Request
+	fail error
+}
+
+func (f *fakeReleaser) Deploy(_ context.Context, req deployer.Request, log io.Writer) (*deployer.Result, error) {
+	f.mu.Lock()
+	f.reqs = append(f.reqs, req)
+	f.mu.Unlock()
+	io.WriteString(log, "# fake release\n")
+	if f.fail != nil {
+		return nil, f.fail
+	}
+	return &deployer.Result{RevisionARN: "arn:rev:1", URL: "https://demo.on.aws"}, nil
+}
+
+func TestPoolReleasesSuccessfulBuilds(t *testing.T) {
+	f := newPool(t, nodeApp)
+	rel := &fakeReleaser{}
+	f.pool.Releaser = rel
+	if err := f.st.SetEnvVar(context.Background(), &models.EnvVar{ID: "ev_1", ProjectID: "prj_1", Key: "API_URL", Value: "https://x"}); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusReady || d.DeployedURL != "https://demo.on.aws" || d.FunctionARN != "arn:rev:1" {
+		t.Fatalf("deployment = %+v\n%s", d, d.BuildLog)
+	}
+	if !strings.Contains(d.BuildLog, "build succeeded") || !strings.Contains(d.BuildLog, "# fake release") || !strings.Contains(d.BuildLog, "deployed in") {
+		t.Errorf("log should cover build and release:\n%s", d.BuildLog)
+	}
+	if len(rel.reqs) != 1 {
+		t.Fatalf("releases = %d", len(rel.reqs))
+	}
+	r := rel.reqs[0]
+	if r.Entry != "server.js" || r.ArtifactKey != "prj_1/dep_1.zip" || r.Env["API_URL"] != "https://x" || r.ProjectID != "prj_1" {
+		t.Errorf("release request = %+v", r)
+	}
+}
+
+func TestPoolRecordsFailedRelease(t *testing.T) {
+	f := newPool(t, nodeApp)
+	f.pool.Releaser = &fakeReleaser{fail: errors.New("revision rev-1 failed: access denied")}
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "access denied") || !strings.Contains(d.BuildLog, "# deploy failed") {
+		t.Fatalf("deployment = %+v\n%s", d, d.BuildLog)
+	}
+	// The project is free again for the next deployment.
+	f.queue(t, "dep_2", models.TriggerManual, time.Now())
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_2"); d.Status != models.StatusFailed {
+		t.Fatalf("dep_2 = %+v", d)
 	}
 }

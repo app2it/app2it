@@ -20,7 +20,8 @@ func containerExecutor(t *testing.T) *ContainerExecutor {
 	if rt == "" {
 		t.Skip("no container runtime available")
 	}
-	return &ContainerExecutor{Runtime: rt, CPUs: "2", Memory: "2G", CacheDir: t.TempDir()}
+	// The cache directory does not exist yet, as on a fresh install.
+	return &ContainerExecutor{Runtime: rt, CPUs: "2", Memory: "2G", CacheDir: filepath.Join(t.TempDir(), "cache", "nested")}
 }
 
 func TestContainerExecutorBuildsForLinuxArm64(t *testing.T) {

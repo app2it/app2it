@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/appit-platform/appit/pkg/api"
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/builder"
+	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/gitengine"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -66,7 +68,7 @@ func main() {
 			log.Fatalf("[appit-control-plane] BUILD_EXECUTOR=container but no container runtime was found (install Apple container on macOS or Docker elsewhere, or set BUILD_EXECUTOR=local)")
 		}
 		executor = &builder.ContainerExecutor{Runtime: rt, Image: cfg.BuildImage, CPUs: cfg.BuildCPUs, Memory: cfg.BuildMemory, CacheDir: cfg.BuildCacheDir}
-		log.Printf("[appit-control-plane] Builds run in %s containers (%s, %s)", rt, cfg.BuildImage, builder.DefaultBuildPlatform)
+		log.Printf("[appit-control-plane] Builds run in containers via %q (%s, %s)", rt, cfg.BuildImage, builder.DefaultBuildPlatform)
 	case "local":
 		executor = &builder.LocalExecutor{CacheDir: cfg.BuildCacheDir}
 		log.Printf("[appit-control-plane] WARNING: builds run unsandboxed on this machine (BUILD_EXECUTOR=local); do not build untrusted code, and native modules will not match Lambda")
@@ -82,6 +84,26 @@ func main() {
 		WorkDir:     cfg.BuildWorkDir,
 	}
 	log.Printf("[appit-control-plane] Builder: %d worker(s), %s timeout, %s artifacts", cfg.BuildConcurrency, cfg.BuildTimeout, cfg.ArtifactStore)
+	if cfg.Deployer == "lambdaweb" {
+		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
+			Bucket:              cfg.AWSArtifactBucket,
+			ExecutionRoleARN:    cfg.AWSExecutionRoleARN,
+			NetworkConnectorARN: cfg.NetworkConnectorARN,
+			TimeoutSeconds:      int32(cfg.LambdaTimeoutSeconds),
+			MaxConcurrency:      int32(cfg.LambdaMaxConcurrency),
+		})
+		if err != nil {
+			log.Fatalf("[appit-control-plane] Deployer: %v", err)
+		}
+		pool.Releaser = d
+		pool.DeployTimeout = cfg.DeployTimeout
+		log.Printf("[appit-control-plane] Deploying to Lambda Web Functions in %s (bucket %s)", cfg.AWSRegion, cfg.AWSArtifactBucket)
+		if !deployer.LaunchRegion(cfg.AWSRegion) {
+			log.Printf("[appit-control-plane] WARNING: %s is not one of the Lambda Web Functions launch regions (%s)", cfg.AWSRegion, strings.Join(deployer.LaunchRegions, ", "))
+		}
+	} else {
+		log.Printf("[appit-control-plane] No deployer configured (DEPLOYER=none): successful builds end as BUILT")
+	}
 	poolCtx, stopPool := context.WithCancel(context.Background())
 	poolDone := make(chan struct{})
 	go func() {

@@ -45,6 +45,14 @@ type Config struct {
 	ArtifactStore    string // "local" or "s3"
 	ArtifactDir      string // where the local artifact store writes bundles
 
+	// Deployer (Phase 4)
+	Deployer             string // "none" or "lambdaweb"
+	DeployTimeout        time.Duration
+	LambdaWebEndpointURL string // optional emulator endpoint for lambdaweb
+	NetworkConnectorARN  string // optional VPC access for Web Functions
+	LambdaTimeoutSeconds int
+	LambdaMaxConcurrency int
+
 	// AWS Infrastructure
 	AWSRegion                string
 	AWSEndpointURL           string // Optional: for Floci / LocalStack testing
@@ -86,10 +94,16 @@ func Load() *Config {
 		BuildCacheDir:            getEnv("BUILD_CACHE_DIR", ""),
 		ArtifactStore:            getEnv("ARTIFACT_STORE", "local"),
 		ArtifactDir:              getEnv("ARTIFACT_DIR", "./data/artifacts"),
+		Deployer:                 getEnv("DEPLOYER", "none"),
+		DeployTimeout:            getEnvDuration("DEPLOY_TIMEOUT", 10*time.Minute),
+		LambdaWebEndpointURL:     getEnv("LAMBDAWEB_ENDPOINT_URL", ""),
+		NetworkConnectorARN:      getEnv("LAMBDA_NETWORK_CONNECTOR_ARN", ""),
+		LambdaTimeoutSeconds:     getEnvInt("LAMBDA_TIMEOUT_SECONDS", 30),
+		LambdaMaxConcurrency:     getEnvInt("LAMBDA_MAX_CONCURRENCY", 64),
 		AWSRegion:                getEnv("AWS_REGION", "us-east-1"),
 		AWSEndpointURL:           getEnv("AWS_ENDPOINT_URL", ""),
 		AWSArtifactBucket:        getEnv("AWS_ARTIFACT_BUCKET", "appit-bundles"),
-		AWSExecutionRoleARN:      getEnv("AWS_EXECUTION_ROLE_ARN", "arn:aws:iam::123456789012:role/appit-lambda-role"),
+		AWSExecutionRoleARN:      getEnv("AWS_EXECUTION_ROLE_ARN", ""),
 		AWSAppSubnetIDs:          getEnvSlice("AWS_APP_SUBNET_IDS", []string{"subnet-0123456789abcdef0", "subnet-0123456789abcdef1"}),
 		AWSLambdaSecurityGroupID: getEnv("AWS_LAMBDA_SECURITY_GROUP_ID", "sg-0123456789abcdef0"),
 		CloudFrontDistributionID: getEnv("CLOUDFRONT_DISTRIBUTION_ID", ""),
@@ -135,6 +149,27 @@ func (c *Config) Validate() error {
 		}
 	default:
 		return fmt.Errorf("unknown BUILD_EXECUTOR %q (want container or local)", c.BuildExecutor)
+	}
+	switch c.Deployer {
+	case "none":
+		if c.AppEnv == "production" {
+			return errors.New("DEPLOYER=none only builds; set DEPLOYER=lambdaweb when APP_ENV=production")
+		}
+	case "lambdaweb":
+		if c.ArtifactStore != "s3" {
+			return errors.New("DEPLOYER=lambdaweb loads code from S3; set ARTIFACT_STORE=s3 with a versioned bucket")
+		}
+		if c.AWSExecutionRoleARN == "" {
+			return errors.New("DEPLOYER=lambdaweb requires AWS_EXECUTION_ROLE_ARN")
+		}
+		if c.LambdaTimeoutSeconds < 3 || c.LambdaTimeoutSeconds > 900 {
+			return errors.New("LAMBDA_TIMEOUT_SECONDS must be between 3 and 900")
+		}
+		if c.LambdaMaxConcurrency < 1 || c.LambdaMaxConcurrency > 128 {
+			return errors.New("LAMBDA_MAX_CONCURRENCY must be between 1 and 128")
+		}
+	default:
+		return fmt.Errorf("unknown DEPLOYER %q (want none or lambdaweb)", c.Deployer)
 	}
 	if c.BuildConcurrency < 1 {
 		return errors.New("BUILD_CONCURRENCY must be at least 1")

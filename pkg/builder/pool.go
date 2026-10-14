@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -22,12 +23,22 @@ type Source interface {
 	Archive(ctx context.Context, slug, sha string) (io.ReadCloser, error)
 }
 
-// Pool runs builds for QUEUED deployments (DECISIONS.md D7, D8).
+// Releaser deploys a built bundle; *deployer.Deployer implements it.
+type Releaser interface {
+	Deploy(ctx context.Context, req deployer.Request, log io.Writer) (*deployer.Result, error)
+}
+
+// Pool runs builds for QUEUED deployments and, when a Releaser is set,
+// releases them (DECISIONS.md D7, D8, D9).
 type Pool struct {
 	Store     store.Store
 	Source    Source
 	Executor  Executor
 	Artifacts ArtifactStore
+	// Releaser deploys successful builds. Nil means builds end as BUILT.
+	Releaser Releaser
+	// DeployTimeout bounds one release. Default 10m.
+	DeployTimeout time.Duration
 
 	// Concurrency is the number of builds run at once. Default 2.
 	Concurrency int
@@ -72,6 +83,9 @@ func (p *Pool) defaults() {
 	}
 	if p.PollInterval <= 0 {
 		p.PollInterval = 2 * time.Second
+	}
+	if p.DeployTimeout <= 0 {
+		p.DeployTimeout = 10 * time.Minute
 	}
 	if p.WorkDir == "" {
 		p.WorkDir = os.TempDir()
@@ -128,14 +142,14 @@ func (p *Pool) worker(ctx context.Context, id int, wake chan struct{}) {
 	}
 }
 
-// reapStaleBuilds fails builds whose worker died (e.g. a crash), so their
-// project is not blocked forever. A build older than Timeout plus a grace
-// period cannot still be running.
+// reapStaleBuilds fails builds and releases whose worker died (e.g. a
+// crash), so their project is not blocked forever. One older than the build
+// and deploy timeouts plus a grace period cannot still be running.
 func (p *Pool) reapStaleBuilds(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
-		cutoff := time.Now().Add(-(p.Timeout + 5*time.Minute))
+		cutoff := time.Now().Add(-(p.Timeout + p.DeployTimeout + 5*time.Minute))
 		n, err := p.Store.FailStaleBuilds(ctx, cutoff, "build interrupted: the builder stopped before it finished")
 		if err != nil && ctx.Err() == nil {
 			log.Printf("[builder] reap stale builds: %v", err)
@@ -151,7 +165,7 @@ func (p *Pool) reapStaleBuilds(ctx context.Context) {
 	}
 }
 
-// build runs one claimed deployment to DEPLOYING or FAILED.
+// build runs one claimed deployment to BUILT, READY, or FAILED.
 func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	buildCtx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
@@ -165,6 +179,9 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	var result models.BuildResult
 	if err == nil {
 		result = models.BuildResult{Status: models.StatusBuilt, ArtifactKey: art.Key, ArtifactVersion: art.Version}
+		if p.Releaser != nil {
+			result.Status = models.StatusDeploying
+		}
 	}
 	if err != nil {
 		if errors.Is(buildCtx.Err(), context.DeadlineExceeded) {
@@ -187,6 +204,46 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 		return
 	}
 	log.Printf("[builder] %s %s in %s", dep.ID, strings.ToLower(string(result.Status)), time.Since(started).Round(100*time.Millisecond))
+	if result.Status == models.StatusDeploying {
+		p.release(ctx, dep, art, logBuf)
+	}
+}
+
+// release deploys a built artifact and records the outcome.
+func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifact, logBuf *tailBuffer) {
+	deployCtx, cancel := context.WithTimeout(ctx, p.DeployTimeout)
+	defer cancel()
+	started := time.Now()
+	res, err := p.Releaser.Deploy(deployCtx, deployer.Request{
+		ProjectID:       dep.ProjectID,
+		DeploymentID:    dep.ID,
+		CommitSHA:       dep.CommitSHA,
+		ArtifactKey:     art.Key,
+		ArtifactVersion: art.Version,
+		Entry:           art.Plan.Entry,
+		Env:             art.Env,
+	}, logBuf)
+	if err != nil {
+		switch {
+		case errors.Is(deployCtx.Err(), context.DeadlineExceeded):
+			err = fmt.Errorf("deploy timed out after %s: %w", p.DeployTimeout, err)
+		case ctx.Err() != nil:
+			err = errors.New("deploy cancelled: the control plane is shutting down")
+		}
+		fmt.Fprintf(logBuf, "\n# deploy failed: %v\n", err)
+	} else {
+		fmt.Fprintf(logBuf, "\n# deployed in %s: %s\n", time.Since(started).Round(time.Second), res.URL)
+	}
+	outcome := deployer.Outcome(res, err)
+	outcome.Log = logBuf.String()
+
+	saveCtx, cancelSave := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelSave()
+	if err := p.Store.FinishDeploy(saveCtx, dep.ID, outcome); err != nil {
+		log.Printf("[builder] record release of %s: %v", dep.ID, err)
+		return
+	}
+	log.Printf("[builder] %s %s", dep.ID, strings.ToLower(string(outcome.Status)))
 }
 
 // Artifact is a built, stored bundle.
@@ -194,6 +251,7 @@ type Artifact struct {
 	Key     string
 	Version string // S3 object version; "" for unversioned stores
 	Plan    *Plan
+	Env     map[string]string // project environment variables, for the release
 }
 
 func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Writer) (*Artifact, error) {
@@ -259,7 +317,11 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err != nil {
 		return nil, fmt.Errorf("upload artifact: %w", err)
 	}
-	return &Artifact{Key: key, Version: version, Plan: plan}, nil
+	vals := make(map[string]string, len(vars))
+	for _, v := range vars {
+		vals[v.Key] = v.Value
+	}
+	return &Artifact{Key: key, Version: version, Plan: plan, Env: vals}, nil
 }
 
 func writeManifest(src string, plan *Plan) error {

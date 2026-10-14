@@ -38,6 +38,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"FinishBuild", testFinishBuild},
 		{"FailStaleBuilds", testFailStaleBuilds},
 		{"ConcurrentClaims", testConcurrentClaims},
+		{"FinishDeploy", testFinishDeploy},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -605,10 +606,19 @@ func claim(t *testing.T, s store.Store) *models.Deployment {
 	return d
 }
 
+// finish completes a build with no deployer (terminal BUILT).
 func finish(t *testing.T, s store.Store, id string) {
 	t.Helper()
-	if err := s.FinishBuild(ctx, id, models.BuildResult{Status: models.StatusDeploying, ArtifactKey: "k"}); err != nil {
+	if err := s.FinishBuild(ctx, id, models.BuildResult{Status: models.StatusBuilt, ArtifactKey: "k"}); err != nil {
 		t.Fatalf("finish %s: %v", id, err)
+	}
+}
+
+// startDeploy completes a build and hands it to the deployer (DEPLOYING).
+func startDeploy(t *testing.T, s store.Store, id string) {
+	t.Helper()
+	if err := s.FinishBuild(ctx, id, models.BuildResult{Status: models.StatusDeploying, ArtifactKey: "k"}); err != nil {
+		t.Fatalf("start deploy %s: %v", id, err)
 	}
 }
 
@@ -780,5 +790,45 @@ func testConcurrentClaims(t *testing.T, s store.Store) {
 		if n != 1 {
 			t.Errorf("project %s claimed %d times concurrently", pid, n)
 		}
+	}
+}
+
+func testFinishDeploy(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "one")
+	queue(t, s, "proj_1", base, "manual:d1")
+	queue(t, s, "proj_1", base.Add(time.Hour), "manual:d2")
+	claim(t, s)
+
+	wantErr(t, s.FinishDeploy(ctx, "d1", models.DeployOutcome{Status: models.StatusReady}), store.ErrNotFound, "finish deploy while building")
+	startDeploy(t, s, "d1")
+
+	// A deploying project is busy: d2 waits.
+	_, err := s.ClaimNextDeployment(ctx)
+	wantErr(t, err, store.ErrNotFound, "claim while deploying")
+	// Stale recovery covers deploying too, but only past the cutoff.
+	if n, err := s.FailStaleBuilds(ctx, base, "stale"); err != nil || n != 0 {
+		t.Fatalf("FailStaleBuilds = %d, %v", n, err)
+	}
+
+	o := models.DeployOutcome{Status: models.StatusReady, FunctionARN: "arn:rev", URL: "https://x.on.aws", Log: "build+deploy log"}
+	if err := s.FinishDeploy(ctx, "d1", o); err != nil {
+		t.Fatal(err)
+	}
+	d := status(t, s, "d1")
+	if d.Status != models.StatusReady || d.FunctionARN != "arn:rev" || d.DeployedURL != "https://x.on.aws" || d.BuildLog != "build+deploy log" || d.CompletedAt == nil {
+		t.Fatalf("after deploy: %+v", d)
+	}
+	wantErr(t, s.FinishDeploy(ctx, "d1", o), store.ErrNotFound, "finish deploy twice")
+	if d := claim(t, s); d.ID != "d2" {
+		t.Fatalf("claim after deploy = %s, want d2", d.ID)
+	}
+
+	// A deploy left running by a crash is recovered.
+	startDeploy(t, s, "d2")
+	if n, err := s.FailStaleBuilds(ctx, time.Now().Add(time.Second), "stale"); err != nil || n != 1 {
+		t.Fatalf("FailStaleBuilds = %d, %v; want 1", n, err)
+	}
+	if st := status(t, s, "d2").Status; st != models.StatusFailed {
+		t.Fatalf("stale deploy status = %s", st)
 	}
 }

@@ -40,6 +40,12 @@ func (e *ContainerExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writ
 	if e.Runtime == "" {
 		return errors.New("no container runtime configured")
 	}
+	if e.CacheDir != "" {
+		// Container runtimes refuse to bind-mount a missing directory.
+		if err := os.MkdirAll(e.CacheDir, 0o755); err != nil {
+			return fmt.Errorf("create build cache dir: %w", err)
+		}
+	}
 	for _, step := range spec.Steps {
 		fmt.Fprintf(log, "\n$ %s\n", step)
 		start := time.Now()

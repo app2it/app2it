@@ -20,6 +20,15 @@ func (s DeploymentStatus) Terminal() bool {
 	return s == StatusReady || s == StatusFailed || s == StatusSkipped || s == StatusBuilt
 }
 
+// DeployOutcome is what the deployer records when a release finishes.
+type DeployOutcome struct {
+	Status      DeploymentStatus // StatusReady or StatusFailed
+	FunctionARN string           // revision ARN on success
+	URL         string           // endpoint URL on success
+	Log         string           // full log: build output plus deploy steps
+	Error       string           // set on failure
+}
+
 // BuildResult is what the builder records when a build finishes.
 type BuildResult struct {
 	Status          DeploymentStatus // StatusDeploying or StatusBuilt on success, StatusFailed otherwise

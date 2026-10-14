@@ -90,4 +90,5 @@ appit/
 * **Phase 1 (Scaffolding & Store)**: **DONE** (Models, Config, Store interface, MemStore, CLI/Daemon mains).
 * **Phase 2 (Git Server & Hook Engine)**: **Smart HTTP DONE**. SSH deferred until after Phase 4 (DECISIONS.md D3).
 * **Milestones M1–M4** in [`DECISIONS.md`](./DECISIONS.md): **DONE** (Postgres store, users/tokens/auth, git auth + `appit init`, Phase 3 builder). Read `DECISIONS.md` before starting new work; its decisions and unattended run rules take precedence over older plan text.
-* **Phase 4 (Lambda Web Functions deployer)**: **NEXT UP**. Check the open questions in `DECISIONS.md` first.
+* **Milestones M5–M8**: **DONE**: container builds, appit.toml/pnpm/yarn, deployment visibility, and the Phase 4 Lambda Web Functions deployer (fake-tested; first real-AWS run pending).
+* **NEXT UP**: run `pkg/deployer/aws_test.go` against real AWS, then Phase 5 (Aurora tenant databases). See `SESSION_HANDOFF.md`.

@@ -130,6 +130,12 @@ appit logs <id>           # a deployment's build log
 | `ARTIFACT_STORE` | `local` | control plane — `local` or `s3`; `local` is refused when `APP_ENV=production` |
 | `ARTIFACT_DIR` | `./data/artifacts` | control plane — local artifact store |
 | `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ARTIFACT_BUCKET` | `us-east-1`, *(AWS)*, `appit-bundles` | control plane — S3 artifacts; set the endpoint to Floci locally |
+| `DEPLOYER` | `none` | control plane — `none` (builds end `BUILT`) or `lambdaweb`; production requires `lambdaweb` |
+| `AWS_EXECUTION_ROLE_ARN` | *(none)* | control plane — role assumed by every Web Function (required for `lambdaweb`) |
+| `DEPLOY_TIMEOUT` | `10m` | control plane — per release (revision activation plus endpoint switch) |
+| `LAMBDA_TIMEOUT_SECONDS`, `LAMBDA_MAX_CONCURRENCY` | `30`, `64` | control plane — per-request timeout (3–900) and requests per environment (1–128) |
+| `LAMBDA_NETWORK_CONNECTOR_ARN` | *(none)* | control plane — VPC access for Web Functions (Phase 5) |
+| `LAMBDAWEB_ENDPOINT_URL` | *(AWS)* | control plane — point the deployer at an emulator (e.g. a Floci fork) |
 | `APPIT_CONTAINER_RUNTIME` | auto-detect | tests |
 | `APPIT_TEST_DATABASE_URL` | *(unset: start a container)* | tests |
 | `APPIT_TEST_FLOCI_URL` | *(unset: start a container)* | tests — use a running Floci, e.g. `http://localhost:4566` |
@@ -159,6 +165,25 @@ Pushes to a project's default branch queue a deployment. Build workers inside th
 * **Where builds run:** each step runs in a fresh `public.ecr.aws/lambda/nodejs:24` container (`linux/arm64`, Amazon Linux 2023, the same OS as Lambda Web Functions), with the source mounted at `/workspace`. The first build pulls the image (about 10s); later steps start in about 1.5s. The image has no compiler, so native modules need linux-arm64 prebuilds. `BUILD_EXECUTOR=local` runs on the host instead (see the README warning).
 
 With `ARTIFACT_STORE=local`, bundles land in `ARTIFACT_DIR`. To use S3 against Floci, set `ARTIFACT_STORE=s3 AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test`, and create the bucket once (`aws --endpoint-url http://localhost:4566 s3 mb s3://appit-bundles`).
+
+## Deploying to Lambda Web Functions
+
+With `DEPLOYER=lambdaweb`, each successful build is released:
+
+1. **First deploy:** the project gets a Web Function named `appit-<project id>`, with a `production` endpoint (`HomeRegion`, `ApplicationManaged` auth until Phase 6).
+2. **Every deploy** creates a revision from the bundle's S3 object version (runtime `nodejs24.x`), with these environment variables:
+   * the project's variables
+   * `NODE_ENV=production`, unless the project overrides it
+   * `PORT=3000`
+   * `AWS_LAMBDA_NODEJS_ENTRYPOINT=/var/task/<entry>`
+3. **Release:** once the revision is `Active`, the endpoint is switched to it 100%. The deployment ends `READY` with its `https://…on.aws` URL, and the time to the first response (a cold start) is written to the deployment log.
+
+Requirements:
+* a **versioned** S3 bucket (`ARTIFACT_STORE=s3`) that `lambda.amazonaws.com` can read
+* an execution role
+* a launch region: us-east-1, us-east-2, us-west-2, ap-northeast-1, or eu-west-1
+
+Floci doesn't emulate Web Functions yet, so the deployer is tested against a fake. `pkg/deployer/aws_test.go` deploys to real AWS when `APPIT_TEST_LAMBDAWEB=1`, `APPIT_TEST_LAMBDAWEB_BUCKET`, `APPIT_TEST_LAMBDAWEB_ROLE_ARN`, and `AWS_REGION` are set. It deletes the function afterwards.
 
 ### `appit.toml`
 

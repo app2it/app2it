@@ -405,7 +405,7 @@ func (s *MemStore) ClaimNextDeployment(_ context.Context) (*models.Deployment, e
 	queued := make(map[string][]*models.Deployment)
 	for _, d := range s.deployments {
 		switch d.Status {
-		case models.StatusBuilding:
+		case models.StatusBuilding, models.StatusDeploying:
 			building[d.ProjectID] = true
 		case models.StatusQueued:
 			queued[d.ProjectID] = append(queued[d.ProjectID], d)
@@ -473,6 +473,24 @@ func (s *MemStore) FinishBuild(_ context.Context, id string, r models.BuildResul
 	return nil
 }
 
+func (s *MemStore) FinishDeploy(_ context.Context, id string, o models.DeployOutcome) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	d, exists := s.deployments[id]
+	if !exists || d.Status != models.StatusDeploying {
+		return ErrNotFound
+	}
+	d.Status = o.Status
+	d.FunctionARN = o.FunctionARN
+	d.DeployedURL = o.URL
+	d.BuildLog = o.Log
+	d.ErrorMessage = o.Error
+	t := now()
+	d.CompletedAt = &t
+	return nil
+}
+
 func (s *MemStore) FailStaleBuilds(_ context.Context, cutoff time.Time, errMsg string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -480,7 +498,8 @@ func (s *MemStore) FailStaleBuilds(_ context.Context, cutoff time.Time, errMsg s
 	n := 0
 	t := now()
 	for _, d := range s.deployments {
-		if d.Status == models.StatusBuilding && d.StartedAt != nil && d.StartedAt.Before(cutoff) {
+		active := d.Status == models.StatusBuilding || d.Status == models.StatusDeploying
+		if active && d.StartedAt != nil && d.StartedAt.Before(cutoff) {
 			d.Status = models.StatusFailed
 			d.ErrorMessage = errMsg
 			d.CompletedAt = &t

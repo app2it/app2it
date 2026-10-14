@@ -275,7 +275,7 @@ const claimCandidates = 16
 func (s *Postgres) ClaimNextDeployment(ctx context.Context) (*models.Deployment, error) {
 	rows, err := s.pool.Query(ctx, `SELECT project_id FROM deployments d
 		WHERE status = 'QUEUED' AND NOT EXISTS (
-			SELECT 1 FROM deployments b WHERE b.project_id = d.project_id AND b.status = 'BUILDING')
+			SELECT 1 FROM deployments b WHERE b.project_id = d.project_id AND b.status IN ('BUILDING', 'DEPLOYING'))
 		GROUP BY project_id ORDER BY min(created_at), min(id) LIMIT $1`, claimCandidates)
 	if err != nil {
 		return nil, err
@@ -308,7 +308,7 @@ func (s *Postgres) claimForProject(ctx context.Context, projectID string) (*mode
 		}
 		var busy bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployments
-			WHERE project_id = $1 AND status = 'BUILDING')`, projectID).Scan(&busy); err != nil {
+			WHERE project_id = $1 AND status IN ('BUILDING', 'DEPLOYING'))`, projectID).Scan(&busy); err != nil {
 			return err
 		}
 		if busy {
@@ -362,9 +362,15 @@ func (s *Postgres) FinishBuild(ctx context.Context, id string, r models.BuildRes
 		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed)
 }
 
+func (s *Postgres) FinishDeploy(ctx context.Context, id string, o models.DeployOutcome) error {
+	return s.execOne(ctx, `UPDATE deployments SET status = $2, function_arn = $3, deployed_url = $4,
+		build_log = $5, error_message = $6, completed_at = $7 WHERE id = $1 AND status = 'DEPLOYING'`,
+		id, o.Status, o.FunctionARN, o.URL, o.Log, o.Error, now())
+}
+
 func (s *Postgres) FailStaleBuilds(ctx context.Context, cutoff time.Time, errMsg string) (int, error) {
 	tag, err := s.pool.Exec(ctx, `UPDATE deployments SET status = $1, error_message = $2, completed_at = $3
-		WHERE status = 'BUILDING' AND started_at < $4`, models.StatusFailed, errMsg, now(), cutoff)
+		WHERE status IN ('BUILDING', 'DEPLOYING') AND started_at < $4`, models.StatusFailed, errMsg, now(), cutoff)
 	if err != nil {
 		return 0, err
 	}
