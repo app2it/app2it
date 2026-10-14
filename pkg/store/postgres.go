@@ -216,29 +216,27 @@ func (s *Postgres) DeleteProject(ctx context.Context, id string) error {
 // Deployments
 
 const deploymentColumns = `id, project_id, commit_sha, branch, trigger, status, build_log,
-	s3_artifact_key, function_arn, deployed_url, error_message, created_at, completed_at`
+	s3_artifact_key, function_arn, deployed_url, error_message, created_at, started_at, completed_at`
 
 func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 	var d models.Deployment
 	err := row.Scan(&d.ID, &d.ProjectID, &d.CommitSHA, &d.Branch, &d.Trigger, &d.Status, &d.BuildLog,
-		&d.S3ArtifactKey, &d.FunctionARN, &d.DeployedURL, &d.ErrorMessage, &d.CreatedAt, &d.CompletedAt)
+		&d.S3ArtifactKey, &d.FunctionARN, &d.DeployedURL, &d.ErrorMessage, &d.CreatedAt, &d.StartedAt, &d.CompletedAt)
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	d.CreatedAt = d.CreatedAt.UTC()
-	if d.CompletedAt != nil {
-		t := d.CompletedAt.UTC()
-		d.CompletedAt = &t
-	}
+	d.StartedAt = utcPtr(d.StartedAt)
+	d.CompletedAt = utcPtr(d.CompletedAt)
 	return &d, nil
 }
 
 func (s *Postgres) CreateDeployment(ctx context.Context, d *models.Deployment) error {
 	created := timestamp(d.CreatedAt)
 	_, err := s.pool.Exec(ctx, `INSERT INTO deployments (`+deploymentColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
 		d.ID, d.ProjectID, d.CommitSHA, d.Branch, d.Trigger, d.Status, d.BuildLog,
-		d.S3ArtifactKey, d.FunctionARN, d.DeployedURL, d.ErrorMessage, created, d.CompletedAt)
+		d.S3ArtifactKey, d.FunctionARN, d.DeployedURL, d.ErrorMessage, created, d.StartedAt, d.CompletedAt)
 	return mapErr(err)
 }
 
@@ -268,6 +266,109 @@ func (s *Postgres) UpdateDeploymentStatus(ctx context.Context, id string, status
 func (s *Postgres) UpdateDeploymentSuccess(ctx context.Context, id, functionARN, deployedURL string) error {
 	return s.execOne(ctx, `UPDATE deployments SET status = $2, function_arn = $3, deployed_url = $4,
 		completed_at = $5 WHERE id = $1`, id, models.StatusReady, functionARN, deployedURL, now())
+}
+
+// claimCandidates bounds how many projects one claim attempt considers when
+// others are locked by concurrent workers.
+const claimCandidates = 16
+
+func (s *Postgres) ClaimNextDeployment(ctx context.Context) (*models.Deployment, error) {
+	rows, err := s.pool.Query(ctx, `SELECT project_id FROM deployments d
+		WHERE status = 'QUEUED' AND NOT EXISTS (
+			SELECT 1 FROM deployments b WHERE b.project_id = d.project_id AND b.status = 'BUILDING')
+		GROUP BY project_id ORDER BY min(created_at), min(id) LIMIT $1`, claimCandidates)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+
+	for _, pid := range projects {
+		dep, err := s.claimForProject(ctx, pid)
+		if errors.Is(err, ErrNotFound) {
+			continue // another worker holds or just claimed this project
+		}
+		return dep, err
+	}
+	return nil, ErrNotFound
+}
+
+// claimForProject applies the skip rule and claims one deployment for a
+// project while holding its row lock, so concurrent workers can never start
+// two builds for the same project.
+func (s *Postgres) claimForProject(ctx context.Context, projectID string) (*models.Deployment, error) {
+	var claimed *models.Deployment
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var locked string
+		err := tx.QueryRow(ctx, `SELECT id FROM projects WHERE id = $1 FOR UPDATE SKIP LOCKED`, projectID).Scan(&locked)
+		if err != nil {
+			return mapErr(err)
+		}
+		var busy bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployments
+			WHERE project_id = $1 AND status = 'BUILDING')`, projectID).Scan(&busy); err != nil {
+			return err
+		}
+		if busy {
+			return ErrNotFound
+		}
+
+		rows, err := tx.Query(ctx, `SELECT `+deploymentColumns+` FROM deployments
+			WHERE project_id = $1 AND status = 'QUEUED' ORDER BY created_at, id`, projectID)
+		if err != nil {
+			return err
+		}
+		queued, err := collect(rows, scanDeployment)
+		if err != nil {
+			return err
+		}
+		if len(queued) == 0 {
+			return ErrNotFound
+		}
+
+		t := now()
+		newest := queued[len(queued)-1].ID
+		for i, d := range queued {
+			if d.Trigger == models.TriggerPush && i < len(queued)-1 {
+				if _, err := tx.Exec(ctx, `UPDATE deployments SET status = $2, error_message = $3,
+					completed_at = $4 WHERE id = $1`, d.ID, models.StatusSkipped, "superseded by "+newest, t); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := tx.Exec(ctx, `UPDATE deployments SET status = $2, started_at = $3 WHERE id = $1`,
+				d.ID, models.StatusBuilding, t); err != nil {
+				return err
+			}
+			d.Status, d.StartedAt = models.StatusBuilding, &t
+			claimed = d
+			return nil
+		}
+		return errors.New("unreachable: the newest queued deployment is never skipped")
+	})
+	return claimed, err
+}
+
+func (s *Postgres) FinishBuild(ctx context.Context, id string, r models.BuildResult) error {
+	var completed *time.Time
+	if r.Status.Terminal() {
+		t := now()
+		completed = &t
+	}
+	return s.execOne(ctx, `UPDATE deployments SET status = $2, build_log = $3, s3_artifact_key = $4,
+		error_message = $5, completed_at = $6 WHERE id = $1 AND status = 'BUILDING'`,
+		id, r.Status, r.Log, r.ArtifactKey, r.Error, completed)
+}
+
+func (s *Postgres) FailStaleBuilds(ctx context.Context, cutoff time.Time, errMsg string) (int, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE deployments SET status = $1, error_message = $2, completed_at = $3
+		WHERE status = 'BUILDING' AND started_at < $4`, models.StatusFailed, errMsg, now(), cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 // Environment variables
@@ -366,6 +467,14 @@ func (s *Postgres) ListDomainMappingsByProject(ctx context.Context, projectID st
 
 func (s *Postgres) DeleteDomainMapping(ctx context.Context, id string) error {
 	return s.execOne(ctx, `DELETE FROM domain_mappings WHERE id = $1`, id)
+}
+
+func utcPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
 }
 
 // collect scans every row with scan and closes rows.

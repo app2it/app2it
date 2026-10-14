@@ -11,11 +11,20 @@ const (
 	StatusDeploying DeploymentStatus = "DEPLOYING"
 	StatusReady     DeploymentStatus = "READY"
 	StatusFailed    DeploymentStatus = "FAILED"
+	StatusSkipped   DeploymentStatus = "SKIPPED" // superseded by a newer queued deployment
 )
 
 // Terminal reports whether no further transitions happen from this status.
 func (s DeploymentStatus) Terminal() bool {
-	return s == StatusReady || s == StatusFailed
+	return s == StatusReady || s == StatusFailed || s == StatusSkipped
+}
+
+// BuildResult is what the builder records when a build finishes.
+type BuildResult struct {
+	Status      DeploymentStatus // StatusDeploying on success, StatusFailed otherwise
+	Log         string
+	ArtifactKey string // set on success
+	Error       string // set on failure
 }
 
 // User is a developer account. Admins can manage users and access every project.
@@ -77,6 +86,7 @@ type Deployment struct {
 	DeployedURL   string            `json:"deployed_url" db:"deployed_url"`
 	ErrorMessage  string            `json:"error_message,omitempty" db:"error_message"`
 	CreatedAt     time.Time         `json:"created_at" db:"created_at"`
+	StartedAt     *time.Time        `json:"started_at,omitempty" db:"started_at"` // when a worker claimed it
 	CompletedAt   *time.Time        `json:"completed_at,omitempty" db:"completed_at"`
 }
 

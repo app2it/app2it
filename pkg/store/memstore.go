@@ -396,6 +396,99 @@ func (s *MemStore) UpdateDeploymentSuccess(_ context.Context, id, functionARN, d
 	return nil
 }
 
+func (s *MemStore) ClaimNextDeployment(_ context.Context) (*models.Deployment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Group active deployments by project.
+	building := make(map[string]bool)
+	queued := make(map[string][]*models.Deployment)
+	for _, d := range s.deployments {
+		switch d.Status {
+		case models.StatusBuilding:
+			building[d.ProjectID] = true
+		case models.StatusQueued:
+			queued[d.ProjectID] = append(queued[d.ProjectID], d)
+		}
+	}
+
+	// Serve projects in order of their oldest waiting deployment.
+	var projects []string
+	for pid, ds := range queued {
+		if building[pid] {
+			continue
+		}
+		sort.Slice(ds, func(i, j int) bool { return deploymentBefore(ds[i], ds[j]) })
+		projects = append(projects, pid)
+	}
+	sort.Slice(projects, func(i, j int) bool {
+		return deploymentBefore(queued[projects[i]][0], queued[projects[j]][0])
+	})
+	if len(projects) == 0 {
+		return nil, ErrNotFound
+	}
+
+	ds := queued[projects[0]]
+	t := now()
+	for i, d := range ds {
+		if d.Trigger == models.TriggerPush && i < len(ds)-1 {
+			d.Status = models.StatusSkipped
+			d.ErrorMessage = "superseded by " + ds[len(ds)-1].ID
+			d.CompletedAt = &t
+			continue
+		}
+		d.Status = models.StatusBuilding
+		d.StartedAt = &t
+		dCopy := *d
+		return &dCopy, nil
+	}
+	panic("unreachable: the newest queued deployment is never skipped")
+}
+
+// deploymentBefore orders deployments oldest first, ties broken by ID.
+func deploymentBefore(a, b *models.Deployment) bool {
+	if !a.CreatedAt.Equal(b.CreatedAt) {
+		return a.CreatedAt.Before(b.CreatedAt)
+	}
+	return a.ID < b.ID
+}
+
+func (s *MemStore) FinishBuild(_ context.Context, id string, r models.BuildResult) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	d, exists := s.deployments[id]
+	if !exists || d.Status != models.StatusBuilding {
+		return ErrNotFound
+	}
+	d.Status = r.Status
+	d.BuildLog = r.Log
+	d.S3ArtifactKey = r.ArtifactKey
+	d.ErrorMessage = r.Error
+	if r.Status.Terminal() {
+		t := now()
+		d.CompletedAt = &t
+	}
+	return nil
+}
+
+func (s *MemStore) FailStaleBuilds(_ context.Context, cutoff time.Time, errMsg string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	n := 0
+	t := now()
+	for _, d := range s.deployments {
+		if d.Status == models.StatusBuilding && d.StartedAt != nil && d.StartedAt.Before(cutoff) {
+			d.Status = models.StatusFailed
+			d.ErrorMessage = errMsg
+			d.CompletedAt = &t
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (s *MemStore) SetEnvVar(_ context.Context, ev *models.EnvVar) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

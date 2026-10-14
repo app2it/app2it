@@ -13,6 +13,7 @@ import (
 	"github.com/appit-platform/appit/internal/config"
 	"github.com/appit-platform/appit/pkg/api"
 	"github.com/appit-platform/appit/pkg/auth"
+	"github.com/appit-platform/appit/pkg/builder"
 	"github.com/appit-platform/appit/pkg/gitengine"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -51,6 +52,30 @@ func main() {
 		log.Printf("[appit-control-plane] Users already exist; ignoring APPIT_BOOTSTRAP_ADMIN_* settings")
 	}
 
+	artifacts, err := builder.OpenArtifactStore(context.Background(), cfg.ArtifactStore, cfg.ArtifactDir,
+		cfg.AWSRegion, cfg.AWSEndpointURL, cfg.AWSArtifactBucket)
+	if err != nil {
+		log.Fatalf("[appit-control-plane] Artifact store: %v", err)
+	}
+	gitServer := &gitengine.Client{BaseURL: cfg.GitServerURL, Token: cfg.InternalAPIToken}
+	pool := &builder.Pool{
+		Store:       st,
+		Source:      gitServer,
+		Executor:    &builder.LocalExecutor{CacheDir: cfg.BuildCacheDir},
+		Artifacts:   artifacts,
+		Concurrency: cfg.BuildConcurrency,
+		Timeout:     cfg.BuildTimeout,
+		WorkDir:     cfg.BuildWorkDir,
+	}
+	log.Printf("[appit-control-plane] Builder: %d worker(s), %s timeout, %s artifacts", cfg.BuildConcurrency, cfg.BuildTimeout, cfg.ArtifactStore)
+	log.Printf("[appit-control-plane] WARNING: builds run unsandboxed on this machine (LocalExecutor); do not build untrusted code")
+	poolCtx, stopPool := context.WithCancel(context.Background())
+	poolDone := make(chan struct{})
+	go func() {
+		pool.Run(poolCtx)
+		close(poolDone)
+	}()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -59,9 +84,8 @@ func main() {
 	if cfg.InternalAPIToken == "" {
 		log.Printf("[appit-control-plane] WARNING: APPIT_INTERNAL_TOKEN is not set; /internal/ endpoints are unauthenticated")
 	}
-	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken))
-	gitServer := &gitengine.Client{BaseURL: cfg.GitServerURL, Token: cfg.InternalAPIToken}
-	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL))
+	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken, api.WithOnQueued(pool.Notify)))
+	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, api.WithOnQueued(pool.Notify)))
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.HTTPPort),
@@ -87,5 +111,12 @@ func main() {
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Printf("[appit-control-plane] Forced shutdown: %v", err)
+	}
+	// Running builds are cancelled and recorded as FAILED; they can be redeployed.
+	stopPool()
+	select {
+	case <-poolDone:
+	case <-time.After(15 * time.Second):
+		log.Printf("[appit-control-plane] Builder did not stop in time")
 	}
 }

@@ -49,6 +49,10 @@ appit/
 
 ---
 
+## ⚠️ Build isolation
+
+Builds currently run through `LocalExecutor`: user build scripts (`npm ci`, `npm run build`) execute **unsandboxed on the control plane machine** with its privileges and network access. Only build code you trust. Replacing it with an isolated executor (container or CodeBuild) is required before any multi-tenant or public use (see `DECISIONS.md` D7).
+
 ## Development
 
 Setup, the container runtime (Apple `container` on macOS, Docker elsewhere), running the services locally, and configuration are covered in [**`docs/DEVELOPMENT.md`**](./docs/DEVELOPMENT.md).

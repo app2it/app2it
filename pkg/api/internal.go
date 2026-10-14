@@ -19,8 +19,8 @@ var shaPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // NewInternalHandler returns the API called by other appit services, such as
 // the git server's push notifications. When token is non-empty every request
 // must present it in InternalTokenHeader.
-func NewInternalHandler(st store.Store, token string) http.Handler {
-	h := &internalHandler{store: st}
+func NewInternalHandler(st store.Store, token string, opts ...Option) http.Handler {
+	h := &internalHandler{store: st, opts: buildOptions(opts)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /internal/deploy", h.deploy)
 	mux.HandleFunc("POST /internal/authorize", h.authorize)
@@ -29,6 +29,7 @@ func NewInternalHandler(st store.Store, token string) http.Handler {
 
 type internalHandler struct {
 	store store.Store
+	opts  options
 }
 
 // deploy queues a deployment when a push updates the project's default branch
@@ -73,7 +74,7 @@ func (h *internalHandler) deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dep, err := queueDeployment(ctx, h.store, project, ev.CommitSHA, ev.Branch, models.TriggerPush)
+	dep, err := queueDeployment(ctx, h.store, h.opts, project, ev.CommitSHA, ev.Branch, models.TriggerPush)
 	if err != nil {
 		log.Printf("[api] %s: %v", project.Slug, err)
 		writeJSON(w, http.StatusInternalServerError, models.PushResult{Status: models.PushError, Message: "failed to queue deployment"})

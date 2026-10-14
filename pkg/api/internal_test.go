@@ -125,3 +125,17 @@ func TestDeployErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestOnQueuedIsCalled(t *testing.T) {
+	st := store.NewMemStore()
+	if err := st.CreateProject(context.Background(), &models.Project{ID: "prj_1", Slug: "demo", DefaultBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	h := NewInternalHandler(st, "", WithOnQueued(func() { calls++ }))
+	postDeploy(h, "", pushJSON("demo", "feature", testSHA)) // ignored: not the default branch
+	postDeploy(h, "", pushJSON("demo", "main", testSHA))
+	if calls != 1 {
+		t.Fatalf("onQueued called %d times, want 1", calls)
+	}
+}

@@ -5,6 +5,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -32,6 +33,11 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"Users", testUsers},
 		{"APITokens", testAPITokens},
 		{"ProjectOwnership", testProjectOwnership},
+		{"ClaimSkipRule", testClaimSkipRule},
+		{"ClaimAcrossProjects", testClaimAcrossProjects},
+		{"FinishBuild", testFinishBuild},
+		{"FailStaleBuilds", testFailStaleBuilds},
+		{"ConcurrentClaims", testConcurrentClaims},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -565,4 +571,214 @@ func testProjectOwnership(t *testing.T, s store.Store) {
 	}
 	d.OwnerID = "ghost"
 	wantErr(t, s.UpdateProject(ctx, d), store.ErrNotFound, "assign unknown owner")
+}
+
+// queue creates QUEUED deployments for a project, one minute apart, from
+// specs like "push:a" or "manual:r".
+func queue(t *testing.T, s store.Store, projectID string, start time.Time, specs ...string) {
+	t.Helper()
+	for i, spec := range specs {
+		trigger, id, _ := strings.Cut(spec, ":")
+		d := &models.Deployment{ID: id, ProjectID: projectID, Trigger: models.DeploymentTrigger(trigger),
+			Status: models.StatusQueued, CreatedAt: start.Add(time.Duration(i) * time.Minute)}
+		if err := s.CreateDeployment(ctx, d); err != nil {
+			t.Fatalf("queue %s: %v", id, err)
+		}
+	}
+}
+
+func status(t *testing.T, s store.Store, id string) *models.Deployment {
+	t.Helper()
+	d, err := s.GetDeploymentByID(ctx, id)
+	if err != nil {
+		t.Fatalf("get %s: %v", id, err)
+	}
+	return d
+}
+
+func claim(t *testing.T, s store.Store) *models.Deployment {
+	t.Helper()
+	d, err := s.ClaimNextDeployment(ctx)
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	return d
+}
+
+func finish(t *testing.T, s store.Store, id string) {
+	t.Helper()
+	if err := s.FinishBuild(ctx, id, models.BuildResult{Status: models.StatusDeploying, ArtifactKey: "k"}); err != nil {
+		t.Fatalf("finish %s: %v", id, err)
+	}
+}
+
+func testClaimSkipRule(t *testing.T, s store.Store) {
+	_, err := s.ClaimNextDeployment(ctx)
+	wantErr(t, err, store.ErrNotFound, "empty queue")
+
+	// push A -> rollback R -> push B: R runs, then B; A is skipped.
+	mustCreateProject(t, s, "proj_1", "one")
+	queue(t, s, "proj_1", base, "push:a", "manual:r", "push:b")
+
+	d := claim(t, s)
+	if d.ID != "r" || d.Status != models.StatusBuilding || d.StartedAt == nil {
+		t.Fatalf("first claim = %+v, want r BUILDING", d)
+	}
+	if a := status(t, s, "a"); a.Status != models.StatusSkipped || a.CompletedAt == nil || !strings.Contains(a.ErrorMessage, "b") {
+		t.Fatalf("a should be skipped in favor of b: %+v", a)
+	}
+	// One build per project: nothing more while r is building.
+	_, err = s.ClaimNextDeployment(ctx)
+	wantErr(t, err, store.ErrNotFound, "project already building")
+
+	finish(t, s, "r")
+	if d := claim(t, s); d.ID != "b" {
+		t.Fatalf("second claim = %s, want b", d.ID)
+	}
+	finish(t, s, "b")
+
+	// push A -> push B -> rollback R: only R runs.
+	mustCreateProject(t, s, "proj_2", "two")
+	queue(t, s, "proj_2", base, "push:a2", "push:b2", "manual:r2")
+	if d := claim(t, s); d.ID != "r2" {
+		t.Fatalf("claim = %s, want r2", d.ID)
+	}
+	for _, id := range []string{"a2", "b2"} {
+		if st := status(t, s, id).Status; st != models.StatusSkipped {
+			t.Errorf("%s status = %s, want SKIPPED", id, st)
+		}
+	}
+
+	// Manual deployments are never skipped, even with newer ones queued.
+	mustCreateProject(t, s, "proj_3", "three")
+	queue(t, s, "proj_3", base, "manual:m1", "manual:m2")
+	if d := claim(t, s); d.ID != "m1" {
+		t.Fatalf("claim = %s, want m1", d.ID)
+	}
+	if st := status(t, s, "m2").Status; st != models.StatusQueued {
+		t.Fatalf("m2 status = %s, want QUEUED", st)
+	}
+}
+
+func testClaimAcrossProjects(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "one")
+	mustCreateProject(t, s, "proj_2", "two")
+	queue(t, s, "proj_1", base.Add(time.Hour), "manual:late")
+	queue(t, s, "proj_2", base, "manual:early")
+
+	// Projects are served by their oldest waiting deployment, and a busy
+	// project does not block others.
+	if d := claim(t, s); d.ID != "early" {
+		t.Fatalf("first claim = %s, want early", d.ID)
+	}
+	if d := claim(t, s); d.ID != "late" {
+		t.Fatalf("second claim = %s, want late", d.ID)
+	}
+	_, err := s.ClaimNextDeployment(ctx)
+	wantErr(t, err, store.ErrNotFound, "all projects building")
+}
+
+func testFinishBuild(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "one")
+	mustCreateProject(t, s, "proj_2", "two")
+	queue(t, s, "proj_1", base, "manual:ok")
+	queue(t, s, "proj_2", base, "manual:bad")
+
+	wantErr(t, s.FinishBuild(ctx, "ok", models.BuildResult{Status: models.StatusDeploying}), store.ErrNotFound, "finish before claim")
+	claim(t, s)
+	claim(t, s)
+
+	if err := s.FinishBuild(ctx, "ok", models.BuildResult{Status: models.StatusDeploying, Log: "built", ArtifactKey: "proj_1/ok.zip"}); err != nil {
+		t.Fatal(err)
+	}
+	d := status(t, s, "ok")
+	if d.Status != models.StatusDeploying || d.BuildLog != "built" || d.S3ArtifactKey != "proj_1/ok.zip" || d.CompletedAt != nil {
+		t.Fatalf("after success: %+v", d)
+	}
+
+	if err := s.FinishBuild(ctx, "bad", models.BuildResult{Status: models.StatusFailed, Log: "npm ERR!", Error: "build failed"}); err != nil {
+		t.Fatal(err)
+	}
+	d = status(t, s, "bad")
+	if d.Status != models.StatusFailed || d.ErrorMessage != "build failed" || d.BuildLog != "npm ERR!" || d.CompletedAt == nil {
+		t.Fatalf("after failure: %+v", d)
+	}
+
+	wantErr(t, s.FinishBuild(ctx, "ok", models.BuildResult{Status: models.StatusFailed}), store.ErrNotFound, "finish twice")
+}
+
+func testFailStaleBuilds(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "one")
+	mustCreateProject(t, s, "proj_2", "two")
+	queue(t, s, "proj_1", base, "manual:stuck")
+	claim(t, s)
+	cutoff := time.Now().Add(time.Second)
+	queue(t, s, "proj_2", base, "manual:fresh")
+
+	n, err := s.FailStaleBuilds(ctx, cutoff, "interrupted")
+	if err != nil || n != 1 {
+		t.Fatalf("failed %d, %v; want 1", n, err)
+	}
+	if d := status(t, s, "stuck"); d.Status != models.StatusFailed || d.ErrorMessage != "interrupted" || d.CompletedAt == nil {
+		t.Fatalf("stuck: %+v", d)
+	}
+	if st := status(t, s, "fresh").Status; st != models.StatusQueued {
+		t.Fatalf("queued deployments must not be touched, got %s", st)
+	}
+	// The project can build again.
+	queue(t, s, "proj_1", base.Add(time.Hour), "manual:next")
+	claim(t, s) // fresh (oldest)
+	if d := claim(t, s); d.ID != "next" {
+		t.Fatalf("claim = %s, want next", d.ID)
+	}
+}
+
+func testConcurrentClaims(t *testing.T, s store.Store) {
+	const projects, perProject, workers = 5, 3, 12
+	for p := range projects {
+		pid := "proj_" + string(rune('a'+p))
+		mustCreateProject(t, s, pid, "slug-"+string(rune('a'+p)))
+		var specs []string
+		for i := range perProject {
+			specs = append(specs, "manual:"+pid+"_"+string(rune('0'+i)))
+		}
+		queue(t, s, pid, base, specs...)
+	}
+
+	var wg sync.WaitGroup
+	results := make(chan *models.Deployment, workers)
+	errs := make(chan error, workers)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			d, err := s.ClaimNextDeployment(ctx)
+			if err != nil {
+				errs <- err
+				return
+			}
+			results <- d
+		}()
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+
+	perProj := map[string]int{}
+	for d := range results {
+		perProj[d.ProjectID]++
+	}
+	for err := range errs {
+		if !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("unexpected error: %v", err)
+		}
+	}
+	if len(perProj) != projects {
+		t.Fatalf("expected one claim for each of %d projects, got %v", projects, perProj)
+	}
+	for pid, n := range perProj {
+		if n != 1 {
+			t.Errorf("project %s claimed %d times concurrently", pid, n)
+		}
+	}
 }

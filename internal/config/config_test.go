@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestValidateStoreDriver(t *testing.T) {
 	tests := []struct {
@@ -8,11 +11,19 @@ func TestValidateStoreDriver(t *testing.T) {
 		cfg     Config
 		wantErr bool
 	}{
-		{"memory in development", Config{AppEnv: "development", StoreDriver: "memory"}, false},
-		{"memory in production", Config{AppEnv: "production", StoreDriver: "memory"}, true},
-		{"postgres in production", Config{AppEnv: "production", StoreDriver: "postgres", DatabaseURL: "postgres://x"}, false},
-		{"postgres without url", Config{StoreDriver: "postgres"}, true},
-		{"unknown driver", Config{StoreDriver: "sqlite"}, true},
+		{"memory in development", dev(), false},
+		{"memory in production", with(dev(), func(c *Config) { c.AppEnv = "production"; c.ArtifactStore = "s3" }), true},
+		{"postgres in production", with(dev(), func(c *Config) {
+			c.AppEnv, c.StoreDriver, c.DatabaseURL, c.ArtifactStore = "production", "postgres", "postgres://x", "s3"
+		}), false},
+		{"postgres without url", with(dev(), func(c *Config) { c.StoreDriver = "postgres" }), true},
+		{"unknown driver", with(dev(), func(c *Config) { c.StoreDriver = "sqlite" }), true},
+		{"local artifacts in production", with(dev(), func(c *Config) {
+			c.AppEnv, c.StoreDriver, c.DatabaseURL = "production", "postgres", "postgres://x"
+		}), true},
+		{"s3 without bucket", with(dev(), func(c *Config) { c.ArtifactStore, c.AWSArtifactBucket = "s3", "" }), true},
+		{"unknown artifact store", with(dev(), func(c *Config) { c.ArtifactStore = "gcs" }), true},
+		{"zero concurrency", with(dev(), func(c *Config) { c.BuildConcurrency = 0 }), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -21,6 +32,17 @@ func TestValidateStoreDriver(t *testing.T) {
 			}
 		})
 	}
+}
+
+// dev returns a valid development configuration.
+func dev() Config {
+	return Config{AppEnv: "development", StoreDriver: "memory", ArtifactStore: "local",
+		AWSArtifactBucket: "appit-bundles", BuildConcurrency: 2, BuildTimeout: time.Minute}
+}
+
+func with(c Config, f func(*Config)) Config {
+	f(&c)
+	return c
 }
 
 func TestLoadDefaultsToMemoryStore(t *testing.T) {

@@ -1,0 +1,263 @@
+package builder
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/appit-platform/appit/pkg/models"
+	"github.com/appit-platform/appit/pkg/store"
+)
+
+// fakeSource serves the same files for every commit.
+type fakeSource struct{ files map[string]string }
+
+func (f *fakeSource) Archive(_ context.Context, _, _ string) (io.ReadCloser, error) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for name, body := range f.files {
+		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
+		_, _ = io.WriteString(tw, body)
+	}
+	_ = tw.Close()
+	return io.NopCloser(&buf), nil
+}
+
+// fakeExecutor records builds and simulates "npm run build" by writing a file.
+type fakeExecutor struct {
+	mu     sync.Mutex
+	builds []BuildSpec
+	block  bool // wait for cancellation instead of finishing
+	fail   error
+}
+
+func (f *fakeExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writer) error {
+	f.mu.Lock()
+	f.builds = append(f.builds, spec)
+	f.mu.Unlock()
+	for _, s := range spec.Steps {
+		io.WriteString(log, "$ "+s.String()+"\n")
+	}
+	if f.block {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if f.fail != nil {
+		return f.fail
+	}
+	return os.WriteFile(filepath.Join(spec.Dir, "dist.js"), []byte("built"), 0o644)
+}
+
+func (f *fakeExecutor) Builds() []BuildSpec {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]BuildSpec(nil), f.builds...)
+}
+
+var nodeApp = map[string]string{
+	"package.json":      `{"scripts":{"build":"x","start":"node server.js"}}`,
+	"package-lock.json": "{}",
+	"server.js":         "listen(process.env.PORT)",
+}
+
+type poolFixture struct {
+	st        *store.MemStore
+	exe       *fakeExecutor
+	artifacts *LocalArtifacts
+	pool      *Pool
+}
+
+func newPool(t *testing.T, files map[string]string) *poolFixture {
+	t.Helper()
+	st := store.NewMemStore()
+	if err := st.CreateProject(context.Background(), &models.Project{ID: "prj_1", Slug: "demo"}); err != nil {
+		t.Fatal(err)
+	}
+	f := &poolFixture{st: st, exe: &fakeExecutor{}, artifacts: &LocalArtifacts{Dir: t.TempDir()}}
+	f.pool = &Pool{Store: st, Source: &fakeSource{files: files}, Executor: f.exe, Artifacts: f.artifacts,
+		Concurrency: 2, Timeout: 5 * time.Second, PollInterval: time.Hour, WorkDir: t.TempDir()}
+	return f
+}
+
+func (f *poolFixture) queue(t *testing.T, id string, trigger models.DeploymentTrigger, created time.Time) {
+	t.Helper()
+	d := &models.Deployment{ID: id, ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40), Branch: "main",
+		Trigger: trigger, Status: models.StatusQueued, CreatedAt: created}
+	if err := f.st.CreateDeployment(context.Background(), d); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// start runs the pool until the test ends.
+func (f *poolFixture) start(t *testing.T) context.CancelFunc {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		f.pool.Run(ctx)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return cancel
+}
+
+// waitFor polls until the deployment reaches a status other than QUEUED/BUILDING.
+func (f *poolFixture) waitFor(t *testing.T, id string) *models.Deployment {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		d, err := f.st.GetDeploymentByID(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Status != models.StatusQueued && d.Status != models.StatusBuilding {
+			return d
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("deployment %s did not finish", id)
+	return nil
+}
+
+func TestPoolBuildsAndPackages(t *testing.T) {
+	f := newPool(t, nodeApp)
+	if err := f.st.SetEnvVar(context.Background(), &models.EnvVar{ID: "ev_1", ProjectID: "prj_1", Key: "API_URL", Value: "https://x"}); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify() // PollInterval is an hour, so only Notify can wake the workers
+
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusDeploying || d.S3ArtifactKey != "prj_1/dep_1.zip" {
+		t.Fatalf("deployment = %+v\nlog:\n%s", d, d.BuildLog)
+	}
+	for _, want := range []string{"detected nodejs app", "$ npm ci", "$ npm run build", "build succeeded"} {
+		if !strings.Contains(d.BuildLog, want) {
+			t.Errorf("build log missing %q:\n%s", want, d.BuildLog)
+		}
+	}
+	if builds := f.exe.Builds(); len(builds) != 1 || len(builds[0].Env) != 1 || builds[0].Env[0] != "API_URL=https://x" {
+		t.Errorf("project env vars not passed to the build: %+v", builds)
+	}
+
+	zr, err := zip.OpenReader(filepath.Join(f.artifacts.Dir, "prj_1", "dep_1.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	names := map[string]*zip.File{}
+	for _, zf := range zr.File {
+		names[zf.Name] = zf
+	}
+	for _, want := range []string{"server.js", "package.json", "dist.js", ManifestPath} {
+		if names[want] == nil {
+			t.Errorf("bundle missing %s (has %v)", want, names)
+		}
+	}
+	rc, _ := names[ManifestPath].Open()
+	var plan Plan
+	_ = json.NewDecoder(rc).Decode(&plan)
+	rc.Close()
+	if strings.Join(plan.Start, " ") != "npm start" {
+		t.Errorf("manifest start = %v", plan.Start)
+	}
+	if entries, _ := os.ReadDir(f.pool.WorkDir); len(entries) != 0 {
+		t.Errorf("build directory not cleaned up: %v", entries)
+	}
+}
+
+func TestPoolFailures(t *testing.T) {
+	t.Run("undetectable project", func(t *testing.T) {
+		f := newPool(t, map[string]string{"main.go": "package main"})
+		f.start(t)
+		f.queue(t, "dep_1", models.TriggerPush, time.Now())
+		f.pool.Notify()
+		d := f.waitFor(t, "dep_1")
+		if d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "no package.json") || d.S3ArtifactKey != "" {
+			t.Fatalf("deployment = %+v", d)
+		}
+	})
+	t.Run("build step fails", func(t *testing.T) {
+		f := newPool(t, nodeApp)
+		f.exe.fail = errors.New("build step failed (npm run build): exit status 1")
+		f.start(t)
+		f.queue(t, "dep_1", models.TriggerPush, time.Now())
+		f.pool.Notify()
+		d := f.waitFor(t, "dep_1")
+		if d.Status != models.StatusFailed || !strings.Contains(d.BuildLog, "# build failed") {
+			t.Fatalf("deployment = %+v\n%s", d, d.BuildLog)
+		}
+	})
+	t.Run("timeout", func(t *testing.T) {
+		f := newPool(t, nodeApp)
+		f.exe.block = true
+		f.pool.Timeout = 200 * time.Millisecond
+		f.start(t)
+		f.queue(t, "dep_1", models.TriggerPush, time.Now())
+		f.pool.Notify()
+		d := f.waitFor(t, "dep_1")
+		if d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "timed out") {
+			t.Fatalf("deployment = %+v", d)
+		}
+	})
+	t.Run("shutdown", func(t *testing.T) {
+		f := newPool(t, nodeApp)
+		f.exe.block = true
+		cancel := f.start(t)
+		f.queue(t, "dep_1", models.TriggerPush, time.Now())
+		f.pool.Notify()
+		for len(f.exe.Builds()) == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		cancel()
+		d := f.waitFor(t, "dep_1")
+		if d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "shutting down") {
+			t.Fatalf("deployment = %+v", d)
+		}
+	})
+}
+
+func TestPoolSkipsSupersededPushes(t *testing.T) {
+	f := newPool(t, nodeApp)
+	base := time.Now()
+	f.queue(t, "dep_a", models.TriggerPush, base)
+	f.queue(t, "dep_b", models.TriggerPush, base.Add(time.Second))
+	f.start(t)
+	f.pool.Notify()
+
+	if d := f.waitFor(t, "dep_b"); d.Status != models.StatusDeploying {
+		t.Fatalf("dep_b = %+v", d)
+	}
+	if d := f.waitFor(t, "dep_a"); d.Status != models.StatusSkipped {
+		t.Fatalf("dep_a = %+v", d)
+	}
+	if n := len(f.exe.Builds()); n != 1 {
+		t.Fatalf("expected only the newest push to build, got %d builds", n)
+	}
+}
+
+func TestTailBuffer(t *testing.T) {
+	b := &tailBuffer{max: 10}
+	io.WriteString(b, "0123456789")
+	if b.String() != "0123456789" {
+		t.Fatalf("got %q", b.String())
+	}
+	io.WriteString(b, "abc")
+	if got := b.String(); got != "[... earlier output truncated ...]\n3456789abc" {
+		t.Fatalf("got %q", got)
+	}
+}

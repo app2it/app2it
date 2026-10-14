@@ -28,8 +28,8 @@ type ProjectSettings struct {
 // NewHandler returns the developer-facing API used by the appit CLI. Every
 // route requires a bearer token. gitPublicURL is the git server origin that
 // developers push to, e.g. https://git.appit.dev.
-func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string) http.Handler {
-	h := &handler{store: st, commits: commits, gitURL: strings.TrimSuffix(gitPublicURL, "/")}
+func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opts ...Option) http.Handler {
+	h := &handler{store: st, commits: commits, gitURL: strings.TrimSuffix(gitPublicURL, "/"), opts: buildOptions(opts)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/projects", h.createProject)
 	mux.HandleFunc("GET /api/projects", h.listProjects)
@@ -48,6 +48,7 @@ type handler struct {
 	store   store.Store
 	commits CommitResolver
 	gitURL  string
+	opts    options
 }
 
 func (h *handler) info(p *models.Project) models.ProjectInfo {
@@ -204,7 +205,7 @@ func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dep, err := queueDeployment(r.Context(), h.store, p, commit.SHA, commit.Branch, models.TriggerManual)
+	dep, err := queueDeployment(r.Context(), h.store, h.opts, p, commit.SHA, commit.Branch, models.TriggerManual)
 	if err != nil {
 		log.Printf("[api] %s: %v", p.Slug, err)
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to queue deployment"})

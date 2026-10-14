@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config holds all runtime configurations for the appit platform.
@@ -31,6 +32,14 @@ type Config struct {
 	// State Database (for appit control plane metadata)
 	StoreDriver string // "memory" or "postgres"
 	DatabaseURL string
+
+	// Builder (Phase 3)
+	BuildConcurrency int
+	BuildTimeout     time.Duration
+	BuildWorkDir     string // temporary build directories; empty = OS temp dir
+	BuildCacheDir    string // npm cache shared by builds; empty = no shared cache
+	ArtifactStore    string // "local" or "s3"
+	ArtifactDir      string // where the local artifact store writes bundles
 
 	// AWS Infrastructure
 	AWSRegion                string
@@ -63,6 +72,12 @@ func Load() *Config {
 		InternalAPIToken:         getEnv("APPIT_INTERNAL_TOKEN", ""),
 		StoreDriver:              getEnv("STORE_DRIVER", "memory"),
 		DatabaseURL:              getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
+		BuildConcurrency:         getEnvInt("BUILD_CONCURRENCY", 2),
+		BuildTimeout:             getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
+		BuildWorkDir:             getEnv("BUILD_WORK_DIR", ""),
+		BuildCacheDir:            getEnv("BUILD_CACHE_DIR", ""),
+		ArtifactStore:            getEnv("ARTIFACT_STORE", "local"),
+		ArtifactDir:              getEnv("ARTIFACT_DIR", "./data/artifacts"),
 		AWSRegion:                getEnv("AWS_REGION", "us-east-1"),
 		AWSEndpointURL:           getEnv("AWS_ENDPOINT_URL", ""),
 		AWSArtifactBucket:        getEnv("AWS_ARTIFACT_BUCKET", "appit-bundles"),
@@ -91,6 +106,25 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("unknown STORE_DRIVER %q (want memory or postgres)", c.StoreDriver)
 	}
+
+	switch c.ArtifactStore {
+	case "local":
+		if c.AppEnv == "production" {
+			return errors.New("ARTIFACT_STORE=local is for development; use s3 when APP_ENV=production")
+		}
+	case "s3":
+		if c.AWSArtifactBucket == "" {
+			return errors.New("ARTIFACT_STORE=s3 requires AWS_ARTIFACT_BUCKET")
+		}
+	default:
+		return fmt.Errorf("unknown ARTIFACT_STORE %q (want local or s3)", c.ArtifactStore)
+	}
+	if c.BuildConcurrency < 1 {
+		return errors.New("BUILD_CONCURRENCY must be at least 1")
+	}
+	if c.BuildTimeout <= 0 {
+		return errors.New("BUILD_TIMEOUT must be positive")
+	}
 	return nil
 }
 
@@ -105,6 +139,15 @@ func getEnvInt(key string, defaultVal int) int {
 	if val := os.Getenv(key); val != "" {
 		if i, err := strconv.Atoi(val); err == nil {
 			return i
+		}
+	}
+	return defaultVal
+}
+
+func getEnvDuration(key string, defaultVal time.Duration) time.Duration {
+	if val := os.Getenv(key); val != "" {
+		if d, err := time.ParseDuration(val); err == nil {
+			return d
 		}
 	}
 	return defaultVal

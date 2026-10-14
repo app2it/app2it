@@ -44,6 +44,21 @@ type Store interface {
 	UpdateDeploymentStatus(ctx context.Context, id string, status models.DeploymentStatus, errMsg string) error
 	UpdateDeploymentSuccess(ctx context.Context, id, functionARN, deployedURL string) error
 
+	// ClaimNextDeployment atomically picks the next deployment to build and
+	// marks it BUILDING with StartedAt set. Projects already building are
+	// passed over. A project's QUEUED deployments are considered oldest
+	// first; a push-triggered one with any newer QUEUED deployment behind it
+	// is marked SKIPPED instead (manual deployments are never skipped).
+	// Returns ErrNotFound when nothing is claimable.
+	ClaimNextDeployment(ctx context.Context) (*models.Deployment, error)
+	// FinishBuild records a build's outcome. It returns ErrNotFound unless
+	// the deployment is still BUILDING.
+	FinishBuild(ctx context.Context, id string, r models.BuildResult) error
+	// FailStaleBuilds marks BUILDING deployments started before cutoff as
+	// FAILED with errMsg, recovering from a crashed worker. It returns how
+	// many were failed.
+	FailStaleBuilds(ctx context.Context, cutoff time.Time, errMsg string) (int, error)
+
 	// Environment Variables
 	SetEnvVar(ctx context.Context, ev *models.EnvVar) error
 	GetEnvVarsByProject(ctx context.Context, projectID string) ([]*models.EnvVar, error)

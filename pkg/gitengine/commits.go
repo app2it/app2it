@@ -73,7 +73,9 @@ func (m *Manager) ResolveCommit(slug, rev string) (*models.CommitInfo, error) {
 // control plane to look up commits. When token is non-empty every request
 // must present it in api.InternalTokenHeader.
 func NewInternalHandler(m *Manager, token string) http.Handler {
+	h := &internalHandler{mgr: m}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /internal/repos/{slug}/archive/{sha}", h.archive)
 	mux.HandleFunc("GET /internal/repos/{slug}/commits/{rev...}", func(w http.ResponseWriter, r *http.Request) {
 		commit, err := m.ResolveCommit(r.PathValue("slug"), r.PathValue("rev"))
 		w.Header().Set("Content-Type", "application/json")
@@ -91,6 +93,8 @@ func NewInternalHandler(m *Manager, token string) http.Handler {
 	})
 	return api.RequireToken(token, mux)
 }
+
+type internalHandler struct{ mgr *Manager }
 
 // Client calls the git server's internal API. It implements api.CommitResolver.
 type Client struct {

@@ -22,9 +22,30 @@ type CommitResolver interface {
 	ResolveCommit(ctx context.Context, slug, rev string) (*models.CommitInfo, error)
 }
 
+// Option configures the API handlers.
+type Option func(*options)
+
+type options struct {
+	onQueued func()
+}
+
+// WithOnQueued registers f to be called after every deployment is queued,
+// e.g. to wake the build workers. f must not block.
+func WithOnQueued(f func()) Option {
+	return func(o *options) { o.onQueued = f }
+}
+
+func buildOptions(opts []Option) options {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return o
+}
+
 // queueDeployment records a QUEUED deployment for a commit. Every trigger,
 // push or manual, goes through here so deployments are created consistently.
-func queueDeployment(ctx context.Context, st store.Store, p *models.Project, sha, branch string, trigger models.DeploymentTrigger) (*models.Deployment, error) {
+func queueDeployment(ctx context.Context, st store.Store, o options, p *models.Project, sha, branch string, trigger models.DeploymentTrigger) (*models.Deployment, error) {
 	dep := &models.Deployment{
 		ID:        ids.New("dep"),
 		ProjectID: p.ID,
@@ -37,6 +58,9 @@ func queueDeployment(ctx context.Context, st store.Store, p *models.Project, sha
 		return nil, fmt.Errorf("create deployment: %w", err)
 	}
 	log.Printf("[api] queued %s deployment %s for %s at %s", trigger, dep.ID, p.Slug, shortSHA(sha))
+	if o.onQueued != nil {
+		o.onQueued()
+	}
 	return dep, nil
 }
 
