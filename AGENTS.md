@@ -26,6 +26,7 @@ Welcome, AI Agent! This document outlines the architecture, toolchains, operatio
 * **Version Manager**: [`mise`](https://mise.jdx.dev/). Go is configured in `.mise.toml`.
   * If running commands via shell, `go` is available directly. If invoking within restricted environments, prepend `mise exec --`.
 * **Testing & Local Cloud Emulation**: **[Floci](https://floci.io/)** (emulates AWS on `http://localhost:4566` with real containerized PostgreSQL instances).
+* **Container runtime**: Apple `container` on macOS; Docker or another OCI runtime elsewhere. Never assume Docker on a Mac. Setup, the test helper, and env vars are in [`docs/DEVELOPMENT.md`](./docs/DEVELOPMENT.md).
 * **Key Dependencies**:
   * Git: `github.com/go-git/go-git/v5` + `golang.org/x/crypto/ssh`
   * AWS: `github.com/aws/aws-sdk-go-v2`

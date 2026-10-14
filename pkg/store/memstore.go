@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"sort"
 	"sync"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 )
 
 // MemStore is a thread-safe, in-memory implementation of Store for testing and local dev.
+// It follows the same contract as Postgres, which storetest verifies for both.
 type MemStore struct {
 	mu          sync.RWMutex
 	projects    map[string]*models.Project
@@ -33,6 +35,23 @@ func NewMemStore() *MemStore {
 	}
 }
 
+// timestamp defaults zero times to now and truncates to the microsecond
+// precision Postgres stores, so both stores return identical values.
+func timestamp(t time.Time) time.Time {
+	if t.IsZero() {
+		return now()
+	}
+	return t.UTC().Truncate(time.Microsecond)
+}
+
+// requireProject must be called with s.mu held.
+func (s *MemStore) requireProject(id string) error {
+	if _, ok := s.projects[id]; !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *MemStore) CreateProject(_ context.Context, p *models.Project) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -45,9 +64,7 @@ func (s *MemStore) CreateProject(_ context.Context, p *models.Project) error {
 	}
 
 	pCopy := *p
-	if pCopy.CreatedAt.IsZero() {
-		pCopy.CreatedAt = time.Now().UTC()
-	}
+	pCopy.CreatedAt = timestamp(p.CreatedAt)
 	pCopy.UpdatedAt = pCopy.CreatedAt
 
 	s.projects[p.ID] = &pCopy
@@ -79,6 +96,7 @@ func (s *MemStore) GetProjectBySlug(_ context.Context, slug string) (*models.Pro
 	return &pCopy, nil
 }
 
+// ListProjects returns projects oldest first.
 func (s *MemStore) ListProjects(_ context.Context) ([]*models.Project, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -88,6 +106,12 @@ func (s *MemStore) ListProjects(_ context.Context) ([]*models.Project, error) {
 		pCopy := *p
 		list = append(list, &pCopy)
 	}
+	sort.Slice(list, func(i, j int) bool {
+		if !list[i].CreatedAt.Equal(list[j].CreatedAt) {
+			return list[i].CreatedAt.Before(list[j].CreatedAt)
+		}
+		return list[i].ID < list[j].ID
+	})
 	return list, nil
 }
 
@@ -99,15 +123,23 @@ func (s *MemStore) UpdateProject(_ context.Context, p *models.Project) error {
 	if !exists {
 		return ErrNotFound
 	}
+	if p.Slug != existing.Slug {
+		if _, taken := s.slugToID[p.Slug]; taken {
+			return ErrAlreadyExists
+		}
+		delete(s.slugToID, existing.Slug)
+		s.slugToID[p.Slug] = p.ID
+	}
 
 	pCopy := *p
 	pCopy.CreatedAt = existing.CreatedAt
-	pCopy.UpdatedAt = time.Now().UTC()
+	pCopy.UpdatedAt = now()
 
 	s.projects[p.ID] = &pCopy
 	return nil
 }
 
+// DeleteProject removes the project and everything that belongs to it.
 func (s *MemStore) DeleteProject(_ context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -121,6 +153,17 @@ func (s *MemStore) DeleteProject(_ context.Context, id string) error {
 	delete(s.projects, id)
 	delete(s.envVars, id)
 	delete(s.databases, id)
+	for depID, d := range s.deployments {
+		if d.ProjectID == id {
+			delete(s.deployments, depID)
+		}
+	}
+	for dmID, dm := range s.domains {
+		if dm.ProjectID == id {
+			delete(s.hostToID, dm.Hostname)
+			delete(s.domains, dmID)
+		}
+	}
 	return nil
 }
 
@@ -128,10 +171,14 @@ func (s *MemStore) CreateDeployment(_ context.Context, d *models.Deployment) err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	dCopy := *d
-	if dCopy.CreatedAt.IsZero() {
-		dCopy.CreatedAt = time.Now().UTC()
+	if err := s.requireProject(d.ProjectID); err != nil {
+		return err
 	}
+	if _, exists := s.deployments[d.ID]; exists {
+		return ErrAlreadyExists
+	}
+	dCopy := *d
+	dCopy.CreatedAt = timestamp(d.CreatedAt)
 	s.deployments[d.ID] = &dCopy
 	return nil
 }
@@ -148,6 +195,7 @@ func (s *MemStore) GetDeploymentByID(_ context.Context, id string) (*models.Depl
 	return &dCopy, nil
 }
 
+// ListDeploymentsByProject returns the project's deployments newest first.
 func (s *MemStore) ListDeploymentsByProject(_ context.Context, projectID string) ([]*models.Deployment, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -159,6 +207,12 @@ func (s *MemStore) ListDeploymentsByProject(_ context.Context, projectID string)
 			list = append(list, &dCopy)
 		}
 	}
+	sort.Slice(list, func(i, j int) bool {
+		if !list[i].CreatedAt.Equal(list[j].CreatedAt) {
+			return list[i].CreatedAt.After(list[j].CreatedAt)
+		}
+		return list[i].ID > list[j].ID
+	})
 	return list, nil
 }
 
@@ -172,9 +226,9 @@ func (s *MemStore) UpdateDeploymentStatus(_ context.Context, id string, status m
 	}
 	d.Status = status
 	d.ErrorMessage = errMsg
-	if status == models.StatusFailed {
-		now := time.Now().UTC()
-		d.CompletedAt = &now
+	if status.Terminal() {
+		t := now()
+		d.CompletedAt = &t
 	}
 	return nil
 }
@@ -190,8 +244,8 @@ func (s *MemStore) UpdateDeploymentSuccess(_ context.Context, id, functionARN, d
 	d.Status = models.StatusReady
 	d.FunctionARN = functionARN
 	d.DeployedURL = deployedURL
-	now := time.Now().UTC()
-	d.CompletedAt = &now
+	t := now()
+	d.CompletedAt = &t
 	return nil
 }
 
@@ -199,6 +253,9 @@ func (s *MemStore) SetEnvVar(_ context.Context, ev *models.EnvVar) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.requireProject(ev.ProjectID); err != nil {
+		return err
+	}
 	if _, ok := s.envVars[ev.ProjectID]; !ok {
 		s.envVars[ev.ProjectID] = make(map[string]*models.EnvVar)
 	}
@@ -207,17 +264,17 @@ func (s *MemStore) SetEnvVar(_ context.Context, ev *models.EnvVar) error {
 	return nil
 }
 
+// GetEnvVarsByProject returns the project's variables sorted by key.
 func (s *MemStore) GetEnvVarsByProject(_ context.Context, projectID string) ([]*models.EnvVar, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	var list []*models.EnvVar
-	if vars, ok := s.envVars[projectID]; ok {
-		for _, ev := range vars {
-			evCopy := *ev
-			list = append(list, &evCopy)
-		}
+	for _, ev := range s.envVars[projectID] {
+		evCopy := *ev
+		list = append(list, &evCopy)
 	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Key < list[j].Key })
 	return list, nil
 }
 
@@ -235,10 +292,11 @@ func (s *MemStore) SaveDatabaseResource(_ context.Context, db *models.DatabaseRe
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	dbCopy := *db
-	if dbCopy.CreatedAt.IsZero() {
-		dbCopy.CreatedAt = time.Now().UTC()
+	if err := s.requireProject(db.ProjectID); err != nil {
+		return err
 	}
+	dbCopy := *db
+	dbCopy.CreatedAt = timestamp(db.CreatedAt)
 	s.databases[db.ProjectID] = &dbCopy
 	return nil
 }
@@ -267,7 +325,13 @@ func (s *MemStore) CreateDomainMapping(_ context.Context, dm *models.DomainMappi
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.requireProject(dm.ProjectID); err != nil {
+		return err
+	}
 	if _, exists := s.hostToID[dm.Hostname]; exists {
+		return ErrAlreadyExists
+	}
+	if _, exists := s.domains[dm.ID]; exists {
 		return ErrAlreadyExists
 	}
 	dmCopy := *dm
@@ -288,6 +352,7 @@ func (s *MemStore) GetDomainMappingByHostname(_ context.Context, hostname string
 	return &dmCopy, nil
 }
 
+// ListDomainMappingsByProject returns the project's domains sorted by hostname.
 func (s *MemStore) ListDomainMappingsByProject(_ context.Context, projectID string) ([]*models.DomainMapping, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -299,6 +364,7 @@ func (s *MemStore) ListDomainMappingsByProject(_ context.Context, projectID stri
 			list = append(list, &dmCopy)
 		}
 	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Hostname < list[j].Hostname })
 	return list, nil
 }
 

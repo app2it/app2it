@@ -21,9 +21,22 @@ func main() {
 
 	log.Printf("[appit-control-plane] Initializing in %s mode on port %d...", cfg.AppEnv, cfg.HTTPPort)
 
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("[appit-control-plane] Invalid configuration: %v", err)
+	}
+
 	// Initialize State Store
-	st := store.NewMemStore()
+	openCtx, cancelOpen := context.WithTimeout(context.Background(), 30*time.Second)
+	st, err := store.Open(openCtx, cfg.StoreDriver, cfg.DatabaseURL)
+	cancelOpen()
+	if err != nil {
+		log.Fatalf("[appit-control-plane] Failed to open %s store: %v", cfg.StoreDriver, err)
+	}
 	defer st.Close()
+	log.Printf("[appit-control-plane] Using %s store", cfg.StoreDriver)
+	if cfg.StoreDriver == "memory" {
+		log.Printf("[appit-control-plane] WARNING: memory store loses all state on restart")
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {

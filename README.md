@@ -33,7 +33,7 @@ appit/
 │   └── git-server/            # Git Smart HTTP & SSH daemon
 ├── pkg/
 │   ├── models/                # Core domain entities & validation
-│   ├── store/                 # State persistence (SQLite / PostgreSQL)
+│   ├── store/                 # State persistence (in-memory / PostgreSQL)
 │   ├── gitengine/             # Bare repository management & go-git integration
 │   ├── builder/               # Build sandbox, stack detection, zip packaging, S3 upload
 │   ├── deployer/              # AWS Lambda Web Functions lifecycle client (AWS SDK Go v2)
@@ -48,6 +48,10 @@ appit/
 ```
 
 ---
+
+## Development
+
+Setup, the container runtime (Apple `container` on macOS, Docker elsewhere), running the services locally, and configuration are covered in [**`docs/DEVELOPMENT.md`**](./docs/DEVELOPMENT.md).
 
 ## Implementation Plan
 

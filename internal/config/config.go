@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -22,6 +24,7 @@ type Config struct {
 	InternalAPIToken string
 
 	// State Database (for appit control plane metadata)
+	StoreDriver string // "memory" or "postgres"
 	DatabaseURL string
 
 	// AWS Infrastructure
@@ -50,6 +53,7 @@ func Load() *Config {
 		ControlPlaneURL:          getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
 		GitServerURL:             getEnv("GIT_SERVER_URL", "http://localhost:8080"),
 		InternalAPIToken:         getEnv("APPIT_INTERNAL_TOKEN", ""),
+		StoreDriver:              getEnv("STORE_DRIVER", "memory"),
 		DatabaseURL:              getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
 		AWSRegion:                getEnv("AWS_REGION", "us-east-1"),
 		AWSEndpointURL:           getEnv("AWS_ENDPOINT_URL", ""),
@@ -63,6 +67,23 @@ func Load() *Config {
 		AuroraRDSProxyEndpoint:   getEnv("AURORA_RDS_PROXY_ENDPOINT", "localhost"),
 		AuroraPort:               getEnvInt("AURORA_PORT", 5432),
 	}
+}
+
+// Validate rejects configurations that are unsafe or unusable.
+func (c *Config) Validate() error {
+	switch c.StoreDriver {
+	case "memory":
+		if c.AppEnv == "production" {
+			return errors.New("STORE_DRIVER=memory loses all state on restart and is not allowed when APP_ENV=production")
+		}
+	case "postgres":
+		if c.DatabaseURL == "" {
+			return errors.New("STORE_DRIVER=postgres requires DATABASE_URL")
+		}
+	default:
+		return fmt.Errorf("unknown STORE_DRIVER %q (want memory or postgres)", c.StoreDriver)
+	}
+	return nil
 }
 
 func getEnv(key, defaultVal string) string {

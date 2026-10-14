@@ -13,6 +13,11 @@ const (
 	StatusFailed    DeploymentStatus = "FAILED"
 )
 
+// Terminal reports whether no further transitions happen from this status.
+func (s DeploymentStatus) Terminal() bool {
+	return s == StatusReady || s == StatusFailed
+}
+
 // Project represents an application registered on the appit PaaS.
 type Project struct {
 	ID              string `json:"id" db:"id"`

@@ -462,8 +462,8 @@ To test the entire deployment lifecycle locally and in CI without incurring AWS 
   }
   ```
 
-### Automated Integration Testing with Testcontainers
-Integration tests in `pkg/deployer` and `pkg/dbprov` spin up Floci via `testcontainers-go`, execute a full build-and-deploy cycle, and verify:
+### Automated Integration Testing with Containers
+Integration tests in `pkg/deployer` and `pkg/dbprov` spin up Floci through the container CLI helper in `internal/testutil` (Apple `container` on macOS, Docker or another OCI runtime elsewhere; see `docs/DEVELOPMENT.md`), execute a full build-and-deploy cycle, and verify:
 1. S3 bundle upload and checksum.
 2. Lambda function creation and active state.
 3. Aurora/PostgreSQL logical database and user creation.
@@ -506,7 +506,7 @@ To ensure rapid delivery of a rock-solid, production-grade foundation, features 
 ### Required Development Tools
 * **Go**: `v1.27+` (Managed via `mise`: `mise use go@latest`)
 * **AWS CLI**: Configured for deployment to AWS (or Floci for local development).
-* **Docker / Floci**: For local containerized integration testing.
+* **Container runtime / Floci**: Apple `container` on macOS, Docker or another OCI runtime elsewhere, for local containerized integration testing (`docs/DEVELOPMENT.md`).
 * **Git**: System git client.
 
 ### Building the Binaries
