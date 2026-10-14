@@ -39,8 +39,6 @@ const (
 	// AppPort is where the runtime expects the app (AWS_LAMBDA_HTTP_ENDPOINT
 	// is 0.0.0.0:3000); PORT is set to it so process.env.PORT apps work.
 	AppPort = "3000"
-	// codeRoot is where the runtime unpacks the bundle.
-	codeRoot = "/var/task/"
 )
 
 // LaunchRegions are where Lambda Web Functions launched (October 2026).
@@ -207,7 +205,7 @@ func (d *Deployer) revisionConfig(req Request) *lambdaweb.CreateWebFunctionRevis
 	// Set last: the app must listen where the runtime sends traffic, and the
 	// runtime must import the detected entry file.
 	env["PORT"] = AppPort
-	env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = codeRoot + strings.TrimPrefix(req.Entry, "/")
+	env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = req.Entry
 
 	svc := &types.ServiceConfig{
 		ExecutionRoleArn:     aws.String(d.Config.ExecutionRoleARN),
@@ -277,6 +275,29 @@ func revisionErrors(rev *lambdaweb.GetWebFunctionRevisionOutput) string {
 // endpoint if it is missing, and returns its domain once the update lands.
 func (d *Deployer) switchTraffic(ctx context.Context, name, revisionID string, log io.Writer) (string, error) {
 	weights := []types.RevisionWeight{{RevisionId: aws.String(revisionID), Weight: aws.Int32(100)}}
+	// A first revision can become Active while its endpoint is still Pending.
+	// AWS rejects updates until the endpoint is Active and idle. Wait for that
+	// independently rather than treating revision readiness as endpoint readiness.
+	for {
+		ep, err := d.API.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{
+			FunctionName: aws.String(name), EndpointName: aws.String(d.endpoint()),
+		})
+		if isNotFound(err) {
+			break // the update below falls back to creating the missing endpoint
+		}
+		if err != nil {
+			return "", fmt.Errorf("get %s endpoint before switch: %w", d.endpoint(), err)
+		}
+		if ep.State == types.EndpointStateFailed || ep.UpdateStatus == types.EndpointUpdateStatusFailed {
+			return "", fmt.Errorf("%s endpoint failed before switch: %s %s", d.endpoint(), aws.ToString(ep.StateReason), aws.ToString(ep.UpdateStatusReason))
+		}
+		if ep.State == types.EndpointStateActive && ep.UpdateStatus != types.EndpointUpdateStatusInProgress {
+			break
+		}
+		if err := sleep(ctx, d.poll()); err != nil {
+			return "", fmt.Errorf("waiting for %s endpoint before switch: %w", d.endpoint(), err)
+		}
+	}
 	_, err := d.API.UpdateWebFunctionEndpoint(ctx, &lambdaweb.UpdateWebFunctionEndpointInput{
 		FunctionName: aws.String(name), EndpointName: aws.String(d.endpoint()), RevisionWeights: weights,
 	})

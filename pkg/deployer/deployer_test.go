@@ -20,11 +20,12 @@ import (
 // fakeAPI simulates Lambda Web Functions: revisions become Active (or
 // Failed) after a few polls, and endpoint updates land after a few polls.
 type fakeAPI struct {
-	mu            sync.Mutex
-	domain        string
-	pollsToActive int
-	failRevision  bool
-	noEndpoint    bool // the function exists without a production endpoint
+	mu                    sync.Mutex
+	domain                string
+	pollsToActive         int
+	failRevision          bool
+	noEndpoint            bool // the function exists without a production endpoint
+	endpointPollsToActive int
 
 	functions map[string]bool
 	revisions map[string]*fakeRevision
@@ -42,8 +43,9 @@ type fakeRevision struct {
 }
 
 type fakeEndpoint struct {
-	weights      []types.RevisionWeight
-	pendingPolls int
+	weights       []types.RevisionWeight
+	pendingPolls  int
+	creationPolls int
 }
 
 func newFakeAPI(domain string) *fakeAPI {
@@ -74,7 +76,7 @@ func (f *fakeAPI) CreateWebFunction(_ context.Context, in *lambdaweb.CreateWebFu
 	f.createdFunction = in
 	f.functions[aws.ToString(in.FunctionName)] = true
 	id := f.newRevision()
-	f.endpoint = &fakeEndpoint{weights: []types.RevisionWeight{{RevisionId: aws.String(id), Weight: aws.Int32(100)}}}
+	f.endpoint = &fakeEndpoint{weights: []types.RevisionWeight{{RevisionId: aws.String(id), Weight: aws.Int32(100)}}, creationPolls: f.endpointPollsToActive}
 	return &lambdaweb.CreateWebFunctionOutput{
 		FunctionArn: aws.String("arn:fn:" + aws.ToString(in.FunctionName)),
 		Revision:    &types.FunctionRevisionSummary{RevisionId: aws.String(id)},
@@ -127,6 +129,10 @@ func (f *fakeAPI) GetWebFunctionEndpoint(_ context.Context, _ *lambdaweb.GetWebF
 	}
 	out := &lambdaweb.GetWebFunctionEndpointOutput{DomainName: aws.String(f.domain), State: types.EndpointStateActive,
 		RevisionWeights: f.endpoint.weights, UpdateStatus: types.EndpointUpdateStatusSuccessful}
+	if f.endpoint.creationPolls > 0 {
+		f.endpoint.creationPolls--
+		out.State = types.EndpointStatePending
+	}
 	if f.endpoint.pendingPolls > 0 {
 		f.endpoint.pendingPolls--
 		out.UpdateStatus = types.EndpointUpdateStatusInProgress
@@ -139,6 +145,9 @@ func (f *fakeAPI) UpdateWebFunctionEndpoint(_ context.Context, in *lambdaweb.Upd
 	defer f.mu.Unlock()
 	if f.endpoint == nil || f.noEndpoint {
 		return nil, notFound()
+	}
+	if f.endpoint.creationPolls > 0 || f.endpoint.pendingPolls > 0 {
+		return nil, &types.ConflictException{Message: aws.String("endpoint is not ready for an update")}
 	}
 	f.endpoint.weights = in.RevisionWeights
 	f.endpoint.pendingPolls = 2
@@ -201,7 +210,7 @@ func TestFirstDeployCreatesFunctionAndEndpoint(t *testing.T) {
 	}
 	svc := in.RevisionConfig.ServiceConfig
 	env := svc.EnvironmentVariables
-	if env["PORT"] != "3000" || env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] != "/var/task/dist/server.js" ||
+	if env["PORT"] != "3000" || env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] != "dist/server.js" ||
 		env["API_URL"] != "https://x" || env["NODE_ENV"] != "staging" {
 		t.Errorf("env = %v (PORT and the entrypoint must not be overridable; other project vars must pass through)", env)
 	}
@@ -245,6 +254,31 @@ func TestLaterDeployCreatesRevisionAndSwitchesTraffic(t *testing.T) {
 	}
 	if res.RevisionID != "rev-2" || api.weights() != "rev-2=100" {
 		t.Fatalf("traffic not switched: result %+v, weights %s", res, api.weights())
+	}
+}
+
+func TestDeployWaitsForEndpointCreation(t *testing.T) {
+	d, api := newDeployer(t, ok)
+	api.endpointPollsToActive = 5 // revision becomes Active after only two polls
+	res, err := d.Deploy(context.Background(), request(), &bytes.Buffer{})
+	if err != nil || res == nil || api.weights() != "rev-1=100" {
+		t.Fatalf("pending endpoint was not waited for: result=%+v, err=%v", res, err)
+	}
+}
+
+func TestDeployEndpointReadinessTimeoutKeepsTraffic(t *testing.T) {
+	d, api := newDeployer(t, ok)
+	if _, err := d.Deploy(context.Background(), request(), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	api.endpoint.pendingPolls = 1 << 30 // an independent endpoint update is busy
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := d.Deploy(ctx, request(), &bytes.Buffer{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want deadline exceeded", err)
+	}
+	if got := api.weights(); got != "rev-1=100" {
+		t.Fatalf("traffic moved before readiness: %s", got)
 	}
 }
 

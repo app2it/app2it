@@ -67,7 +67,7 @@ WebFunction  (name, state: Pending|Active|Failed|Deleting)
 | Shutdown | 1s after `SIGTERM`, then `Runtime.SpinDownTimeout` | Reported |
 | Billing | Active CPU time, plus memory for as long as the environment exists | Reported |
 
-**How appit fits the contract (D9):** it sets `PORT=3000`, so existing `process.env.PORT` apps work. It sets `AWS_LAMBDA_NODEJS_ENTRYPOINT=/var/task/<entry>`, using the entry file the builder detected. Builds run in `public.ecr.aws/lambda/nodejs:24` on linux/arm64, so native modules match production (D10).
+**How appit fits the contract (D9):** it sets `PORT=3000`, so existing `process.env.PORT` apps work. It sets `AWS_LAMBDA_NODEJS_ENTRYPOINT=<entry>`, using the entry file the builder detected. Builds run in `public.ecr.aws/lambda/nodejs:24` on linux/arm64, so native modules match production (D10).
 
 ## Gotchas **Reported**
 
@@ -96,15 +96,36 @@ WebFunction  (name, state: Pending|Active|Failed|Deleting)
 
 * **Floci** (2.2.0, community edition) doesn't emulate `lambda-web`: its health list has no such service, and a probe returned 404. **Verified.** See [`floci.md`](floci.md).
 * **LocalStack** announced Web Functions support for "LocalStack for AWS" customers (paid). **Reported.**
-* **appit tests** use a fake of the `deployer.API` interface, plus an opt-in real-AWS test (`APPIT_TEST_LAMBDAWEB=1`).
+* **appit tests** use a fake of the `deployer.API` interface, plus an opt-in real-AWS test (`APPIT_TEST_LAMBDAWEB=1`), now passed for first and subsequent deployments in us-east-1.
 
-## Still unverified (needs the first real deploy)
+## Real-AWS verification (October 13, 2026)
 
-1. Whether `AWS_LAMBDA_NODEJS_ENTRYPOINT` accepts an absolute path (`/var/task/dist/server.js`) or expects a relative one.
-2. Whether `CreateWebFunction` with `AutoDeploymentMode: Disabled` sends traffic to the initial revision. appit sets the weights explicitly either way.
-3. The exact IAM permissions and bucket policy needed (execution role trust, S3 read for `lambda.amazonaws.com`).
-4. How to create network connectors, and whether VPC egress to RDS Proxy works as expected (Phase 5).
-5. Real cold-start times for typical apps. The deployer logs one on every release (D14).
+`terraform apply` provisioned the prerequisites in us-east-1, and
+`scripts/aws-real-test.sh` passed (22.01 seconds). The test uploaded versioned
+bundles with a nested entry, created a Web Function, then deployed a second
+revision at the same endpoint. Both returned HTTP 200 with the expected body.
+Cleanup deleted the temporary function (confirmed missing) and both S3 object
+versions. Terraform prerequisites remain available for later work.
+
+| Finding | Evidence and status |
+|---|---|
+| Entrypoint | `dist/server.js` relative to the bundle root works on both revisions. **Verified in AWS**, consistent with [AWS environment-variable documentation](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-revisions-env-vars.html). appit now uses this documented form; absolute paths were not tested. |
+| Disabled auto-deployment | First endpoint had `{initial revision: 100}` before appit switched; second deployment retained `{old revision: 100}` until the explicit update. **Verified in AWS.** |
+| Execution-role trust | `aws:SourceAccount` on the trust policy caused two assume-role validation failures. The documented Lambda service trust without that condition worked. **Verified in AWS**, following [AWS execution-role instructions](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-permissions.html). |
+| Bucket policy | `lambda.amazonaws.com` read access with `aws:SourceAccount`, versioning, TLS-only access, and SSE-S3 allowed both revisions to load. **Verified in AWS.** |
+| Readiness | An active revision still had a pending endpoint; AWS rejected its update with `ConflictException`. appit now waits separately for the endpoint to be active and idle. Both deployments then passed. **Verified in AWS.** |
+| Operator IAM policy | Terraform created it; AWS Access Analyzer returned no findings. **Validated policy**, but the real test used existing operator credentials, not credentials restricted exclusively to this policy. |
+
+For the minimal Node HTTP server, the first response after each switch took
+779 ms and 614 ms; subsequent requests took 119 ms and 82 ms. These are single
+client-observed samples including network/TLS time, not service-wide benchmarks.
+Typical framework apps and idle cold starts remain unmeasured.
+
+## Still unverified (later phases)
+
+1. VPC networking against Aurora. The [AWS networking documentation](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-networking.html) now describes connectors, but appit has not provisioned or exercised one.
+2. Dynamic CloudFront origins with OAC (Phase 6 prototype).
+3. Aurora-specific admin behavior; Postgres 17 with a non-superuser admin has passed locally (M10/D19).
 
 ## Sources
 

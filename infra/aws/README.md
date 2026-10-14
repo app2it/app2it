@@ -35,12 +35,23 @@ Tear down with `terraform destroy`. With `force_destroy = true` (the dev default
 
 The bucket and role cost almost nothing. Each real-AWS test run creates one Web Function for a few minutes: billed active CPU time plus memory while an environment exists, and CloudWatch Logs storage. Log groups under `/aws/lambda/web/` never expire by default; set retention if you run the test often.
 
-## Unverified until the first apply
+## Verified in the first real-AWS run (October 13, 2026)
 
-Lambda Web Functions launched on October 12, 2026. These follow launch-week sources (see `docs/research/lambda-web-functions.md`) and may need adjusting:
+The first deploy and a subsequent revision both served HTTP 200 in us-east-1.
+The service principal is `lambda.amazonaws.com`, and the versioned bucket's
+account-scoped read policy works. Execution-role trust follows AWS's documented
+service-principal policy: an `aws:SourceAccount` condition on that trust caused
+assume-role validation failures and was removed. The operator's `iam:PassRole`
+permission remains scoped to the execution role and Lambda service.
 
-* **The IAM action names** for managing Web Functions. The policy uses `lambda:*WebFunction*` plus resource policy and tag actions. If `AccessDenied` names an action, add it to the policy.
-* **The service principal** reading bundles and assuming the role (`lambda.amazonaws.com`).
-* **Whether the bucket policy** (Lambda read access, scoped by `aws:SourceAccount`) is enough for revisions to load code.
+The operator policy passes AWS Access Analyzer validation. The real test used
+existing operator credentials; execution with credentials restricted exclusively
+to this policy remains untested. The test deletes only its `prj_test*` bundle
+versions; the policy grants cleanup for that prefix without allowing deletion
+of production bundles. The test waits for its temporary function to disappear.
+CloudWatch log groups are retained, as are Terraform's bucket, role, and policy.
 
-Record what you find in `docs/research/lambda-web-functions.md` and `DECISIONS.md`.
+The deployer also waits for endpoint readiness separately from revision readiness,
+because AWS rejected an update while the first endpoint was still `Pending`.
+See [`docs/research/lambda-web-functions.md`](../../docs/research/lambda-web-functions.md)
+for the observations and cold-start samples.

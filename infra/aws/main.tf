@@ -4,10 +4,9 @@
 #   * optionally, an IAM policy for the control plane / operator
 #
 # Web Functions themselves are created by appit's deployer at deploy time, not
-# by Terraform. Facts about Web Functions marked "unverified" in
-# docs/research/lambda-web-functions.md apply here too: the IAM action names
-# and the service principal follow launch-week sources and should be checked
-# on the first apply.
+# by Terraform. First and subsequent releases passed against real AWS on
+# Oct 13, 2026; see docs/research/lambda-web-functions.md for evidence and
+# the execution-role trust correction.
 
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
@@ -136,11 +135,9 @@ data "aws_iam_policy_document" "lambda_assume" {
       type        = "Service"
       identifiers = ["lambda.amazonaws.com"]
     }
-    condition {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [local.account_id]
-    }
+    # Match the documented execution-role trust. Web Functions cannot assume
+    # this role with an aws:SourceAccount condition (real-AWS test, Oct 13).
+    # iam:PassRole remains scoped to this role and lambda.amazonaws.com.
   }
 }
 
@@ -163,8 +160,8 @@ resource "aws_iam_role_policy_attachment" "execution_logs" {
 data "aws_iam_policy_document" "operator" {
   statement {
     sid = "ManageWebFunctions"
-    # IAM action names for Web Functions are unverified (launch-week docs show
-    # lambda:InvokeWebFunctionEndpoint); the wildcards cover the lambdaweb API.
+    # Web Functions use the lambda IAM namespace. The wildcard covers the
+    # lambdaweb API; the full policy passed AWS Access Analyzer validation.
     actions = [
       "lambda:*WebFunction*",
       "lambda:GetWebAccountSettings",
@@ -205,6 +202,14 @@ data "aws_iam_policy_document" "operator" {
     sid       = "ReadBucket"
     actions   = ["s3:ListBucket", "s3:GetBucketVersioning", "s3:ListBucketMultipartUploads"]
     resources = [aws_s3_bucket.artifacts.arn]
+  }
+
+  # The opt-in test removes only its own versioned bundles. Production
+  # artifacts retain their versions for rollback.
+  statement {
+    sid       = "CleanupTestBundles"
+    actions   = ["s3:DeleteObjectVersion"]
+    resources = ["${aws_s3_bucket.artifacts.arn}/prj_test*/*"]
   }
 }
 
