@@ -18,6 +18,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/server"
 	"github.com/go-git/go-git/v5/storage/filesystem"
+
+	"github.com/appit-platform/appit/pkg/models"
 )
 
 const (
@@ -32,6 +34,10 @@ const (
 type HandlerOptions struct {
 	// Hook is notified after each push that updates a branch. Optional.
 	Hook PushHook
+	// Authorizer checks HTTP Basic credentials (the password is the user's
+	// API token) on every request. Nil disables authentication; only tests
+	// should do that.
+	Authorizer Authorizer
 	// AutoCreate creates a bare repository on the first push to an unknown slug.
 	AutoCreate bool
 	// MaxPushBytes limits push request bodies. Defaults to DefaultMaxPushBytes.
@@ -79,7 +85,14 @@ func (h *Handler) infoRefs(w http.ResponseWriter, r *http.Request) {
 	service := r.URL.Query().Get("service")
 	switch service {
 	case serviceUploadPack:
+		if _, ok := h.authorize(w, r, slug, models.GitRead); !ok {
+			return
+		}
 	case serviceReceivePack:
+		// Authorize first so an unregistered slug never creates a repository.
+		if _, ok := h.authorize(w, r, slug, models.GitWrite); !ok {
+			return
+		}
 		if h.opts.AutoCreate {
 			created, err := h.mgr.EnsureRepo(slug)
 			if err != nil {
@@ -151,6 +164,9 @@ func (h *Handler) serveUploadPack(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid repository name", http.StatusNotFound)
 		return
 	}
+	if _, ok := h.authorize(w, r, slug, models.GitRead); !ok {
+		return
+	}
 	body, err := requestBody(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -177,6 +193,10 @@ func (h *Handler) serveReceivePack(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid repository name", http.StatusNotFound)
 		return
 	}
+	identity, ok := h.authorize(w, r, slug, models.GitWrite)
+	if !ok {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, h.opts.MaxPushBytes)
 	body, err := requestBody(r)
 	if err != nil {
@@ -192,7 +212,11 @@ func (h *Handler) serveReceivePack(w http.ResponseWriter, r *http.Request) {
 	}
 	logUpdates(slug, res)
 
-	messages := h.runHook(r.Context(), slug, res.updates)
+	pushedBy := ""
+	if identity != nil {
+		pushedBy = identity.Email
+	}
+	messages := h.runHook(r.Context(), slug, pushedBy, res.updates)
 
 	w.Header().Set("Content-Type", "application/x-git-receive-pack-result")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -204,11 +228,11 @@ func (h *Handler) serveReceivePack(w http.ResponseWriter, r *http.Request) {
 // runHook dispatches push events for the updated branches and collects the
 // messages to show the developer. Refs are already updated at this point, so
 // hook failures are reported but never reject the push.
-func (h *Handler) runHook(ctx context.Context, slug string, updates []RefUpdate) []string {
+func (h *Handler) runHook(ctx context.Context, slug, pushedBy string, updates []RefUpdate) []string {
 	if h.opts.Hook == nil {
 		return nil
 	}
-	events, err := h.mgr.pushEvents(slug, updates)
+	events, err := h.mgr.pushEvents(slug, pushedBy, updates)
 	if err != nil {
 		log.Printf("[gitengine] build push events for %q: %v", slug, err)
 		return []string{"appit: failed to read pushed commits; no deployment was started"}
@@ -227,6 +251,40 @@ func (h *Handler) runHook(ctx context.Context, slug string, updates []RefUpdate)
 		}
 	}
 	return messages
+}
+
+// authorize checks the request's Basic credentials for action on slug,
+// writing the error response itself when access is denied. The returned
+// identity is nil when authentication is disabled.
+func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, slug, action string) (*Identity, bool) {
+	if h.opts.Authorizer == nil {
+		return nil, true
+	}
+	// git sends credentials only after a 401 challenge. The username is
+	// ignored; the password is the user's appit API token.
+	_, token, ok := r.BasicAuth()
+	if !ok || token == "" {
+		challenge(w)
+		return nil, false
+	}
+	id, err := h.opts.Authorizer.Authorize(r.Context(), token, slug, action)
+	switch {
+	case err == nil:
+		return id, true
+	case errors.Is(err, ErrUnauthenticated):
+		challenge(w)
+	case errors.Is(err, ErrNoAccess):
+		http.Error(w, "repository not found", http.StatusNotFound)
+	default:
+		log.Printf("[gitengine] authorize %s %s: %v", action, slug, err)
+		http.Error(w, "authorization service unavailable", http.StatusBadGateway)
+	}
+	return nil, false
+}
+
+func challenge(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Basic realm="appit"`)
+	http.Error(w, "authentication required: use your appit API token as the password", http.StatusUnauthorized)
 }
 
 func logUpdates(slug string, res *receivePackResult) {

@@ -28,7 +28,7 @@ func (f PushHookFunc) OnPush(ctx context.Context, ev models.PushEvent) (string, 
 
 // pushEvents builds one event per branch that was successfully created or
 // updated. Tag updates and branch deletions do not trigger deployments.
-func (m *Manager) pushEvents(slug string, updates []RefUpdate) ([]models.PushEvent, error) {
+func (m *Manager) pushEvents(slug, pushedBy string, updates []RefUpdate) ([]models.PushEvent, error) {
 	var events []models.PushEvent
 	for _, u := range updates {
 		if u.Err != nil || !u.Name.IsBranch() || u.Action() == packp.Delete {
@@ -46,16 +46,19 @@ func (m *Manager) pushEvents(slug string, updates []RefUpdate) ([]models.PushEve
 			ProjectSlug: slug,
 			CommitSHA:   u.New.String(),
 			Branch:      u.Name.Short(),
-			PushedBy:    pusher(commit),
+			PushedBy:    pusher(pushedBy, commit),
 			Message:     firstLine(commit.Message),
 		})
 	}
 	return events, nil
 }
 
-// pusher identifies who pushed. Until git clients authenticate, the commit
-// author is the only available identity.
-func pusher(c *object.Commit) string {
+// pusher identifies who pushed: the authenticated user when there is one,
+// otherwise (authentication disabled) the commit author.
+func pusher(authenticated string, c *object.Commit) string {
+	if authenticated != "" {
+		return authenticated
+	}
 	if c.Author.Email != "" {
 		return c.Author.Email
 	}

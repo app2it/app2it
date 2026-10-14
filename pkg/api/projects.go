@@ -7,7 +7,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 
+	"github.com/appit-platform/appit/internal/ids"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -24,10 +26,14 @@ type ProjectSettings struct {
 }
 
 // NewHandler returns the developer-facing API used by the appit CLI. Every
-// route requires a bearer token.
-func NewHandler(st store.Store, commits CommitResolver) http.Handler {
-	h := &handler{store: st, commits: commits}
+// route requires a bearer token. gitPublicURL is the git server origin that
+// developers push to, e.g. https://git.appit.dev.
+func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string) http.Handler {
+	h := &handler{store: st, commits: commits, gitURL: strings.TrimSuffix(gitPublicURL, "/")}
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/projects", h.createProject)
+	mux.HandleFunc("GET /api/projects", h.listProjects)
+	mux.HandleFunc("GET /api/projects/{slug}", h.getProject)
 	mux.HandleFunc("GET /api/me", h.me)
 	mux.HandleFunc("POST /api/tokens", h.createToken)
 	mux.HandleFunc("GET /api/tokens", h.listTokens)
@@ -41,6 +47,82 @@ func NewHandler(st store.Store, commits CommitResolver) http.Handler {
 type handler struct {
 	store   store.Store
 	commits CommitResolver
+	gitURL  string
+}
+
+func (h *handler) info(p *models.Project) models.ProjectInfo {
+	return models.ProjectInfo{Project: *p, GitURL: h.gitURL + "/git/" + p.Slug + ".git"}
+}
+
+// createProject registers a project owned by the caller.
+func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
+	var req models.CreateProjectRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	slug := strings.TrimSpace(req.Slug)
+	if slug == "" {
+		slug = models.DeriveSlug(name)
+	}
+	switch {
+	case name == "":
+		writeJSON(w, http.StatusBadRequest, apiError{"project name is required"})
+		return
+	case !models.ValidSlug(slug):
+		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("invalid slug %q: use 1-63 lowercase letters, digits, or dashes, not starting or ending with a dash", slug)})
+		return
+	case models.IsReservedSlug(slug):
+		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("slug %q is reserved; choose another with --slug", slug)})
+		return
+	}
+
+	p := &models.Project{
+		ID:            ids.New("prj"),
+		OwnerID:       CurrentUser(r.Context()).ID,
+		Slug:          slug,
+		Name:          name,
+		DefaultBranch: "main",
+	}
+	err := h.store.CreateProject(r.Context(), p)
+	if errors.Is(err, store.ErrAlreadyExists) {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("slug %q is already taken; choose another with --slug", slug)})
+		return
+	}
+	if err != nil {
+		log.Printf("[api] create project %q: %v", slug, err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"failed to create project"})
+		return
+	}
+	created, err := h.store.GetProjectByID(r.Context(), p.ID)
+	if err != nil {
+		log.Printf("[api] read created project %q: %v", slug, err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+	log.Printf("[api] %s created project %s", CurrentUser(r.Context()).Email, slug)
+	writeJSON(w, http.StatusCreated, h.info(created))
+}
+
+// listProjects returns the caller's own projects.
+func (h *handler) listProjects(w http.ResponseWriter, r *http.Request) {
+	projects, err := h.store.ListProjectsByOwner(r.Context(), CurrentUser(r.Context()).ID)
+	if err != nil {
+		log.Printf("[api] list projects: %v", err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+	out := make([]models.ProjectInfo, 0, len(projects))
+	for _, p := range projects {
+		out = append(out, h.info(p))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *handler) getProject(w http.ResponseWriter, r *http.Request) {
+	if p := h.project(w, r); p != nil {
+		writeJSON(w, http.StatusOK, h.info(p))
+	}
 }
 
 // project loads the project named in the URL, writing an error response and

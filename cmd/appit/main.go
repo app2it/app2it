@@ -19,8 +19,9 @@ func main() {
 	case "version", "--version", "-v":
 		fmt.Printf("appit CLI version %s\n", version)
 	case "init":
-		fmt.Println("Initializing appit project in current directory...")
-		// Will wire to control plane in Phase 2/8
+		exitOnError("init", runInit(os.Args[2:]))
+	case "git-credential":
+		exitOnError("git-credential", runGitCredential(os.Args[2:]))
 	case "deploy":
 		exitOnError("deploy", runDeploy(os.Args[2:]))
 	case "login":
@@ -57,7 +58,7 @@ Usage:
 
 Available Commands:
   login       Save an API token for this machine (--token, or paste when prompted)
-  init        Initialize current directory as an appit project and configure git remote
+  init        Create a project for this git repository and add the "appit" git remote
   deploy      Deploy a pushed branch or commit (use a commit SHA to roll back)
   logs        Stream real-time build and application logs (-f to follow)
   db          Inspect or manage provisioned Aurora Serverless v2 database

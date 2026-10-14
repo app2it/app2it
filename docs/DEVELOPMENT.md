@@ -49,7 +49,7 @@ Install Docker Engine (or Podman / nerdctl) and make sure the daemon is running 
 
 ### Skipping or reusing a server
 
-Set `APPIT_TEST_DATABASE_URL` to a superuser URL (e.g. `postgres://postgres:pw@localhost:5432/postgres?sslmode=disable`) to run Postgres tests against an existing server instead of starting a container. Each test creates and drops its own database, so the server must allow `CREATE DATABASE`.
+Set `APPIT_TEST_DATABASE_URL` to a URL for a role that can create databases (for a Homebrew `postgresql@18` started with `brew services start postgresql@18`, that's `postgres://$USER@localhost:5432/postgres?sslmode=disable`) to run Postgres tests against an existing server instead of starting a container. Each test creates and drops its own database, so the server must allow `CREATE DATABASE`.
 
 ## Running the services locally
 
@@ -83,15 +83,23 @@ appit admin create-user --email dev@example.com        # prints the new user's t
 
 Bootstrap tokens must start with `appit_` and be at least 38 characters long. On macOS the credentials file is `~/Library/Application Support/appit/credentials.json`; on Linux it's `~/.config/appit/credentials.json`.
 
-### Git server
+### Git server and your first project
 
 In another terminal:
 
 ```bash
 make run-git-server
-git remote add appit http://localhost:8080/git/<slug>.git
-git push appit main
 ```
+
+Then, inside any git repository:
+
+```bash
+appit init                # creates the project (slug from the directory name; --name/--slug to override)
+git push appit main       # authenticated by the appit credential helper; queues a deployment
+appit deploy [ref]        # deploy or roll back explicitly
+```
+
+`appit init` adds the `appit` remote and points git's credential helper for the git server at `appit git-credential`, which answers with your saved token. It also clears inherited helpers such as osxkeychain for that host, so your token isn't copied into another store. Without it, git prompts: use any username and your API token as the password.
 
 ### Configuration
 
@@ -105,6 +113,7 @@ git push appit main
 | `GIT_REPOS_ROOT` | `./data/repos` | git server |
 | `CONTROL_PLANE_URL` | `http://localhost:4000` | git server → control plane |
 | `GIT_SERVER_URL` | `http://localhost:8080` | control plane → git server |
+| `GIT_PUBLIC_URL` | `http://localhost:8080` | control plane — git server origin used in remote URLs shown to developers |
 | `APPIT_INTERNAL_TOKEN` | *(empty: unauthenticated)* | both — shared secret for internal calls |
 | `APPIT_BOOTSTRAP_ADMIN_EMAIL`, `APPIT_BOOTSTRAP_ADMIN_TOKEN` | *(unset)* | control plane — first admin, only when no users exist; set both or neither |
 | `APPIT_API_URL`, `APPIT_TOKEN` | saved by `appit login`, else `http://localhost:4000` | CLI — override the credentials file |

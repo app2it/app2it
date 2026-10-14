@@ -1,0 +1,217 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/appit-platform/appit/pkg/api"
+	"github.com/appit-platform/appit/pkg/auth"
+	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/appit-platform/appit/pkg/store"
+)
+
+// buildCLI compiles this package into a temporary appit binary.
+func buildCLI(t *testing.T) string {
+	t.Helper()
+	for _, tool := range []string{"go", "git"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	bin := filepath.Join(t.TempDir(), "appit")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build appit: %v\n%s", err, out)
+	}
+	return bin
+}
+
+// developer is one person's machine: their own HOME, git config, and appit login.
+type developer struct {
+	t   *testing.T
+	bin string
+	env []string
+}
+
+func newDeveloper(t *testing.T, bin, apiURL string) *developer {
+	t.Helper()
+	home := t.TempDir()
+	// A global helper that hands out a wrong password: appit init must make
+	// git ignore it for the appit git server.
+	gitconfig := filepath.Join(home, ".gitconfig")
+	cfg := "[user]\n\tname = Dev\n\temail = dev@example.com\n[init]\n\tdefaultBranch = main\n" +
+		"[credential]\n\thelper = \"!f() { echo username=x; echo password=wrong-password; }; f\"\n"
+	if err := os.WriteFile(gitconfig, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
+		"GIT_CONFIG_GLOBAL=" + gitconfig, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "APPIT_API_URL=" + apiURL}
+	return &developer{t: t, bin: bin, env: env}
+}
+
+func (d *developer) try(dir, name string, args ...string) (string, error) {
+	d.t.Helper()
+	if name == "appit" {
+		name = d.bin
+	}
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Env = d.env
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (d *developer) run(dir, name string, args ...string) string {
+	d.t.Helper()
+	out, err := d.try(dir, name, args...)
+	if err != nil {
+		d.t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, out)
+	}
+	return out
+}
+
+// newRepo creates a git repository with one commit in a directory named dirName.
+func (d *developer) newRepo(dirName string) string {
+	d.t.Helper()
+	dir := filepath.Join(d.t.TempDir(), dirName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		d.t.Fatal(err)
+	}
+	d.run(dir, "git", "init", "-q")
+	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte("console.log('hi')\n"), 0o644); err != nil {
+		d.t.Fatal(err)
+	}
+	d.run(dir, "git", "add", ".")
+	d.run(dir, "git", "commit", "-qm", "Initial commit")
+	return dir
+}
+
+// TestInitAndPushEndToEnd: create user -> appit login -> appit init -> git
+// push through the credential helper -> deployment queued, with the real
+// control plane and git server wired together over HTTP.
+func TestInitAndPushEndToEnd(t *testing.T) {
+	bin := buildCLI(t)
+	ctx := context.Background()
+	const internalToken = "internal-secret"
+
+	st := store.NewMemStore()
+	_, aliceToken, err := auth.CreateUser(ctx, st, "alice@example.com", "Alice", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, bobToken, err := auth.CreateUser(ctx, st, "bob@example.com", "Bob", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cpMux := http.NewServeMux()
+	cp := httptest.NewServer(cpMux)
+	t.Cleanup(cp.Close)
+
+	repos, err := gitengine.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	controlPlane := &gitengine.ControlPlane{BaseURL: cp.URL, Token: internalToken}
+	gitMux := http.NewServeMux()
+	gitMux.Handle("/git/", gitengine.NewHandler(repos, gitengine.HandlerOptions{
+		Hook:       controlPlane,
+		Authorizer: &gitengine.CachingAuthorizer{Next: controlPlane, TTL: 30 * time.Second},
+		AutoCreate: true,
+	}))
+	gitMux.Handle("/internal/", gitengine.NewInternalHandler(repos, internalToken))
+	gitServer := httptest.NewServer(gitMux)
+	t.Cleanup(gitServer.Close)
+
+	cpMux.Handle("/internal/", api.NewInternalHandler(st, internalToken))
+	cpMux.Handle("/api/", api.NewHandler(st, &gitengine.Client{BaseURL: gitServer.URL, Token: internalToken}, gitServer.URL))
+
+	// Alice logs in, creates a project from her repo, and pushes.
+	alice := newDeveloper(t, bin, cp.URL)
+	alice.run("", "appit", "login", "--token", aliceToken)
+	repo := alice.newRepo("My App")
+
+	out := alice.run(repo, "appit", "init")
+	if !strings.Contains(out, "Created project my-app") {
+		t.Fatalf("unexpected init output:\n%s", out)
+	}
+	if got := strings.TrimSpace(alice.run(repo, "git", "remote", "get-url", "appit")); got != gitServer.URL+"/git/my-app.git" {
+		t.Fatalf("appit remote = %q", got)
+	}
+
+	out = alice.run(repo, "git", "push", "appit", "main")
+	if !strings.Contains(out, "remote: appit: deployment dep_") {
+		t.Fatalf("expected a queued deployment in push output:\n%s", out)
+	}
+	project, err := st.GetProjectBySlug(ctx, "my-app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := strings.TrimSpace(alice.run(repo, "git", "rev-parse", "HEAD"))
+	if deps, _ := st.ListDeploymentsByProject(ctx, project.ID); len(deps) != 1 || deps[0].CommitSHA != head {
+		t.Fatalf("expected one deployment of %s, got %+v", head, deps)
+	}
+
+	// appit deploy works from the same repo with the same login.
+	if out := alice.run(repo, "appit", "deploy"); !strings.Contains(out, "queued for my-app (main@") {
+		t.Fatalf("unexpected deploy output:\n%s", out)
+	}
+
+	// A second init must not replace the remote or create an orphan project.
+	if out, err := alice.try(repo, "appit", "init", "--slug", "my-app-2"); err == nil || !strings.Contains(out, "already exists") {
+		t.Fatalf("expected re-init to refuse, err=%v:\n%s", err, out)
+	}
+	if _, err := st.GetProjectBySlug(ctx, "my-app-2"); err == nil {
+		t.Fatal("refused init still created a project")
+	}
+
+	// Bob cannot push to or clone Alice's project, or push to unregistered slugs.
+	bob := newDeveloper(t, bin, cp.URL)
+	bob.run("", "appit", "login", "--token", bobToken)
+	bobRepo := bob.newRepo("bobs-app")
+	bob.run(bobRepo, "appit", "init")
+	bob.run(bobRepo, "git", "push", "appit", "main")
+
+	for _, target := range []string{gitServer.URL + "/git/my-app.git", gitServer.URL + "/git/unregistered.git"} {
+		bob.run(bobRepo, "git", "remote", "set-url", "appit", target)
+		out, err := bob.try(bobRepo, "git", "push", "appit", "main")
+		if err == nil || !strings.Contains(out, "not found") {
+			t.Fatalf("push to %s should be refused as not found, err=%v:\n%s", target, err, out)
+		}
+	}
+	if repos.Exists("unregistered") {
+		t.Fatal("a refused push created a repository")
+	}
+	if deps, _ := st.ListDeploymentsByProject(ctx, project.ID); len(deps) != 2 {
+		t.Fatalf("Alice's project should have exactly her 2 deployments, got %d", len(deps))
+	}
+
+	// Logged-out developers get a clear hint instead of a hang.
+	carol := newDeveloper(t, bin, cp.URL)
+	carolRepo := carol.newRepo("carol")
+	carol.run(carolRepo, "git", "remote", "add", "appit", gitServer.URL+"/git/my-app.git")
+	if err := configureHelperFor(carol, carolRepo, gitServer.URL); err != nil {
+		t.Fatal(err)
+	}
+	out, err = carol.try(carolRepo, "git", "push", "appit", "main")
+	if err == nil || !strings.Contains(out, "not logged in") {
+		t.Fatalf("expected a login hint, err=%v:\n%s", err, out)
+	}
+}
+
+// configureHelperFor installs the appit credential helper the way init does,
+// for a developer who has not logged in.
+func configureHelperFor(d *developer, repo, gitURL string) error {
+	key := "credential." + gitURL + ".helper"
+	if _, err := d.try(repo, "git", "config", "--local", "--add", key, ""); err != nil {
+		return err
+	}
+	_, err := d.try(repo, "git", "config", "--local", "--add", key, "!'"+d.bin+"' git-credential")
+	return err
+}

@@ -29,8 +29,10 @@ func main() {
 		log.Printf("[appit-git-server] WARNING: APPIT_INTERNAL_TOKEN is not set; control plane calls are unauthenticated")
 	}
 
+	controlPlane := &gitengine.ControlPlane{BaseURL: cfg.ControlPlaneURL, Token: cfg.InternalAPIToken}
 	gitHandler := gitengine.NewHandler(repos, gitengine.HandlerOptions{
-		Hook:       &gitengine.Dispatcher{BaseURL: cfg.ControlPlaneURL, Token: cfg.InternalAPIToken},
+		Hook:       controlPlane,
+		Authorizer: &gitengine.CachingAuthorizer{Next: controlPlane, TTL: 30 * time.Second},
 		AutoCreate: true,
 	})
 

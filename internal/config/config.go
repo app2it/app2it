@@ -19,6 +19,7 @@ type Config struct {
 	GitReposRoot    string
 	ControlPlaneURL string // Where the git server sends push events
 	GitServerURL    string // Where the control plane resolves commits
+	GitPublicURL    string // Git server origin developers push to, used in remote URLs
 
 	// Shared secret for internal service-to-service calls (empty disables the check)
 	InternalAPIToken string
@@ -55,6 +56,7 @@ func Load() *Config {
 		GitHTTPPort:              getEnvInt("GIT_HTTP_PORT", 8080),
 		GitReposRoot:             getEnv("GIT_REPOS_ROOT", "./data/repos"),
 		ControlPlaneURL:          getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
+		GitPublicURL:             getEnv("GIT_PUBLIC_URL", "http://localhost:8080"),
 		GitServerURL:             getEnv("GIT_SERVER_URL", "http://localhost:8080"),
 		BootstrapAdminEmail:      getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
 		BootstrapAdminToken:      getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),

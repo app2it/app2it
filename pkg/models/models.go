@@ -176,6 +176,38 @@ type CreateTokenResponse struct {
 	APIToken APIToken `json:"api_token"`
 }
 
+// CreateProjectRequest is the body of POST /api/projects. Slug defaults to
+// one derived from Name.
+type CreateProjectRequest struct {
+	Name string `json:"name"`
+	Slug string `json:"slug,omitempty"`
+}
+
+// ProjectInfo is a project as returned by the API, with its git remote URL.
+type ProjectInfo struct {
+	Project
+	GitURL string `json:"git_url"`
+}
+
+// Git access levels checked by POST /internal/authorize.
+const (
+	GitRead  = "read"  // clone and fetch
+	GitWrite = "write" // push
+)
+
+// AuthorizeRequest asks the control plane whether token may access a repository.
+type AuthorizeRequest struct {
+	Token  string `json:"token"`
+	Slug   string `json:"slug"`
+	Action string `json:"action"` // GitRead or GitWrite
+}
+
+// AuthorizeResponse identifies the user an authorized request belongs to.
+type AuthorizeResponse struct {
+	UserID string `json:"user_id"`
+	Email  string `json:"email"`
+}
+
 // AppitManifest models the optional `appit.toml` project manifest file.
 type AppitManifest struct {
 	Project struct {

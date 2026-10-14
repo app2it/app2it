@@ -1,0 +1,41 @@
+package models
+
+import (
+	"regexp"
+	"strings"
+)
+
+// slugPattern matches DNS-label-safe project slugs, since slugs become subdomains.
+var slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// reservedSlugs are subdomains appit uses or may use for itself.
+var reservedSlugs = map[string]bool{
+	"www": true, "api": true, "app": true, "git": true, "admin": true, "dashboard": true,
+	"docs": true, "status": true, "mail": true, "static": true, "assets": true, "cdn": true,
+	"internal": true,
+}
+
+// ValidSlug reports whether slug is well formed as a repository and subdomain
+// name. It does not check reserved words; see IsReservedSlug.
+func ValidSlug(slug string) bool {
+	return slugPattern.MatchString(slug)
+}
+
+// IsReservedSlug reports whether slug is held back for appit's own use.
+func IsReservedSlug(slug string) bool {
+	return reservedSlugs[slug]
+}
+
+var nonSlugChars = regexp.MustCompile(`[^a-z0-9]+`)
+
+// DeriveSlug turns a project name into a slug candidate: lowercase, runs of
+// other characters become "-", trimmed to 63 characters. The result may still
+// be empty or reserved, so callers must validate it.
+func DeriveSlug(name string) string {
+	s := nonSlugChars.ReplaceAllString(strings.ToLower(name), "-")
+	s = strings.Trim(s, "-")
+	if len(s) > 63 {
+		s = strings.TrimRight(s[:63], "-")
+	}
+	return s
+}

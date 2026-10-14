@@ -7,11 +7,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sync"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+
+	"github.com/appit-platform/appit/pkg/models"
 )
 
 var (
@@ -21,12 +22,9 @@ var (
 	ErrRepoNotFound = errors.New("repository not found")
 )
 
-// slugPattern matches DNS-label-safe project slugs, since slugs become subdomains.
-var slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
 // ValidSlug reports whether slug is usable as a repository and subdomain name.
 func ValidSlug(slug string) bool {
-	return slugPattern.MatchString(slug)
+	return models.ValidSlug(slug)
 }
 
 // Manager owns the bare repositories stored under a root directory.

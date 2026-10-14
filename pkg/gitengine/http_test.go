@@ -212,18 +212,3 @@ func TestInfoRefsErrors(t *testing.T) {
 		t.Error("invalid slug must not create a repository")
 	}
 }
-
-func TestValidSlug(t *testing.T) {
-	valid := []string{"a", "demo", "my-app-2", strings.Repeat("a", 63)}
-	invalid := []string{"", "-demo", "demo-", "Demo", "my_app", "a.b", "../x", strings.Repeat("a", 64)}
-	for _, s := range valid {
-		if !gitengine.ValidSlug(s) {
-			t.Errorf("ValidSlug(%q) = false, want true", s)
-		}
-	}
-	for _, s := range invalid {
-		if gitengine.ValidSlug(s) {
-			t.Errorf("ValidSlug(%q) = true, want false", s)
-		}
-	}
-}

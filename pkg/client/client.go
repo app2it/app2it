@@ -41,6 +41,19 @@ func (c *Client) Deploy(ctx context.Context, slug, ref string) (*models.Deployme
 	return &dep, nil
 }
 
+// CreateProject registers a project owned by the authenticated user.
+func (c *Client) CreateProject(ctx context.Context, req models.CreateProjectRequest) (*models.ProjectInfo, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	var info models.ProjectInfo
+	if err := c.do(ctx, http.MethodPost, "/api/projects", body, &info); err != nil {
+		return nil, err
+	}
+	return &info, nil
+}
+
 // Me returns the authenticated user.
 func (c *Client) Me(ctx context.Context) (*models.User, error) {
 	var u models.User

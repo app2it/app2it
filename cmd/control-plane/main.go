@@ -61,7 +61,7 @@ func main() {
 	}
 	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken))
 	gitServer := &gitengine.Client{BaseURL: cfg.GitServerURL, Token: cfg.InternalAPIToken}
-	mux.Handle("/api/", api.NewHandler(st, gitServer))
+	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL))
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.HTTPPort),

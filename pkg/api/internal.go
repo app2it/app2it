@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 
+	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -22,6 +23,7 @@ func NewInternalHandler(st store.Store, token string) http.Handler {
 	h := &internalHandler{store: st}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /internal/deploy", h.deploy)
+	mux.HandleFunc("POST /internal/authorize", h.authorize)
 	return RequireToken(token, mux)
 }
 
@@ -82,6 +84,49 @@ func (h *internalHandler) deploy(w http.ResponseWriter, r *http.Request) {
 		DeploymentID: dep.ID,
 		Message:      fmt.Sprintf("deployment %s queued for %s@%s", dep.ID, dep.Branch, shortSHA(dep.CommitSHA)),
 	})
+}
+
+// authorize tells the git server whether a token may read or push a
+// repository. In V1 both require owning the project (or being an admin).
+// Unknown projects and projects the user cannot access both return 404, so a
+// push to an unregistered slug is rejected and never creates a repository.
+func (h *internalHandler) authorize(w http.ResponseWriter, r *http.Request) {
+	var req models.AuthorizeRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, apiError{"invalid authorize request"})
+		return
+	}
+	if req.Action != models.GitRead && req.Action != models.GitWrite {
+		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("unknown action %q", req.Action)})
+		return
+	}
+
+	ctx := r.Context()
+	user, _, err := auth.Authenticate(ctx, h.store, req.Token)
+	if errors.Is(err, auth.ErrInvalidToken) {
+		writeJSON(w, http.StatusUnauthorized, apiError{"invalid or revoked token"})
+		return
+	}
+	if err != nil {
+		log.Printf("[api] authorize: %v", err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+
+	project, err := h.store.GetProjectBySlug(ctx, req.Slug)
+	if err == nil && !canAccess(user, project) {
+		err = store.ErrNotFound
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("project %q not found", req.Slug)})
+		return
+	}
+	if err != nil {
+		log.Printf("[api] authorize %s: %v", req.Slug, err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, models.AuthorizeResponse{UserID: user.ID, Email: user.Email})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -65,7 +65,7 @@ func (m *Manager) ResolveCommit(slug, rev string) (*models.CommitInfo, error) {
 		SHA:     commit.Hash.String(),
 		Branch:  branch,
 		Message: firstLine(commit.Message),
-		Author:  pusher(commit),
+		Author:  pusher("", commit),
 	}, nil
 }
 

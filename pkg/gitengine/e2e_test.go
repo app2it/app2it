@@ -30,7 +30,7 @@ func TestPushQueuesDeploymentEndToEnd(t *testing.T) {
 	t.Cleanup(controlPlane.Close)
 
 	_, base := startGitServer(t, gitengine.HandlerOptions{
-		Hook:       &gitengine.Dispatcher{BaseURL: controlPlane.URL, Token: token},
+		Hook:       &gitengine.ControlPlane{BaseURL: controlPlane.URL, Token: token},
 		AutoCreate: true,
 	})
 
@@ -92,7 +92,7 @@ func TestManualDeployAndRollbackEndToEnd(t *testing.T) {
 
 	gitMux := http.NewServeMux()
 	gitMux.Handle("/git/", gitengine.NewHandler(mgr, gitengine.HandlerOptions{
-		Hook:       &gitengine.Dispatcher{BaseURL: cpServer.URL, Token: token},
+		Hook:       &gitengine.ControlPlane{BaseURL: cpServer.URL, Token: token},
 		AutoCreate: true,
 	}))
 	gitMux.Handle("/internal/", gitengine.NewInternalHandler(mgr, token))
@@ -100,7 +100,7 @@ func TestManualDeployAndRollbackEndToEnd(t *testing.T) {
 	t.Cleanup(gitServer.Close)
 
 	controlPlane.Handle("/internal/", api.NewInternalHandler(st, token))
-	controlPlane.Handle("/api/", api.NewHandler(st, &gitengine.Client{BaseURL: gitServer.URL, Token: token}))
+	controlPlane.Handle("/api/", api.NewHandler(st, &gitengine.Client{BaseURL: gitServer.URL, Token: token}, gitServer.URL))
 	remote := gitServer.URL + "/git/demo.git"
 
 	work := g.initRepo()
