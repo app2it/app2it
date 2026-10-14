@@ -7,6 +7,8 @@ Developers push code via Git (`git push appit main`) or through the `appit` CLI.
 
 ---
 
+> **Status (October 13, 2026):** Phases 1–4 are implemented. Where this plan and the code disagree, [`DECISIONS.md`](./DECISIONS.md) wins. Lambda Web Functions launched on October 12, 2026 with a different API from the one this plan originally assumed. Subsystems 2, 3, and 5 and Phases 3, 4, and 6 below have been updated. Background research is in [`docs/research/`](./docs/research/) and the Phase 6 routing design is in [`docs/design/phase6-routing.md`](./docs/design/phase6-routing.md).
+
 ## 1. Architectural Blueprint
 
 ```
@@ -200,83 +202,54 @@ type DomainMapping struct {
     ```
 
 ### Subsystem 2: Builder Engine (`pkg/builder`)
+*Implemented in Phase 3, M5, and M6; see DECISIONS.md D4, D7, D8, D10, D11, D12.*
 * **Core Responsibilities:**
-  * Checkout commit to an isolated temporary directory (`os.MkdirTemp`).
-  * Detect project framework:
-    * Look for `package.json` -> check for `build` script or standard server entrypoint (`index.js`, `server.js`, `app.js`).
-    * Verify that the web server binds to `process.env.PORT || 3000`.
-  * Run build command via `os/exec.CommandContext` with real-time log capturing.
-  * Archive the output artifacts into a `.zip` stream (`archive/zip`) and stream directly to S3 via `aws-sdk-go-v2/service/s3` manager.
-* **Stream Packaging Example:**
-  ```go
-  // Direct in-memory / streaming zip upload without writing massive zip files to disk
-  pr, pw := io.Pipe()
-  go func() {
-      defer pw.Close()
-      zipWriter := zip.NewWriter(pw)
-      defer zipWriter.Close()
-      builder.ArchiveDirectory(buildDir, zipWriter)
-  }()
-  
-  uploader := manager.NewUploader(s3Client)
-  _, err := uploader.Upload(ctx, &s3.PutObjectInput{
-      Bucket: aws.String("appit-bundles"),
-      Key:    aws.String(fmt.Sprintf("%s/%s.zip", projectID, commitSHA)),
-      Body:   pr,
-  })
-  ```
+  * Worker pool inside the control plane claims `QUEUED` deployments (one build per project; superseded pushes are skipped).
+  * Fetch the commit as a tar from the git server's internal archive endpoint and extract it safely (`os.Root`) into an `os.MkdirTemp` directory.
+  * Detect the build plan (`Detect`):
+    * `package.json` plus the package manager (npm, or pnpm/yarn via corepack)
+    * an optional `appit.toml` (`[build] command`, `[run] entry`)
+    * the **entry file** the Web Functions runtime imports
+    * a warning if `process.env.PORT` is never read
+  * Run the steps through an `Executor`. The default `ContainerExecutor` uses `public.ecr.aws/lambda/nodejs:24` on **linux/arm64**, so native modules match production. `LocalExecutor` runs on the host for development only.
+  * Check the entry file exists, write `.appit/build.json`, and stream a zip (modes and symlinks kept) to the artifact store: S3 multipart via `feature/s3/transfermanager`, recording the **object version**; or local disk in development.
+  * Hand the artifact to the deployer, or finish as `BUILT` when none is configured.
+* **Stream Packaging:** `io.Pipe` into `WriteZip` on one side and `ArtifactStore.Put` on the other, so bundles are never fully buffered (see `pkg/builder/pool.go`).
 
 ### Subsystem 3: Lambda Web Functions Deployer (`pkg/deployer`)
+*Implemented in M8; see DECISIONS.md D9 and D14, and [`docs/research/lambda-web-functions.md`](./docs/research/lambda-web-functions.md).*
 * **Core Responsibilities:**
-  * Interacts with AWS Lambda via `aws-sdk-go-v2/service/lambda`.
-  * Deploys function using the new **Lambda Web Functions** configuration.
-  * Configures function properties:
-    * Runtime: `nodejs20.x` (or custom container).
-    * Execution Type: Web Function (port-listening).
-    * Memory, Timeout, and Multi-request Concurrency limits.
-  * Injects environment variables: `PORT=3000`, `NODE_ENV=production`, user-defined variables, and the dynamic `DATABASE_URL`.
-  * Manages zero-downtime updates: wait for function state `Active` / `LastUpdateStatus: Successful`.
-* **Go SDK Call Structure:**
+  * Uses `aws-sdk-go-v2/service/lambdaweb`. Web Functions are a separate service, not `lambda:CreateFunction`.
+  * One **Web Function per project** (`appit-<project id>`) with one `production` **endpoint**: `HomeRegion`, `AutoDeploymentMode: Disabled`, `ApplicationManaged` auth until Phase 6 switches it to `IamAuth` behind CloudFront.
+  * Each deployment creates an immutable **revision**:
+    * code from the versioned S3 object (`Bucket`, `Key`, `VersionId`)
+    * runtime `nodejs24.x` (arm64)
+    * the shared execution role
+    * environment: project variables plus `NODE_ENV=production`, `PORT=3000`, and `AWS_LAMBDA_NODEJS_ENTRYPOINT=/var/task/<entry>`
+    * optional `EgressNetworkConnectorArn` for VPC access (Phase 5)
+  * Wait for the revision to become `Active` (a `Failed` revision reports its errors and never receives traffic), set the endpoint weights to 100% for it, wait for the update, and record `READY` with `https://<endpoint domain>`.
+  * Time the first request after the switch and log it as a cold-start baseline.
+* **Go SDK Call Structure (simplified from `pkg/deployer/deployer.go`):**
   ```go
-  func (d *Deployer) DeployWebFunction(ctx context.Context, dep *models.Deployment, envVars map[string]string) error {
-      fnName := fmt.Sprintf("appit-%s", dep.ProjectID)
-      
-      // Update code if function exists, otherwise create
-      _, err := d.lambdaClient.UpdateFunctionCode(ctx, &lambda.UpdateFunctionCodeInput{
-          FunctionName: aws.String(fnName),
-          S3Bucket:     aws.String(d.config.ArtifactBucket),
-          S3Key:        aws.String(dep.S3ArtifactKey),
-          Publish:      true,
+  _, err := api.GetWebFunction(ctx, &lambdaweb.GetWebFunctionInput{FunctionName: name})
+  if isNotFound(err) {
+      // The first deploy creates the function, its first revision, and the endpoint together.
+      out, _ := api.CreateWebFunction(ctx, &lambdaweb.CreateWebFunctionInput{
+          FunctionName:   name,
+          RevisionConfig: revision, // BuildConfig{S3Object{Bucket, Key, VersionId}, Runtime: "nodejs24.x"}, ServiceConfig{...}
+          EndpointConfig: &types.EndpointConfig{EndpointName: aws.String("production"),
+              EndpointType: types.EndpointTypeHomeRegion, AuthType: types.AuthTypeApplicationManaged},
       })
-      if err != nil {
-          // If ResourceNotFoundException -> create Web Function with VPC attachment
-          _, err = d.lambdaClient.CreateFunction(ctx, &lambda.CreateFunctionInput{
-              FunctionName: aws.String(fnName),
-              Runtime:      types.RuntimeNodejs20x,
-              Role:         aws.String(d.config.ExecutionRoleARN),
-              Handler:      aws.String("index.handler"),
-              Code: &types.FunctionCode{
-                  S3Bucket: aws.String(d.config.ArtifactBucket),
-                  S3Key:    aws.String(dep.S3ArtifactKey),
-              },
-              VpcConfig: &types.VpcConfig{
-                  SubnetIds:        d.config.AppSubnetIDs,
-                  SecurityGroupIds: []string{d.config.LambdaSecurityGroupID},
-              },
-              Timeout:    aws.Int32(30),
-              MemorySize: aws.Int32(1024),
-          })
-      }
-      
-      // Sync environment variables (including DATABASE_URL pointing to RDS Proxy)
-      _, err = d.lambdaClient.UpdateFunctionConfiguration(ctx, &lambda.UpdateFunctionConfigurationInput{
-          FunctionName: aws.String(fnName),
-          Environment: &types.Environment{
-              Variables: envVars,
-          },
-      })
-      return err
+      revisionID = out.Revision.RevisionId
+  } else {
+      out, _ := api.CreateWebFunctionRevision(ctx, revisionInput)
+      revisionID = out.RevisionId
   }
+  waitForRevisionActive(revisionID)
+  api.UpdateWebFunctionEndpoint(ctx, &lambdaweb.UpdateWebFunctionEndpointInput{
+      FunctionName: name, EndpointName: aws.String("production"),
+      RevisionWeights: []types.RevisionWeight{{RevisionId: revisionID, Weight: aws.Int32(100)}},
+  })
   ```
 
 ### Subsystem 4: AWS Aurora Serverless v2 & RDS Proxy Provisioner (`pkg/dbprov`)
@@ -359,9 +332,9 @@ type DomainMapping struct {
   * `aws-sdk-go-v2/service/cloudfront`
   * `aws-sdk-go-v2/service/route53`
   * `aws-sdk-go-v2/service/acm`
-* **Routing Strategy:**
-  * A single **CloudFront Distribution** with a wildcard CNAME (`*.appit.dev`) and wildcard ACM certificate.
-  * **CloudFront Function** inspects the incoming `Host` header, looks up the corresponding function name or origin URL, and rewrites the request origin seamlessly.
+* **Routing Strategy:** *superseded; see [`docs/design/phase6-routing.md`](./docs/design/phase6-routing.md).*
+  * Each project's Web Function endpoint has its own `…lambda-web.<region>.on.aws` domain, so the wildcard distribution must pick a different OAC-signed origin per request.
+  * Proposed: one `*.appit.dev` distribution whose CloudFront Function looks up the slug in a KeyValueStore and switches the origin, with endpoints on `IamAuth`. Custom domains go through CloudFront multi-tenant distributions. Needs a prototype first.
 
 ### Subsystem 6: Real-Time Telemetry & Log Broker (`pkg/logger`)
 * **Core Responsibilities:**
@@ -401,19 +374,19 @@ type DomainMapping struct {
 * Implement post-receive hook handler to parse commits and dispatch webhook payloads to the control plane.
 * Test with standard `git clone` and `git push` commands.
 
-### Phase 3: Builder & Artifact Pipeline (`pkg/builder`)
-* Implement directory build isolate (`os.MkdirTemp`).
-* Detect frameworks and run `npm ci && npm run build`.
-* Validate that code listens on `process.env.PORT`.
-* Implement streaming zip packager using `archive/zip` and direct S3 multipart uploader.
+### Phase 3: Builder & Artifact Pipeline (`pkg/builder`): **DONE** (M4–M6)
+* Worker pool with the build queue (one build per project, superseded pushes skipped) and stale-build recovery.
+* Source tarball from the git server, extracted into an `os.MkdirTemp` directory.
+* Detect a Node.js plan: npm, pnpm, or yarn; `appit.toml`; the entry file; a warning if `process.env.PORT` is never read.
+* Build in a linux/arm64 container (Lambda Node 24 image).
+* Streaming zip packager plus S3 multipart upload (versioned) or a local artifact store.
 
-### Phase 4: Lambda Web Functions Deployer (`pkg/deployer`)
-* Configure AWS SDK for Go v2 client.
-* Implement IAM execution role automation with VPC & CloudWatch least-privilege policies.
-* Implement `CreateFunction` / `UpdateFunctionCode` targeting the Lambda Web Functions runtime with VPC attachment (`VpcConfig`).
-* Configure Security Group rules allowing Lambda egress to RDS Proxy on port 5432.
-* Implement environment variable synchronization (`PORT=3000`, `DATABASE_URL`, user vars).
-* Implement readiness check (polling function active state and performing health ping).
+### Phase 4: Lambda Web Functions Deployer (`pkg/deployer`): **DONE** (M8; first real-AWS run pending)
+* `service/lambdaweb` client, with an endpoint override for emulators.
+* `CreateWebFunction` (function + first revision + `production` endpoint), then `CreateWebFunctionRevision` per deploy.
+* Environment synchronization: project variables plus `PORT=3000`, `NODE_ENV`, and `AWS_LAMBDA_NODEJS_ENTRYPOINT` (`DATABASE_URL` arrives in Phase 5).
+* Readiness: poll the revision until `Active`, switch the endpoint weights, poll the endpoint update, then probe the URL and log the cold start.
+* Deferred to Phase 5: VPC access through a Lambda network connector (`EgressNetworkConnectorArn`) instead of `VpcConfig` and security groups; execution role automation. V1 uses one shared role.
 
 ### Phase 5: AWS Aurora Serverless v2 & RDS Proxy Provisioner (`pkg/dbprov`)
 * Connect to Amazon Aurora Serverless v2 PostgreSQL (0.5 - 16 ACUs) via `pgxpool`.
@@ -424,10 +397,12 @@ type DomainMapping struct {
 * Add database teardown logic on project deletion.
 
 ### Phase 6: Edge Routing & Domain Management (`pkg/router`)
-* Set up Route 53 wildcard DNS management.
-* Implement CloudFront distribution creation with wildcard SSL certificate from ACM.
-* Deploy CloudFront Function for dynamic `Host` header routing.
-* Implement custom domain addition and ACM DNS-01 validation routine.
+*Design: [`docs/design/phase6-routing.md`](./docs/design/phase6-routing.md). Start with its prototype plan.*
+* Prototype: confirm OAC signing works for origins chosen per request by a CloudFront Function.
+* Route 53 wildcard DNS, plus one CloudFront distribution with a wildcard ACM certificate.
+* KeyValueStore of `slug → endpoint domain`, kept in sync on project creation, slug rename, and first deploy; a viewer-request function that sets the origin.
+* Switch endpoints to `IamAuth`, with a resource policy per function allowing the distribution.
+* Custom domains via CloudFront multi-tenant distributions with ACM DNS validation.
 
 ### Phase 7: Real-Time Logging Engine (`pkg/logger`)
 * Implement in-memory / Redis channel pub/sub broker.

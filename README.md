@@ -57,6 +57,10 @@ By default, builds run in a throwaway Linux arm64 container (`BUILD_EXECUTOR=con
 
 Setup, the container runtime (Apple `container` on macOS, Docker elsewhere), running the services locally, and configuration are covered in [**`docs/DEVELOPMENT.md`**](./docs/DEVELOPMENT.md).
 
+## Research & Design
+
+Background research (Lambda Web Functions, hosting alternatives and cold starts, Floci) is in [`docs/research/`](./docs/research/), and designs are in [`docs/design/`](./docs/design/). Decisions are recorded in [`DECISIONS.md`](./DECISIONS.md).
+
 ## Implementation Plan
 
 For the detailed architecture, data structures, Go libraries, and phased roadmap, refer to [**`IMPLEMENTATION_PLAN.md`**](./IMPLEMENTATION_PLAN.md).
