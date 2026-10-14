@@ -33,6 +33,7 @@ func TestValidateStoreDriver(t *testing.T) {
 		{"lambdaweb timeout too long", with(prod(), func(c *Config) { c.LambdaTimeoutSeconds = 901 }), true},
 		{"lambdaweb concurrency too high", with(prod(), func(c *Config) { c.LambdaMaxConcurrency = 129 }), true},
 		{"unknown deployer", with(dev(), func(c *Config) { c.Deployer = "ecs" }), true},
+		{"production without KMS", with(prod(), func(c *Config) { c.SecretsKMSKeyID = "" }), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -54,6 +55,7 @@ func prod() Config {
 	return with(dev(), func(c *Config) {
 		c.AppEnv, c.StoreDriver, c.DatabaseURL, c.ArtifactStore = "production", "postgres", "postgres://x", "s3"
 		c.Deployer, c.AWSExecutionRoleARN, c.LambdaTimeoutSeconds, c.LambdaMaxConcurrency = "lambdaweb", "arn:aws:iam::1:role/r", 30, 64
+		c.SecretsKMSKeyID = "alias/appit-secrets"
 	})
 }
 

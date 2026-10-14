@@ -81,7 +81,7 @@ appit/
    * Daemons must implement graceful shutdown using `context.WithTimeout` and `os/signal`.
 3. **Database Rules**:
    * **Never** write logic that recreates databases per deployment. Databases belong to the **Project**, not the commit.
-   * Always route tenant database connections through the **Amazon RDS Proxy** endpoint.
+   * Tenant apps connect directly to the shared Aurora cluster with a per-project role, database, and connection limit (DECISIONS.md D17; this replaces the earlier RDS Proxy rule).
 4. **Verification Requirement**:
    * **Never declare a task or phase complete without running the tests.**
    * Run `make test` and `make build` to verify clean compilation and zero test failures before responding to the user.

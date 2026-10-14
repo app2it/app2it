@@ -121,6 +121,8 @@ appit env unset KEY
 | `GIT_SERVER_URL` | `http://localhost:8080` | control plane → git server |
 | `GIT_PUBLIC_URL` | `http://localhost:8080` | control plane — git server origin used in remote URLs shown to developers |
 | `APPIT_INTERNAL_TOKEN` | *(empty: unauthenticated)* | both — shared secret for internal calls |
+| `SECRETS_KMS_KEY_ID` | *(none)* | control plane — KMS key wrapping secret data keys; required in production (D18) |
+| `SECRETS_KEY`, `SECRETS_KEY_FILE` | *(none)*, `./data/secrets.key` | control plane — development key (base64, 32 bytes); the file is created if neither is set. **Back it up**: losing it makes stored secrets unreadable |
 | `APPIT_BOOTSTRAP_ADMIN_EMAIL`, `APPIT_BOOTSTRAP_ADMIN_TOKEN` | *(unset)* | control plane — first admin, only when no users exist; set both or neither |
 | `APPIT_API_URL`, `APPIT_TOKEN` | saved by `appit login`, else `http://localhost:4000` | CLI — override the credentials file |
 | `APPIT_PROJECT` | from the `appit` git remote | CLI |

@@ -18,6 +18,7 @@ import (
 	"github.com/appit-platform/appit/pkg/builder"
 	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/appit-platform/appit/pkg/secrets"
 	"github.com/appit-platform/appit/pkg/store"
 )
 
@@ -39,6 +40,37 @@ func main() {
 	}
 	defer st.Close()
 	log.Printf("[appit-control-plane] Using %s store", cfg.StoreDriver)
+
+	// Encrypt secrets at rest (D18).
+	var keys secrets.KeyWrapper
+	if cfg.SecretsKMSKeyID != "" {
+		keys, err = secrets.NewKMSKey(context.Background(), cfg.AWSRegion, cfg.AWSEndpointURL, cfg.SecretsKMSKeyID)
+		if err != nil {
+			log.Fatalf("[appit-control-plane] Secrets KMS key: %v", err)
+		}
+		log.Printf("[appit-control-plane] Secrets encrypted with KMS key %s", cfg.SecretsKMSKeyID)
+	} else {
+		local, created, err := secrets.LoadLocalKey(cfg.SecretsKey, cfg.SecretsKeyFile)
+		if err != nil {
+			log.Fatalf("[appit-control-plane] Secrets key: %v", err)
+		}
+		if created {
+			log.Printf("[appit-control-plane] Created secrets key %s; keep it, or encrypted values become unreadable", cfg.SecretsKeyFile)
+		}
+		keys = local
+		log.Printf("[appit-control-plane] Secrets encrypted with a local key (development only)")
+	}
+	encrypted := store.NewEncrypted(st, secrets.New(keys))
+	migCtx, cancelMig := context.WithTimeout(context.Background(), time.Minute)
+	if n, err := encrypted.ReencryptPlaintext(migCtx); err != nil {
+		log.Fatalf("[appit-control-plane] Encrypt existing secrets: %v", err)
+	} else if n > 0 {
+		log.Printf("[appit-control-plane] Encrypted %d existing plaintext value(s)", n)
+	}
+	cancelMig()
+	// From here on, everything uses the encrypting store. (The deferred Close
+	// above already captured the underlying store.)
+	st = encrypted
 	if cfg.StoreDriver == "memory" {
 		log.Printf("[appit-control-plane] WARNING: memory store loses all state on restart")
 	}

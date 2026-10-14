@@ -1,0 +1,114 @@
+package store
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/appit-platform/appit/pkg/models"
+	"github.com/appit-platform/appit/pkg/secrets"
+)
+
+// Cipher encrypts values at rest; *secrets.Cipher implements it.
+type Cipher interface {
+	Encrypt(ctx context.Context, plaintext, aad string) (string, error)
+	Decrypt(ctx context.Context, value, aad string) (string, error)
+}
+
+// Encrypted wraps a Store so environment variable values and database
+// connection URLs are encrypted before they are written and decrypted when
+// read (DECISIONS.md D18). Callers see plaintext; the underlying store
+// never does.
+type Encrypted struct {
+	Store
+	cipher Cipher
+}
+
+// NewEncrypted returns inner wrapped with c.
+func NewEncrypted(inner Store, c Cipher) *Encrypted {
+	return &Encrypted{Store: inner, cipher: c}
+}
+
+// Each value is bound to its row, so ciphertext copied elsewhere won't decrypt.
+func envAAD(projectID, key string) string { return "env:" + projectID + ":" + key }
+func dbAAD(projectID string) string       { return "db:" + projectID }
+
+func (e *Encrypted) SetEnvVar(ctx context.Context, ev *models.EnvVar) error {
+	enc, err := e.cipher.Encrypt(ctx, ev.Value, envAAD(ev.ProjectID, ev.Key))
+	if err != nil {
+		return fmt.Errorf("encrypt %s: %w", ev.Key, err)
+	}
+	cp := *ev
+	cp.Value = enc
+	return e.Store.SetEnvVar(ctx, &cp)
+}
+
+func (e *Encrypted) GetEnvVarsByProject(ctx context.Context, projectID string) ([]*models.EnvVar, error) {
+	vars, err := e.Store.GetEnvVarsByProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range vars {
+		if v.Value, err = e.cipher.Decrypt(ctx, v.Value, envAAD(projectID, v.Key)); err != nil {
+			return nil, fmt.Errorf("decrypt %s: %w", v.Key, err)
+		}
+	}
+	return vars, nil
+}
+
+func (e *Encrypted) SaveDatabaseResource(ctx context.Context, db *models.DatabaseResource) error {
+	enc, err := e.cipher.Encrypt(ctx, db.ConnectionURL, dbAAD(db.ProjectID))
+	if err != nil {
+		return fmt.Errorf("encrypt connection URL: %w", err)
+	}
+	cp := *db
+	cp.ConnectionURL = enc
+	return e.Store.SaveDatabaseResource(ctx, &cp)
+}
+
+func (e *Encrypted) GetDatabaseResourceByProject(ctx context.Context, projectID string) (*models.DatabaseResource, error) {
+	db, err := e.Store.GetDatabaseResourceByProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if db.ConnectionURL, err = e.cipher.Decrypt(ctx, db.ConnectionURL, dbAAD(projectID)); err != nil {
+		return nil, fmt.Errorf("decrypt connection URL: %w", err)
+	}
+	return db, nil
+}
+
+// ReencryptPlaintext encrypts values written before encryption was enabled.
+// It is idempotent and returns how many values it encrypted.
+func (e *Encrypted) ReencryptPlaintext(ctx context.Context) (int, error) {
+	projects, err := e.Store.ListProjects(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, p := range projects {
+		vars, err := e.Store.GetEnvVarsByProject(ctx, p.ID) // raw values
+		if err != nil {
+			return n, err
+		}
+		for _, v := range vars {
+			if secrets.IsEncrypted(v.Value) {
+				continue
+			}
+			if err := e.SetEnvVar(ctx, v); err != nil {
+				return n, err
+			}
+			n++
+		}
+		db, err := e.Store.GetDatabaseResourceByProject(ctx, p.ID)
+		switch {
+		case err == ErrNotFound:
+		case err != nil:
+			return n, err
+		case !secrets.IsEncrypted(db.ConnectionURL):
+			if err := e.SaveDatabaseResource(ctx, db); err != nil {
+				return n, err
+			}
+			n++
+		}
+	}
+	return n, nil
+}

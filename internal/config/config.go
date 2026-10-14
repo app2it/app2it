@@ -25,6 +25,11 @@ type Config struct {
 	// Shared secret for internal service-to-service calls (empty disables the check)
 	InternalAPIToken string
 
+	// Secret encryption at rest (D18): KMS in production, a local key otherwise
+	SecretsKMSKeyID string
+	SecretsKey      string // base64 32-byte key
+	SecretsKeyFile  string // created if missing and no other key is configured
+
 	// First admin, created on startup only when no users exist
 	BootstrapAdminEmail string
 	BootstrapAdminToken string
@@ -79,6 +84,9 @@ func Load() *Config {
 		ControlPlaneURL:          getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
 		GitPublicURL:             getEnv("GIT_PUBLIC_URL", "http://localhost:8080"),
 		GitServerURL:             getEnv("GIT_SERVER_URL", "http://localhost:8080"),
+		SecretsKMSKeyID:          getEnv("SECRETS_KMS_KEY_ID", ""),
+		SecretsKey:               getEnv("SECRETS_KEY", ""),
+		SecretsKeyFile:           getEnv("SECRETS_KEY_FILE", "./data/secrets.key"),
 		BootstrapAdminEmail:      getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
 		BootstrapAdminToken:      getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),
 		InternalAPIToken:         getEnv("APPIT_INTERNAL_TOKEN", ""),
@@ -127,6 +135,10 @@ func (c *Config) Validate() error {
 		}
 	default:
 		return fmt.Errorf("unknown STORE_DRIVER %q (want memory or postgres)", c.StoreDriver)
+	}
+
+	if c.AppEnv == "production" && c.SecretsKMSKeyID == "" {
+		return errors.New("SECRETS_KMS_KEY_ID is required when APP_ENV=production (local secret keys are for development)")
 	}
 
 	switch c.ArtifactStore {

@@ -1,0 +1,101 @@
+package store_test
+
+import (
+	"context"
+	"crypto/rand"
+	"strings"
+	"testing"
+
+	"github.com/appit-platform/appit/pkg/models"
+	"github.com/appit-platform/appit/pkg/secrets"
+	"github.com/appit-platform/appit/pkg/store"
+	"github.com/appit-platform/appit/pkg/store/storetest"
+)
+
+func testCipher(t *testing.T) *secrets.Cipher {
+	t.Helper()
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	w, err := secrets.NewLocalKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return secrets.New(w)
+}
+
+// The encrypting wrapper must behave exactly like the stores it wraps.
+func TestEncryptedMemStore(t *testing.T) {
+	storetest.Run(t, func(t *testing.T) store.Store { return store.NewEncrypted(store.NewMemStore(), testCipher(t)) })
+}
+
+func TestEncryptedPostgres(t *testing.T) {
+	storetest.Run(t, func(t *testing.T) store.Store { return store.NewEncrypted(newPostgres(t), testCipher(t)) })
+}
+
+func TestEncryptedNeverStoresPlaintext(t *testing.T) {
+	ctx := context.Background()
+	inner := store.NewMemStore()
+	s := store.NewEncrypted(inner, testCipher(t))
+	if err := s.CreateProject(ctx, &models.Project{ID: "prj_1", Slug: "app"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetEnvVar(ctx, &models.EnvVar{ID: "ev_1", ProjectID: "prj_1", Key: "STRIPE_KEY", Value: "sk_live_123", IsSecret: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "prj_1", ConnectionURL: "postgres://u:hunter2@h/d"}); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, _ := inner.GetEnvVarsByProject(ctx, "prj_1")
+	rawDB, _ := inner.GetDatabaseResourceByProject(ctx, "prj_1")
+	if !secrets.IsEncrypted(raw[0].Value) || strings.Contains(raw[0].Value, "sk_live") {
+		t.Fatalf("env value stored as %q", raw[0].Value)
+	}
+	if !secrets.IsEncrypted(rawDB.ConnectionURL) || strings.Contains(rawDB.ConnectionURL, "hunter2") {
+		t.Fatalf("connection URL stored as %q", rawDB.ConnectionURL)
+	}
+
+	vars, _ := s.GetEnvVarsByProject(ctx, "prj_1")
+	db, _ := s.GetDatabaseResourceByProject(ctx, "prj_1")
+	if vars[0].Value != "sk_live_123" || db.ConnectionURL != "postgres://u:hunter2@h/d" {
+		t.Fatalf("decrypted values: %q %q", vars[0].Value, db.ConnectionURL)
+	}
+}
+
+func TestReencryptPlaintext(t *testing.T) {
+	ctx := context.Background()
+	inner := store.NewMemStore()
+	for _, id := range []string{"prj_1", "prj_2"} {
+		if err := inner.CreateProject(ctx, &models.Project{ID: id, Slug: "s" + id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Written before encryption was enabled.
+	_ = inner.SetEnvVar(ctx, &models.EnvVar{ID: "ev_1", ProjectID: "prj_1", Key: "A", Value: "plain-a"})
+	_ = inner.SetEnvVar(ctx, &models.EnvVar{ID: "ev_2", ProjectID: "prj_2", Key: "B", Value: "plain-b", IsSecret: true})
+	_ = inner.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "prj_2", ConnectionURL: "postgres://plain"})
+
+	s := store.NewEncrypted(inner, testCipher(t))
+	// Legacy plaintext is readable before migration.
+	if vars, err := s.GetEnvVarsByProject(ctx, "prj_1"); err != nil || vars[0].Value != "plain-a" {
+		t.Fatalf("legacy read: %+v, %v", vars, err)
+	}
+
+	n, err := s.ReencryptPlaintext(ctx)
+	if err != nil || n != 3 {
+		t.Fatalf("reencrypted %d, %v; want 3", n, err)
+	}
+	if n, _ := s.ReencryptPlaintext(ctx); n != 0 {
+		t.Fatalf("second run reencrypted %d, want 0", n)
+	}
+	raw, _ := inner.GetEnvVarsByProject(ctx, "prj_2")
+	if !secrets.IsEncrypted(raw[0].Value) || !raw[0].IsSecret {
+		t.Fatalf("after migration raw = %+v", raw[0])
+	}
+	if vars, _ := s.GetEnvVarsByProject(ctx, "prj_2"); vars[0].Value != "plain-b" {
+		t.Fatalf("migrated value = %q", vars[0].Value)
+	}
+	if db, _ := s.GetDatabaseResourceByProject(ctx, "prj_2"); db.ConnectionURL != "postgres://plain" {
+		t.Fatalf("migrated URL = %q", db.ConnectionURL)
+	}
+}
