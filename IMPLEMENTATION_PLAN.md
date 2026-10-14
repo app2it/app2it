@@ -167,15 +167,6 @@ type DatabaseResource struct {
 	ConnectionURL string    `json:"connection_url" db:"connection_url"`
 	CreatedAt     time.Time `json:"created_at" db:"created_at"`
 }
-
-// DomainMapping represents a custom domain linked to a project.
-type DomainMapping struct {
-	ID                string `json:"id" db:"id"`
-	ProjectID         string `json:"project_id" db:"project_id"`
-	Hostname          string `json:"hostname" db:"hostname"`
-	Status            string `json:"status" db:"status"` // "PENDING", "ACTIVE", "FAILED"
-	ACMCertificateARN string `json:"acm_certificate_arn,omitempty" db:"acm_certificate_arn"`
-}
 ```
 
 ---
@@ -324,17 +315,16 @@ type DomainMapping struct {
   }
   ```
 
-### Subsystem 5: Edge Routing, Domains & DNS (`pkg/router`)
+### Subsystem 5: Edge Routing & DNS (`pkg/router`)
 * **Core Responsibilities:**
-  * Route requests to `https://<slug>.appit.dev` to the corresponding Lambda Web Function.
-  * Route custom domains (`app.usercompany.com`) with automated TLS certificate issuance.
+  * Route requests to `https://<slug>.appit.dev` to the corresponding Lambda Web Function. This is the only public address an app has: custom domains are out of scope (DECISIONS.md D15).
 * **Go Libraries:**
   * `aws-sdk-go-v2/service/cloudfront`
   * `aws-sdk-go-v2/service/route53`
   * `aws-sdk-go-v2/service/acm`
 * **Routing Strategy:** *superseded; see [`docs/design/phase6-routing.md`](./docs/design/phase6-routing.md).*
   * Each project's Web Function endpoint has its own `…lambda-web.<region>.on.aws` domain, so the wildcard distribution must pick a different OAC-signed origin per request.
-  * Proposed: one `*.appit.dev` distribution whose CloudFront Function looks up the slug in a KeyValueStore and switches the origin, with endpoints on `IamAuth`. Custom domains go through CloudFront multi-tenant distributions. Needs a prototype first.
+  * Proposed: one `*.appit.dev` distribution whose CloudFront Function looks up the slug in a KeyValueStore and switches the origin, with endpoints on `IamAuth`. Needs a prototype first.
 
 ### Subsystem 6: Real-Time Telemetry & Log Broker (`pkg/logger`)
 * **Core Responsibilities:**
@@ -396,13 +386,12 @@ type DomainMapping struct {
 * Add database credential injection into the project's environment variables.
 * Add database teardown logic on project deletion.
 
-### Phase 6: Edge Routing & Domain Management (`pkg/router`)
+### Phase 6: Edge Routing (`pkg/router`)
 *Design: [`docs/design/phase6-routing.md`](./docs/design/phase6-routing.md). Start with its prototype plan.*
 * Prototype: confirm OAC signing works for origins chosen per request by a CloudFront Function.
 * Route 53 wildcard DNS, plus one CloudFront distribution with a wildcard ACM certificate.
 * KeyValueStore of `slug → endpoint domain`, kept in sync on project creation, slug rename, and first deploy; a viewer-request function that sets the origin.
 * Switch endpoints to `IamAuth`, with a resource policy per function allowing the distribution.
-* Custom domains via CloudFront multi-tenant distributions with ACM DNS validation.
 
 ### Phase 7: Real-Time Logging Engine (`pkg/logger`)
 * Implement in-memory / Redis channel pub/sub broker.
@@ -457,7 +446,7 @@ To ensure rapid delivery of a rock-solid, production-grade foundation, features 
   * **Opt-in database provisioning**: Projects only get a database if explicitly enabled via `appit db create` or `appit.toml`.
   * Automatic injection of `DATABASE_URL` routing through Amazon RDS Proxy.
 * **Lambda Web Functions Engine**: Native HTTP server model on `process.env.PORT || 3000`, multi-request concurrency, and active-CPU billing.
-* **Edge DNS**: Wildcard subdomains (`<project>.appit.dev`) with CloudFront dynamic origin routing and custom domains.
+* **Edge DNS**: Every app at `<project>.appit.dev` through one wildcard CloudFront distribution with dynamic origin routing. No custom domains (D15).
 * **Telemetry**: Real-time log streaming over Server-Sent Events (SSE) via `appit logs -f`.
 * **Developer CLI**: Commands: `init`, `deploy`, `logs`, `env`, `db`.
 

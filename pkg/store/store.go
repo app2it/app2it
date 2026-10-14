@@ -72,12 +72,6 @@ type Store interface {
 	GetDatabaseResourceByProject(ctx context.Context, projectID string) (*models.DatabaseResource, error)
 	DeleteDatabaseResource(ctx context.Context, projectID string) error
 
-	// Domain Mappings
-	CreateDomainMapping(ctx context.Context, dm *models.DomainMapping) error
-	GetDomainMappingByHostname(ctx context.Context, hostname string) (*models.DomainMapping, error)
-	ListDomainMappingsByProject(ctx context.Context, projectID string) ([]*models.DomainMapping, error)
-	DeleteDomainMapping(ctx context.Context, id string) error
-
 	// Close cleanly terminates connections
 	Close() error
 }

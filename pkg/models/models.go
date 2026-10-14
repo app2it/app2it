@@ -126,15 +126,6 @@ type DatabaseResource struct {
 	CreatedAt     time.Time `json:"created_at" db:"created_at"`
 }
 
-// DomainMapping represents a custom domain pointing to a project.
-type DomainMapping struct {
-	ID                string `json:"id" db:"id"`
-	ProjectID         string `json:"project_id" db:"project_id"`
-	Hostname          string `json:"hostname" db:"hostname"`
-	Status            string `json:"status" db:"status"` // "PENDING", "ACTIVE", "FAILED"
-	ACMCertificateARN string `json:"acm_certificate_arn,omitempty" db:"acm_certificate_arn"`
-}
-
 // PushEvent represents a Git push notification dispatched to the control plane.
 // The git server only knows the repository slug; the control plane resolves
 // ProjectID from it.

@@ -18,7 +18,7 @@
   * a 9-second import timeout
   * no WebSockets
   * a week-old service with thin documentation and no free emulator
-  * custom domains need CloudFront ([`phase6-routing.md`](../design/phase6-routing.md))
+  * serving apps under `*.appit.dev` needs CloudFront in front ([`phase6-routing.md`](../design/phase6-routing.md))
 * **appit impact:** the builder must produce Linux arm64 output (D10), artifacts must be versioned in S3 (D9), and an entry file replaces the start command (D11).
 
 ## Option 2: Classic Lambda (Event Functions) with the Lambda Web Adapter

@@ -441,40 +441,6 @@ func (s *Postgres) DeleteDatabaseResource(ctx context.Context, projectID string)
 	return err
 }
 
-// Domain mappings
-
-func scanDomain(row pgx.Row) (*models.DomainMapping, error) {
-	var dm models.DomainMapping
-	if err := row.Scan(&dm.ID, &dm.ProjectID, &dm.Hostname, &dm.Status, &dm.ACMCertificateARN); err != nil {
-		return nil, mapErr(err)
-	}
-	return &dm, nil
-}
-
-func (s *Postgres) CreateDomainMapping(ctx context.Context, dm *models.DomainMapping) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO domain_mappings (id, project_id, hostname, status, acm_certificate_arn)
-		VALUES ($1, $2, $3, $4, $5)`, dm.ID, dm.ProjectID, dm.Hostname, dm.Status, dm.ACMCertificateARN)
-	return mapErr(err)
-}
-
-func (s *Postgres) GetDomainMappingByHostname(ctx context.Context, hostname string) (*models.DomainMapping, error) {
-	return scanDomain(s.pool.QueryRow(ctx, `SELECT id, project_id, hostname, status, acm_certificate_arn
-		FROM domain_mappings WHERE hostname = $1`, hostname))
-}
-
-func (s *Postgres) ListDomainMappingsByProject(ctx context.Context, projectID string) ([]*models.DomainMapping, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, project_id, hostname, status, acm_certificate_arn
-		FROM domain_mappings WHERE project_id = $1 ORDER BY hostname`, projectID)
-	if err != nil {
-		return nil, err
-	}
-	return collect(rows, scanDomain)
-}
-
-func (s *Postgres) DeleteDomainMapping(ctx context.Context, id string) error {
-	return s.execOne(ctx, `DELETE FROM domain_mappings WHERE id = $1`, id)
-}
-
 func utcPtr(t *time.Time) *time.Time {
 	if t == nil {
 		return nil

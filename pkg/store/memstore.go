@@ -22,8 +22,6 @@ type MemStore struct {
 	deployments map[string]*models.Deployment
 	envVars     map[string]map[string]*models.EnvVar // projectID -> key -> EnvVar
 	databases   map[string]*models.DatabaseResource  // projectID -> DatabaseResource
-	domains     map[string]*models.DomainMapping     // id -> DomainMapping
-	hostToID    map[string]string
 }
 
 // NewMemStore returns a new initialized MemStore.
@@ -38,8 +36,6 @@ func NewMemStore() *MemStore {
 		deployments: make(map[string]*models.Deployment),
 		envVars:     make(map[string]map[string]*models.EnvVar),
 		databases:   make(map[string]*models.DatabaseResource),
-		domains:     make(map[string]*models.DomainMapping),
-		hostToID:    make(map[string]string),
 	}
 }
 
@@ -303,12 +299,6 @@ func (s *MemStore) DeleteProject(_ context.Context, id string) error {
 	for depID, d := range s.deployments {
 		if d.ProjectID == id {
 			delete(s.deployments, depID)
-		}
-	}
-	for dmID, dm := range s.domains {
-		if dm.ProjectID == id {
-			delete(s.hostToID, dm.Hostname)
-			delete(s.domains, dmID)
 		}
 	}
 	return nil
@@ -578,66 +568,6 @@ func (s *MemStore) DeleteDatabaseResource(_ context.Context, projectID string) e
 	defer s.mu.Unlock()
 
 	delete(s.databases, projectID)
-	return nil
-}
-
-func (s *MemStore) CreateDomainMapping(_ context.Context, dm *models.DomainMapping) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if err := s.requireProject(dm.ProjectID); err != nil {
-		return err
-	}
-	if _, exists := s.hostToID[dm.Hostname]; exists {
-		return ErrAlreadyExists
-	}
-	if _, exists := s.domains[dm.ID]; exists {
-		return ErrAlreadyExists
-	}
-	dmCopy := *dm
-	s.domains[dm.ID] = &dmCopy
-	s.hostToID[dm.Hostname] = dm.ID
-	return nil
-}
-
-func (s *MemStore) GetDomainMappingByHostname(_ context.Context, hostname string) (*models.DomainMapping, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	id, exists := s.hostToID[hostname]
-	if !exists {
-		return nil, ErrNotFound
-	}
-	dmCopy := *s.domains[id]
-	return &dmCopy, nil
-}
-
-// ListDomainMappingsByProject returns the project's domains sorted by hostname.
-func (s *MemStore) ListDomainMappingsByProject(_ context.Context, projectID string) ([]*models.DomainMapping, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	var list []*models.DomainMapping
-	for _, dm := range s.domains {
-		if dm.ProjectID == projectID {
-			dmCopy := *dm
-			list = append(list, &dmCopy)
-		}
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].Hostname < list[j].Hostname })
-	return list, nil
-}
-
-func (s *MemStore) DeleteDomainMapping(_ context.Context, id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	dm, exists := s.domains[id]
-	if !exists {
-		return ErrNotFound
-	}
-	delete(s.hostToID, dm.Hostname)
-	delete(s.domains, id)
 	return nil
 }
 

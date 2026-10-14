@@ -1,10 +1,10 @@
-# Phase 6 Design: Routing `*.appit.dev` and Custom Domains to Web Functions
+# Phase 6 Design: Routing `*.appit.dev` to Web Functions
 
 > **Status: proposed, as of October 13, 2026.** This replaces the routing strategy in `IMPLEMENTATION_PLAN.md` (Subsystem 5), which predates Lambda Web Functions. Option A needs a prototype before it's adopted. Background: [`docs/research/lambda-web-functions.md`](../research/lambda-web-functions.md).
 
 ## Problem
 
-Every project should be reachable at `https://<slug>.appit.dev`, and optionally at customer domains (`www.customer.com`). With Web Functions:
+Every project is reachable at `https://<slug>.appit.dev`, its only public address. Custom domains are out of scope (DECISIONS.md D15). With Web Functions:
 
 * **Each project's `production` endpoint has its own AWS domain**, `<id>.<shard>.lambda-web.<region>.on.aws`, with a certificate for `*.on.aws`.
 * **Endpoints have no custom-domain feature** that I found, so a front door is needed.
@@ -32,7 +32,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
   4. call `cf.updateRequestOrigin({domainName, originAccessControlConfig: {…}})` to target that project's endpoint
   5. return 404 for unknown slugs
 * **Endpoints switch to `IamAuth`**, and each function gets a resource policy allowing `cloudfront.amazonaws.com` to call `lambda:InvokeWebFunctionEndpoint`, scoped to this distribution's ARN.
-* **Caveat:** the `cf.updateRequestOrigin` helper, its `originAccessControlConfig` parameter, and multi-tenant distributions (below) are cited from general knowledge of CloudFront features released in 2024–2025, not from a source checked for this document. Confirm the current API names and limits against AWS documentation during the prototype.
+* **Caveat:** the `cf.updateRequestOrigin` helper and its `originAccessControlConfig` parameter are cited from general knowledge of CloudFront features released in 2024–2025, not from a source checked for this document. Confirm the current API names and limits against AWS documentation during the prototype.
 * **Advantages:** one distribution, one certificate, no per-project CloudFront resources, and fast updates.
 * **Risks to prototype:**
   * whether OAC signing (type `lambda`) applies to an origin selected by `updateRequestOrigin`
@@ -45,7 +45,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 
 * A static origin with OAC for each project.
 * Simple and fully supported, but distributions take minutes to create and update, the default quota is 200 per account, and every project adds certificate and DNS work.
-* **Rejected** for scale and rollout speed. It's acceptable for a few hand-picked enterprise custom domains.
+* **Rejected** for scale and rollout speed.
 
 ### C. DNS CNAME straight to the endpoint
 
@@ -54,20 +54,13 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 
 ### D. appit-operated reverse proxy
 
-* A fleet (for example on Fargate behind an NLB) that terminates TLS for `*.appit.dev` and custom domains, then proxies to endpoints with SigV4.
+* A fleet (for example on Fargate behind an NLB) that terminates TLS for `*.appit.dev`, then proxies to endpoints with SigV4.
 * Works with any endpoint auth, and gives full control over headers and logging.
 * But it adds a network hop, always-on infrastructure, and certificate automation appit must run. **Fallback only.**
 
-## Custom domains
+## Why no custom domains simplifies this
 
-One distribution has one certificate, so customer domains can't all hang off option A's wildcard distribution. **CloudFront multi-tenant distributions** (distribution tenants, from CloudFront SaaS Manager) let each tenant have its own domains and certificates while sharing one configuration, including the routing function. They are the natural fit to put beside option A. Flow:
-
-1. The customer adds `www.customer.com`.
-2. appit creates a distribution tenant with an ACM certificate (DNS validation), or uses CloudFront-managed certificates if available.
-3. appit shows the CNAME target for the customer to set.
-4. The KeyValueStore maps the hostname to the project's endpoint.
-
-`models.DomainMapping` (status `PENDING|ACTIVE|FAILED`, `ACMCertificateARN`) already fits this lifecycle.
+With every app under `*.appit.dev` (D15), one distribution, one wildcard certificate, and one Route 53 wildcard record make up the entire front door. There's no per-customer certificate issuance, DNS validation, or CNAME onboarding, and no CloudFront multi-tenant distributions. Adding an app only means writing one KeyValueStore entry and one resource policy.
 
 ## Prototype plan (before Phase 6 implementation)
 

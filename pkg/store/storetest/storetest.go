@@ -28,7 +28,6 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"ChildrenRequireProject", testChildrenRequireProject},
 		{"EnvVars", testEnvVars},
 		{"DatabaseResource", testDatabaseResource},
-		{"DomainMappings", testDomainMappings},
 		{"ConcurrentWrites", testConcurrentWrites},
 		{"Users", testUsers},
 		{"APITokens", testAPITokens},
@@ -168,9 +167,6 @@ func testProjectDeleteCascades(t *testing.T, s store.Store) {
 		if err := s.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_" + pid, ProjectID: pid}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.CreateDomainMapping(ctx, &models.DomainMapping{ID: "dm_" + pid, ProjectID: pid, Hostname: pid + ".example.com"}); err != nil {
-			t.Fatal(err)
-		}
 	}
 
 	if err := s.DeleteProject(ctx, "proj_1"); err != nil {
@@ -185,14 +181,9 @@ func testProjectDeleteCascades(t *testing.T, s store.Store) {
 	}
 	_, err = s.GetDatabaseResourceByProject(ctx, "proj_1")
 	wantErr(t, err, store.ErrNotFound, "database resource after project delete")
-	_, err = s.GetDomainMappingByHostname(ctx, "proj_1.example.com")
-	wantErr(t, err, store.ErrNotFound, "domain after project delete")
 
-	// The slug and hostname are free again.
+	// The slug is free again.
 	mustCreateProject(t, s, "proj_3", "doomed")
-	if err := s.CreateDomainMapping(ctx, &models.DomainMapping{ID: "dm_new", ProjectID: "proj_3", Hostname: "proj_1.example.com"}); err != nil {
-		t.Fatalf("reuse hostname: %v", err)
-	}
 
 	// The other project is untouched.
 	if _, err := s.GetDeploymentByID(ctx, "dep_proj_2"); err != nil {
@@ -301,7 +292,6 @@ func testChildrenRequireProject(t *testing.T, s store.Store) {
 	wantErr(t, s.CreateDeployment(ctx, &models.Deployment{ID: "dep_1", ProjectID: "ghost"}), store.ErrNotFound, "deployment")
 	wantErr(t, s.SetEnvVar(ctx, &models.EnvVar{ID: "ev_1", ProjectID: "ghost", Key: "K"}), store.ErrNotFound, "env var")
 	wantErr(t, s.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "ghost"}), store.ErrNotFound, "database resource")
-	wantErr(t, s.CreateDomainMapping(ctx, &models.DomainMapping{ID: "dm_1", ProjectID: "ghost", Hostname: "a.example.com"}), store.ErrNotFound, "domain mapping")
 }
 
 func testEnvVars(t *testing.T, s store.Store) {
@@ -376,36 +366,6 @@ func testDatabaseResource(t *testing.T, s store.Store) {
 	if err := s.DeleteDatabaseResource(ctx, "proj_1"); err != nil {
 		t.Fatalf("deleting a missing resource must succeed: %v", err)
 	}
-}
-
-func testDomainMappings(t *testing.T, s store.Store) {
-	mustCreateProject(t, s, "proj_1", "app")
-	for _, dm := range []*models.DomainMapping{
-		{ID: "dm_2", ProjectID: "proj_1", Hostname: "www.example.com", Status: "PENDING"},
-		{ID: "dm_1", ProjectID: "proj_1", Hostname: "api.example.com", Status: "ACTIVE", ACMCertificateARN: "arn:acm:1"},
-	} {
-		if err := s.CreateDomainMapping(ctx, dm); err != nil {
-			t.Fatal(err)
-		}
-	}
-	wantErr(t, s.CreateDomainMapping(ctx, &models.DomainMapping{ID: "dm_3", ProjectID: "proj_1", Hostname: "www.example.com"}), store.ErrAlreadyExists, "duplicate hostname")
-	wantErr(t, s.CreateDomainMapping(ctx, &models.DomainMapping{ID: "dm_1", ProjectID: "proj_1", Hostname: "new.example.com"}), store.ErrAlreadyExists, "duplicate id")
-
-	got, err := s.GetDomainMappingByHostname(ctx, "api.example.com")
-	if err != nil || got.ID != "dm_1" || got.ACMCertificateARN != "arn:acm:1" || got.Status != "ACTIVE" {
-		t.Fatalf("get: %+v, %v", got, err)
-	}
-	list, err := s.ListDomainMappingsByProject(ctx, "proj_1")
-	if err != nil || len(list) != 2 || list[0].Hostname != "api.example.com" {
-		t.Fatalf("list should be sorted by hostname: %+v, %v", list, err)
-	}
-
-	if err := s.DeleteDomainMapping(ctx, "dm_1"); err != nil {
-		t.Fatal(err)
-	}
-	wantErr(t, s.DeleteDomainMapping(ctx, "dm_1"), store.ErrNotFound, "delete twice")
-	_, err = s.GetDomainMappingByHostname(ctx, "api.example.com")
-	wantErr(t, err, store.ErrNotFound, "get after delete")
 }
 
 func testConcurrentWrites(t *testing.T, s store.Store) {

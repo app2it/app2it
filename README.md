@@ -12,7 +12,7 @@
 - **Powered by Lambda Web Functions**: Native HTTP request handling on a port (`process.env.PORT || 3000`), multi-request concurrency per container, active-CPU billing, and native response streaming.
 - **Git-driven Deployments**: Push code directly via `git push appit main` or deploy locally using the `appit` CLI.
 - **Automated Tenant Databases**: Instant provisioning of isolated logical PostgreSQL databases and credentials on Aurora Serverless v2 per project.
-- **Edge Routing & Custom Domains**: Wildcard subdomains (`*.appit.dev`) and automated custom domains with CloudFront, Route 53, and ACM.
+- **Every app on its own subdomain**: each project is served at `https://<slug>.appit.dev` through one wildcard CloudFront distribution (no custom domains).
 - **Real-Time Telemetry**: Live build logs and runtime application logs streamed via Server-Sent Events (SSE).
 
 ---
