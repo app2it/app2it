@@ -112,6 +112,11 @@ appit env unset KEY
 | Variable | Default | Used by |
 |---|---|---|
 | `STORE_DRIVER` | `memory` | control plane — `memory` or `postgres`; `memory` is refused when `APP_ENV=production` |
+| `TENANT_DB_ADMIN_URL` | *(none)* | control plane — development Postgres admin URL; enables tenant provisioning; mutually exclusive with `AURORA_MASTER_SECRET_ARN` |
+| `AURORA_MASTER_SECRET_ARN` | *(none)* | control plane — RDS-managed Secrets Manager admin credentials; requires `TENANT_DB_HOST`; use this in production |
+| `TENANT_DB_HOST`, `TENANT_DB_PORT` | admin URL host, `5432` | control plane — database endpoint apps connect to; must be reachable from apps |
+| `TENANT_DB_SSLMODE` | `disable` in development, `require` in production | control plane — TLS mode in tenant URLs; `disable` is refused in production |
+| `TENANT_DB_CONNECTION_LIMIT` | `20` | control plane — maximum connections per tenant role; must be at least 1 |
 | `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable` | control plane (postgres store) |
 | `APP_ENV` | `development` | both |
 | `HTTP_PORT` | `4000` | control plane |
@@ -205,7 +210,7 @@ command = "npm run compile"   # replaces "<package manager> run build"
 entry = "dist/server.js"      # file the runtime imports; must listen on process.env.PORT
 
 [database]
-enabled = true                # Phase 5
+enabled = true                # provision once on the first build
 ```
 
 ## Floci (AWS emulation)
@@ -217,3 +222,45 @@ S3 (and, in later phases, Lambda and RDS) is tested against [Floci](https://floc
 * **Manually:** `container run -d --rm --name floci -p 127.0.0.1:4566:4566 docker.io/floci/floci:latest` (or `docker run …` elsewhere).
 
 S3 on Floci 2.2.0 under Apple `container` is verified, including multipart uploads. Floci's RDS emulation launches Postgres containers of its own; whether that works under Apple `container` is still unverified (Phase 5).
+
+## Tenant databases
+
+Enable local provisioning by setting `TENANT_DB_ADMIN_URL` to a Postgres 16+
+admin URL before starting the control plane. The admin needs `CREATEDB` and
+`CREATEROLE`. This is separate from the control plane's own `DATABASE_URL`.
+In production, use `AURORA_MASTER_SECRET_ARN` and `TENANT_DB_HOST` instead;
+the control plane needs permission to read that secret. Apps connect directly
+to Aurora using a per-project role and connection limit (D17), with VPC access
+through `LAMBDA_NETWORK_CONNECTOR_ARN`.
+
+From an initialized project:
+
+```bash
+appit db create
+appit db info
+appit db info --url              # prints the connection URL, including its password
+appit db destroy --confirm <slug>
+```
+
+All commands accept `--project <slug>`. Creation is opt-in, either through the
+CLI or `[database] enabled = true` in `appit.toml`. Repeated creation returns the
+existing database and preserves its data. Each release receives `DATABASE_URL`;
+builds do not receive the managed database URL. Run `appit deploy` after creating
+or removing a database to update the app's environment.
+
+An existing environment variable named `DATABASE_URL` prevents provisioning.
+While a managed database exists, `appit env set DATABASE_URL=...` is rejected.
+Destroy requires the exact project slug, terminates database connections, and
+permanently deletes its data. Remove `[database] enabled = true` from the manifest
+if the next build should not provision a new database.
+
+`TestDatabaseBinariesEndToEnd` runs the CLI and control-plane binaries against
+real Postgres, covering creation, persistent data, URL visibility, environment
+conflicts, confirmation, and deletion. Run it with:
+
+```bash
+go test -race ./cmd/appit -run TestDatabaseBinariesEndToEnd -v
+```
+
+It uses `APPIT_TEST_DATABASE_URL` or starts a throwaway Postgres container, and
+skips when neither is available.
