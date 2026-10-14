@@ -43,6 +43,9 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("POST /api/projects/{slug}/deployments", h.createDeployment)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments", h.listDeployments)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments/{id}", h.getDeployment)
+	mux.HandleFunc("GET /api/projects/{slug}/env", h.listEnv)
+	mux.HandleFunc("POST /api/projects/{slug}/env", h.setEnv)
+	mux.HandleFunc("DELETE /api/projects/{slug}/env/{key}", h.deleteEnv)
 	return RequireUser(st, mux)
 }
 
@@ -149,9 +152,13 @@ func (h *handler) project(w http.ResponseWriter, r *http.Request) *models.Projec
 	return p
 }
 
+// maxBodyBytes bounds public API request bodies; it leaves room for a full
+// set of environment variables (maxEnvTotalBytes) plus JSON overhead.
+const maxBodyBytes = 256 << 10
+
 // decodeBody decodes an optional JSON body into v; an empty body is allowed.
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v)
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(v)
 	if err != nil && !errors.Is(err, io.EOF) {
 		writeJSON(w, http.StatusBadRequest, apiError{"invalid JSON body"})
 		return false

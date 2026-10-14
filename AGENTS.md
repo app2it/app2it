@@ -58,6 +58,8 @@ appit/
 ├── internal/
 │   ├── config/                # Environment variables & configuration parsing
 │   └── testutil/              # Test helpers, mocks, and fixture loaders
+├── infra/aws/                 # Terraform: artifact bucket, execution role, control-plane policy
+├── scripts/                   # Helper scripts (e.g. aws-real-test.sh)
 ├── Makefile                   # Automation for build and test workflows
 ├── IMPLEMENTATION_PLAN.md      # Detailed multi-phase blueprint
 ├── SESSION_HANDOFF.md         # Current status & handoff instructions

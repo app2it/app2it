@@ -99,6 +99,10 @@ git push appit main       # authenticated by the appit credential helper; queues
 appit deploy [ref]        # deploy or roll back explicitly
 appit deployments         # recent deployments and their status
 appit logs <id>           # a deployment's build log
+appit env set KEY=VALUE   # environment variables (applied on the next deploy)
+appit env set --secret STRIPE_KEY   # prompts; secrets are never shown again
+appit env list
+appit env unset KEY
 ```
 
 `appit init` adds the `appit` remote and points git's credential helper for the git server at `appit git-credential`, which answers with your saved token. It also clears inherited helpers such as osxkeychain for that host, so your token isn't copied into another store. Without it, git prompts: use any username and your API token as the password.
@@ -182,6 +186,8 @@ Requirements:
 * a **versioned** S3 bucket (`ARTIFACT_STORE=s3`) that `lambda.amazonaws.com` can read
 * an execution role
 * a launch region: us-east-1, us-east-2, us-west-2, ap-northeast-1, or eu-west-1
+
+`infra/aws` (Terraform) creates all three, plus an IAM policy for the control plane's credentials. See [`infra/aws/README.md`](../infra/aws/README.md). `terraform output -raw control_plane_env` prints the settings, and `scripts/aws-real-test.sh` runs the real-AWS test against them.
 
 Floci doesn't emulate Web Functions yet, so the deployer is tested against a fake. `pkg/deployer/aws_test.go` deploys to real AWS when `APPIT_TEST_LAMBDAWEB=1`, `APPIT_TEST_LAMBDAWEB_BUCKET`, `APPIT_TEST_LAMBDAWEB_ROLE_ARN`, and `AWS_REGION` are set. It deletes the function afterwards.
 

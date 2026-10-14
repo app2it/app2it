@@ -1,0 +1,228 @@
+# Prerequisites for DEPLOYER=lambdaweb (DECISIONS.md D9):
+#   * a versioned S3 bucket for build bundles that Lambda can read
+#   * the execution role every Web Function assumes
+#   * optionally, an IAM policy for the control plane / operator
+#
+# Web Functions themselves are created by appit's deployer at deploy time, not
+# by Terraform. Facts about Web Functions marked "unverified" in
+# docs/research/lambda-web-functions.md apply here too: the IAM action names
+# and the service principal follow launch-week sources and should be checked
+# on the first apply.
+
+data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+
+locals {
+  name       = "${var.name_prefix}-${var.environment}"
+  account_id = data.aws_caller_identity.current.account_id
+  partition  = data.aws_partition.current.partition
+}
+
+# ---------------------------------------------------------------------------
+# Artifact bucket
+# ---------------------------------------------------------------------------
+
+resource "aws_s3_bucket" "artifacts" {
+  bucket_prefix = "${local.name}-bundles-"
+  force_destroy = var.force_destroy
+}
+
+# Web Functions load code by S3 object version.
+resource "aws_s3_bucket_versioning" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "artifacts" {
+  bucket                  = aws_s3_bucket.artifacts.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_ownership_controls" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+# Every deployment writes a new key (<project_id>/<deployment_id>.zip), so
+# objects rarely get noncurrent versions; these rules only clean up overwrites
+# and abandoned multipart uploads. Old bundles are kept: a bundle-retention
+# policy is a separate decision.
+resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+
+  rule {
+    id     = "cleanup"
+    status = "Enabled"
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.artifacts]
+}
+
+# Lambda reads bundles from this bucket when creating a revision. Limited to
+# requests made on behalf of this account.
+data "aws_iam_policy_document" "artifacts_bucket" {
+  statement {
+    sid       = "LambdaReadBundles"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = ["${aws_s3_bucket.artifacts.arn}/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+  }
+
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.artifacts.arn, "${aws_s3_bucket.artifacts.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "artifacts" {
+  bucket     = aws_s3_bucket.artifacts.id
+  policy     = data.aws_iam_policy_document.artifacts_bucket.json
+  depends_on = [aws_s3_bucket_public_access_block.artifacts]
+}
+
+# ---------------------------------------------------------------------------
+# Execution role assumed by every Web Function (V1 shares one role, D9)
+# ---------------------------------------------------------------------------
+
+data "aws_iam_policy_document" "lambda_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+  }
+}
+
+resource "aws_iam_role" "execution" {
+  name               = "${local.name}-webfunction-execution"
+  description        = "Assumed by appit Lambda Web Functions"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+# CloudWatch Logs (/aws/lambda/web/<function>[.local]).
+resource "aws_iam_role_policy_attachment" "execution_logs" {
+  role       = aws_iam_role.execution.name
+  policy_arn = "arn:${local.partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+# ---------------------------------------------------------------------------
+# Operator policy: what the control plane's credentials need
+# ---------------------------------------------------------------------------
+
+data "aws_iam_policy_document" "operator" {
+  statement {
+    sid = "ManageWebFunctions"
+    # IAM action names for Web Functions are unverified (launch-week docs show
+    # lambda:InvokeWebFunctionEndpoint); the wildcards cover the lambdaweb API.
+    actions = [
+      "lambda:*WebFunction*",
+      "lambda:GetWebAccountSettings",
+      "lambda:PutResourcePolicy",
+      "lambda:GetResourcePolicy",
+      "lambda:DeleteResourcePolicy",
+      "lambda:TagResource",
+      "lambda:UntagResource",
+      "lambda:ListTags",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "PassExecutionRole"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.execution.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["lambda.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid = "WriteBundles"
+    actions = [
+      "s3:PutObject",
+      "s3:GetObject",
+      "s3:GetObjectVersion",
+      "s3:AbortMultipartUpload",
+      "s3:ListMultipartUploadParts",
+    ]
+    resources = ["${aws_s3_bucket.artifacts.arn}/*"]
+  }
+
+  statement {
+    sid       = "ReadBucket"
+    actions   = ["s3:ListBucket", "s3:GetBucketVersioning", "s3:ListBucketMultipartUploads"]
+    resources = [aws_s3_bucket.artifacts.arn]
+  }
+}
+
+resource "aws_iam_policy" "operator" {
+  count       = var.create_operator_policy ? 1 : 0
+  name        = "${local.name}-control-plane"
+  description = "Lets the appit control plane upload bundles and manage Lambda Web Functions"
+  policy      = data.aws_iam_policy_document.operator.json
+}
+
+resource "aws_iam_role_policy_attachment" "operator" {
+  for_each   = var.create_operator_policy ? toset(var.operator_role_names) : toset([])
+  role       = each.value
+  policy_arn = aws_iam_policy.operator[0].arn
+}
+
+resource "aws_iam_user_policy_attachment" "operator" {
+  for_each   = var.create_operator_policy ? toset(var.operator_user_names) : toset([])
+  user       = each.value
+  policy_arn = aws_iam_policy.operator[0].arn
+}

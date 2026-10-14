@@ -177,6 +177,42 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 		t.Fatalf("logs for an unknown deployment should fail, err=%v:\n%s", err, out)
 	}
 
+	// Environment variables: set, list (secrets hidden), prompt for a secret, unset.
+	out = alice.run(repo, "appit", "env", "set", "API_URL=https://api.example.com", "FEATURE_X=on")
+	if !strings.Contains(out, "Set API_URL, FEATURE_X on my-app") || !strings.Contains(out, "next deploy") {
+		t.Fatalf("unexpected env set output:\n%s", out)
+	}
+	alice.run(repo, "appit", "env", "set", "--secret", "STRIPE_KEY=sk_live_abc")
+	cmd := exec.Command(bin, "env", "set", "--secret", "DB_PASSWORD")
+	cmd.Dir, cmd.Env, cmd.Stdin = repo, alice.env, strings.NewReader("hunter2\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("env set from prompt: %v\n%s", err, out)
+	}
+	out = alice.run(repo, "appit", "env", "list")
+	for _, want := range []string{"API_URL", "https://api.example.com", "STRIPE_KEY", "DB_PASSWORD", "(secret)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("env list missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "sk_live_abc") || strings.Contains(out, "hunter2") {
+		t.Fatalf("env list leaked a secret:\n%s", out)
+	}
+	stored, _ := st.GetEnvVarsByProject(ctx, project.ID)
+	values := map[string]string{}
+	for _, v := range stored {
+		values[v.Key] = v.Value
+	}
+	if values["DB_PASSWORD"] != "hunter2" || values["STRIPE_KEY"] != "sk_live_abc" {
+		t.Fatalf("stored values = %v", values)
+	}
+	alice.run(repo, "appit", "env", "unset", "FEATURE_X")
+	if out := alice.run(repo, "appit", "env", "list"); strings.Contains(out, "FEATURE_X") {
+		t.Fatalf("FEATURE_X still listed:\n%s", out)
+	}
+	if out, err := alice.try(repo, "appit", "env", "set", "PORT=8080"); err == nil || !strings.Contains(out, "reserved") {
+		t.Fatalf("PORT should be rejected, err=%v:\n%s", err, out)
+	}
+
 	// A second init must not replace the remote or create an orphan project.
 	if out, err := alice.try(repo, "appit", "init", "--slug", "my-app-2"); err == nil || !strings.Contains(out, "already exists") {
 		t.Fatalf("expected re-init to refuse, err=%v:\n%s", err, out)
@@ -198,6 +234,9 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 		if err == nil || !strings.Contains(out, "not found") {
 			t.Fatalf("push to %s should be refused as not found, err=%v:\n%s", target, err, out)
 		}
+	}
+	if out, err := bob.try(bobRepo, "appit", "env", "list", "--project", "my-app"); err == nil || !strings.Contains(out, "not found") {
+		t.Fatalf("bob must not see alice's variables, err=%v:\n%s", err, out)
 	}
 	if out, err := bob.try(bobRepo, "appit", "deployments", "--project", "my-app"); err == nil || !strings.Contains(out, "not found") {
 		t.Fatalf("bob must not see alice's deployments, err=%v:\n%s", err, out)

@@ -1,0 +1,164 @@
+package api
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/appit-platform/appit/internal/ids"
+	"github.com/appit-platform/appit/pkg/models"
+	"github.com/appit-platform/appit/pkg/store"
+)
+
+// Limits on project environment variables (DECISIONS.md D16). Lambda Web
+// Functions' own environment size limit is not documented yet, so these
+// are conservative.
+const (
+	maxEnvKeyLen     = 128
+	maxEnvValueBytes = 32 << 10
+	maxEnvTotalBytes = 64 << 10
+	maxEnvVars       = 200
+)
+
+var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// validateEnvKey rejects malformed names and names appit or Lambda sets
+// itself: PORT (always 3000) and the AWS_ prefix.
+func validateEnvKey(key string) error {
+	switch {
+	case len(key) == 0 || len(key) > maxEnvKeyLen || !envKeyPattern.MatchString(key):
+		return fmt.Errorf("invalid variable name %q: use letters, digits, and underscores, not starting with a digit", key)
+	case key == "PORT":
+		return errors.New("PORT is reserved: apps always listen on the port appit provides in $PORT")
+	case strings.HasPrefix(strings.ToUpper(key), "AWS_"):
+		return fmt.Errorf("%s is reserved: names starting with AWS_ are set by AWS Lambda", key)
+	}
+	return nil
+}
+
+func envViews(vars []*models.EnvVar) []models.EnvVarView {
+	out := make([]models.EnvVarView, 0, len(vars))
+	for _, v := range vars {
+		view := models.EnvVarView{Key: v.Key, Secret: v.IsSecret}
+		if !v.IsSecret {
+			view.Value = v.Value
+		}
+		out = append(out, view)
+	}
+	return out
+}
+
+// listEnv returns the project's variables sorted by key, with secret values
+// withheld.
+func (h *handler) listEnv(w http.ResponseWriter, r *http.Request) {
+	p := h.project(w, r)
+	if p == nil {
+		return
+	}
+	vars, err := h.store.GetEnvVarsByProject(r.Context(), p.ID)
+	if err != nil {
+		log.Printf("[api] list env for %s: %v", p.Slug, err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, envViews(vars))
+}
+
+// setEnv creates or replaces one or more variables. The whole request is
+// validated before anything is written. Changes apply on the next deploy.
+func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
+	p := h.project(w, r)
+	if p == nil {
+		return
+	}
+	var req []models.EnvVarInput
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if len(req) == 0 {
+		writeJSON(w, http.StatusBadRequest, apiError{"no variables given"})
+		return
+	}
+
+	existing, err := h.store.GetEnvVarsByProject(r.Context(), p.ID)
+	if err != nil {
+		log.Printf("[api] list env for %s: %v", p.Slug, err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+	merged := make(map[string]int, len(existing)+len(req))
+	for _, v := range existing {
+		merged[v.Key] = len(v.Key) + len(v.Value)
+	}
+	seen := make(map[string]bool, len(req))
+	for _, in := range req {
+		if err := validateEnvKey(in.Key); err != nil {
+			writeJSON(w, http.StatusBadRequest, apiError{err.Error()})
+			return
+		}
+		if seen[in.Key] {
+			writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("%s is given more than once", in.Key)})
+			return
+		}
+		seen[in.Key] = true
+		if len(in.Value) > maxEnvValueBytes {
+			writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("%s is too large (%d bytes; limit %d)", in.Key, len(in.Value), maxEnvValueBytes)})
+			return
+		}
+		merged[in.Key] = len(in.Key) + len(in.Value)
+	}
+	total := 0
+	for _, n := range merged {
+		total += n
+	}
+	if len(merged) > maxEnvVars || total > maxEnvTotalBytes {
+		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("too many variables: limit is %d variables and %d KiB in total", maxEnvVars, maxEnvTotalBytes>>10)})
+		return
+	}
+
+	for _, in := range req {
+		ev := &models.EnvVar{ID: ids.New("env"), ProjectID: p.ID, Key: in.Key, Value: in.Value, IsSecret: in.Secret}
+		if err := h.store.SetEnvVar(r.Context(), ev); err != nil {
+			log.Printf("[api] set env %s for %s: %v", in.Key, p.Slug, err)
+			writeJSON(w, http.StatusInternalServerError, apiError{"failed to save variables"})
+			return
+		}
+	}
+	vars, err := h.store.GetEnvVarsByProject(r.Context(), p.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, envViews(vars))
+}
+
+// deleteEnv removes one variable. Changes apply on the next deploy.
+func (h *handler) deleteEnv(w http.ResponseWriter, r *http.Request) {
+	p := h.project(w, r)
+	if p == nil {
+		return
+	}
+	key := r.PathValue("key")
+	vars, err := h.store.GetEnvVarsByProject(r.Context(), p.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return
+	}
+	found := false
+	for _, v := range vars {
+		found = found || v.Key == key
+	}
+	if !found {
+		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("%s is not set in %s", key, p.Slug)})
+		return
+	}
+	if err := h.store.DeleteEnvVar(r.Context(), p.ID, key); err != nil && !errors.Is(err, store.ErrNotFound) {
+		log.Printf("[api] delete env %s for %s: %v", key, p.Slug, err)
+		writeJSON(w, http.StatusInternalServerError, apiError{"failed to delete variable"})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

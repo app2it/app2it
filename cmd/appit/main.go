@@ -32,6 +32,8 @@ func main() {
 		exitOnError("deployments", runDeployments(os.Args[2:]))
 	case "logs":
 		exitOnError("logs", runLogs(os.Args[2:]))
+	case "env":
+		exitOnError("env", runEnv(os.Args[2:]))
 	case "db":
 		fmt.Println("Managing Aurora database resources...")
 		// Will wire in Phase 5
@@ -63,6 +65,7 @@ Available Commands:
   deploy      Deploy a pushed branch or commit (use a commit SHA to roll back)
   deployments List recent deployments and their status
   logs        Show a deployment's build log: logs <deployment-id>
+  env         Manage environment variables: env list | set [--secret] KEY=VALUE... | unset KEY...
   db          Inspect or manage provisioned Aurora Serverless v2 database
   admin       Admin tasks: create-user --email <email> [--name] [--admin]
   version     Show appit CLI version

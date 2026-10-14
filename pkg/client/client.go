@@ -74,6 +74,33 @@ func (c *Client) GetDeployment(ctx context.Context, slug, id string) (*models.De
 	return &d, nil
 }
 
+// ListEnv returns the project's variables; secret values are withheld.
+func (c *Client) ListEnv(ctx context.Context, slug string) ([]models.EnvVarView, error) {
+	var vars []models.EnvVarView
+	if err := c.do(ctx, http.MethodGet, "/api/projects/"+url.PathEscape(slug)+"/env", nil, &vars); err != nil {
+		return nil, err
+	}
+	return vars, nil
+}
+
+// SetEnv creates or replaces variables and returns the full list.
+func (c *Client) SetEnv(ctx context.Context, slug string, vars []models.EnvVarInput) ([]models.EnvVarView, error) {
+	body, err := json.Marshal(vars)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.EnvVarView
+	if err := c.do(ctx, http.MethodPost, "/api/projects/"+url.PathEscape(slug)+"/env", body, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// UnsetEnv removes a variable.
+func (c *Client) UnsetEnv(ctx context.Context, slug, key string) error {
+	return c.do(ctx, http.MethodDelete, "/api/projects/"+url.PathEscape(slug)+"/env/"+url.PathEscape(key), nil, nil)
+}
+
 // Me returns the authenticated user.
 func (c *Client) Me(ctx context.Context) (*models.User, error) {
 	var u models.User
@@ -127,6 +154,9 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 			return fmt.Errorf("%s", apiErr.Error)
 		}
 		return fmt.Errorf("control plane returned %s", resp.Status)
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("decode response: %w", err)

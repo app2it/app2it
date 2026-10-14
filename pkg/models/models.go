@@ -191,6 +191,21 @@ type CreateTokenResponse struct {
 	APIToken APIToken `json:"api_token"`
 }
 
+// EnvVarInput is one variable in POST /api/projects/{slug}/env.
+type EnvVarInput struct {
+	Key    string `json:"key"`
+	Value  string `json:"value"`
+	Secret bool   `json:"secret,omitempty"`
+}
+
+// EnvVarView is how the API shows a variable: secret values are never
+// returned (DECISIONS.md D16).
+type EnvVarView struct {
+	Key    string `json:"key"`
+	Value  string `json:"value,omitempty"`
+	Secret bool   `json:"secret"`
+}
+
 // CreateProjectRequest is the body of POST /api/projects. Slug defaults to
 // one derived from Name.
 type CreateProjectRequest struct {
