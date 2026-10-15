@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -342,23 +343,52 @@ func TestDeployFailures(t *testing.T) {
 	})
 }
 
-func TestProbeProblemsDoNotFailTheRelease(t *testing.T) {
-	d, _ := newDeployer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
-	var log bytes.Buffer
-	res, err := d.Deploy(context.Background(), request(), &log)
-	if err != nil {
+func TestBrokenReleaseRollsBack(t *testing.T) {
+	var status atomic.Int32
+	status.Store(http.StatusOK)
+	d, api := newDeployer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(status.Load())) })
+	if _, err := d.Deploy(context.Background(), request(), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(log.String(), "HTTP 502") || !strings.Contains(log.String(), "warning: the app answered 502") {
-		t.Errorf("log:\n%s", log.String())
+
+	// A release that fails to start (the platform answers 502) is rolled back.
+	status.Store(http.StatusBadGateway)
+	req := request()
+	req.DeploymentID, req.ArtifactVersion = "dep_2", "v2"
+	var log bytes.Buffer
+	_, err := d.Deploy(context.Background(), req, &log)
+	if err == nil || !strings.Contains(err.Error(), "HTTP 502") || !strings.Contains(err.Error(), "previous release is serving again") {
+		t.Fatalf("err = %v\n%s", err, log.String())
 	}
-	if res.FirstResponse <= 0 {
-		t.Error("first response time should still be recorded")
+	if api.weights() != "rev-1=100" || !strings.Contains(log.String(), "rolling back") {
+		t.Fatalf("weights after rollback = %s\n%s", api.weights(), log.String())
 	}
 
-	d2, _ := newDeployer(t, ok)
-	d2.Config.ProbeClient = &http.Client{Timeout: time.Second} // does not trust the test certificate
-	res, err = d2.Deploy(context.Background(), request(), &log)
+	// The app's own 500 is reported, not treated as a failed release.
+	status.Store(http.StatusInternalServerError)
+	req.DeploymentID, req.ArtifactVersion = "dep_3", "v3"
+	log.Reset()
+	if _, err := d.Deploy(context.Background(), req, &log); err != nil || !strings.Contains(log.String(), "warning: the app answered 500") {
+		t.Fatalf("500 release: err=%v\n%s", err, log.String())
+	}
+	if api.weights() != "rev-3=100" {
+		t.Errorf("weights = %s", api.weights())
+	}
+}
+
+func TestBrokenFirstReleaseFails(t *testing.T) {
+	d, _ := newDeployer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusGatewayTimeout) })
+	_, err := d.Deploy(context.Background(), request(), &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "no earlier release") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestProbeNetworkProblemsDoNotFailTheRelease(t *testing.T) {
+	var log bytes.Buffer
+	d, _ := newDeployer(t, ok)
+	d.Config.ProbeClient = &http.Client{Timeout: time.Second} // does not trust the test certificate
+	res, err := d.Deploy(context.Background(), request(), &log)
 	if err != nil || res.FirstResponse != 0 || !strings.Contains(log.String(), "warning: first request") {
 		t.Fatalf("res=%+v err=%v\n%s", res, err, log.String())
 	}
@@ -438,7 +468,7 @@ func TestProbeWaitsForRoutePropagation(t *testing.T) {
 	}))
 	defer server.Close()
 	d.Config.ProbeClient = server.Client()
-	if d.probe(context.Background(), server.URL, &output) == 0 || calls != 2 || strings.Contains(output.String(), "HTTP 404") {
+	if elapsed, status := d.probe(context.Background(), server.URL, &output); elapsed == 0 || status != 200 || calls != 2 || strings.Contains(output.String(), "HTTP 404") {
 		t.Fatalf("calls=%d log=%s", calls, output.String())
 	}
 }

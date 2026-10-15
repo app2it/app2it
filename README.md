@@ -4,6 +4,10 @@
 
 `appit` brings the simplicity and ergonomics of platforms like Vercel, Render, or Heroku to serverless AWS infrastructure without the operational burden of managing Kubernetes or container clusters.
 
+## Deploying an app
+
+Guides for shipping an application are in [docs/users](docs/users/README.md): the first deploy, the Node server the platform runs, databases, and environment variables. This README and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) are for working on appit itself.
+
 ---
 
 ## Key Features

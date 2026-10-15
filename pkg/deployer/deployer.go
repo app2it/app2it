@@ -224,9 +224,13 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 	}
 	res.RevisionARN = aws.ToString(rev.RevisionArn)
 
-	domain, err := d.switchTraffic(ctx, name, res.RevisionID, log)
+	domain, previous, err := d.switchTraffic(ctx, name, res.RevisionID, log)
 	if err != nil {
 		return nil, err
+	}
+	// A new endpoint already routes to its first revision: nothing to restore.
+	if sameWeights(previous, []types.RevisionWeight{{RevisionId: aws.String(res.RevisionID), Weight: aws.Int32(100)}}) {
+		previous = nil
 	}
 	res.URL = "https://" + domain
 	if d.Routes != nil {
@@ -237,8 +241,34 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 	}
 	fmt.Fprintf(log, "# %s endpoint now serves revision %s at %s\n", d.endpoint(), res.RevisionID, res.URL)
 
-	res.FirstResponse = d.probe(ctx, res.URL, log)
+	elapsed, status := d.probe(ctx, res.URL, log)
+	res.FirstResponse = elapsed
+	// 502 and 504 come from the platform, not the app: it failed to start
+	// (e.g. no listen within the import limit) or to answer. Confirm, then
+	// put the previous release back instead of leaving a broken one live.
+	for retry := 0; unhealthy(status) && retry < 2; retry++ {
+		if err := sleep(ctx, 2*time.Second); err != nil {
+			return nil, err
+		}
+		_, status = d.probe(ctx, res.URL, io.Discard)
+	}
+	if unhealthy(status) {
+		failure := fmt.Errorf("the new release answered HTTP %d: it did not start or respond in time (listen on process.env.PORT while the entry file is imported, within about 9 seconds)", status)
+		if len(previous) == 0 {
+			return nil, fmt.Errorf("%w; there is no earlier release to restore", failure)
+		}
+		fmt.Fprintf(log, "# rolling back: restoring the previous release\n")
+		if _, _, err := d.setWeights(ctx, name, previous, log); err != nil {
+			return nil, fmt.Errorf("%w; restoring the previous release also failed: %v", failure, err)
+		}
+		return nil, fmt.Errorf("%w; the previous release is serving again", failure)
+	}
 	return res, nil
+}
+
+// unhealthy reports whether a probe status means the release itself failed.
+func unhealthy(status int) bool {
+	return status == http.StatusBadGateway || status == http.StatusGatewayTimeout
 }
 
 func (d *Deployer) revisionConfig(req Request) *lambdaweb.CreateWebFunctionRevisionInput {
@@ -318,10 +348,17 @@ func revisionErrors(rev *lambdaweb.GetWebFunctionRevisionOutput) string {
 	return strings.Join(parts, "; ")
 }
 
-// switchTraffic points the endpoint entirely at revisionID, creating the
-// endpoint if it is missing, and returns its domain once the update lands.
-func (d *Deployer) switchTraffic(ctx context.Context, name, revisionID string, log io.Writer) (string, error) {
-	weights := []types.RevisionWeight{{RevisionId: aws.String(revisionID), Weight: aws.Int32(100)}}
+// switchTraffic points the endpoint at revisionID alone, creating the
+// endpoint if it is missing, and returns its domain once the update lands
+// and the weights it replaced (nil for a new endpoint).
+func (d *Deployer) switchTraffic(ctx context.Context, name, revisionID string, log io.Writer) (string, []types.RevisionWeight, error) {
+	return d.setWeights(ctx, name, []types.RevisionWeight{{RevisionId: aws.String(revisionID), Weight: aws.Int32(100)}}, log)
+}
+
+// setWeights replaces the endpoint's revision weights and waits until the
+// endpoint serves exactly them. It returns the domain and the replaced weights.
+func (d *Deployer) setWeights(ctx context.Context, name string, weights []types.RevisionWeight, log io.Writer) (string, []types.RevisionWeight, error) {
+	var previous []types.RevisionWeight
 	// A first revision can become Active while its endpoint is still Pending.
 	// AWS rejects updates until the endpoint is Active and idle. Wait for that
 	// independently rather than treating revision readiness as endpoint readiness.
@@ -333,16 +370,17 @@ func (d *Deployer) switchTraffic(ctx context.Context, name, revisionID string, l
 			break // the update below falls back to creating the missing endpoint
 		}
 		if err != nil {
-			return "", fmt.Errorf("get %s endpoint before switch: %w", d.endpoint(), err)
+			return "", nil, fmt.Errorf("get %s endpoint before switch: %w", d.endpoint(), err)
 		}
 		if ep.State == types.EndpointStateFailed || ep.UpdateStatus == types.EndpointUpdateStatusFailed {
-			return "", fmt.Errorf("%s endpoint failed before switch: %s %s", d.endpoint(), aws.ToString(ep.StateReason), aws.ToString(ep.UpdateStatusReason))
+			return "", nil, fmt.Errorf("%s endpoint failed before switch: %s %s", d.endpoint(), aws.ToString(ep.StateReason), aws.ToString(ep.UpdateStatusReason))
 		}
 		if ep.State == types.EndpointStateActive && ep.UpdateStatus != types.EndpointUpdateStatusInProgress {
+			previous = ep.RevisionWeights
 			break
 		}
 		if err := sleep(ctx, d.poll()); err != nil {
-			return "", fmt.Errorf("waiting for %s endpoint before switch: %w", d.endpoint(), err)
+			return "", nil, fmt.Errorf("waiting for %s endpoint before switch: %w", d.endpoint(), err)
 		}
 	}
 	_, err := d.API.UpdateWebFunctionEndpoint(ctx, &lambdaweb.UpdateWebFunctionEndpointInput{
@@ -357,7 +395,7 @@ func (d *Deployer) switchTraffic(ctx context.Context, name, revisionID string, l
 		})
 	}
 	if err != nil {
-		return "", fmt.Errorf("switch %s endpoint to revision %s: %w", d.endpoint(), revisionID, err)
+		return "", nil, fmt.Errorf("update %s endpoint weights: %w", d.endpoint(), err)
 	}
 
 	for {
@@ -365,35 +403,44 @@ func (d *Deployer) switchTraffic(ctx context.Context, name, revisionID string, l
 			FunctionName: aws.String(name), EndpointName: aws.String(d.endpoint()),
 		})
 		if err != nil {
-			return "", fmt.Errorf("get %s endpoint: %w", d.endpoint(), err)
+			return "", nil, fmt.Errorf("get %s endpoint: %w", d.endpoint(), err)
 		}
 		if ep.State == types.EndpointStateFailed || ep.UpdateStatus == types.EndpointUpdateStatusFailed {
-			return "", fmt.Errorf("%s endpoint update failed: %s %s", d.endpoint(), aws.ToString(ep.StateReason), aws.ToString(ep.UpdateStatusReason))
+			return "", nil, fmt.Errorf("%s endpoint update failed: %s %s", d.endpoint(), aws.ToString(ep.StateReason), aws.ToString(ep.UpdateStatusReason))
 		}
-		if ep.State == types.EndpointStateActive && ep.UpdateStatus != types.EndpointUpdateStatusInProgress && servesOnly(ep.RevisionWeights, revisionID) {
-			return aws.ToString(ep.DomainName), nil
+		if ep.State == types.EndpointStateActive && ep.UpdateStatus != types.EndpointUpdateStatusInProgress && sameWeights(ep.RevisionWeights, weights) {
+			return aws.ToString(ep.DomainName), previous, nil
 		}
 		if err := sleep(ctx, d.poll()); err != nil {
-			return "", fmt.Errorf("waiting for %s endpoint: %w", d.endpoint(), err)
+			return "", nil, fmt.Errorf("waiting for %s endpoint: %w", d.endpoint(), err)
 		}
 	}
 }
 
-func servesOnly(weights []types.RevisionWeight, revisionID string) bool {
-	return len(weights) == 1 && aws.ToString(weights[0].RevisionId) == revisionID && aws.ToInt32(weights[0].Weight) == 100
+func sameWeights(got, want []types.RevisionWeight) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if aws.ToString(got[i].RevisionId) != aws.ToString(want[i].RevisionId) || aws.ToInt32(got[i].Weight) != aws.ToInt32(want[i].Weight) {
+			return false
+		}
+	}
+	return true
 }
 
 // probe times the first request after traffic switches (DECISIONS.md D14).
 // The new revision has no warm environments yet, so this approximates a
-// cold start. Failures are logged, not fatal: the release has happened.
-func (d *Deployer) probe(ctx context.Context, url string, log io.Writer) time.Duration {
+// cold start. It returns the time and HTTP status (0 when no response
+// arrived; network problems are only logged, as they may be local).
+func (d *Deployer) probe(ctx context.Context, url string, log io.Writer) (time.Duration, int) {
 	client := d.Config.ProbeClient
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	deadline := time.Now().Add(60 * time.Second)
 	var elapsed time.Duration
@@ -404,7 +451,7 @@ func (d *Deployer) probe(ctx context.Context, url string, log io.Writer) time.Du
 		elapsed = time.Since(start)
 		if err != nil {
 			fmt.Fprintf(log, "# warning: first request to %s failed after %s: %v\n", url, elapsed.Round(time.Millisecond), err)
-			return 0
+			return 0, 0
 		}
 		resp.Body.Close()
 		if d.Routes == nil || resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-Appit-Route") != "missing" {
@@ -412,17 +459,17 @@ func (d *Deployer) probe(ctx context.Context, url string, log io.Writer) time.Du
 		}
 		if time.Now().After(deadline) {
 			fmt.Fprintln(log, "# warning: project route has not propagated to this edge yet")
-			return 0
+			return 0, 0
 		}
 		if err := sleep(ctx, d.poll()); err != nil {
-			return 0
+			return 0, 0
 		}
 	}
 	fmt.Fprintf(log, "# first request (cold start): HTTP %d in %s\n", resp.StatusCode, elapsed.Round(time.Millisecond))
-	if resp.StatusCode >= 500 {
+	if resp.StatusCode >= 500 && !unhealthy(resp.StatusCode) {
 		fmt.Fprintf(log, "# warning: the app answered %d; check that it listens on process.env.PORT and that %s starts it\n", resp.StatusCode, "the entry file")
 	}
-	return elapsed
+	return elapsed, resp.StatusCode
 }
 
 func isNotFound(err error) bool {

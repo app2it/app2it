@@ -1,5 +1,7 @@
 # Developing appit
 
+This file is for running and changing the appit platform. To deploy an application, start at [users/README.md](users/README.md).
+
 ## Toolchain
 
 * **Go** — the version is pinned in `mise.toml`. Run `mise install`, then use `go` directly (or prefix commands with `mise exec --`).
