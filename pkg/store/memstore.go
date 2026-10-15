@@ -574,3 +574,14 @@ func (s *MemStore) DeleteDatabaseResource(_ context.Context, projectID string) e
 func (s *MemStore) Close() error {
 	return nil
 }
+
+func (s *MemStore) ReconcileDeploymentURLs(_ context.Context, projectID, url string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, deployment := range s.deployments {
+		if deployment.ProjectID == projectID && deployment.Status == models.StatusReady && deployment.FunctionARN != "" {
+			deployment.DeployedURL = url
+		}
+	}
+	return nil
+}

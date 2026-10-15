@@ -7,6 +7,7 @@ build:
 	go build -o bin/appit ./cmd/appit
 	go build -o bin/control-plane ./cmd/control-plane
 	go build -o bin/git-server ./cmd/git-server
+	go build -o bin/host-config ./cmd/host-config
 
 test:
 	go test -v -race ./...

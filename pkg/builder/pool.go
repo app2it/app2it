@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -37,10 +39,19 @@ type Pool struct {
 	Executor  Executor
 	Artifacts ArtifactStore
 	// Releaser deploys successful builds. Nil means builds end as BUILT.
-	Releaser Releaser
+	Releaser  Releaser
+	LogOutput func(projectID, deploymentID string, fragment []byte)
 	// Databases provisions databases for projects whose appit.toml enables
 	// one. Nil means such builds fail with an explanation.
 	Databases dbprov.Manager
+	// MaxWorkspaceBytes stops a build whose workspace (source, dependencies
+	// and output) grows beyond it, so one tenant cannot fill the host's
+	// disk. Zero disables the check.
+	MaxWorkspaceBytes int64
+	// DatabaseCA, when set, is shipped as DatabaseCAPath in releases of
+	// projects with a database, with NODE_EXTRA_CA_CERTS and PGSSLROOTCERT
+	// pointing at it (dbprov.RDSCABundle on Aurora).
+	DatabaseCA []byte
 	// DeployTimeout bounds one release. Default 10m.
 	DeployTimeout time.Duration
 
@@ -60,6 +71,14 @@ type Pool struct {
 // ManifestPath is where each bundle records how it was built and how to
 // start it, for the deployer.
 const ManifestPath = ".appit/build.json"
+
+// DatabaseCAPath is where releases with a database carry the certificate
+// authorities for verifying it (Pool.DatabaseCA), under ReleaseRoot, the
+// directory Lambda Web Functions run release code from.
+const (
+	DatabaseCAPath = ".appit/database-ca.pem"
+	ReleaseRoot    = "/var/task"
+)
 
 // maxLogBytes caps the build log kept on the deployment.
 const maxLogBytes = 1 << 20
@@ -175,6 +194,9 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	defer cancel()
 
 	logBuf := &tailBuffer{max: maxLogBytes}
+	if p.LogOutput != nil {
+		logBuf.output = func(fragment []byte) { p.LogOutput(dep.ProjectID, dep.ID, fragment) }
+	}
 	started := time.Now()
 	fmt.Fprintf(logBuf, "# appit build %s for commit %s\n", dep.ID, dep.CommitSHA)
 	log.Printf("[builder] building %s (%s)", dep.ID, shortSHA(dep.CommitSHA))
@@ -218,15 +240,22 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 	deployCtx, cancel := context.WithTimeout(ctx, p.DeployTimeout)
 	defer cancel()
 	started := time.Now()
-	res, err := p.Releaser.Deploy(deployCtx, deployer.Request{
-		ProjectID:       dep.ProjectID,
-		DeploymentID:    dep.ID,
-		CommitSHA:       dep.CommitSHA,
-		ArtifactKey:     art.Key,
-		ArtifactVersion: art.Version,
-		Entry:           art.Plan.Entry,
-		Env:             art.Env,
-	}, logBuf)
+	res, err := func() (*deployer.Result, error) {
+		project, err := p.Store.GetProjectByID(deployCtx, dep.ProjectID)
+		if err != nil {
+			return nil, fmt.Errorf("load project for release: %w", err)
+		}
+		return p.Releaser.Deploy(deployCtx, deployer.Request{
+			ProjectSlug:     project.Slug,
+			ProjectID:       dep.ProjectID,
+			DeploymentID:    dep.ID,
+			CommitSHA:       dep.CommitSHA,
+			ArtifactKey:     art.Key,
+			ArtifactVersion: art.Version,
+			Entry:           art.Plan.Entry,
+			Env:             art.Env,
+		}, logBuf)
+	}()
 	if err != nil {
 		switch {
 		case errors.Is(deployCtx.Err(), context.DeadlineExceeded):
@@ -314,7 +343,24 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	for _, v := range vars {
 		env = append(env, v.Key+"="+v.Value)
 	}
-	if err := p.Executor.Run(ctx, BuildSpec{Dir: src, Steps: plan.Steps, Env: env}, logw); err != nil {
+	buildCtx, stopBuild := context.WithCancelCause(ctx)
+	watched := make(chan struct{})
+	if p.MaxWorkspaceBytes > 0 {
+		go func() {
+			defer close(watched)
+			watchWorkspace(buildCtx, src, p.MaxWorkspaceBytes, workspaceCheckInterval, stopBuild)
+		}()
+	} else {
+		close(watched)
+	}
+	err = p.Executor.Run(buildCtx, BuildSpec{Dir: src, Steps: plan.Steps, Env: env}, logw)
+	cause := context.Cause(buildCtx)
+	stopBuild(nil)
+	<-watched
+	if errors.Is(cause, errWorkspaceTooLarge) {
+		return nil, fmt.Errorf("%w (limit %d MiB)", errWorkspaceTooLarge, p.MaxWorkspaceBytes>>20)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := CheckEntry(src, plan); err != nil {
@@ -324,6 +370,32 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err := writeManifest(src, plan); err != nil {
 		return nil, err
 	}
+	// The release (not the build) gets DATABASE_URL: build containers can't
+	// reach the database's VPC in production (D19).
+	vals := make(map[string]string, len(vars)+3)
+	for _, v := range vars {
+		vals[v.Key] = v.Value
+	}
+	db, err := p.Store.GetDatabaseResourceByProject(ctx, project.ID)
+	switch {
+	case err == nil:
+		vals[dbprov.EnvKey] = db.ConnectionURL
+		fmt.Fprintf(logw, "# %s will be set for database %s\n", dbprov.EnvKey, db.DBName)
+		if len(p.DatabaseCA) > 0 {
+			if err := writeBuildFile(src, DatabaseCAPath, p.DatabaseCA); err != nil {
+				return nil, err
+			}
+			// Point common clients at it unless the project chose its own.
+			for _, k := range []string{"NODE_EXTRA_CA_CERTS", "PGSSLROOTCERT"} {
+				if _, set := vals[k]; !set {
+					vals[k] = ReleaseRoot + "/" + DatabaseCAPath
+				}
+			}
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		return nil, fmt.Errorf("load database: %w", err)
+	}
+
 	key := fmt.Sprintf("%s/%s.zip", project.ID, dep.ID)
 	fmt.Fprintf(logw, "\n# packaging and uploading %s\n", key)
 	pr, pw := io.Pipe()
@@ -333,20 +405,6 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err != nil {
 		return nil, fmt.Errorf("upload artifact: %w", err)
 	}
-	// The release (not the build) gets DATABASE_URL: build containers can't
-	// reach the database's VPC in production (D19).
-	vals := make(map[string]string, len(vars)+1)
-	for _, v := range vars {
-		vals[v.Key] = v.Value
-	}
-	db, err := p.Store.GetDatabaseResourceByProject(ctx, project.ID)
-	switch {
-	case err == nil:
-		vals[dbprov.EnvKey] = db.ConnectionURL
-		fmt.Fprintf(logw, "# %s will be set for database %s\n", dbprov.EnvKey, db.DBName)
-	case !errors.Is(err, store.ErrNotFound):
-		return nil, fmt.Errorf("load database: %w", err)
-	}
 	return &Artifact{Key: key, Version: version, Plan: plan, Env: vals}, nil
 }
 
@@ -355,11 +413,40 @@ func writeManifest(src string, plan *Plan) error {
 	if err != nil {
 		return err
 	}
-	p := filepath.Join(src, filepath.FromSlash(ManifestPath))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	return writeBuildFile(src, ManifestPath, b)
+}
+
+// writeBuildFile creates rel (slash-separated) in a finished build's
+// directory. The build controlled that directory, so whatever it left at rel
+// or its parent (a symlink to another tenant's repository, say) is replaced,
+// and os.Root keeps every operation inside src.
+func writeBuildFile(src, rel string, data []byte) error {
+	root, err := os.OpenRoot(src)
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, b, 0o644)
+	defer root.Close()
+	dir := path.Dir(rel)
+	if info, err := root.Lstat(dir); err == nil && !info.IsDir() {
+		if err := root.Remove(dir); err != nil {
+			return fmt.Errorf("replace %s: %w", dir, err)
+		}
+	}
+	if err := root.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := root.Remove(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("replace %s: %w", rel, err)
+	}
+	f, err := root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func shortSHA(sha string) string {
@@ -372,6 +459,7 @@ func shortSHA(sha string) string {
 // tailBuffer keeps the last max bytes written, so a runaway build log
 // cannot exhaust memory or bloat the deployment record.
 type tailBuffer struct {
+	output    func([]byte)
 	mu        sync.Mutex
 	max       int
 	buf       []byte
@@ -381,6 +469,9 @@ type tailBuffer struct {
 func (t *tailBuffer) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.output != nil {
+		t.output(p)
+	}
 	t.buf = append(t.buf, p...)
 	if len(t.buf) > t.max {
 		t.buf = append(t.buf[:0], t.buf[len(t.buf)-t.max:]...)
@@ -396,4 +487,47 @@ func (t *tailBuffer) String() string {
 		return "[... earlier output truncated ...]\n" + string(t.buf)
 	}
 	return string(t.buf)
+}
+
+// errWorkspaceTooLarge ends a build that exceeded Pool.MaxWorkspaceBytes.
+var errWorkspaceTooLarge = errors.New("build workspace exceeded its disk limit")
+
+// workspaceCheckInterval is how often a running build's disk use is measured.
+var workspaceCheckInterval = 5 * time.Second
+
+// watchWorkspace cancels the build with errWorkspaceTooLarge once dir holds
+// more than limit bytes, checking every interval until ctx ends.
+func watchWorkspace(ctx context.Context, dir string, limit int64, interval time.Duration, cancel context.CancelCauseFunc) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if workspaceSize(dir, limit) > limit {
+			cancel(errWorkspaceTooLarge)
+			return
+		}
+	}
+}
+
+// workspaceSize sums the sizes of everything under dir without following
+// symlinks, stopping early once it passes limit.
+func workspaceSize(dir string, limit int64) int64 {
+	var total int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // files vanish while a build runs
+		}
+		if info, err := d.Info(); err == nil {
+			total += info.Size()
+		}
+		if total > limit {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return total
 }

@@ -117,4 +117,5 @@ func TestInternalAuthorize(t *testing.T) {
 			t.Errorf("%s: status %d, want %d", tt.name, code, tt.want)
 		}
 	}
+
 }

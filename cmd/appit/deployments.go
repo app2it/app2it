@@ -2,21 +2,21 @@ package main
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/appit-platform/appit/pkg/client"
+	"github.com/appit-platform/appit/pkg/logger"
 	"github.com/appit-platform/appit/pkg/models"
 )
-
-// projectFlag registers --project, defaulting to $APPIT_PROJECT.
-func projectFlag(fs *flag.FlagSet) *string {
-	return fs.String("project", os.Getenv("APPIT_PROJECT"), "project slug (default: from the `appit` git remote)")
-}
 
 // resolveProject returns the flag value, or the slug from the `appit` remote.
 func resolveProject(flagValue string) (string, error) {
@@ -41,14 +41,21 @@ func loggedIn() (*client.Client, error) {
 	return api, nil
 }
 
-// runDeployments implements `appit deployments [--project <slug>]`.
-func runDeployments(args []string) error {
-	fs := flag.NewFlagSet("deployments", flag.ContinueOnError)
-	project := projectFlag(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
+func newDeploymentsCmd() *cobra.Command {
+	var project string
+	cmd := &cobra.Command{
+		Use:   "deployments",
+		Short: "List recent deployments and their status",
+		Args:  cobra.NoArgs,
+		RunE:  func(*cobra.Command, []string) error { return runDeployments(project) },
 	}
-	slug, err := resolveProject(*project)
+	addProjectFlag(cmd, &project)
+	return cmd
+}
+
+// runDeployments implements `appit deployments [--project <slug>]`.
+func runDeployments(project string) error {
+	slug, err := resolveProject(project)
 	if err != nil {
 		return err
 	}
@@ -77,40 +84,79 @@ func runDeployments(args []string) error {
 	return nil
 }
 
-// runLogs implements `appit logs <deployment-id> [--project <slug>]`, which
-// prints a deployment's saved build log.
-func runLogs(args []string) error {
-	fs := flag.NewFlagSet("logs", flag.ContinueOnError)
-	project := projectFlag(fs)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: appit logs [--project <slug>] <deployment-id>")
-		fmt.Fprintln(fs.Output(), "\nPrints the build log of a deployment. Find IDs with `appit deployments`.")
+func newLogsCmd() *cobra.Command {
+	var project, source string
+	var follow bool
+	cmd := &cobra.Command{
+		Use:   "logs [deployment-id]",
+		Short: "Show build logs; follow live output with logs -f [deployment-id]",
+		Long: `Prints a deployment's build log, or its runtime log with --source runtime.
+Find IDs with "appit deployments". With -f, follows live output of the given
+deployment (default: the latest); press Ctrl-C to stop.`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id := ""
+			if len(args) == 1 {
+				id = args[0]
+			}
+			if id == "" && !follow {
+				return fmt.Errorf("a deployment ID is required (or use -f for the latest)")
+			}
+			return runLogs(project, id, source, follow)
+		},
 	}
-	// Accept flags before or after the ID.
-	var id string
-	for len(args) > 0 {
-		if err := fs.Parse(args); err != nil {
-			return err
+	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "follow live deployment logs")
+	cmd.Flags().StringVar(&source, "source", "", "log source: build, runtime, or all (default: build, or runtime with -f)")
+	addProjectFlag(cmd, &project)
+	return cmd
+}
+
+// runLogs prints a deployment's saved logs, or follows them live.
+func runLogs(project, id, sourceFlag string, followFlag bool) error {
+	follow, source := &followFlag, &sourceFlag
+	if *source == "" {
+		if *follow {
+			*source = "runtime"
+		} else {
+			*source = "build"
 		}
-		if fs.NArg() == 0 {
-			break
-		}
-		if id != "" {
-			fs.Usage()
-			return fmt.Errorf("expected one deployment ID")
-		}
-		id, args = fs.Arg(0), fs.Args()[1:]
 	}
-	if id == "" {
-		fs.Usage()
-		return fmt.Errorf("a deployment ID is required")
+	if *source != "build" && *source != "runtime" && *source != "all" {
+		return fmt.Errorf("source must be build, runtime, or all")
 	}
-	slug, err := resolveProject(*project)
+	slug, err := resolveProject(project)
 	if err != nil {
 		return err
 	}
 	api, err := loggedIn()
 	if err != nil {
+		return err
+	}
+	if *follow {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if id == "" {
+			lookupCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			deps, err := api.ListDeployments(lookupCtx, slug)
+			cancel()
+			if err != nil {
+				return err
+			}
+			if len(deps) == 0 {
+				return fmt.Errorf("no deployments for %s", slug)
+			}
+			id = deps[0].ID
+		}
+		err := api.FollowLogs(ctx, slug, id, func(event logger.Event) error {
+			if *source != "all" && event.Source != *source {
+				return nil
+			}
+			_, err := fmt.Fprint(os.Stdout, event.Message)
+			return err
+		}, func() { fmt.Fprintln(os.Stderr, "Earlier live output is unavailable; showing retained logs") })
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -128,6 +174,32 @@ func runLogs(args []string) error {
 		fmt.Printf("Error: %s\n", d.ErrorMessage)
 	}
 	fmt.Println()
+	if *source == "runtime" || *source == "all" {
+		token := ""
+		seen := map[string]bool{}
+		for {
+			page, err := api.RuntimeHistory(ctx, slug, id, token)
+			if err != nil {
+				return err
+			}
+			for _, event := range page.Events {
+				if _, err := fmt.Fprint(os.Stdout, event.Message); err != nil {
+					return err
+				}
+			}
+			if page.NextToken == "" {
+				break
+			}
+			if seen[page.NextToken] {
+				return fmt.Errorf("runtime history pagination did not advance")
+			}
+			seen[page.NextToken] = true
+			token = page.NextToken
+		}
+		if *source == "runtime" {
+			return nil
+		}
+	}
 	if d.BuildLog == "" {
 		fmt.Println("(no build output yet)")
 		return nil

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"net/url"
 	"os"
@@ -11,26 +10,38 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/appit-platform/appit/pkg/client"
 	"github.com/appit-platform/appit/pkg/models"
 )
 
-// runInit implements `appit init [--name <name>] [--slug <slug>] [--force]`.
-func runInit(args []string) error {
-	fs := flag.NewFlagSet("init", flag.ContinueOnError)
-	name := fs.String("name", "", "project name (default: current directory name)")
-	slug := fs.String("slug", "", "project slug, used in URLs (default: derived from the name)")
-	force := fs.Bool("force", false, "replace an existing `appit` git remote that points elsewhere")
-	if err := fs.Parse(args); err != nil {
-		return err
+func newInitCmd() *cobra.Command {
+	var name, slug string
+	var force bool
+	cmd := &cobra.Command{
+		Use:   "init",
+		Short: "Create a project for this git repository and add the \"appit\" git remote",
+		Long: `Creates a project for the git repository in the current directory, adds an
+"appit" git remote, and configures git to authenticate with your appit token.`,
+		Args: cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error { return runInit(&name, &slug, force) },
 	}
+	cmd.Flags().StringVar(&name, "name", "", "project name (default: current directory name)")
+	cmd.Flags().StringVar(&slug, "slug", "", "project slug, used in URLs (default: derived from the name)")
+	cmd.Flags().BoolVar(&force, "force", false, "replace an existing \"appit\" git remote that points elsewhere")
+	return cmd
+}
+
+// runInit implements `appit init [--name <name>] [--slug <slug>] [--force]`.
+func runInit(name, slug *string, force bool) error {
 
 	if out, err := exec.Command("git", "rev-parse", "--git-dir").CombinedOutput(); err != nil {
 		return fmt.Errorf("not inside a git repository (run `git init` first): %s", strings.TrimSpace(string(out)))
 	}
 	// Check the remote before creating anything, so a refused init leaves no project behind.
 	existing := gitOutput("remote", "get-url", "appit")
-	if existing != "" && !*force {
+	if existing != "" && !force {
 		return fmt.Errorf("an `appit` remote already exists (%s); use --force to replace it", existing)
 	}
 

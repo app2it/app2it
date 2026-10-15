@@ -43,6 +43,8 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("POST /api/projects/{slug}/deployments", h.createDeployment)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments", h.listDeployments)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments/{id}", h.getDeployment)
+	mux.HandleFunc("GET /api/projects/{slug}/deployments/{id}/logs", h.streamLogs)
+	mux.HandleFunc("GET /api/projects/{slug}/deployments/{id}/logs/history", h.logHistory)
 	mux.HandleFunc("GET /api/projects/{slug}/env", h.listEnv)
 	mux.HandleFunc("POST /api/projects/{slug}/env", h.setEnv)
 	mux.HandleFunc("DELETE /api/projects/{slug}/env/{key}", h.deleteEnv)

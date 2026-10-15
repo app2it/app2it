@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,6 +35,9 @@ func TestValidateStoreDriver(t *testing.T) {
 		{"lambdaweb concurrency too high", with(prod(), func(c *Config) { c.LambdaMaxConcurrency = 129 }), true},
 		{"unknown deployer", with(dev(), func(c *Config) { c.Deployer = "ecs" }), true},
 		{"production without KMS", with(prod(), func(c *Config) { c.SecretsKMSKeyID = "" }), true},
+		{"production without internal token", with(prod(), func(c *Config) { c.InternalAPIToken = "" }), true},
+		{"production with short internal token", with(prod(), func(c *Config) { c.InternalAPIToken = "short" }), true},
+		{"production with shared build cache", with(prod(), func(c *Config) { c.BuildCacheDir = "/var/cache/appit" }), true},
 		{"tenant db admin url in dev", with(dev(), func(c *Config) { c.TenantDBAdminURL = "postgres://x" }), false},
 		{"tenant db admin url in production", with(prod(), func(c *Config) { c.TenantDBAdminURL = "postgres://x" }), true},
 		{"aurora secret in production", with(prod(), func(c *Config) { c.AuroraMasterSecretARN, c.TenantDBHost = "arn:secret", "cluster.example" }), false},
@@ -64,6 +68,7 @@ func prod() Config {
 		c.AppEnv, c.StoreDriver, c.DatabaseURL, c.ArtifactStore = "production", "postgres", "postgres://x", "s3"
 		c.Deployer, c.AWSExecutionRoleARN, c.LambdaTimeoutSeconds, c.LambdaMaxConcurrency = "lambdaweb", "arn:aws:iam::1:role/r", 30, 64
 		c.SecretsKMSKeyID = "alias/appit-secrets"
+		c.InternalAPIToken = strings.Repeat("t", 32)
 	})
 }
 
@@ -76,5 +81,24 @@ func TestLoadDefaultsToMemoryStore(t *testing.T) {
 	t.Setenv("STORE_DRIVER", "")
 	if got := Load().StoreDriver; got != "memory" {
 		t.Errorf("StoreDriver = %q, want memory", got)
+	}
+}
+
+func TestBuildMaxWorkspaceBytes(t *testing.T) {
+	for in, want := range map[string]int64{"10G": 10 << 30, "512m": 512 << 20, "1024": 1024, "0": 0, " 2T ": 2 << 40, "": 10 << 30} {
+		c := Config{BuildMaxWorkspace: in}
+		if got, err := c.BuildMaxWorkspaceBytes(); err != nil || got != want {
+			t.Errorf("%q = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"lots", "-1G", "1.5G", "99999999999T"} {
+		c := Config{BuildMaxWorkspace: in}
+		if _, err := c.BuildMaxWorkspaceBytes(); err == nil {
+			t.Errorf("%q accepted", in)
+		}
+	}
+	bad := with(dev(), func(c *Config) { c.BuildMaxWorkspace = "lots" })
+	if err := bad.Validate(); err == nil {
+		t.Error("Validate accepted an invalid BUILD_MAX_WORKSPACE")
 	}
 }

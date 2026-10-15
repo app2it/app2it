@@ -369,3 +369,90 @@ func TestFunctionName(t *testing.T) {
 		t.Fatalf("FunctionName = %q", got)
 	}
 }
+
+type testRoutes struct {
+	url          string
+	err          error
+	slug, origin string
+}
+
+func (r *testRoutes) Publish(_ context.Context, slug, arn, name, endpoint, origin string) (string, error) {
+	r.slug, r.origin = slug, origin
+	if arn == "" || name != "appit-prj-abc" || endpoint != "production" {
+		return "", errors.New("incorrect route identity")
+	}
+	return r.url, r.err
+}
+func TestDeploymentPublishesProtectedRoute(t *testing.T) {
+	d, api := newDeployer(t, ok)
+	routes := &testRoutes{url: "https://example.apps.example.com"}
+	d.Routes = routes
+	req := request()
+	req.ProjectSlug = "example"
+	var output bytes.Buffer
+	res, err := d.Deploy(context.Background(), req, &output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if api.createdFunction.EndpointConfig.AuthType != types.AuthTypeIamAuth {
+		t.Fatal("origin created without IAM protection")
+	}
+	if res.URL != routes.url || routes.slug != req.ProjectSlug || routes.origin != api.domain {
+		t.Fatalf("route = %+v, result = %+v", routes, res)
+	}
+	routes.err = errors.New("route publishing failed")
+	if _, err := d.Deploy(context.Background(), req, &output); err == nil || !strings.Contains(err.Error(), "route publishing failed") {
+		t.Fatalf("routing failure = %v", err)
+	}
+}
+
+type failingLogSubscriptions struct{}
+
+func (failingLogSubscriptions) Configure(context.Context, string) error {
+	return errors.New("subscription rejected")
+}
+func TestSubscriptionFailurePreventsRelease(t *testing.T) {
+	d, api := newDeployer(t, ok)
+	d.Logs = failingLogSubscriptions{}
+	var output bytes.Buffer
+	if _, err := d.Deploy(context.Background(), request(), &output); err == nil || api.createdFunction != nil {
+		t.Fatal("release proceeded without runtime subscription")
+	}
+}
+
+func TestProbeWaitsForRoutePropagation(t *testing.T) {
+	calls := 0
+	d, _ := newDeployer(t, ok)
+	d.Routes = &testRoutes{}
+	var output bytes.Buffer
+	// The configured probe client points at an httptest server through its URL
+	// supplied by the fake API's endpoint.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("X-Appit-Route", "missing")
+			w.WriteHeader(404)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer server.Close()
+	d.Config.ProbeClient = server.Client()
+	if d.probe(context.Background(), server.URL, &output) == 0 || calls != 2 || strings.Contains(output.String(), "HTTP 404") {
+		t.Fatalf("calls=%d log=%s", calls, output.String())
+	}
+}
+
+func TestProjectIDFromFunctionName(t *testing.T) {
+	for _, id := range []string{"prj_1f2e3d4c5b6a7980", "prj_1"} {
+		got, ok := ProjectIDFromFunctionName(FunctionName(id))
+		if !ok || got != id {
+			t.Errorf("round trip %q = %q, %v", id, got, ok)
+		}
+	}
+	for _, name := range []string{"appit-", "appit-prj", "other-prj-1", "appit--1", "appit-prj-"} {
+		if id, ok := ProjectIDFromFunctionName(name); ok {
+			t.Errorf("%q parsed as %q", name, id)
+		}
+	}
+}

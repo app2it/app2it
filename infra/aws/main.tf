@@ -159,6 +159,33 @@ resource "aws_iam_role_policy_attachment" "execution_logs" {
 
 data "aws_iam_policy_document" "operator" {
   statement {
+    sid       = "EncryptPlatformSecrets"
+    actions   = ["kms:Encrypt", "kms:Decrypt"]
+    resources = [aws_kms_key.secrets.arn]
+  }
+
+  dynamic "statement" {
+    for_each = var.enable_databases ? [1] : []
+    content {
+      sid       = "ReadAuroraMasterCredentials"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [aws_rds_cluster.database[0].master_user_secret[0].secret_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.enable_databases ? [1] : []
+    content {
+      sid     = "PassDatabaseConnector"
+      actions = ["lambda:PassNetworkConnector"]
+      resources = [
+        join(":", slice(split(":", aws_cloudformation_stack.connector[0].outputs["VersionArn"]), 0, 7)),
+        "${join(":", slice(split(":", aws_cloudformation_stack.connector[0].outputs["VersionArn"]), 0, 7))}:*",
+      ]
+    }
+  }
+
+  statement {
     sid = "ManageWebFunctions"
     # Web Functions use the lambda IAM namespace. The wildcard covers the
     # lambdaweb API; the full policy passed AWS Access Analyzer validation.
@@ -175,6 +202,15 @@ data "aws_iam_policy_document" "operator" {
     resources = ["*"]
   }
 
+  dynamic "statement" {
+    for_each = var.enable_routing ? [1] : []
+    content {
+      sid       = "PublishProjectRoutes"
+      actions   = ["cloudfront-keyvaluestore:DescribeKeyValueStore", "cloudfront-keyvaluestore:GetKey", "cloudfront-keyvaluestore:ListKeys", "cloudfront-keyvaluestore:PutKey", "cloudfront-keyvaluestore:DeleteKey"]
+      resources = [aws_cloudfront_key_value_store.routes[0].arn]
+    }
+  }
+
   statement {
     sid       = "PassExecutionRole"
     actions   = ["iam:PassRole"]
@@ -183,6 +219,21 @@ data "aws_iam_policy_document" "operator" {
       test     = "StringEquals"
       variable = "iam:PassedToService"
       values   = ["lambda.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "ReadApplicationLogs"
+    actions   = ["logs:FilterLogEvents"]
+    resources = ["arn:aws:logs:${var.region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/web/appit-*:*"]
+  }
+
+  dynamic "statement" {
+    for_each = var.enable_log_forwarder ? [1] : []
+    content {
+      sid       = "RegisterRuntimeLogSubscriptions"
+      actions   = ["logs:CreateLogGroup", "logs:PutSubscriptionFilter"]
+      resources = ["arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/appit-*:*"]
     }
   }
 

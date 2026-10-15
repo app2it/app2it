@@ -21,6 +21,8 @@ import (
 	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/appit-platform/appit/pkg/logger"
+	"github.com/appit-platform/appit/pkg/router"
 	"github.com/appit-platform/appit/pkg/secrets"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -32,6 +34,13 @@ func main() {
 
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("[appit-control-plane] Invalid configuration: %v", err)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "init-metadata" {
+		if err := initMetadata(cfg); err != nil {
+			log.Fatalf("[appit-control-plane] Initialize metadata database: %v", err)
+		}
+		log.Printf("[appit-control-plane] Metadata database initialized and migrated")
+		return
 	}
 
 	// Initialize State Store
@@ -109,7 +118,12 @@ func main() {
 		log.Printf("[appit-control-plane] WARNING: builds run unsandboxed on this machine (BUILD_EXECUTOR=local); do not build untrusted code, and native modules will not match Lambda")
 	}
 	gitServer := &gitengine.Client{BaseURL: cfg.GitServerURL, Token: cfg.InternalAPIToken}
+	logs := logger.NewBroker(256, 1<<20, 128)
+	defer logs.Close()
 	pool := &builder.Pool{
+		LogOutput: func(projectID, deploymentID string, fragment []byte) {
+			logs.Publish(projectID+"/"+deploymentID, "build", string(fragment))
+		},
 		Store:       st,
 		Source:      gitServer,
 		Executor:    executor,
@@ -118,7 +132,11 @@ func main() {
 		Timeout:     cfg.BuildTimeout,
 		WorkDir:     cfg.BuildWorkDir,
 	}
-	log.Printf("[appit-control-plane] Builder: %d worker(s), %s timeout, %s artifacts", cfg.BuildConcurrency, cfg.BuildTimeout, cfg.ArtifactStore)
+	pool.MaxWorkspaceBytes, _ = cfg.BuildMaxWorkspaceBytes() // checked by Validate
+	log.Printf("[appit-control-plane] Builder: %d worker(s), %s timeout, %s artifacts, %s workspace cap", cfg.BuildConcurrency, cfg.BuildTimeout, cfg.ArtifactStore, cfg.BuildMaxWorkspace)
+	routeRunCtx, stopRouting := context.WithCancel(context.Background())
+	defer stopRouting()
+	var routeRunDone chan struct{}
 	if cfg.Deployer == "lambdaweb" {
 		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
 			Bucket:              cfg.AWSArtifactBucket,
@@ -130,6 +148,27 @@ func main() {
 		if err != nil {
 			log.Fatalf("[appit-control-plane] Deployer: %v", err)
 		}
+		if cfg.CloudFrontDistributionARN != "" {
+			routeCtx, cancelRoutes := context.WithTimeout(context.Background(), 5*time.Minute)
+			routes, routeErr := router.New(routeCtx, cfg.AWSRegion, cfg.CloudFrontKeyValueStoreARN, cfg.CloudFrontDistributionARN, cfg.CloudFrontWildcardDomain)
+			if routeErr == nil {
+				routeErr = routes.Backfill(routeCtx, st)
+			}
+			cancelRoutes()
+			if routeErr != nil {
+				log.Fatalf("[appit-control-plane] Routing: %v", routeErr)
+			}
+			d.Routes = routes
+			routeRunDone = make(chan struct{})
+			go func() { defer close(routeRunDone); routes.Run(routeRunCtx, st, 30*time.Second) }()
+		}
+		if cfg.LogForwarderARN != "" {
+			subscriptions, err := logger.NewSubscriptions(context.Background(), cfg.AWSRegion, cfg.LogForwarderARN)
+			if err != nil {
+				log.Fatalf("[appit-control-plane] Log subscriptions: %v", err)
+			}
+			d.Logs = subscriptions
+		}
 		pool.Releaser = d
 		pool.DeployTimeout = cfg.DeployTimeout
 		log.Printf("[appit-control-plane] Deploying to Lambda Web Functions in %s (bucket %s)", cfg.AWSRegion, cfg.AWSArtifactBucket)
@@ -139,13 +178,24 @@ func main() {
 	} else {
 		log.Printf("[appit-control-plane] No deployer configured (DEPLOYER=none): successful builds end as BUILT")
 	}
-	apiOpts := []api.Option{api.WithOnQueued(pool.Notify)}
+	apiOpts := []api.Option{api.WithOnQueued(pool.Notify), api.WithLogs(logs)}
+	if cfg.Deployer == "lambdaweb" {
+		history, err := logger.NewHistory(context.Background(), cfg.AWSRegion, cfg.LogOwnerAccount)
+		if err != nil {
+			log.Fatalf("[appit-control-plane] Log history: %v", err)
+		}
+		apiOpts = append(apiOpts, api.WithLogHistory(history))
+	}
 	if cfg.TenantDBEnabled() {
 		prov, err := newProvisioner(cfg)
 		if err != nil {
 			log.Fatalf("[appit-control-plane] Tenant databases: %v", err)
 		}
 		pool.Databases = prov
+		if cfg.AuroraMasterSecretARN != "" {
+			// Let tenant clients verify Aurora's certificate (D22).
+			pool.DatabaseCA = dbprov.RDSCABundle
+		}
 		apiOpts = append(apiOpts, api.WithDatabases(prov))
 		log.Printf("[appit-control-plane] Tenant databases on %s:%d (sslmode=%s, %d connections per project)", prov.Host, prov.Port, prov.SSLMode, prov.ConnectionLimit)
 	} else {
@@ -166,6 +216,7 @@ func main() {
 	if cfg.InternalAPIToken == "" {
 		log.Printf("[appit-control-plane] WARNING: APPIT_INTERNAL_TOKEN is not set; /internal/ endpoints are unauthenticated")
 	}
+	mux.Handle("POST /internal/logs", api.NewLogIngestionHandler(st, logs, cfg.LogIngestToken, cfg.LogOwnerAccount, cfg.AWSRegion))
 	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken, apiOpts...))
 	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, apiOpts...))
 
@@ -187,8 +238,17 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
+	stopRouting()
+	if routeRunDone != nil {
+		select {
+		case <-routeRunDone:
+		case <-time.After(5 * time.Second):
+			log.Printf("[router] shutdown timed out")
+		}
+	}
 
 	log.Println("[appit-control-plane] Shutting down gracefully...")
+	logs.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
@@ -201,6 +261,33 @@ func main() {
 	case <-time.After(15 * time.Second):
 		log.Printf("[appit-control-plane] Builder did not stop in time")
 	}
+}
+
+// initMetadata gives the metadata database in DATABASE_URL to its own
+// least-privilege role using the cluster admin credentials, then applies
+// migrations as that role. The host installer runs it before the daemon.
+func initMetadata(cfg *config.Config) error {
+	if cfg.StoreDriver != "postgres" {
+		return fmt.Errorf("init-metadata requires STORE_DRIVER=postgres")
+	}
+	if cfg.TenantDBAdminURL == "" && cfg.AuroraMasterSecretARN == "" {
+		return fmt.Errorf("init-metadata requires TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN")
+	}
+	prov, err := newProvisioner(cfg)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := dbprov.EnsureMetadata(ctx, prov.Admin, cfg.DatabaseURL, 0); err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, cfg.StoreDriver, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("open store as metadata role: %w", err)
+	}
+	st.Close()
+	return nil
 }
 
 // newProvisioner builds the tenant database provisioner from configuration:

@@ -173,6 +173,52 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 	if !strings.Contains(out, "Deployment "+deps[0].ID) || !strings.Contains(out, "QUEUED") || !strings.Contains(out, "no build output yet") {
 		t.Fatalf("unexpected logs output:\n%s", out)
 	}
+	// Tokens can be created, listed and revoked from the CLI; a revoked
+	// token stops working at once.
+	// The notice goes to stderr (merged here); the token is the last line.
+	created := strings.Split(strings.TrimSpace(alice.run(repo, "appit", "tokens", "create", "ci")), "\n")
+	ciToken := created[len(created)-1]
+	if !strings.HasPrefix(ciToken, "appit_") {
+		t.Fatalf("tokens create printed %q", ciToken)
+	}
+	out = alice.run(repo, "appit", "tokens", "list")
+	if !strings.Contains(out, "ci") || !strings.Contains(out, "(this machine)") {
+		t.Fatalf("tokens list:\n%s", out)
+	}
+	var ciID string
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Fields(line); len(f) > 1 && f[1] == "ci" {
+			ciID = f[0]
+		}
+	}
+	if out := alice.run(repo, "appit", "tokens", "revoke", ciID); !strings.Contains(out, "Revoked token "+ciID) {
+		t.Fatalf("tokens revoke:\n%s", out)
+	}
+	if out, err := alice.try(repo, "appit", "login", "--token", ciToken); err == nil || !strings.Contains(out, "token rejected") {
+		t.Fatalf("revoked token still accepted, err=%v:\n%s", err, out)
+	}
+
+	// With auto-deploy off, a push stores code without deploying.
+	if out := alice.run(repo, "appit", "auto-deploy", "off"); !strings.Contains(out, "Auto-deploy is off for my-app") {
+		t.Fatalf("auto-deploy off:\n%s", out)
+	}
+	if out := alice.run(repo, "appit", "auto-deploy"); !strings.Contains(out, "is off") {
+		t.Fatalf("auto-deploy status:\n%s", out)
+	}
+	alice.run(repo, "git", "commit", "-q", "--allow-empty", "-m", "stored only")
+	if out := alice.run(repo, "git", "push", "appit", "main"); !strings.Contains(out, "auto-deploy is off") {
+		t.Fatalf("push with auto-deploy off:\n%s", out)
+	}
+	if deps, _ := st.ListDeploymentsByProject(ctx, project.ID); len(deps) != 2 {
+		t.Fatalf("push with auto-deploy off queued a deployment: %d", len(deps))
+	}
+	if out := alice.run(repo, "appit", "auto-deploy", "on"); !strings.Contains(out, "Auto-deploy is on") {
+		t.Fatalf("auto-deploy on:\n%s", out)
+	}
+	if out, err := alice.try(repo, "appit", "auto-deploy", "maybe"); err == nil || !strings.Contains(out, "expected on or off") {
+		t.Fatalf("invalid auto-deploy value accepted:\n%s", out)
+	}
+
 	if out, err := alice.try(repo, "appit", "logs", "dep_missing"); err == nil || !strings.Contains(out, "not found") {
 		t.Fatalf("logs for an unknown deployment should fail, err=%v:\n%s", err, out)
 	}

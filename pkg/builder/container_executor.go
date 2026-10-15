@@ -76,7 +76,8 @@ func (e *ContainerExecutor) runStep(ctx context.Context, spec BuildSpec, step St
 	if !container.IsApple(e.Runtime) {
 		// Docker-style runtimes write bind-mounted files as the container
 		// user; run as the host user so the build dir stays deletable.
-		args = append(args, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()))
+		args = append(args, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
+			"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "512")
 	}
 	// Project variables first so the build's own settings win.
 	env := append([]string{}, spec.Env...)

@@ -44,3 +44,54 @@ variable "operator_user_names" {
   type        = list(string)
   default     = []
 }
+
+variable "enable_databases" {
+  type        = bool
+  default     = false
+  description = "Provision the shared private Aurora cluster and Lambda network connector."
+}
+variable "database_vpc_cidr" {
+  type    = string
+  default = "10.42.0.0/16"
+}
+variable "database_engine_version" {
+  type    = string
+  default = "18.6"
+}
+variable "database_min_capacity" {
+  type    = number
+  default = 0.5
+  validation {
+    condition     = var.database_min_capacity >= 0.5 && var.database_min_capacity <= var.database_max_capacity
+    error_message = "Capacity must be at least 0.5 ACU and no larger than the maximum."
+  }
+}
+variable "database_max_capacity" {
+  type    = number
+  default = 16
+}
+variable "database_deletion_protection" {
+  type    = bool
+  default = true
+}
+variable "enable_database_nat" {
+  type        = bool
+  default     = true
+  description = "Allow VPC-connected apps to call public services through one NAT gateway."
+}
+
+variable "enable_routing" {
+  type        = bool
+  default     = false
+  description = "Provision the wildcard CloudFront distribution and platform DNS."
+}
+variable "app_domain" {
+  type        = string
+  default     = "appit.dev"
+  description = "One platform domain for all projects; no per-project custom domains."
+}
+variable "app_hosted_zone_id" {
+  type        = string
+  default     = ""
+  description = "Route 53 public hosted zone for app_domain, delegated by its registrar."
+}

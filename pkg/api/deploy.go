@@ -8,6 +8,7 @@ import (
 
 	"github.com/appit-platform/appit/internal/ids"
 	"github.com/appit-platform/appit/pkg/dbprov"
+	"github.com/appit-platform/appit/pkg/logger"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -26,7 +27,13 @@ type CommitResolver interface {
 // Option configures the API handlers.
 type Option func(*options)
 
+func WithLogs(b *logger.Broker) Option { return func(o *options) { o.logs = b } }
+
+func WithLogHistory(h *logger.History) Option { return func(o *options) { o.history = h } }
+
 type options struct {
+	history   *logger.History
+	logs      *logger.Broker
 	onQueued  func()
 	databases dbprov.Manager
 }

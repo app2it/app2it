@@ -11,13 +11,20 @@ import (
 
 // Config holds all runtime configurations for the appit platform.
 type Config struct {
+	LogForwarderARN string
+	LogIngestToken  string
+	LogOwnerAccount string
 	// Control Plane HTTP server settings
 	HTTPPort int
 	AppEnv   string // "development", "test", "production"
 
 	// Git Server settings
-	GitHTTPPort     int
-	GitReposRoot    string
+	GitHTTPPort  int
+	GitReposRoot string
+	// Repository backups (git server): S3 bucket in production, or a local
+	// directory in development. Empty disables backups.
+	GitBackupBucket string
+	GitBackupDir    string
 	ControlPlaneURL string // Where the git server sends push events
 	GitServerURL    string // Where the control plane resolves commits
 	GitPublicURL    string // Git server origin developers push to, used in remote URLs
@@ -45,10 +52,13 @@ type Config struct {
 	BuildImage       string // container executor image
 	BuildCPUs        string
 	BuildMemory      string
-	BuildWorkDir     string // temporary build directories; empty = OS temp dir
-	BuildCacheDir    string // npm cache shared by builds; empty = no shared cache
-	ArtifactStore    string // "local" or "s3"
-	ArtifactDir      string // where the local artifact store writes bundles
+	// BuildMaxWorkspace caps a build's disk use (source, dependencies and
+	// output), e.g. "10G". "0" disables the cap.
+	BuildMaxWorkspace string
+	BuildWorkDir      string // temporary build directories; empty = OS temp dir
+	BuildCacheDir     string // npm cache shared by builds; empty = no shared cache
+	ArtifactStore     string // "local" or "s3"
+	ArtifactDir       string // where the local artifact store writes bundles
 
 	// Deployer (Phase 4)
 	Deployer             string // "none" or "lambdaweb"
@@ -59,14 +69,16 @@ type Config struct {
 	LambdaMaxConcurrency int
 
 	// AWS Infrastructure
-	AWSRegion                string
-	AWSEndpointURL           string // Optional: for Floci / LocalStack testing
-	AWSArtifactBucket        string
-	AWSExecutionRoleARN      string
-	AWSAppSubnetIDs          []string
-	AWSLambdaSecurityGroupID string
-	CloudFrontDistributionID string
-	CloudFrontWildcardDomain string
+	AWSRegion                  string
+	AWSEndpointURL             string // Optional: for Floci / LocalStack testing
+	AWSArtifactBucket          string
+	AWSExecutionRoleARN        string
+	AWSAppSubnetIDs            []string
+	AWSLambdaSecurityGroupID   string
+	CloudFrontDistributionARN  string
+	CloudFrontKeyValueStoreARN string
+	CloudFrontDistributionID   string
+	CloudFrontWildcardDomain   string
 
 	// Tenant databases on the shared Aurora cluster (D17, D19). Configure
 	// TenantDBAdminURL (development) or AuroraMasterSecretARN (production).
@@ -81,56 +93,89 @@ type Config struct {
 // Load loads configuration from environment variables with fallback defaults.
 func Load() *Config {
 	return &Config{
-		HTTPPort:                 getEnvInt("HTTP_PORT", 4000),
-		AppEnv:                   getEnv("APP_ENV", "development"),
-		GitHTTPPort:              getEnvInt("GIT_HTTP_PORT", 8080),
-		GitReposRoot:             getEnv("GIT_REPOS_ROOT", "./data/repos"),
-		ControlPlaneURL:          getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
-		GitPublicURL:             getEnv("GIT_PUBLIC_URL", "http://localhost:8080"),
-		GitServerURL:             getEnv("GIT_SERVER_URL", "http://localhost:8080"),
-		SecretsKMSKeyID:          getEnv("SECRETS_KMS_KEY_ID", ""),
-		SecretsKey:               getEnv("SECRETS_KEY", ""),
-		SecretsKeyFile:           getEnv("SECRETS_KEY_FILE", "./data/secrets.key"),
-		BootstrapAdminEmail:      getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
-		BootstrapAdminToken:      getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),
-		InternalAPIToken:         getEnv("APPIT_INTERNAL_TOKEN", ""),
-		StoreDriver:              getEnv("STORE_DRIVER", "memory"),
-		DatabaseURL:              getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
-		BuildConcurrency:         getEnvInt("BUILD_CONCURRENCY", 2),
-		BuildTimeout:             getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
-		BuildExecutor:            getEnv("BUILD_EXECUTOR", "container"),
-		BuildImage:               getEnv("BUILD_IMAGE", "public.ecr.aws/lambda/nodejs:24"),
-		BuildCPUs:                getEnv("BUILD_CPUS", "2"),
-		BuildMemory:              getEnv("BUILD_MEMORY", "4G"),
-		BuildWorkDir:             getEnv("BUILD_WORK_DIR", ""),
-		BuildCacheDir:            getEnv("BUILD_CACHE_DIR", ""),
-		ArtifactStore:            getEnv("ARTIFACT_STORE", "local"),
-		ArtifactDir:              getEnv("ARTIFACT_DIR", "./data/artifacts"),
-		Deployer:                 getEnv("DEPLOYER", "none"),
-		DeployTimeout:            getEnvDuration("DEPLOY_TIMEOUT", 10*time.Minute),
-		LambdaWebEndpointURL:     getEnv("LAMBDAWEB_ENDPOINT_URL", ""),
-		NetworkConnectorARN:      getEnv("LAMBDA_NETWORK_CONNECTOR_ARN", ""),
-		LambdaTimeoutSeconds:     getEnvInt("LAMBDA_TIMEOUT_SECONDS", 30),
-		LambdaMaxConcurrency:     getEnvInt("LAMBDA_MAX_CONCURRENCY", 64),
-		AWSRegion:                getEnv("AWS_REGION", "us-east-1"),
-		AWSEndpointURL:           getEnv("AWS_ENDPOINT_URL", ""),
-		AWSArtifactBucket:        getEnv("AWS_ARTIFACT_BUCKET", "appit-bundles"),
-		AWSExecutionRoleARN:      getEnv("AWS_EXECUTION_ROLE_ARN", ""),
-		AWSAppSubnetIDs:          getEnvSlice("AWS_APP_SUBNET_IDS", []string{"subnet-0123456789abcdef0", "subnet-0123456789abcdef1"}),
-		AWSLambdaSecurityGroupID: getEnv("AWS_LAMBDA_SECURITY_GROUP_ID", "sg-0123456789abcdef0"),
-		CloudFrontDistributionID: getEnv("CLOUDFRONT_DISTRIBUTION_ID", ""),
-		CloudFrontWildcardDomain: getEnv("CLOUDFRONT_WILDCARD_DOMAIN", "appit.dev"),
-		TenantDBAdminURL:         getEnv("TENANT_DB_ADMIN_URL", ""),
-		AuroraMasterSecretARN:    getEnv("AURORA_MASTER_SECRET_ARN", ""),
-		TenantDBHost:             getEnv("TENANT_DB_HOST", ""),
-		TenantDBPort:             getEnvInt("TENANT_DB_PORT", 5432),
-		TenantDBSSLMode:          getEnv("TENANT_DB_SSLMODE", ""),
-		TenantDBConnectionLimit:  getEnvInt("TENANT_DB_CONNECTION_LIMIT", 20),
+		LogForwarderARN:            getEnv("LOG_FORWARDER_ARN", ""),
+		LogIngestToken:             getEnv("LOG_INGEST_TOKEN", ""),
+		LogOwnerAccount:            getEnv("LOG_OWNER_ACCOUNT", ""),
+		HTTPPort:                   getEnvInt("HTTP_PORT", 4000),
+		AppEnv:                     getEnv("APP_ENV", "development"),
+		GitHTTPPort:                getEnvInt("GIT_HTTP_PORT", 8080),
+		GitReposRoot:               getEnv("GIT_REPOS_ROOT", "./data/repos"),
+		GitBackupBucket:            getEnv("GIT_BACKUP_BUCKET", ""),
+		GitBackupDir:               getEnv("GIT_BACKUP_DIR", ""),
+		ControlPlaneURL:            getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
+		GitPublicURL:               getEnv("GIT_PUBLIC_URL", "http://localhost:8080"),
+		GitServerURL:               getEnv("GIT_SERVER_URL", "http://localhost:8080"),
+		SecretsKMSKeyID:            getEnv("SECRETS_KMS_KEY_ID", ""),
+		SecretsKey:                 getEnv("SECRETS_KEY", ""),
+		SecretsKeyFile:             getEnv("SECRETS_KEY_FILE", "./data/secrets.key"),
+		BootstrapAdminEmail:        getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
+		BootstrapAdminToken:        getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),
+		InternalAPIToken:           getEnv("APPIT_INTERNAL_TOKEN", ""),
+		StoreDriver:                getEnv("STORE_DRIVER", "memory"),
+		DatabaseURL:                getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
+		BuildConcurrency:           getEnvInt("BUILD_CONCURRENCY", 2),
+		BuildTimeout:               getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
+		BuildExecutor:              getEnv("BUILD_EXECUTOR", "container"),
+		BuildImage:                 getEnv("BUILD_IMAGE", "public.ecr.aws/lambda/nodejs:24"),
+		BuildCPUs:                  getEnv("BUILD_CPUS", "2"),
+		BuildMemory:                getEnv("BUILD_MEMORY", "4G"),
+		BuildMaxWorkspace:          getEnv("BUILD_MAX_WORKSPACE", "10G"),
+		BuildWorkDir:               getEnv("BUILD_WORK_DIR", ""),
+		BuildCacheDir:              getEnv("BUILD_CACHE_DIR", ""),
+		ArtifactStore:              getEnv("ARTIFACT_STORE", "local"),
+		ArtifactDir:                getEnv("ARTIFACT_DIR", "./data/artifacts"),
+		Deployer:                   getEnv("DEPLOYER", "none"),
+		DeployTimeout:              getEnvDuration("DEPLOY_TIMEOUT", 10*time.Minute),
+		LambdaWebEndpointURL:       getEnv("LAMBDAWEB_ENDPOINT_URL", ""),
+		NetworkConnectorARN:        getEnv("LAMBDA_NETWORK_CONNECTOR_ARN", ""),
+		LambdaTimeoutSeconds:       getEnvInt("LAMBDA_TIMEOUT_SECONDS", 30),
+		LambdaMaxConcurrency:       getEnvInt("LAMBDA_MAX_CONCURRENCY", 64),
+		AWSRegion:                  getEnv("AWS_REGION", "us-east-1"),
+		AWSEndpointURL:             getEnv("AWS_ENDPOINT_URL", ""),
+		AWSArtifactBucket:          getEnv("AWS_ARTIFACT_BUCKET", "appit-bundles"),
+		AWSExecutionRoleARN:        getEnv("AWS_EXECUTION_ROLE_ARN", ""),
+		AWSAppSubnetIDs:            getEnvSlice("AWS_APP_SUBNET_IDS", []string{"subnet-0123456789abcdef0", "subnet-0123456789abcdef1"}),
+		AWSLambdaSecurityGroupID:   getEnv("AWS_LAMBDA_SECURITY_GROUP_ID", "sg-0123456789abcdef0"),
+		CloudFrontDistributionARN:  getEnv("CLOUDFRONT_DISTRIBUTION_ARN", ""),
+		CloudFrontKeyValueStoreARN: getEnv("CLOUDFRONT_KEY_VALUE_STORE_ARN", ""),
+		CloudFrontDistributionID:   getEnv("CLOUDFRONT_DISTRIBUTION_ID", ""),
+		CloudFrontWildcardDomain:   getEnv("CLOUDFRONT_WILDCARD_DOMAIN", "appit.dev"),
+		TenantDBAdminURL:           getEnv("TENANT_DB_ADMIN_URL", ""),
+		AuroraMasterSecretARN:      getEnv("AURORA_MASTER_SECRET_ARN", ""),
+		TenantDBHost:               getEnv("TENANT_DB_HOST", ""),
+		TenantDBPort:               getEnvInt("TENANT_DB_PORT", 5432),
+		TenantDBSSLMode:            getEnv("TENANT_DB_SSLMODE", ""),
+		TenantDBConnectionLimit:    getEnvInt("TENANT_DB_CONNECTION_LIMIT", 20),
 	}
 }
 
 // Validate rejects configurations that are unsafe or unusable.
 func (c *Config) Validate() error {
+	if _, err := c.BuildMaxWorkspaceBytes(); err != nil {
+		return err
+	}
+	if c.AppEnv == "production" {
+		// /internal/ endpoints are unauthenticated without the shared token.
+		if len(c.InternalAPIToken) < 32 {
+			return errors.New("APPIT_INTERNAL_TOKEN of at least 32 characters is required when APP_ENV=production")
+		}
+		// One npm cache mounted into every tenant's builds lets a build
+		// poison packages that other projects then install.
+		if c.BuildCacheDir != "" {
+			return errors.New("BUILD_CACHE_DIR shares a package cache between tenants and is not allowed when APP_ENV=production")
+		}
+	}
+	if (c.LogIngestToken != "") != (c.LogOwnerAccount != "") {
+		return errors.New("log ingestion requires LOG_INGEST_TOKEN and LOG_OWNER_ACCOUNT")
+	}
+	if c.LogIngestToken != "" && len(c.LogIngestToken) < 32 {
+		return errors.New("LOG_INGEST_TOKEN must contain at least 32 characters")
+	}
+	if c.CloudFrontDistributionARN != "" || c.CloudFrontKeyValueStoreARN != "" {
+		if c.CloudFrontDistributionARN == "" || c.CloudFrontKeyValueStoreARN == "" || c.CloudFrontWildcardDomain == "" || c.Deployer != "lambdaweb" {
+			return errors.New("routing requires Lambda Web Functions, distribution ARN, KeyValueStore ARN and platform domain")
+		}
+	}
 	switch c.StoreDriver {
 	case "memory":
 		if c.AppEnv == "production" {
@@ -213,6 +258,37 @@ func (c *Config) Validate() error {
 		return errors.New("BUILD_TIMEOUT must be positive")
 	}
 	return nil
+}
+
+// BuildMaxWorkspaceBytes parses BUILD_MAX_WORKSPACE: a whole number of bytes
+// with an optional K, M, G or T suffix (powers of 1024). 0 disables the cap;
+// unset means 10G.
+func (c *Config) BuildMaxWorkspaceBytes() (int64, error) {
+	v := strings.ToUpper(strings.TrimSpace(c.BuildMaxWorkspace))
+	if v == "" {
+		return 10 << 30, nil // default
+	}
+	shift := 0
+	if n := len(v); n > 0 {
+		switch v[n-1] {
+		case 'K':
+			shift = 10
+		case 'M':
+			shift = 20
+		case 'G':
+			shift = 30
+		case 'T':
+			shift = 40
+		}
+		if shift > 0 {
+			v = v[:n-1]
+		}
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 || n > (1<<62)>>shift {
+		return 0, fmt.Errorf("BUILD_MAX_WORKSPACE %q must be a size such as 10G (or 0 to disable)", c.BuildMaxWorkspace)
+	}
+	return n << shift, nil
 }
 
 // TenantDBEnabled reports whether tenant database provisioning is configured.

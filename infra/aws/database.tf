@@ -1,0 +1,265 @@
+# Optional shared Aurora infrastructure. Appit owns logical tenant lifecycle;
+# Terraform owns the cluster, private network, and WebFunction connector.
+data "aws_availability_zones" "available" { state = "available" }
+
+resource "aws_vpc" "database" {
+  count                = var.enable_databases ? 1 : 0
+  cidr_block           = var.database_vpc_cidr
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+  tags                 = { Name = "${local.name}-database" }
+}
+
+resource "aws_subnet" "private" {
+  count             = var.enable_databases ? 3 : 0
+  vpc_id            = aws_vpc.database[0].id
+  cidr_block        = cidrsubnet(var.database_vpc_cidr, 4, count.index)
+  availability_zone = data.aws_availability_zones.available.names[count.index]
+  tags              = { Name = "${local.name}-private-${count.index}" }
+}
+
+resource "aws_security_group" "apps" {
+  count       = var.enable_databases ? 1 : 0
+  name_prefix = "${local.name}-apps-"
+  vpc_id      = aws_vpc.database[0].id
+  description = "Outbound access for WebFunction network connectors"
+}
+resource "aws_vpc_security_group_egress_rule" "apps" {
+  count             = var.enable_databases ? 1 : 0
+  security_group_id = aws_security_group.apps[0].id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+}
+resource "aws_security_group" "control_plane" {
+  count       = var.enable_databases ? 1 : 0
+  name_prefix = "${local.name}-control-plane-"
+  vpc_id      = aws_vpc.database[0].id
+  description = "Attach to the control-plane host and temporary Aurora test runner"
+}
+resource "aws_vpc_security_group_egress_rule" "control_plane" {
+  count             = var.enable_databases ? 1 : 0
+  security_group_id = aws_security_group.control_plane[0].id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+}
+resource "aws_security_group" "database" {
+  count       = var.enable_databases ? 1 : 0
+  name_prefix = "${local.name}-aurora-"
+  vpc_id      = aws_vpc.database[0].id
+  description = "Postgres accepts only app and control-plane security groups"
+}
+resource "aws_vpc_security_group_ingress_rule" "database_apps" {
+  count                        = var.enable_databases ? 1 : 0
+  security_group_id            = aws_security_group.database[0].id
+  referenced_security_group_id = aws_security_group.apps[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+}
+resource "aws_vpc_security_group_ingress_rule" "database_control_plane" {
+  count                        = var.enable_databases ? 1 : 0
+  security_group_id            = aws_security_group.database[0].id
+  referenced_security_group_id = aws_security_group.control_plane[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+}
+
+# Private control-plane processes need Secrets Manager without public routing.
+resource "aws_security_group" "secrets_endpoint" {
+  count       = var.enable_databases ? 1 : 0
+  name_prefix = "${local.name}-secrets-endpoint-"
+  vpc_id      = aws_vpc.database[0].id
+}
+resource "aws_vpc_security_group_ingress_rule" "secrets_control_plane" {
+  count                        = var.enable_databases ? 1 : 0
+  security_group_id            = aws_security_group.secrets_endpoint[0].id
+  referenced_security_group_id = aws_security_group.control_plane[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+}
+resource "aws_vpc_endpoint" "secrets" {
+  count               = var.enable_databases ? 1 : 0
+  vpc_id              = aws_vpc.database[0].id
+  service_name        = "com.amazonaws.${var.region}.secretsmanager"
+  vpc_endpoint_type   = "Interface"
+  subnet_ids          = aws_subnet.private[*].id
+  security_group_ids  = [aws_security_group.secrets_endpoint[0].id]
+  private_dns_enabled = true
+}
+
+# One NAT gateway for development; production can extend this to per-AZ NAT.
+# Database subnets themselves remain private, with no direct internet route.
+resource "aws_internet_gateway" "database" {
+  count  = var.enable_databases && var.enable_database_nat ? 1 : 0
+  vpc_id = aws_vpc.database[0].id
+}
+resource "aws_subnet" "public" {
+  count             = var.enable_databases && var.enable_database_nat ? 1 : 0
+  vpc_id            = aws_vpc.database[0].id
+  cidr_block        = cidrsubnet(var.database_vpc_cidr, 4, 8)
+  availability_zone = data.aws_availability_zones.available.names[0]
+}
+resource "aws_route_table" "public" {
+  count  = var.enable_databases && var.enable_database_nat ? 1 : 0
+  vpc_id = aws_vpc.database[0].id
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.database[0].id
+  }
+}
+resource "aws_route_table_association" "public" {
+  count          = var.enable_databases && var.enable_database_nat ? 1 : 0
+  subnet_id      = aws_subnet.public[0].id
+  route_table_id = aws_route_table.public[0].id
+}
+resource "aws_eip" "nat" {
+  count  = var.enable_databases && var.enable_database_nat ? 1 : 0
+  domain = "vpc"
+}
+resource "aws_nat_gateway" "database" {
+  count         = var.enable_databases && var.enable_database_nat ? 1 : 0
+  subnet_id     = aws_subnet.public[0].id
+  allocation_id = aws_eip.nat[0].id
+  depends_on    = [aws_internet_gateway.database]
+}
+resource "aws_route_table" "private" {
+  count  = var.enable_databases ? 1 : 0
+  vpc_id = aws_vpc.database[0].id
+  dynamic "route" {
+    for_each = var.enable_database_nat ? [1] : []
+    content {
+      cidr_block     = "0.0.0.0/0"
+      nat_gateway_id = aws_nat_gateway.database[0].id
+    }
+  }
+}
+resource "aws_route_table_association" "private" {
+  count          = var.enable_databases ? 3 : 0
+  subnet_id      = aws_subnet.private[count.index].id
+  route_table_id = aws_route_table.private[0].id
+}
+
+resource "aws_db_subnet_group" "database" {
+  count      = var.enable_databases ? 1 : 0
+  name       = "${local.name}-aurora"
+  subnet_ids = aws_subnet.private[*].id
+}
+resource "aws_rds_cluster_parameter_group" "database" {
+  count  = var.enable_databases ? 1 : 0
+  name   = "${local.name}-aurora${split(".", var.database_engine_version)[0]}"
+  family = "aurora-postgresql${split(".", var.database_engine_version)[0]}"
+  parameter {
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
+  }
+  parameter {
+    name  = "password_encryption"
+    value = "scram-sha-256"
+  }
+  # A major upgrade needs a new group of the new family; create it before the
+  # cluster switches over, then delete the old one.
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+resource "aws_rds_cluster" "database" {
+  count                           = var.enable_databases ? 1 : 0
+  cluster_identifier              = "${local.name}-aurora"
+  engine                          = "aurora-postgresql"
+  engine_version                  = var.database_engine_version
+  engine_mode                     = "provisioned"
+  allow_major_version_upgrade     = true
+  apply_immediately               = true
+  database_name                   = "appit_control_plane"
+  master_username                 = "appit_admin"
+  manage_master_user_password     = true
+  storage_encrypted               = true
+  db_subnet_group_name            = aws_db_subnet_group.database[0].name
+  db_cluster_parameter_group_name = aws_rds_cluster_parameter_group.database[0].name
+  vpc_security_group_ids          = [aws_security_group.database[0].id]
+  backup_retention_period         = 7
+  deletion_protection             = var.database_deletion_protection
+  skip_final_snapshot             = false
+  final_snapshot_identifier       = "${local.name}-aurora-final"
+  serverlessv2_scaling_configuration {
+    min_capacity = var.database_min_capacity
+    max_capacity = var.database_max_capacity
+  }
+}
+resource "aws_rds_cluster_instance" "database" {
+  count                      = var.enable_databases ? 1 : 0
+  identifier                 = "${local.name}-aurora-writer"
+  cluster_identifier         = aws_rds_cluster.database[0].id
+  engine                     = aws_rds_cluster.database[0].engine
+  engine_version             = aws_rds_cluster.database[0].engine_version
+  instance_class             = "db.serverless"
+  publicly_accessible        = false
+  auto_minor_version_upgrade = true
+  db_subnet_group_name       = aws_db_subnet_group.database[0].name
+}
+
+resource "aws_iam_role" "connector" {
+  count              = var.enable_databases ? 1 : 0
+  name               = "${local.name}-network-connector"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+resource "aws_iam_role_policy_attachment" "connector" {
+  count      = var.enable_databases ? 1 : 0
+  role       = aws_iam_role.connector[0].name
+  policy_arn = "arn:${local.partition}:iam::aws:policy/AWSLambdaNetworkConnectorOperatorPolicy"
+}
+
+# The installed AWS provider lacks a native Lambda Core connector resource.
+# CloudFormation's current schema supports WebFunction and LatestVersionArn.
+resource "aws_cloudformation_stack" "connector" {
+  count              = var.enable_databases ? 1 : 0
+  name               = "${local.name}-web-network"
+  timeout_in_minutes = 20
+  template_body = jsonencode({
+    AWSTemplateFormatVersion = "2010-09-09"
+    Resources = {
+      Connector = { Type = "AWS::Lambda::NetworkConnector", Properties = {
+        Name         = "${local.name}-web"
+        OperatorRole = aws_iam_role.connector[0].arn
+        Configuration = { VpcEgressConfiguration = {
+          AssociatedComputeResourceTypes = ["WebFunction"]
+          NetworkProtocol                = "IPv4"
+          SubnetIds                      = aws_subnet.private[*].id
+          SecurityGroupIds               = [aws_security_group.apps[0].id]
+        } }
+      } }
+    }
+    Outputs = { VersionArn = { Value = { "Fn::GetAtt" = ["Connector", "LatestVersionArn"] } } }
+  })
+  depends_on = [aws_iam_role_policy_attachment.connector, aws_route_table_association.private]
+}
+
+resource "aws_kms_key" "secrets" {
+  description             = "Appit control-plane envelope encryption"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+}
+resource "aws_kms_alias" "secrets" {
+  name          = "alias/${local.name}-secrets"
+  target_key_id = aws_kms_key.secrets.key_id
+}
+
+# Test runners have admin-secret access; tenant execution roles do not.
+resource "aws_iam_role" "database_test" {
+  count              = var.enable_databases ? 1 : 0
+  name               = "${local.name}-aurora-test"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+resource "aws_iam_role_policy_attachment" "database_test" {
+  count      = var.enable_databases ? 1 : 0
+  role       = aws_iam_role.database_test[0].name
+  policy_arn = "arn:${local.partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+}
+resource "aws_iam_role_policy" "database_test" {
+  count  = var.enable_databases ? 1 : 0
+  role   = aws_iam_role.database_test[0].id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = aws_rds_cluster.database[0].master_user_secret[0].secret_arn }] })
+}

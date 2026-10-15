@@ -3,26 +3,33 @@ package main
 import (
 	"bufio"
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/appit-platform/appit/pkg/client"
 )
 
-// runLogin implements `appit login [--token <token>] [--api-url <url>]`.
-func runLogin(args []string) error {
-	fs := flag.NewFlagSet("login", flag.ContinueOnError)
-	token := fs.String("token", "", "API token (prompted for when omitted)")
-	apiURL := fs.String("api-url", "", "control plane URL (default: APPIT_API_URL, saved value, or "+client.DefaultAPIURL+")")
-	if err := fs.Parse(args); err != nil {
-		return err
+func newLoginCmd() *cobra.Command {
+	var token, apiURL string
+	cmd := &cobra.Command{
+		Use:   "login",
+		Short: "Save an API token for this machine (--token, or paste when prompted)",
+		Args:  cobra.NoArgs,
+		RunE:  func(*cobra.Command, []string) error { return runLogin(&token, apiURL) },
 	}
+	cmd.Flags().StringVar(&token, "token", "", "API token (prompted for when omitted)")
+	cmd.Flags().StringVar(&apiURL, "api-url", "", "control plane URL (default: APPIT_API_URL, saved value, or "+client.DefaultAPIURL+")")
+	return cmd
+}
 
-	api, err := client.Resolve(*apiURL)
+// runLogin implements `appit login [--token <token>] [--api-url <url>]`.
+func runLogin(token *string, apiURL string) error {
+	api, err := client.Resolve(apiURL)
 	if err != nil {
 		return err
 	}

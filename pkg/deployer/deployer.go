@@ -68,14 +68,25 @@ type Config struct {
 	ProbeClient *http.Client
 }
 
+type RoutePublisher interface {
+	Publish(context.Context, string, string, string, string, string) (string, error)
+}
+
+type LogSubscriptions interface {
+	Configure(context.Context, string) error
+}
+
 // Deployer releases bundles to Lambda Web Functions.
 type Deployer struct {
 	API    API
+	Routes RoutePublisher
+	Logs   LogSubscriptions
 	Config Config
 }
 
 // Request is one bundle to release.
 type Request struct {
+	ProjectSlug     string
 	ProjectID       string
 	DeploymentID    string
 	CommitSHA       string
@@ -116,6 +127,28 @@ func FunctionName(projectID string) string {
 	return "appit-" + strings.ReplaceAll(projectID, "_", "-")
 }
 
+// ProjectIDFromFunctionName inverts FunctionName for generated project IDs
+// ("prj_<hex>", one underscore). Callers must confirm the result with
+// FunctionName, since IDs with other shapes don't round-trip.
+func ProjectIDFromFunctionName(name string) (string, bool) {
+	rest, ok := strings.CutPrefix(name, "appit-")
+	if !ok {
+		return "", false
+	}
+	prefix, suffix, ok := strings.Cut(rest, "-")
+	if !ok || prefix == "" || suffix == "" {
+		return "", false
+	}
+	return prefix + "_" + suffix, true
+}
+
+func (d *Deployer) authType() types.AuthType {
+	if d.Routes != nil {
+		return types.AuthTypeIamAuth
+	}
+	return types.AuthTypeApplicationManaged
+}
+
 func (d *Deployer) runtime() string { return firstNonEmpty(d.Config.Runtime, DefaultRuntime) }
 func (d *Deployer) endpoint() string {
 	return firstNonEmpty(d.Config.EndpointName, DefaultEndpointName)
@@ -135,7 +168,15 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 	if req.ArtifactVersion == "" {
 		return nil, errors.New("Lambda Web Functions require a versioned artifact; enable versioning on the artifact bucket")
 	}
+	if d.Routes != nil && !models.ValidSlug(req.ProjectSlug) {
+		return nil, errors.New("routing requires a valid project slug")
+	}
 	name := FunctionName(req.ProjectID)
+	if d.Logs != nil {
+		if err := d.Logs.Configure(ctx, name); err != nil {
+			return nil, err
+		}
+	}
 	revision := d.revisionConfig(req)
 
 	fmt.Fprintf(log, "\n# deploying to Lambda Web Function %s\n", name)
@@ -150,7 +191,7 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 				BuildConfig: revision.BuildConfig, ServiceConfig: revision.ServiceConfig, Description: revision.Description,
 			},
 			EndpointConfig: &types.EndpointConfig{
-				AuthType:           types.AuthTypeApplicationManaged,
+				AuthType:           d.authType(),
 				EndpointName:       aws.String(d.endpoint()),
 				EndpointType:       types.EndpointTypeHomeRegion,
 				AutoDeploymentMode: types.AutoDeploymentModeDisabled,
@@ -188,6 +229,12 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 		return nil, err
 	}
 	res.URL = "https://" + domain
+	if d.Routes != nil {
+		res.URL, err = d.Routes.Publish(ctx, req.ProjectSlug, res.FunctionARN, name, d.endpoint(), domain)
+		if err != nil {
+			return nil, fmt.Errorf("publish project route: %w", err)
+		}
+	}
 	fmt.Fprintf(log, "# %s endpoint now serves revision %s at %s\n", d.endpoint(), res.RevisionID, res.URL)
 
 	res.FirstResponse = d.probe(ctx, res.URL, log)
@@ -305,7 +352,7 @@ func (d *Deployer) switchTraffic(ctx context.Context, name, revisionID string, l
 		fmt.Fprintf(log, "# %s endpoint missing; creating it\n", d.endpoint())
 		_, err = d.API.CreateWebFunctionEndpoint(ctx, &lambdaweb.CreateWebFunctionEndpointInput{
 			FunctionName: aws.String(name), EndpointName: aws.String(d.endpoint()),
-			AuthType: types.AuthTypeApplicationManaged, EndpointType: types.EndpointTypeHomeRegion,
+			AuthType: d.authType(), EndpointType: types.EndpointTypeHomeRegion,
 			AutoDeploymentMode: types.AutoDeploymentModeDisabled, RevisionWeights: weights,
 		})
 	}
@@ -348,14 +395,29 @@ func (d *Deployer) probe(ctx context.Context, url string, log io.Writer) time.Du
 	if err != nil {
 		return 0
 	}
-	start := time.Now()
-	resp, err := client.Do(req)
-	elapsed := time.Since(start)
-	if err != nil {
-		fmt.Fprintf(log, "# warning: first request to %s failed after %s: %v\n", url, elapsed.Round(time.Millisecond), err)
-		return 0
+	deadline := time.Now().Add(60 * time.Second)
+	var elapsed time.Duration
+	var resp *http.Response
+	for {
+		start := time.Now()
+		resp, err = client.Do(req)
+		elapsed = time.Since(start)
+		if err != nil {
+			fmt.Fprintf(log, "# warning: first request to %s failed after %s: %v\n", url, elapsed.Round(time.Millisecond), err)
+			return 0
+		}
+		resp.Body.Close()
+		if d.Routes == nil || resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-Appit-Route") != "missing" {
+			break
+		}
+		if time.Now().After(deadline) {
+			fmt.Fprintln(log, "# warning: project route has not propagated to this edge yet")
+			return 0
+		}
+		if err := sleep(ctx, d.poll()); err != nil {
+			return 0
+		}
 	}
-	resp.Body.Close()
 	fmt.Fprintf(log, "# first request (cold start): HTTP %d in %s\n", resp.StatusCode, elapsed.Round(time.Millisecond))
 	if resp.StatusCode >= 500 {
 		fmt.Fprintf(log, "# warning: the app answered %d; check that it listens on process.env.PORT and that %s starts it\n", resp.StatusCode, "the entry file")

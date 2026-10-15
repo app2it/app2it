@@ -15,7 +15,7 @@ import (
 const TestDatabaseEnv = "APPIT_TEST_DATABASE_URL"
 
 // PostgresImage is the image used for container-backed Postgres tests.
-const PostgresImage = "docker.io/library/postgres:17-alpine"
+const PostgresImage = "docker.io/library/postgres:18-alpine"
 
 var (
 	pgOnce      sync.Once

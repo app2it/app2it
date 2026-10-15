@@ -20,11 +20,39 @@ output "operator_policy_arn" {
 
 output "control_plane_env" {
   description = "Environment variables to run the control plane with DEPLOYER=lambdaweb."
-  value       = <<-EOT
-    DEPLOYER=lambdaweb
-    ARTIFACT_STORE=s3
-    AWS_REGION=${var.region}
-    AWS_ARTIFACT_BUCKET=${aws_s3_bucket.artifacts.bucket}
-    AWS_EXECUTION_ROLE_ARN=${aws_iam_role.execution.arn}
-  EOT
+  value = join("\n", concat([
+    "DEPLOYER=lambdaweb",
+    "ARTIFACT_STORE=s3",
+    "AWS_REGION=${var.region}",
+    "AWS_ARTIFACT_BUCKET=${aws_s3_bucket.artifacts.bucket}",
+    "AWS_EXECUTION_ROLE_ARN=${aws_iam_role.execution.arn}",
+    "SECRETS_KMS_KEY_ID=${aws_kms_key.secrets.arn}",
+    ], var.enable_databases ? [
+    "TENANT_DB_HOST=${aws_rds_cluster.database[0].endpoint}",
+    "AURORA_MASTER_SECRET_ARN=${aws_rds_cluster.database[0].master_user_secret[0].secret_arn}",
+    "TENANT_DB_SSLMODE=require",
+    "LAMBDA_NETWORK_CONNECTOR_ARN=${aws_cloudformation_stack.connector[0].outputs["VersionArn"]}",
+    ] : [], var.enable_routing ? [
+    "CLOUDFRONT_DISTRIBUTION_ARN=${aws_cloudfront_distribution.apps[0].arn}",
+    "CLOUDFRONT_KEY_VALUE_STORE_ARN=${aws_cloudfront_key_value_store.routes[0].arn}",
+    "CLOUDFRONT_WILDCARD_DOMAIN=${var.app_domain}",
+    ] : [], local.repository_backups ? [
+    "GIT_BACKUP_BUCKET=${aws_s3_bucket.repo_backups[0].bucket}",
+    ] : [], var.enable_log_forwarder ? [
+    "LOG_FORWARDER_ARN=${aws_lambda_function.log_forwarder[0].arn}",
+    "LOG_OWNER_ACCOUNT=${local.account_id}",
+  ] : []))
 }
+
+output "secrets_kms_key_id" { value = aws_kms_key.secrets.arn }
+output "tenant_db_host" { value = var.enable_databases ? aws_rds_cluster.database[0].endpoint : null }
+output "aurora_master_secret_arn" { value = var.enable_databases ? aws_rds_cluster.database[0].master_user_secret[0].secret_arn : null }
+output "network_connector_arn" { value = var.enable_databases ? aws_cloudformation_stack.connector[0].outputs["VersionArn"] : null }
+output "private_subnet_ids" { value = aws_subnet.private[*].id }
+output "control_plane_security_group_id" { value = var.enable_databases ? aws_security_group.control_plane[0].id : null }
+output "database_test_role_arn" { value = var.enable_databases ? aws_iam_role.database_test[0].arn : null }
+
+output "cloudfront_distribution_arn" { value = var.enable_routing ? aws_cloudfront_distribution.apps[0].arn : null }
+output "cloudfront_distribution_id" { value = var.enable_routing ? aws_cloudfront_distribution.apps[0].id : null }
+output "cloudfront_key_value_store_arn" { value = var.enable_routing ? aws_cloudfront_key_value_store.routes[0].arn : null }
+output "app_domain" { value = var.app_domain }

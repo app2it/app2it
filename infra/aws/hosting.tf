@@ -1,0 +1,108 @@
+# Optional private host for the control plane and container build worker.
+# Application bootstrap, ALB TLS/routing and repository recovery are separate
+# preparation gates; do not enable this before reviewing the hosting design.
+variable "enable_control_plane_host" {
+  type    = bool
+  default = false
+}
+variable "control_plane_instance_type" {
+  type        = string
+  default     = "m7g.large"
+  description = "Non-burstable arm64 host; 8 GiB RAM supports one 4 GiB build plus daemons."
+}
+variable "control_plane_release_digest" {
+  type        = string
+  default     = ""
+  description = "SHA-256 of the control-plane release uploaded by scripts/upload-control-plane-release.sh."
+}
+variable "control_plane_installer_digest" {
+  type        = string
+  default     = ""
+  description = "SHA-256 of scripts/install-control-plane.sh as uploaded alongside the release."
+}
+locals {
+  # Bootstrap runs only on first boot, so later digest changes are ignored by
+  # the instance; upgrade a running host through SSM (aws-control-plane.md).
+  control_plane_bootstrap = var.enable_control_plane_host ? templatefile("${path.module}/templates/control-plane-bootstrap.sh.tftpl", {
+    bucket           = aws_s3_bucket.artifacts.bucket
+    region           = var.region
+    release_digest   = var.control_plane_release_digest
+    installer_digest = var.control_plane_installer_digest
+    config_secret    = aws_secretsmanager_secret.control_plane_config[0].arn
+  }) : ""
+}
+data "aws_ssm_parameter" "control_plane_ami" {
+  count = var.enable_control_plane_host ? 1 : 0
+  name  = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+}
+resource "aws_iam_role" "control_plane_host" {
+  count              = var.enable_control_plane_host ? 1 : 0
+  name               = "${local.name}-control-plane-host"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ec2.amazonaws.com" }, Action = "sts:AssumeRole" }] })
+}
+resource "aws_iam_role_policy_attachment" "control_plane_ssm" {
+  count      = var.enable_control_plane_host ? 1 : 0
+  role       = aws_iam_role.control_plane_host[0].name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+resource "aws_iam_role_policy_attachment" "control_plane_operator" {
+  count      = var.enable_control_plane_host && var.create_operator_policy ? 1 : 0
+  role       = aws_iam_role.control_plane_host[0].name
+  policy_arn = aws_iam_policy.operator[0].arn
+}
+resource "aws_iam_instance_profile" "control_plane_host" {
+  count = var.enable_control_plane_host ? 1 : 0
+  name  = "${local.name}-control-plane-host"
+  role  = aws_iam_role.control_plane_host[0].name
+}
+resource "aws_instance" "control_plane" {
+  count                       = var.enable_control_plane_host ? 1 : 0
+  ami                         = data.aws_ssm_parameter.control_plane_ami[0].value
+  instance_type               = var.control_plane_instance_type
+  subnet_id                   = aws_subnet.private[0].id
+  associate_public_ip_address = false
+  vpc_security_group_ids      = [aws_security_group.control_plane[0].id]
+  iam_instance_profile        = aws_iam_instance_profile.control_plane_host[0].name
+  user_data                   = local.control_plane_bootstrap
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+    instance_metadata_tags      = "disabled"
+    http_protocol_ipv6          = "disabled"
+  }
+  root_block_device {
+    volume_type           = "gp3"
+    volume_size           = 100
+    encrypted             = true
+    delete_on_termination = false
+  }
+  lifecycle {
+    # Never replace or restart the host for a new release; its disk holds
+    # the Git repositories.
+    ignore_changes = [user_data, ami]
+    precondition {
+      condition     = var.enable_databases && var.enable_database_nat && var.create_operator_policy
+      error_message = "The private control-plane host requires the database VPC, outbound NAT and operator policy."
+    }
+    precondition {
+      condition     = can(regex("^[a-f0-9]{64}$", var.control_plane_release_digest)) && can(regex("^[a-f0-9]{64}$", var.control_plane_installer_digest))
+      error_message = "Upload a release with scripts/upload-control-plane-release.sh and set both digests."
+    }
+  }
+  tags = { Name = "${local.name}-control-plane" }
+}
+output "control_plane_instance_id" { value = var.enable_control_plane_host ? aws_instance.control_plane[0].id : null }
+
+# Config secret stores daemon-specific environment maps. Populate securely before
+# launch; its value is deliberately excluded from userdata and Terraform outputs.
+resource "aws_secretsmanager_secret" "control_plane_config" {
+  count = var.enable_control_plane_host ? 1 : 0
+  name  = "${local.name}-host-config"
+}
+resource "aws_iam_role_policy" "control_plane_config" {
+  count  = var.enable_control_plane_host ? 1 : 0
+  role   = aws_iam_role.control_plane_host[0].id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = aws_secretsmanager_secret.control_plane_config[0].arn }] })
+}
+output "control_plane_config_secret_arn" { value = var.enable_control_plane_host ? aws_secretsmanager_secret.control_plane_config[0].arn : null }

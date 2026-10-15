@@ -1,6 +1,6 @@
 # Phase 6 Design: Routing `*.appit.dev` to Web Functions
 
-> **Status: proposed, as of October 13, 2026.** This replaces the routing strategy in `IMPLEMENTATION_PLAN.md` (Subsystem 5), which predates Lambda Web Functions. Option A needs a prototype before it's adopted. Background: [`docs/research/lambda-web-functions.md`](../research/lambda-web-functions.md).
+> **Status: implemented and verified against AWS, October 13, 2026.** This replaces the routing strategy in `IMPLEMENTATION_PLAN.md` (Subsystem 5), which predates Lambda Web Functions. Option A needs a prototype before it's adopted. Background: [`docs/research/lambda-web-functions.md`](../research/lambda-web-functions.md).
 
 ## Problem
 
@@ -77,3 +77,59 @@ With every app under `*.appit.dev` (D15), one distribution, one wildcard certifi
 
 * Endpoints stay `ApplicationManaged` (D9), so apps are reachable directly at their `on.aws` URL, which `appit deployments` shows.
 * Phase 6 switches existing endpoints to `IamAuth` and backfills resource policies and KeyValueStore entries for all projects.
+
+## Live prototype checkpoint
+
+The wildcard apps.example.com front door is now provisioned and the live AWS test passed
+for two revisions on one function. Expected app bodies returned through CloudFront;
+unsigned direct endpoint requests returned403; unknown platform slugs returned404.
+The first missing-route response showed edge propagation before the app response;
+the deployer now waits for that specific marker before measuring the cold request.
+
+The working origin rewrite changes only domainName and inherit attached OAC/HTTPS
+settings. Explicit host/SNI/custom connection overrides caused FunctionValidationError
+in this live WebFunction setup. The cache policy must exclude viewer Host from
+forwarding. Tenant separation uses X-Forwarded-Host, overwritten by the viewer
+function, together with Authorization/cookies/query in the cache key. Cache TTL
+defaults0 and app-explicit caching is capped1second.
+
+This does not yet prove simultaneous multi-project routing, viewer authentication,
+POST bodies or cache isolation under explicit app caching. Those live checks, and
+startup deployment-URL reconciliation, remain before Phase6 completion.
+
+Expanded live verification passed: two concurrently deployed projects returned
+their own fixture identities. Viewer Authorization (alpha/beta/alpha), cookies,
+query strings and POST bodies survived OAC. Explicit app caching did not mix
+projects or authorization tokens, and forged X-Forwarded-Host was overwritten.
+Both primary revisions, unsigned-origin403 and unknownslug404 checks passed;
+temporary routes/functions/bundleversions were cleaned up.
+
+Startup backfill now reconciles READY deployment URLs without changing revision
+ARNs, statuses or completion timestamps. Memory and real Postgres conformance
+tests cover that invariant; routing backfill integration test covers the URL update.
+Slug-rename route synchronization is still an explicit outstanding requirement
+in IMPLEMENTATION_PLAN.md and must be handled before marking Phase6 complete.
+
+## Slug synchronization
+
+Startup backfill publishes current project slugs and reconciles deployment URLs,
+then prunes stale aliases. Deletion rechecks the current store owner and endpoint
+using a global KeyValueStore ETag obtained before the checks. Concurrent route
+publication invalidates the deletion's ETag and forces a fresh retry, preserving
+a route whose slug has been reclaimed by another project. Unknown metadata keys
+and non-origin values are outside the pruning scope.
+
+The control-plane background loop compares project-ID/slug snapshots every30s.
+It contacts AWS only when the slug set changes, retries failed convergence on
+the next tick, and cancels on shutdown. New projects without endpoints retain404
+until first deployment; the deployer publishes their first route. Store-level
+rename tests cover old-alias removal, reclaimed-slug preservation, automatic
+change detection, prompt shutdown and metadata-URL preservation. Live rename
+verification is in progress; Phase6 completion remains gated on its result.
+
+Phase6 verification complete: live test99397 passed (144.86s), including rename
+and metadata backfill. Full make test/build37767 passed after the final read
+optimization. The control plane implements startup and background synchronization;
+store-level rename convergence is verified in tests and on the live distribution.
+Historical proposed approaches above remain as design context; the live checkpoint
+and current code describe the adopted implementation.

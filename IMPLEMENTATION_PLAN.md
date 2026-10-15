@@ -175,7 +175,7 @@ type DatabaseResource struct {
 
 ### Subsystem 1: Git Engine & Server (`pkg/gitengine` + `cmd/git-server`)
 * **Core Responsibilities:**
-  * Serve Git repositories via Smart HTTP (`/git/:slug.git`) and SSH.
+  * Serve Git repositories via Smart HTTP (`/git/:slug.git`). (SSH dropped for V1, D23.)
   * Initialize bare repositories (`/var/appit/repos/:slug.git`).
   * Capture incoming packfiles, verify commits, and dispatch push events to the control plane.
 * **Go Libraries:**
@@ -364,7 +364,7 @@ Later phase work below remains outside those milestones.
 
 ### Phase 2: Git Server Daemon (`cmd/git-server` & `pkg/gitengine`)
 * Implement Smart HTTP Git service using `go-git`.
-* Add SSH Git server using `golang.org/x/crypto/ssh`. *(Deferred until after Phase 4; see DECISIONS.md D3.)*
+* ~~Add SSH Git server using `golang.org/x/crypto/ssh`.~~ *(Dropped for V1; Git is HTTPS-only. See DECISIONS.md D23.)*
 * Implement post-receive hook handler to parse commits and dispatch webhook payloads to the control plane.
 * Test with standard `git clone` and `git push` commands.
 

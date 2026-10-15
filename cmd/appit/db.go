@@ -2,43 +2,54 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/appit-platform/appit/pkg/models"
 )
 
-const dbUsage = `Usage:
-  appit db create                    Provision this project's Postgres database
-  appit db info [--url]              Show database details (--url prints DATABASE_URL, including the password)
-  appit db destroy --confirm <slug>  Permanently delete the database and all its data
-
-All commands take --project <slug> (default: from the "appit" git remote).
-DATABASE_URL is set for your app on the next deploy. You can also enable a
-database in appit.toml with:  [database] enabled = true`
-
-// runDB implements `appit db create|info|destroy`.
-func runDB(args []string) error {
-	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, dbUsage)
-		return fmt.Errorf("missing db command")
+func newDBCmd() *cobra.Command {
+	var project string
+	db := &cobra.Command{
+		Use:   "db",
+		Short: "Manage the project's Postgres database: db create | info [--url] | destroy --confirm <slug>",
+		Long: `Manage the project's Postgres database. DATABASE_URL is set for your app on
+the next deploy. You can also enable a database in appit.toml with:
+  [database]
+  enabled = true`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	switch args[0] {
-	case "create":
-		return dbCreate(args[1:])
-	case "info":
-		return dbInfo(args[1:])
-	case "destroy":
-		return dbDestroy(args[1:])
-	case "help", "-h", "--help":
-		fmt.Println(dbUsage)
-		return nil
-	default:
-		fmt.Fprintln(os.Stderr, dbUsage)
-		return fmt.Errorf("unknown db command %q", args[0])
+	db.PersistentFlags().StringVar(&project, "project", os.Getenv("APPIT_PROJECT"), "project slug (default: from the \"appit\" git remote)")
+
+	db.AddCommand(&cobra.Command{
+		Use:   "create",
+		Short: "Provision this project's Postgres database",
+		Args:  cobra.NoArgs,
+		RunE:  func(*cobra.Command, []string) error { return dbCreate(project) },
+	})
+	var showURL bool
+	info := &cobra.Command{
+		Use:   "info",
+		Short: "Show database details (--url prints DATABASE_URL, including the password)",
+		Args:  cobra.NoArgs,
+		RunE:  func(*cobra.Command, []string) error { return dbInfo(project, showURL) },
 	}
+	info.Flags().BoolVar(&showURL, "url", false, "print DATABASE_URL, including the password")
+	db.AddCommand(info)
+	var confirm string
+	destroy := &cobra.Command{
+		Use:   "destroy --confirm <slug>",
+		Short: "Permanently delete the database and all its data",
+		Args:  cobra.NoArgs,
+		RunE:  func(*cobra.Command, []string) error { return dbDestroy(project, confirm) },
+	}
+	destroy.Flags().StringVar(&confirm, "confirm", "", "the project slug, to confirm permanent deletion")
+	db.AddCommand(destroy)
+	return db
 }
 
 func printDB(info *models.DatabaseInfo) {
@@ -48,13 +59,8 @@ func printDB(info *models.DatabaseInfo) {
 	}
 }
 
-func dbCreate(args []string) error {
-	fs := flag.NewFlagSet("db create", flag.ContinueOnError)
-	project := projectFlag(fs)
-	if _, err := parseInterspersed(fs, args); err != nil {
-		return err
-	}
-	slug, err := resolveProject(*project)
+func dbCreate(project string) error {
+	slug, err := resolveProject(project)
 	if err != nil {
 		return err
 	}
@@ -74,14 +80,8 @@ func dbCreate(args []string) error {
 	return nil
 }
 
-func dbInfo(args []string) error {
-	fs := flag.NewFlagSet("db info", flag.ContinueOnError)
-	project := projectFlag(fs)
-	showURL := fs.Bool("url", false, "print DATABASE_URL, including the password")
-	if _, err := parseInterspersed(fs, args); err != nil {
-		return err
-	}
-	slug, err := resolveProject(*project)
+func dbInfo(project string, showURL bool) error {
+	slug, err := resolveProject(project)
 	if err != nil {
 		return err
 	}
@@ -91,11 +91,11 @@ func dbInfo(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	info, err := api.GetDatabase(ctx, slug, *showURL)
+	info, err := api.GetDatabase(ctx, slug, showURL)
 	if err != nil {
 		return err
 	}
-	if *showURL {
+	if showURL {
 		fmt.Println(info.ConnectionURL)
 		return nil
 	}
@@ -104,18 +104,12 @@ func dbInfo(args []string) error {
 	return nil
 }
 
-func dbDestroy(args []string) error {
-	fs := flag.NewFlagSet("db destroy", flag.ContinueOnError)
-	project := projectFlag(fs)
-	confirm := fs.String("confirm", "", "the project slug, to confirm permanent deletion")
-	if _, err := parseInterspersed(fs, args); err != nil {
-		return err
-	}
-	slug, err := resolveProject(*project)
+func dbDestroy(project, confirm string) error {
+	slug, err := resolveProject(project)
 	if err != nil {
 		return err
 	}
-	if *confirm != slug {
+	if confirm != slug {
 		return fmt.Errorf("this permanently deletes the database of %s and all its data; rerun with --confirm %s", slug, slug)
 	}
 	api, err := loggedIn()
@@ -124,7 +118,7 @@ func dbDestroy(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	if err := api.DestroyDatabase(ctx, slug, *confirm); err != nil {
+	if err := api.DestroyDatabase(ctx, slug, confirm); err != nil {
 		return err
 	}
 	fmt.Printf("Deleted the database of %s. DATABASE_URL is removed on the next deploy.\n", slug)

@@ -6,8 +6,20 @@ import (
 	"io"
 	"os"
 
+	"github.com/spf13/cobra"
+
 	"github.com/appit-platform/appit/pkg/client"
 )
+
+func newGitCredentialCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:    "git-credential get|store|erase",
+		Short:  "Git credential helper (configured by appit init)",
+		Hidden: true,
+		Args:   cobra.ExactArgs(1),
+		RunE:   func(_ *cobra.Command, args []string) error { return runGitCredential(args) },
+	}
+}
 
 // runGitCredential implements the git credential helper protocol
 // (`appit git-credential get|store|erase`), configured by `appit init`. For

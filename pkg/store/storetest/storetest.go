@@ -5,6 +5,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"FailStaleBuilds", testFailStaleBuilds},
 		{"ConcurrentClaims", testConcurrentClaims},
 		{"FinishDeploy", testFinishDeploy},
+		{"ReconcileDeploymentURLs", testReconcileDeploymentURLs},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -790,5 +792,40 @@ func testFinishDeploy(t *testing.T, s store.Store) {
 	}
 	if st := status(t, s, "d2").Status; st != models.StatusFailed {
 		t.Fatalf("stale deploy status = %s", st)
+	}
+}
+
+func testReconcileDeploymentURLs(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "prj_one", "one")
+	mustCreateProject(t, s, "prj_two", "two")
+	for _, d := range []*models.Deployment{
+		{ID: "ready", ProjectID: "prj_one", Status: models.StatusReady, FunctionARN: "arn:revision", DeployedURL: "https://old.on.aws", CompletedAt: &base},
+		{ID: "failed", ProjectID: "prj_one", Status: models.StatusFailed, ErrorMessage: "failure", CompletedAt: &base},
+		{ID: "other", ProjectID: "prj_two", Status: models.StatusReady, FunctionARN: "arn:other", DeployedURL: "https://other.on.aws", CompletedAt: &base},
+		{ID: "empty", ProjectID: "prj_one", Status: models.StatusReady},
+	} {
+		if err := s.CreateDeployment(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := map[string]*models.Deployment{}
+	for _, id := range []string{"ready", "failed", "other", "empty"} {
+		d, err := s.GetDeploymentByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[id] = d
+	}
+	if err := s.ReconcileDeploymentURLs(ctx, "prj_one", "https://one.platform.test"); err != nil {
+		t.Fatal(err)
+	}
+	for id, expected := range before {
+		if id == "ready" {
+			expected.DeployedURL = "https://one.platform.test"
+		}
+		actual, err := s.GetDeploymentByID(ctx, id)
+		if err != nil || !reflect.DeepEqual(actual, expected) {
+			t.Fatalf("%s collateral mutation: actual%+v expected%+v err%v", id, actual, expected, err)
+		}
 	}
 }

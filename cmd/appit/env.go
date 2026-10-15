@@ -2,70 +2,68 @@ package main
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/appit-platform/appit/pkg/models"
 )
 
-const envUsage = `Usage:
-  appit env list                         List variables (secret values are hidden)
-  appit env set [--secret] KEY=VALUE...  Set variables
-  appit env set --secret KEY             Prompt for a secret value (keeps it out of shell history)
-  appit env unset KEY...                 Remove variables
-
-All commands take --project <slug> (default: from the "appit" git remote).
-Changes apply on the next deploy; run "appit deploy" to redeploy now.`
-
-// runEnv implements `appit env list|set|unset`.
-func runEnv(args []string) error {
-	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, envUsage)
-		return fmt.Errorf("missing env command")
+func newEnvCmd() *cobra.Command {
+	var project string
+	env := &cobra.Command{
+		Use:   "env",
+		Short: "Manage environment variables: env list | set [--secret] KEY=VALUE... | unset KEY...",
+		Long: `Manage the project's environment variables. Changes apply on the next deploy;
+run "appit deploy" to redeploy now.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	switch args[0] {
-	case "list", "ls":
-		return envList(args[1:])
-	case "set":
-		return envSet(args[1:])
-	case "unset", "rm":
-		return envUnset(args[1:])
-	case "help", "-h", "--help":
-		fmt.Println(envUsage)
+	env.PersistentFlags().StringVar(&project, "project", os.Getenv("APPIT_PROJECT"), "project slug (default: from the \"appit\" git remote)")
+
+	env.AddCommand(&cobra.Command{
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List variables (secret values are hidden)",
+		Args:    cobra.NoArgs,
+		RunE:    func(*cobra.Command, []string) error { return envList(project) },
+	})
+	var secret bool
+	set := &cobra.Command{
+		Use:   "set [--secret] KEY=VALUE...",
+		Short: "Set variables; --secret KEY prompts for the value (keeps it out of shell history)",
+		Args:  atLeastOne("give at least one KEY=VALUE"),
+		RunE:  func(_ *cobra.Command, args []string) error { return envSet(project, secret, args) },
+	}
+	set.Flags().BoolVar(&secret, "secret", false, "store as secret: write-only, never shown again")
+	env.AddCommand(set)
+	env.AddCommand(&cobra.Command{
+		Use:     "unset KEY...",
+		Aliases: []string{"rm"},
+		Short:   "Remove variables",
+		Args:    atLeastOne("give at least one KEY"),
+		RunE:    func(_ *cobra.Command, args []string) error { return envUnset(project, args) },
+	})
+	return env
+}
+
+// atLeastOne requires positional arguments, explaining what is missing.
+func atLeastOne(message string) cobra.PositionalArgs {
+	return func(_ *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return errors.New(message)
+		}
 		return nil
-	default:
-		fmt.Fprintln(os.Stderr, envUsage)
-		return fmt.Errorf("unknown env command %q", args[0])
 	}
 }
 
-// parseInterspersed parses flags that may appear before or after positional
-// arguments, returning the positional ones.
-func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
-	var positional []string
-	for {
-		if err := fs.Parse(args); err != nil {
-			return nil, err
-		}
-		if fs.NArg() == 0 {
-			return positional, nil
-		}
-		positional = append(positional, fs.Arg(0))
-		args = fs.Args()[1:]
-	}
-}
-
-func envList(args []string) error {
-	fs := flag.NewFlagSet("env list", flag.ContinueOnError)
-	project := projectFlag(fs)
-	if _, err := parseInterspersed(fs, args); err != nil {
-		return err
-	}
-	slug, err := resolveProject(*project)
+func envList(project string) error {
+	slug, err := resolveProject(project)
 	if err != nil {
 		return err
 	}
@@ -100,34 +98,23 @@ func printEnv(vars []models.EnvVarView) {
 	tw.Flush()
 }
 
-func envSet(args []string) error {
-	fs := flag.NewFlagSet("env set", flag.ContinueOnError)
-	project := projectFlag(fs)
-	secret := fs.Bool("secret", false, "store as secret: write-only, never shown again")
-	pairs, err := parseInterspersed(fs, args)
-	if err != nil {
-		return err
-	}
-	if len(pairs) == 0 {
-		fmt.Fprintln(os.Stderr, envUsage)
-		return fmt.Errorf("give at least one KEY=VALUE")
-	}
-
+func envSet(project string, secret bool, pairs []string) error {
 	var inputs []models.EnvVarInput
 	for _, pair := range pairs {
 		key, value, hasValue := strings.Cut(pair, "=")
 		if !hasValue {
-			if !*secret {
+			var err error
+			if !secret {
 				return fmt.Errorf("%q is missing =VALUE (use --secret KEY to be prompted for a secret)", pair)
 			}
 			if value, err = promptSecret(fmt.Sprintf("Value for %s: ", key)); err != nil {
 				return err
 			}
 		}
-		inputs = append(inputs, models.EnvVarInput{Key: key, Value: value, Secret: *secret})
+		inputs = append(inputs, models.EnvVarInput{Key: key, Value: value, Secret: secret})
 	}
 
-	slug, err := resolveProject(*project)
+	slug, err := resolveProject(project)
 	if err != nil {
 		return err
 	}
@@ -151,18 +138,8 @@ func envSet(args []string) error {
 	return nil
 }
 
-func envUnset(args []string) error {
-	fs := flag.NewFlagSet("env unset", flag.ContinueOnError)
-	project := projectFlag(fs)
-	keys, err := parseInterspersed(fs, args)
-	if err != nil {
-		return err
-	}
-	if len(keys) == 0 {
-		fmt.Fprintln(os.Stderr, envUsage)
-		return fmt.Errorf("give at least one KEY")
-	}
-	slug, err := resolveProject(*project)
+func envUnset(project string, keys []string) error {
+	slug, err := resolveProject(project)
 	if err != nil {
 		return err
 	}

@@ -40,6 +40,11 @@ type fakeExecutor struct {
 	builds []BuildSpec
 	block  bool // wait for cancellation instead of finishing
 	fail   error
+	// after runs at the end of a successful build, like a hostile build
+	// leaving files behind in the workspace.
+	after func(dir string) error
+	// before runs as the build starts (e.g. to write into the workspace).
+	before func(dir string) error
 }
 
 func (f *fakeExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writer) error {
@@ -49,6 +54,11 @@ func (f *fakeExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writer) e
 	for _, s := range spec.Steps {
 		io.WriteString(log, "$ "+s.String()+"\n")
 	}
+	if f.before != nil {
+		if err := f.before(spec.Dir); err != nil {
+			return err
+		}
+	}
 	if f.block {
 		<-ctx.Done()
 		return ctx.Err()
@@ -56,7 +66,13 @@ func (f *fakeExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writer) e
 	if f.fail != nil {
 		return f.fail
 	}
-	return os.WriteFile(filepath.Join(spec.Dir, "dist.js"), []byte("built"), 0o644)
+	if err := os.WriteFile(filepath.Join(spec.Dir, "dist.js"), []byte("built"), 0o644); err != nil {
+		return err
+	}
+	if f.after != nil {
+		return f.after(spec.Dir)
+	}
+	return nil
 }
 
 func (f *fakeExecutor) Builds() []BuildSpec {
@@ -358,6 +374,7 @@ func TestPoolProvisionsDatabaseFromManifest(t *testing.T) {
 	dbs := &fakeDatabases{}
 	rel := &fakeReleaser{}
 	f.pool.Databases, f.pool.Releaser = dbs, rel
+	f.pool.DatabaseCA = []byte("-----BEGIN CERTIFICATE-----\ntest\n")
 	f.start(t)
 	for i, id := range []string{"dep_1", "dep_2"} {
 		f.queue(t, id, models.TriggerManual, time.Now().Add(time.Duration(i)*time.Second))
@@ -375,11 +392,29 @@ func TestPoolProvisionsDatabaseFromManifest(t *testing.T) {
 	if p, _ := f.st.GetProjectByID(context.Background(), "prj_1"); !p.DatabaseEnabled {
 		t.Error("project not marked as using a database")
 	}
-	// DATABASE_URL reaches every release, but never the build.
+	// DATABASE_URL reaches every release, but never the build. Releases
+	// carry the database CA, with clients pointed at it.
 	for _, r := range rel.reqs {
 		if r.Env["DATABASE_URL"] != "postgres://appit_prj_1:pw@cluster/appit_prj_1" {
 			t.Errorf("release env DATABASE_URL = %q", r.Env["DATABASE_URL"])
 		}
+		for _, k := range []string{"NODE_EXTRA_CA_CERTS", "PGSSLROOTCERT"} {
+			if r.Env[k] != "/var/task/.appit/database-ca.pem" {
+				t.Errorf("release env %s = %q", k, r.Env[k])
+			}
+		}
+	}
+	zr, err := zip.OpenReader(filepath.Join(f.artifacts.Dir, "prj_1", "dep_2.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	ca, err := zr.Open(DatabaseCAPath)
+	if err != nil {
+		t.Fatalf("release bundle lacks %s: %v", DatabaseCAPath, err)
+	}
+	if b, _ := io.ReadAll(ca); string(b) != string(f.pool.DatabaseCA) {
+		t.Errorf("bundled CA = %q", b)
 	}
 	for _, b := range f.exe.Builds() {
 		for _, kv := range b.Env {
@@ -401,5 +436,88 @@ func TestPoolFailsDatabaseManifestWithoutProvisioner(t *testing.T) {
 	f.pool.Notify()
 	if d := f.waitFor(t, "dep_1"); d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "no database provisioner") {
 		t.Fatalf("deployment = %+v", d)
+	}
+}
+
+// TestPoolDoesNotFollowBuildSymlinks: a build controls its workspace, so
+// files the control plane writes there afterwards must not follow symlinks
+// out of it (onto other tenants' repositories, for example).
+func TestPoolDoesNotFollowBuildSymlinks(t *testing.T) {
+	files := map[string]string{"appit.toml": "[database]\nenabled = true\n"}
+	for k, v := range nodeApp {
+		files[k] = v
+	}
+	for name, plant := range map[string]func(dir, outside string) error{
+		"directory": func(dir, outside string) error {
+			return os.Symlink(outside, filepath.Join(dir, ".appit"))
+		},
+		"file": func(dir, outside string) error {
+			if err := os.MkdirAll(filepath.Join(dir, ".appit"), 0o755); err != nil {
+				return err
+			}
+			if err := os.Symlink(filepath.Join(outside, "victim"), filepath.Join(dir, ".appit", "build.json")); err != nil {
+				return err
+			}
+			return os.Symlink(filepath.Join(outside, "victim2"), filepath.Join(dir, ".appit", "database-ca.pem"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			outside := t.TempDir()
+			for _, v := range []string{"victim", "victim2"} {
+				if err := os.WriteFile(filepath.Join(outside, v), []byte("keep"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := newPool(t, files)
+			f.pool.Databases, f.pool.Releaser = &fakeDatabases{}, &fakeReleaser{}
+			f.pool.DatabaseCA = []byte("CA")
+			f.exe.after = func(dir string) error { return plant(dir, outside) }
+			f.start(t)
+			f.queue(t, "dep_1", models.TriggerManual, time.Now())
+			f.pool.Notify()
+			f.waitFor(t, "dep_1")
+			entries, _ := os.ReadDir(outside)
+			for _, e := range entries {
+				b, _ := os.ReadFile(filepath.Join(outside, e.Name()))
+				if (e.Name() != "victim" && e.Name() != "victim2") || string(b) != "keep" {
+					t.Errorf("control plane wrote outside the build: %s = %q", e.Name(), b)
+				}
+			}
+		})
+	}
+}
+
+// TestPoolStopsBuildsThatOutgrowTheirWorkspace: a build writing past the cap
+// is cancelled and fails with an explanation.
+func TestPoolStopsBuildsThatOutgrowTheirWorkspace(t *testing.T) {
+	old := workspaceCheckInterval
+	workspaceCheckInterval = 10 * time.Millisecond
+	t.Cleanup(func() { workspaceCheckInterval = old })
+
+	f := newPool(t, nodeApp)
+	f.pool.MaxWorkspaceBytes = 1 << 20
+	f.exe.block = true
+	f.exe.before = func(dir string) error {
+		return os.WriteFile(filepath.Join(dir, "huge.bin"), make([]byte, 2<<20), 0o644)
+	}
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerManual, time.Now())
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "disk limit") {
+		t.Fatalf("deployment = %s %q", d.Status, d.ErrorMessage)
+	}
+}
+
+func TestWorkspaceSizeIgnoresSymlinkTargets(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "big"), make([]byte, 1<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if got := workspaceSize(dir, 1<<30); got > 4096 {
+		t.Errorf("size %d counted the symlink target", got)
 	}
 }

@@ -2,33 +2,40 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
-	"os"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/appit-platform/appit/pkg/client"
 	"github.com/appit-platform/appit/pkg/models"
 )
 
-// runAdmin implements `appit admin <subcommand>`.
-func runAdmin(args []string) error {
-	if len(args) == 0 || args[0] != "create-user" {
-		fmt.Fprintln(os.Stderr, "Usage: appit admin create-user --email <email> [--name <name>] [--admin]")
-		return fmt.Errorf("unknown admin command")
+func newAdminCmd() *cobra.Command {
+	admin := &cobra.Command{
+		Use:   "admin",
+		Short: "Admin tasks: create-user --email <email> [--name] [--admin]",
+		Args:  cobra.NoArgs,
+		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
+	var email, name string
+	var isAdmin bool
+	createUser := &cobra.Command{
+		Use:   "create-user --email <email>",
+		Short: "Create a user and print their first API token",
+		Args:  cobra.NoArgs,
+		RunE:  func(*cobra.Command, []string) error { return runCreateUser(&email, &name, &isAdmin) },
+	}
+	createUser.Flags().StringVar(&email, "email", "", "email address (required)")
+	createUser.Flags().StringVar(&name, "name", "", "display name")
+	createUser.Flags().BoolVar(&isAdmin, "admin", false, "grant admin access")
+	_ = createUser.MarkFlagRequired("email")
+	admin.AddCommand(createUser)
+	return admin
+}
 
-	fs := flag.NewFlagSet("admin create-user", flag.ContinueOnError)
-	email := fs.String("email", "", "email address (required)")
-	name := fs.String("name", "", "display name")
-	admin := fs.Bool("admin", false, "grant admin access")
-	if err := fs.Parse(args[1:]); err != nil {
-		return err
-	}
-	if *email == "" {
-		fs.Usage()
-		return fmt.Errorf("--email is required")
-	}
+// runCreateUser implements `appit admin create-user`.
+func runCreateUser(email, name *string, admin *bool) error {
 
 	api, err := client.Resolve("")
 	if err != nil {

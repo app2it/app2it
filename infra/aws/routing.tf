@@ -1,0 +1,146 @@
+provider "aws" {
+  alias  = "edge"
+  region = "us-east-1"
+}
+
+resource "aws_acm_certificate" "apps" {
+  count             = var.enable_routing ? 1 : 0
+  provider          = aws.edge
+  domain_name       = "*.${var.app_domain}"
+  validation_method = "DNS"
+  lifecycle { create_before_destroy = true }
+}
+resource "aws_route53_record" "certificate" {
+  for_each = var.enable_routing ? { for record in aws_acm_certificate.apps[0].domain_validation_options : record.domain_name => record } : {}
+  zone_id  = var.app_hosted_zone_id
+  name     = each.value.resource_record_name
+  type     = each.value.resource_record_type
+  records  = [each.value.resource_record_value]
+  ttl      = 300
+  lifecycle { prevent_destroy = true }
+}
+resource "aws_acm_certificate_validation" "apps" {
+  count                   = var.enable_routing ? 1 : 0
+  provider                = aws.edge
+  certificate_arn         = aws_acm_certificate.apps[0].arn
+  validation_record_fqdns = [for record in aws_route53_record.certificate : record.fqdn]
+}
+resource "aws_cloudfront_key_value_store" "routes" {
+  count   = var.enable_routing ? 1 : 0
+  name    = "${local.name}-routes"
+  comment = "Appit project slug to WebFunction origin"
+}
+resource "aws_cloudformation_stack" "oac" {
+  count    = var.enable_routing ? 1 : 0
+  provider = aws.edge
+  name     = "${local.name}-web-oac"
+  template_body = jsonencode({
+    AWSTemplateFormatVersion = "2010-09-09"
+    Resources = { OAC = { Type = "AWS::CloudFront::OriginAccessControl", Properties = {
+      OriginAccessControlConfig = { Name = "${local.name}-web", OriginAccessControlOriginType = "lambda", SigningBehavior = "always-amz-auth", SigningProtocol = "sigv4" }
+    } } }
+    Outputs = { Id = { Value = { Ref = "OAC" } } }
+  })
+}
+resource "aws_cloudfront_function" "route" {
+  count                        = var.enable_routing ? 1 : 0
+  name                         = "${local.name}-route"
+  runtime                      = "cloudfront-js-2.0"
+  publish                      = true
+  code                         = replace(file("${path.module}/../../pkg/router/edge.js"), "__APPIT_DOMAIN__", jsonencode(var.app_domain))
+  key_value_store_associations = [aws_cloudfront_key_value_store.routes[0].arn]
+}
+
+# Default TTL is zero; explicit app caching is capped at one second. Include Authorization and
+# X-Forwarded-Host explicitly so viewer auth survives OAC and cache entries remain
+# tenant-scoped. Cookies and query strings reach the origin.
+resource "aws_cloudfront_cache_policy" "apps" {
+  count       = var.enable_routing ? 1 : 0
+  name        = "${local.name}-uncached-apps"
+  min_ttl     = 0
+  default_ttl = 0
+  max_ttl     = 1
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_brotli = true
+    enable_accept_encoding_gzip   = true
+    cookies_config { cookie_behavior = "all" }
+    query_strings_config { query_string_behavior = "all" }
+    headers_config {
+      header_behavior = "whitelist"
+      headers { items = ["Authorization", "X-Forwarded-Host"] }
+    }
+  }
+}
+resource "aws_cloudfront_origin_request_policy" "apps" {
+  count = var.enable_routing ? 1 : 0
+  name  = "${local.name}-app-headers"
+  cookies_config { cookie_behavior = "all" }
+  query_strings_config { query_string_behavior = "all" }
+  headers_config {
+    header_behavior = "allExcept"
+    headers { items = ["Host"] }
+  }
+}
+resource "aws_cloudfront_distribution" "apps" {
+  count           = var.enable_routing ? 1 : 0
+  enabled         = true
+  is_ipv6_enabled = true
+  aliases         = ["*.${var.app_domain}"]
+  price_class     = "PriceClass_100"
+  comment         = "Appit wildcard application front door"
+  origin {
+    domain_name              = "placeholder.lambda-web.${var.region}.on.aws"
+    origin_id                = "web-functions"
+    origin_access_control_id = aws_cloudformation_stack.oac[0].outputs["Id"]
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_read_timeout    = 60
+    }
+  }
+  default_cache_behavior {
+    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods           = ["GET", "HEAD"]
+    target_origin_id         = "web-functions"
+    viewer_protocol_policy   = "redirect-to-https"
+    cache_policy_id          = aws_cloudfront_cache_policy.apps[0].id
+    origin_request_policy_id = aws_cloudfront_origin_request_policy.apps[0].id
+    compress                 = true
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.route[0].arn
+    }
+  }
+  restrictions {
+    geo_restriction { restriction_type = "none" }
+  }
+  viewer_certificate {
+    acm_certificate_arn      = aws_acm_certificate_validation.apps[0].certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
+  }
+}
+resource "aws_route53_record" "apps_ipv4" {
+  count   = var.enable_routing ? 1 : 0
+  zone_id = var.app_hosted_zone_id
+  name    = "*.${var.app_domain}"
+  type    = "A"
+  alias {
+    name                   = aws_cloudfront_distribution.apps[0].domain_name
+    zone_id                = aws_cloudfront_distribution.apps[0].hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+resource "aws_route53_record" "apps_ipv6" {
+  count   = var.enable_routing ? 1 : 0
+  zone_id = var.app_hosted_zone_id
+  name    = "*.${var.app_domain}"
+  type    = "AAAA"
+  alias {
+    name                   = aws_cloudfront_distribution.apps[0].domain_name
+    zone_id                = aws_cloudfront_distribution.apps[0].hosted_zone_id
+    evaluate_target_health = false
+  }
+}

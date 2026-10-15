@@ -54,6 +54,56 @@ func (c *Client) CreateProject(ctx context.Context, req models.CreateProjectRequ
 	return &info, nil
 }
 
+// ListTokens returns the caller's API tokens (without their secrets).
+func (c *Client) ListTokens(ctx context.Context) ([]models.APIToken, error) {
+	var tokens []models.APIToken
+	if err := c.do(ctx, http.MethodGet, "/api/tokens", nil, &tokens); err != nil {
+		return nil, err
+	}
+	return tokens, nil
+}
+
+// CreateToken issues a new API token for the caller; its plaintext is
+// returned only once.
+func (c *Client) CreateToken(ctx context.Context, name string) (*models.CreateTokenResponse, error) {
+	body, err := json.Marshal(models.CreateTokenRequest{Name: name})
+	if err != nil {
+		return nil, err
+	}
+	var res models.CreateTokenResponse
+	if err := c.do(ctx, http.MethodPost, "/api/tokens", body, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// RevokeToken deletes one of the caller's tokens.
+func (c *Client) RevokeToken(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/api/tokens/"+url.PathEscape(id), nil, nil)
+}
+
+// GetProject returns the project's settings and git URL.
+func (c *Client) GetProject(ctx context.Context, slug string) (*models.ProjectInfo, error) {
+	var info models.ProjectInfo
+	if err := c.do(ctx, http.MethodGet, "/api/projects/"+url.PathEscape(slug), nil, &info); err != nil {
+		return nil, err
+	}
+	return &info, nil
+}
+
+// SetManualDeploy turns push-to-deploy off (true) or on (false).
+func (c *Client) SetManualDeploy(ctx context.Context, slug string, manual bool) (*models.Project, error) {
+	body, err := json.Marshal(map[string]bool{"manual_deploy": manual})
+	if err != nil {
+		return nil, err
+	}
+	var p models.Project
+	if err := c.do(ctx, http.MethodPatch, "/api/projects/"+url.PathEscape(slug), body, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
 // ListDeployments returns the project's recent deployments, newest first,
 // without build logs.
 func (c *Client) ListDeployments(ctx context.Context, slug string) ([]*models.Deployment, error) {
@@ -172,7 +222,11 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	const maxResponseBytes = 8 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if len(data) > maxResponseBytes {
+		return fmt.Errorf("control plane response exceeds size limit")
+	}
 	if err != nil {
 		return fmt.Errorf("read response: %w", err)
 	}

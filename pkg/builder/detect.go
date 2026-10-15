@@ -254,8 +254,15 @@ func CheckEntry(dir string, plan *Plan) error {
 	return nil
 }
 
+// exists reports whether name is a regular file inside dir. Symlinks are
+// followed only within dir: after a build, dir holds untrusted output.
 func exists(dir, name string) bool {
-	info, err := os.Stat(filepath.Join(dir, name))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	info, err := root.Stat(name)
 	return err == nil && info.Mode().IsRegular()
 }
 

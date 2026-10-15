@@ -29,7 +29,7 @@ Welcome, AI Agent! This document outlines the architecture, toolchains, operatio
 * **Research and design docs**: `docs/research/` (Lambda Web Functions, hosting alternatives and cold starts, Floci) and `docs/design/` (Phase 6 routing). Read the relevant one before changing the deployer, builder, or routing, and record new research there with sources and verification status.
 * **Container runtime**: Apple `container` on macOS; Docker or another OCI runtime elsewhere. Never assume Docker on a Mac. Setup, the test helper, and env vars are in [`docs/DEVELOPMENT.md`](./docs/DEVELOPMENT.md).
 * **Key Dependencies**:
-  * Git: `github.com/go-git/go-git/v5` + `golang.org/x/crypto/ssh`
+  * Git: `github.com/go-git/go-git/v5` (Smart HTTP only; no SSH in V1, DECISIONS.md D23)
   * AWS: `github.com/aws/aws-sdk-go-v2`
   * PostgreSQL: `github.com/jackc/pgx/v5`
   * HTTP Routing: `github.com/go-chi/chi/v5`
@@ -44,7 +44,7 @@ appit/
 ├── cmd/
 │   ├── appit/                 # Developer CLI binary
 │   ├── control-plane/         # Central orchestration API daemon
-│   └── git-server/            # Git Smart HTTP & SSH daemon
+│   └── git-server/            # Git Smart HTTP daemon
 ├── pkg/
 │   ├── models/                # Core domain entities (Project, Deployment, etc.)
 │   ├── store/                 # State persistence (Store interface, MemStore, Postgres)
@@ -91,7 +91,7 @@ appit/
 ## 5. Roadmap Status & Where to Resume
 
 * **Phase 1 (Scaffolding & Store)**: **DONE** (Models, Config, Store interface, MemStore, CLI/Daemon mains).
-* **Phase 2 (Git Server & Hook Engine)**: **Smart HTTP DONE**. SSH deferred until after Phase 4 (DECISIONS.md D3).
+* **Phase 2 (Git Server & Hook Engine)**: **Smart HTTP DONE**. SSH dropped for V1 (DECISIONS.md D23).
 * **Milestones M1–M4** in [`DECISIONS.md`](./DECISIONS.md): **DONE** (Postgres store, users/tokens/auth, git auth + `appit init`, Phase 3 builder). Read `DECISIONS.md` before starting new work; its decisions and unattended run rules take precedence over older plan text.
 * **Milestones M5–M8**: **DONE**: container builds, appit.toml/pnpm/yarn, deployment visibility, and the Phase 4 Lambda Web Functions deployer (fake-tested and verified against real AWS).
 * **Milestones M9–M11**: **DONE**: secret encryption, tenant database provisioner, and database API/CLI/deployment integration, including a binary end-to-end test against real Postgres.

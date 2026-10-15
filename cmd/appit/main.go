@@ -3,72 +3,83 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
 )
 
 const version = "0.1.0"
 
 func main() {
-	if len(os.Args) < 2 {
-		printHelp()
-		os.Exit(0)
-	}
-
-	command := os.Args[1]
-
-	switch command {
-	case "version", "--version", "-v":
-		fmt.Printf("appit CLI version %s\n", version)
-	case "init":
-		exitOnError("init", runInit(os.Args[2:]))
-	case "git-credential":
-		exitOnError("git-credential", runGitCredential(os.Args[2:]))
-	case "deploy":
-		exitOnError("deploy", runDeploy(os.Args[2:]))
-	case "login":
-		exitOnError("login", runLogin(os.Args[2:]))
-	case "admin":
-		exitOnError("admin", runAdmin(os.Args[2:]))
-	case "deployments":
-		exitOnError("deployments", runDeployments(os.Args[2:]))
-	case "logs":
-		exitOnError("logs", runLogs(os.Args[2:]))
-	case "env":
-		exitOnError("env", runEnv(os.Args[2:]))
-	case "db":
-		exitOnError("db", runDB(os.Args[2:]))
-	case "help", "--help", "-h":
-		printHelp()
-	default:
-		fmt.Fprintf(os.Stderr, "Unknown command: %s\n\n", command)
-		printHelp()
-		os.Exit(1)
-	}
-}
-
-func exitOnError(command string, err error) {
+	root := newRootCmd()
+	cmd, err := root.ExecuteC()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "appit %s: %v\n", command, err)
+		// Errors read as "appit <command>: <message>", as before Cobra.
+		name := strings.TrimPrefix(cmd.CommandPath(), root.Name()+" ")
+		if cmd == root {
+			fmt.Fprintf(os.Stderr, "appit: %v\n", err)
+		} else {
+			fmt.Fprintf(os.Stderr, "appit %s: %v\n", name, err)
+		}
 		os.Exit(1)
 	}
 }
 
-func printHelp() {
-	fmt.Printf(`appit — Serverless PaaS on AWS Lambda Web Functions (v%s)
+// newRootCmd builds the command tree. Every command keeps the names, flags
+// and arguments of the original flag-based CLI.
+func newRootCmd() *cobra.Command {
+	root := &cobra.Command{
+		Use:   "appit",
+		Short: "Serverless PaaS on AWS Lambda Web Functions",
+		Long: `appit deploys git repositories to AWS Lambda Web Functions.
 
-Usage:
-  appit <command> [options]
+Get started:
+  appit login                 Save an API token for this machine
+  appit init                  Create a project and add the "appit" git remote
+  git push appit main         Build and deploy
+  appit logs -f               Follow live logs`,
+		Version:       version,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		CompletionOptions: cobra.CompletionOptions{
+			HiddenDefaultCmd: true,
+		},
+	}
+	root.SetVersionTemplate("appit CLI version {{.Version}}\n")
+	root.Flags().BoolP("version", "v", false, "show the appit CLI version")
 
-Available Commands:
-  login       Save an API token for this machine (--token, or paste when prompted)
-  init        Create a project for this git repository and add the "appit" git remote
-  deploy      Deploy a pushed branch or commit (use a commit SHA to roll back)
-  deployments List recent deployments and their status
-  logs        Show a deployment's build log: logs <deployment-id>
-  env         Manage environment variables: env list | set [--secret] KEY=VALUE... | unset KEY...
-  db          Manage the project's Postgres database: db create | info [--url] | destroy --confirm <slug>
-  admin       Admin tasks: create-user --email <email> [--name] [--admin]
-  version     Show appit CLI version
-  help        Help about any command
+	root.AddGroup(
+		&cobra.Group{ID: "start", Title: "Getting started:"},
+		&cobra.Group{ID: "deploy", Title: "Deploying:"},
+		&cobra.Group{ID: "config", Title: "Configuration:"},
+		&cobra.Group{ID: "admin", Title: "Administration:"},
+	)
+	add := func(group string, cmds ...*cobra.Command) {
+		for _, c := range cmds {
+			c.GroupID = group
+			root.AddCommand(c)
+		}
+	}
+	add("start", newLoginCmd(), newInitCmd(), newTokensCmd())
+	add("deploy", newDeployCmd(), newDeploymentsCmd(), newLogsCmd(), newAutoDeployCmd())
+	add("config", newEnvCmd(), newDBCmd())
+	add("admin", newAdminCmd())
+	root.AddCommand(newGitCredentialCmd(), newVersionCmd())
+	return root
+}
 
-`, version)
+func newVersionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Show the appit CLI version",
+		Args:  cobra.NoArgs,
+		Run: func(cmd *cobra.Command, _ []string) {
+			fmt.Fprintf(cmd.OutOrStdout(), "appit CLI version %s\n", version)
+		},
+	}
+}
+
+// addProjectFlag registers --project, defaulting to $APPIT_PROJECT.
+func addProjectFlag(cmd *cobra.Command, project *string) {
+	cmd.Flags().StringVar(project, "project", os.Getenv("APPIT_PROJECT"), "project slug (default: from the \"appit\" git remote)")
 }

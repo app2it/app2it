@@ -35,13 +35,13 @@ container system status         # should report "running"
 Commands mirror Docker:
 
 ```bash
-container run -d --rm --name pg -e POSTGRES_PASSWORD=appit -p 127.0.0.1:5432:5432 docker.io/library/postgres:17-alpine
+container run -d --rm --name pg -e POSTGRES_PASSWORD=appit -p 127.0.0.1:5432:5432 docker.io/library/postgres:18-alpine
 container ls
 container logs pg
 container kill pg               # --rm removes it
 ```
 
-Use fully qualified image names (`docker.io/library/postgres:17-alpine`).
+Use fully qualified image names (`docker.io/library/postgres:18-alpine`).
 
 ### Linux and other platforms: Docker or another OCI runtime
 
@@ -59,7 +59,7 @@ The control plane uses the in-memory store by default. To run it on Postgres:
 # macOS (use `docker` instead of `container` elsewhere)
 container run -d --rm --name appit-pg \
   -e POSTGRES_PASSWORD=appit -e POSTGRES_DB=appit_control_plane \
-  -p 127.0.0.1:5432:5432 docker.io/library/postgres:17-alpine
+  -p 127.0.0.1:5432:5432 docker.io/library/postgres:18-alpine
 
 STORE_DRIVER=postgres \
 DATABASE_URL='postgres://postgres:appit@127.0.0.1:5432/appit_control_plane?sslmode=disable' \
@@ -122,6 +122,7 @@ appit env unset KEY
 | `HTTP_PORT` | `4000` | control plane |
 | `GIT_HTTP_PORT` | `8080` | git server |
 | `GIT_REPOS_ROOT` | `./data/repos` | git server |
+| `GIT_BACKUP_BUCKET` / `GIT_BACKUP_DIR` | unset (backups off; bucket required in production) | git server: back up repositories after pushes, restore missing ones at startup (D21) |
 | `CONTROL_PLANE_URL` | `http://localhost:4000` | git server → control plane |
 | `GIT_SERVER_URL` | `http://localhost:8080` | control plane → git server |
 | `GIT_PUBLIC_URL` | `http://localhost:8080` | control plane — git server origin used in remote URLs shown to developers |

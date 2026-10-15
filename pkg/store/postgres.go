@@ -462,3 +462,11 @@ func collect[T any](rows pgx.Rows, scan func(pgx.Row) (*T, error)) ([]*T, error)
 	}
 	return list, rows.Err()
 }
+
+func (s *Postgres) ReconcileDeploymentURLs(ctx context.Context, projectID, url string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE deployments SET deployed_url=$2 WHERE project_id=$1 AND status=$3 AND function_arn<>''`, projectID, url, models.StatusReady)
+	if err != nil {
+		return fmt.Errorf("reconcile deployment URLs: %w", err)
+	}
+	return nil
+}

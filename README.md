@@ -23,14 +23,14 @@
 
 1. **`cmd/appit`**: The developer CLI tool (`appit init`, `appit deploy`, `appit logs -f`, `appit env`).
 2. **`cmd/control-plane`**: Central API orchestrator managing projects, deployments, AWS SDK invocations, and database provisioning.
-3. **`cmd/git-server`**: High-performance Git Smart HTTP / SSH server handling pushes and dispatching build events.
+3. **`cmd/git-server`**: Git Smart HTTP server handling pushes and dispatching build events (HTTPS only; D23).
 
 ```
 appit/
 ├── cmd/
 │   ├── appit/                 # Developer CLI binary (Cobra + Bubbletea)
 │   ├── control-plane/         # Central orchestration API daemon
-│   └── git-server/            # Git Smart HTTP & SSH daemon
+│   └── git-server/            # Git Smart HTTP daemon
 ├── pkg/
 │   ├── models/                # Core domain entities & validation
 │   ├── store/                 # State persistence (in-memory / PostgreSQL)
@@ -65,8 +65,9 @@ Background research (Lambda Web Functions, hosting alternatives and cold starts,
 
 M1–M11 are implemented and verified, including two real-AWS Web Function releases
 and local Postgres/container integration. See the [completion audit](docs/design/milestone-completion.md).
-Aurora/VPC infrastructure, wildcard routing, live log streaming, SSH, and the
-Cobra/Bubbletea CLI release work remain in later phases.
+Aurora/VPC infrastructure, wildcard routing, live log streaming and AWS hosting are
+deployed and verified (see SESSION_HANDOFF.md). The Cobra/Bubbletea CLI work remains.
+SSH Git transport is not part of V1 (DECISIONS.md D23).
 
 ## Implementation Plan
 

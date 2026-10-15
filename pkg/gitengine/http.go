@@ -42,6 +42,9 @@ type HandlerOptions struct {
 	AutoCreate bool
 	// MaxPushBytes limits push request bodies. Defaults to DefaultMaxPushBytes.
 	MaxPushBytes int64
+	// AfterPush is called once refs are updated by a push that applied at
+	// least one ref change (e.g. to schedule a backup). It must not block.
+	AfterPush func(slug string)
 }
 
 // Handler serves repositories over the Git Smart HTTP protocol at
@@ -210,19 +213,32 @@ func (h *Handler) serveReceivePack(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	logUpdates(slug, res)
-
 	pushedBy := ""
 	if identity != nil {
 		pushedBy = identity.Email
 	}
-	messages := h.runHook(r.Context(), slug, pushedBy, res.updates)
+	messages := h.afterReceive(r.Context(), slug, pushedBy, res)
 
 	w.Header().Set("Content-Type", "application/x-git-receive-pack-result")
 	w.Header().Set("Cache-Control", "no-cache")
 	if err := res.writeReport(w, messages); err != nil {
 		log.Printf("[gitengine] write receive-pack report for %q: %v", slug, err)
 	}
+}
+
+// afterReceive logs a push, schedules its backup and runs the push hook,
+// returning the messages to show the developer.
+func (h *Handler) afterReceive(ctx context.Context, slug, pushedBy string, res *receivePackResult) []string {
+	logUpdates(slug, res)
+	if h.opts.AfterPush != nil {
+		for _, u := range res.updates {
+			if u.Err == nil {
+				h.opts.AfterPush(slug)
+				break
+			}
+		}
+	}
+	return h.runHook(ctx, slug, pushedBy, res.updates)
 }
 
 // runHook dispatches push events for the updated branches and collects the

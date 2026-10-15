@@ -43,6 +43,9 @@ type Store interface {
 	ListDeploymentsByProject(ctx context.Context, projectID string) ([]*models.Deployment, error)
 	UpdateDeploymentStatus(ctx context.Context, id string, status models.DeploymentStatus, errMsg string) error
 	UpdateDeploymentSuccess(ctx context.Context, id, functionARN, deployedURL string) error
+	// ReconcileDeploymentURLs changes only URLs of READY releases with a revision
+	// ARN in this project. Other fields and timestamps remain unchanged.
+	ReconcileDeploymentURLs(ctx context.Context, projectID, url string) error
 
 	// ClaimNextDeployment atomically picks the next deployment to build and
 	// marks it BUILDING with StartedAt set. Projects with a deployment
