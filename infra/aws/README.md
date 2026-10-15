@@ -12,7 +12,7 @@ The Web Functions themselves are created by appit's deployer on each deploy, not
 
 ## Usage
 
-Requires Terraform 1.6+ and AWS credentials allowed to create S3 buckets and IAM roles and policies (for example `AWS_PROFILE=<admin-profile>`, or `aws sso login`).
+Requires Terraform 1.10+ (for S3 state locking) and AWS credentials allowed to create S3 buckets and IAM roles and policies (for example `AWS_PROFILE=<admin-profile>`, or `aws sso login`).
 
 ```bash
 cd infra/aws
@@ -22,6 +22,23 @@ terraform apply
 
 terraform output -raw control_plane_env   # env vars for the control plane
 ```
+
+### State
+
+State lives in S3, not on any one machine (`backend "s3"` in `versions.tf`):
+`s3://appit-tfstate-123456789012/appit/dev/terraform.tfstate`. Each run takes a
+lock (`use_lockfile`), so two people or sessions can't apply at once. The
+bucket is created outside this configuration, because a configuration can't
+store its own state in a bucket it manages. It was made with the AWS CLI on
+2026-10-14: versioned, AES256, public access blocked, TLS only, old state
+versions kept 90 days.
+
+* Never commit state or saved plans. Generate a fresh plan before each apply.
+* To restore an earlier state, pick a version with
+  `aws s3api list-object-versions --bucket appit-tfstate-123456789012 --prefix appit/dev/`,
+  then copy it back over the current object.
+* The pre-migration local copies are in `state-backups/` (gitignored); delete
+  them once the S3 state has been in use for a while.
 
 Then, from the repository root, run the real-AWS deployer test. It deploys a tiny app, logs the cold start, and deletes the function:
 
