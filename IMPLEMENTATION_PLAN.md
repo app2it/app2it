@@ -454,7 +454,12 @@ To ensure rapid delivery of a rock-solid, production-grade foundation, features 
 * **Telemetry**: Real-time log streaming over Server-Sent Events (SSE) via `appit logs -f`.
 * **Developer CLI**: Commands: `init`, `deploy`, `logs`, `env`, `db`.
 
-### V2 (Advanced Capabilities & Preview Environments)
+> **Superseded (Oct 14, D26):** the versioned roadmap is in
+> [`docs/design/roadmap.md`](docs/design/roadmap.md). V2 is now "Enterprise
+> foundations"; the items below moved to V3 ("Developer experience") or, for
+> teams and RBAC, into V2.
+
+### V2 (Advanced Capabilities & Preview Environments) — historical
 * **Ephemeral Branch / PR Preview Environments**:
   * Any push to a non-main branch (or GitHub Pull Request webhook) automatically provisions an isolated preview URL: `https://pr-123.<project>.appit.dev`.
 * **Ephemeral Preview Databases**:
