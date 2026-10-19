@@ -18,11 +18,13 @@ variable "log_forwarder_bundle" {
 resource "aws_secretsmanager_secret" "log_ingest" {
   count = var.enable_log_forwarder ? 1 : 0
   name  = "${local.name}-log-ingest"
+  tags  = local.installation_tags
 }
 resource "aws_iam_role" "log_forwarder" {
-  count              = var.enable_log_forwarder ? 1 : 0
-  name               = "${local.name}-log-forwarder"
-  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "lambda.amazonaws.com" }, Action = "sts:AssumeRole" }] })
+  permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
+  count                = var.enable_log_forwarder ? 1 : 0
+  name                 = "${local.name}-log-forwarder"
+  assume_role_policy   = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "lambda.amazonaws.com" }, Action = "sts:AssumeRole" }] })
 }
 resource "aws_iam_role_policy" "log_forwarder" {
   count = var.enable_log_forwarder ? 1 : 0
@@ -43,6 +45,7 @@ resource "aws_lambda_function" "log_forwarder" {
   source_code_hash = var.enable_log_forwarder ? filebase64sha256("${path.module}/${var.log_forwarder_bundle}") : null
   timeout          = 30
   memory_size      = 256
+  tags             = local.installation_tags
   environment {
     variables = {
       LOG_INGEST_URL        = var.log_ingest_url

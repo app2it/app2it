@@ -1,6 +1,7 @@
 package gitengine_test
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
@@ -173,9 +174,10 @@ func TestBranchesTagsAndDeletes(t *testing.T) {
 	g.run(work, "tag", "v1.0.0")
 	g.run(work, "push", remote, "v1.0.0")
 
+	// Deleting a branch notifies too (its preview is removed); tags never do.
 	events := hook.Events()
-	if len(events) != 2 || events[1].Branch != "feature" {
-		t.Fatalf("expected events for main and feature only, got %+v", events)
+	if len(events) != 3 || events[1].Branch != "feature" || events[1].Deleted || events[2].Branch != "feature" || !events[2].Deleted || events[2].CommitSHA != "" {
+		t.Fatalf("expected events for main, feature and its deletion, got %+v", events)
 	}
 
 	out, err := g.tryRun(work, "push", remote, ":refs/heads/main")
@@ -244,5 +246,29 @@ func TestInfoRefsErrors(t *testing.T) {
 	}
 	if mgr.Exists("Bad_Name") {
 		t.Error("invalid slug must not create a repository")
+	}
+}
+
+// A push larger than git's http.postBuffer (1 MiB) is sent chunked after a
+// 4-byte probe request holding only a flush packet; the probe must succeed.
+func TestLargePushUsesProbe(t *testing.T) {
+	g := newGitCLI(t)
+	hook := &recordingHook{}
+	_, base := startGitServer(t, gitengine.HandlerOptions{Hook: hook, AutoCreate: true})
+	work := g.initRepo()
+	big := make([]byte, 3<<20)
+	if _, err := rand.Read(big); err != nil { // incompressible, so the pack stays large
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "big.bin"), big, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g.run(work, "add", "big.bin")
+	g.run(work, "commit", "-q", "-m", "big")
+	if out, err := g.tryRun(work, "push", base+"/git/demo.git", "main"); err != nil {
+		t.Fatalf("large push failed: %v\n%s", err, out)
+	}
+	if events := hook.Events(); len(events) != 1 || events[0].Branch != "main" {
+		t.Fatalf("events = %+v", events)
 	}
 }

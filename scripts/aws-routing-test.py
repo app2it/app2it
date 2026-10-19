@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
-outputs = json.loads(subprocess.check_output(['terraform', '-chdir=infra/aws', 'output', '-json'], cwd=root))
+outputs = json.loads(subprocess.check_output(['scripts/tf.sh', os.environ.get('APPIT_ENV', 'dev'), 'output', '-json'], cwd=root))
 values = {key: item['value'] for key, item in outputs.items()}
 settings = {
     'APPIT_TEST_LAMBDAWEB': '1',

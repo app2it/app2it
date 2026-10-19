@@ -286,3 +286,30 @@ func TestNonSuperuserAdmin(t *testing.T) {
 		t.Fatalf("destroy as non-superuser admin: %v", err)
 	}
 }
+
+func TestStats(t *testing.T) {
+	p, _ := newProvisioner(t)
+	id := testProjectID()
+	res, err := p.Create(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Destroy(context.Background(), id) })
+	conn, err := pgx.Connect(ctx, res.ConnectionURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `CREATE TABLE big (id int, body text); INSERT INTO big SELECT g, repeat('x', 500) FROM generate_series(1, 2000) g;
+		CREATE TABLE small (id int); ANALYZE`); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.Stats(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.SizeBytes < 1<<20 || s.Tables != 2 || s.Connections < 1 || s.ConnectionLimit != 7 || len(s.Largest) != 2 ||
+		s.Largest[0].Name != "public.big" || s.Largest[0].Rows != 2000 {
+		t.Fatalf("stats = %+v", s)
+	}
+}

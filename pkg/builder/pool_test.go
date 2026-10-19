@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/appit-platform/appit/pkg/deployer"
+	"github.com/appit-platform/appit/pkg/jobs"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -308,7 +309,7 @@ func (f *fakeReleaser) Deploy(_ context.Context, req deployer.Request, log io.Wr
 	if f.fail != nil {
 		return nil, f.fail
 	}
-	return &deployer.Result{RevisionARN: "arn:rev:1", URL: "https://demo.on.aws"}, nil
+	return &deployer.Result{RevisionARN: "arn:rev:1", RevisionID: "rev-" + req.DeploymentID, URL: "https://demo.on.aws"}, nil
 }
 
 func TestPoolReleasesSuccessfulBuilds(t *testing.T) {
@@ -517,7 +518,313 @@ func TestWorkspaceSizeIgnoresSymlinkTargets(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if got := workspaceSize(dir, 1<<30); got > 4096 {
+	// Directory entries and the link itself count (a few KiB on Linux); the
+	// 1 MiB target must not.
+	if got := workspaceSize(dir, 1<<30); got >= 1<<20 {
 		t.Errorf("size %d counted the symlink target", got)
+	}
+}
+
+// queueRollback queues a rollback of source, as the API does.
+func (f *poolFixture) queueRollback(t *testing.T, id, source string) {
+	t.Helper()
+	d := &models.Deployment{ID: id, ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40), Branch: "main",
+		Trigger: models.TriggerRollback, Status: models.StatusQueued, SourceDeploymentID: source, CreatedAt: time.Now()}
+	if _, err := f.st.QueueRollback(context.Background(), d, &models.AuditEvent{ID: "aud_" + id}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPoolRollbackReusesBundleWithCurrentEnv(t *testing.T) {
+	ctx := context.Background()
+	f := newPool(t, nodeApp)
+	rel := &fakeReleaser{}
+	f.pool.Releaser = rel
+	f.pool.DatabaseCA = []byte("ca")
+	if err := f.st.SetEnvVar(ctx, &models.EnvVar{ID: "ev_1", ProjectID: "prj_1", Key: "API_KEY", Value: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_1"); d.Status != models.StatusReady || d.Entry != "server.js" {
+		t.Fatalf("first deployment = %+v", d)
+	}
+
+	// The secret is rotated and a database added after dep_1 was built.
+	if err := f.st.SetEnvVar(ctx, &models.EnvVar{ID: "ev_1", ProjectID: "prj_1", Key: "API_KEY", Value: "rotated"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "prj_1", DBName: "demo", ConnectionURL: "postgres://x"}); err != nil {
+		t.Fatal(err)
+	}
+	f.queueRollback(t, "dep_2", "dep_1")
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_2")
+	if d.Status != models.StatusReady || d.S3ArtifactKey != "prj_1/dep_1.zip" || d.Entry != "server.js" {
+		t.Fatalf("rollback = %+v\n%s", d, d.BuildLog)
+	}
+	if !strings.Contains(d.BuildLog, "reusing its bundle") || strings.Contains(d.BuildLog, "build succeeded") {
+		t.Errorf("rollback log:\n%s", d.BuildLog)
+	}
+	if n := len(f.exe.Builds()); n != 1 {
+		t.Fatalf("builds = %d, want 1 (the rollback must not build)", n)
+	}
+	r := rel.reqs[len(rel.reqs)-1]
+	if r.ArtifactKey != "prj_1/dep_1.zip" || r.Entry != "server.js" || r.DeploymentID != "dep_2" ||
+		r.Env["API_KEY"] != "rotated" || r.Env["DATABASE_URL"] != "postgres://x" || r.Env["PGSSLROOTCERT"] == "" {
+		t.Errorf("rollback release request = %+v", r)
+	}
+}
+
+func TestPoolRollbackRebuildsSourcesWithoutEntry(t *testing.T) {
+	f := newPool(t, nodeApp)
+	f.pool.Releaser = &fakeReleaser{}
+	// A deployment from before entry files were recorded.
+	old := &models.Deployment{ID: "dep_old", ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40), Status: models.StatusReady,
+		S3ArtifactKey: "prj_1/dep_old.zip", CreatedAt: time.Now()}
+	if err := f.st.CreateDeployment(context.Background(), old); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.queueRollback(t, "dep_2", "dep_old")
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_2")
+	if d.Status != models.StatusReady || d.S3ArtifactKey != "prj_1/dep_2.zip" || d.Entry != "server.js" {
+		t.Fatalf("rollback = %+v\n%s", d, d.BuildLog)
+	}
+	if !strings.Contains(d.BuildLog, "rebuilding commit") || len(f.exe.Builds()) != 1 {
+		t.Errorf("expected a rebuild:\n%s", d.BuildLog)
+	}
+}
+
+func TestPoolRollbackFailsWithoutSourceBundle(t *testing.T) {
+	f := newPool(t, nodeApp)
+	f.pool.Releaser = &fakeReleaser{}
+	failed := &models.Deployment{ID: "dep_bad", ProjectID: "prj_1", Status: models.StatusFailed, CreatedAt: time.Now()}
+	if err := f.st.CreateDeployment(context.Background(), failed); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.queueRollback(t, "dep_2", "dep_bad")
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_2")
+	if d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "no bundle") || len(f.exe.Builds()) != 0 {
+		t.Fatalf("rollback = %+v", d)
+	}
+}
+
+func TestPoolReleasesPreviewsAndPromotes(t *testing.T) {
+	ctx := context.Background()
+	f := newPool(t, nodeApp)
+	rel := &fakeReleaser{}
+	f.pool.Releaser = rel
+	f.start(t)
+
+	// First live release: nothing earlier to restore.
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	f.waitFor(t, "dep_1")
+
+	if _, err := f.st.TouchPreview(ctx, "prj_1", "demo", "feature/x", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	preview := &models.Deployment{ID: "dep_2", ProjectID: "prj_1", CommitSHA: strings.Repeat("b", 40), Branch: "feature/x",
+		Trigger: models.TriggerPush, Target: models.TargetPreview, Status: models.StatusQueued, CreatedAt: time.Now()}
+	next := &models.Deployment{ID: "dep_3", ProjectID: "prj_1", CommitSHA: strings.Repeat("c", 40), Branch: "main",
+		Trigger: models.TriggerManual, Target: models.TargetNext, Status: models.StatusQueued, CreatedAt: time.Now().Add(time.Second)}
+	for _, d := range []*models.Deployment{preview, next} {
+		if err := f.st.CreateDeployment(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.pool.Notify()
+	f.waitFor(t, "dep_2")
+	if d := f.waitFor(t, "dep_3"); d.Status != models.StatusReady || d.RevisionID == "" {
+		t.Fatalf("next deployment = %+v", d)
+	}
+	pv, _ := f.st.GetPreview(ctx, "prj_1", "feature/x")
+	if pv.DeploymentID != "dep_2" || pv.URL != "https://demo.on.aws" || pv.CommitSHA != preview.CommitSHA {
+		t.Fatalf("preview record = %+v", pv)
+	}
+
+	promote := &models.Deployment{ID: "dep_4", ProjectID: "prj_1", CommitSHA: next.CommitSHA, Branch: "main", Trigger: models.TriggerPromote,
+		Target: models.TargetLive, SourceDeploymentID: "dep_3", Status: models.StatusQueued, CreatedAt: time.Now().Add(2 * time.Second)}
+	if err := f.st.CreateDeployment(ctx, promote); err != nil {
+		t.Fatal(err)
+	}
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_4"); d.Status != models.StatusReady || !strings.Contains(d.BuildLog, "promoting dep_3") {
+		t.Fatalf("promote = %+v\n%s", d, d.BuildLog)
+	}
+	if n := len(f.exe.Builds()); n != 3 {
+		t.Fatalf("builds = %d, want 3 (promote must not build)", n)
+	}
+
+	reqs := map[string]deployer.Request{}
+	for _, r := range rel.reqs {
+		reqs[r.DeploymentID] = r
+	}
+	if r := reqs["dep_1"]; !r.FirstLive || r.Target != "" {
+		t.Errorf("first live request = %+v", r)
+	}
+	if r := reqs["dep_2"]; r.Target != models.TargetPreview || r.Label != "demo--feature-x" || r.Endpoint != models.PreviewEndpoint("feature/x") {
+		t.Errorf("preview request = %+v", r)
+	}
+	if r := reqs["dep_3"]; r.Target != models.TargetNext || r.FirstLive {
+		t.Errorf("next request = %+v", r)
+	}
+	if r := reqs["dep_4"]; r.RevisionID == "" || r.FirstLive || r.Target != models.TargetLive {
+		t.Errorf("promote request = %+v", r)
+	}
+
+	// Only a release waiting at next can be promoted.
+	bad := &models.Deployment{ID: "dep_5", ProjectID: "prj_1", Trigger: models.TriggerPromote, Target: models.TargetLive,
+		SourceDeploymentID: "dep_2", Status: models.StatusQueued, CreatedAt: time.Now().Add(3 * time.Second)}
+	if err := f.st.CreateDeployment(ctx, bad); err != nil {
+		t.Fatal(err)
+	}
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_5"); d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "not a release awaiting promote") {
+		t.Fatalf("bad promote = %+v", d)
+	}
+}
+
+func TestPoolBuildsFromTheProjectRootDir(t *testing.T) {
+	ctx := context.Background()
+	files := map[string]string{"README.md": "monorepo", "apps/api/server.js": "other app"}
+	for name, body := range nodeApp {
+		files["apps/web/"+name] = body
+	}
+	f := newPool(t, files)
+	p, _ := f.st.GetProjectByID(ctx, "prj_1")
+	p.RootDir = "apps/web"
+	if err := f.st.UpdateProject(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusBuilt || d.Entry != "server.js" || !strings.Contains(d.BuildLog, "building from apps/web/") {
+		t.Fatalf("deployment = %+v\n%s", d, d.BuildLog)
+	}
+	if b := f.exe.Builds(); len(b) != 1 || !strings.HasSuffix(b[0].Dir, filepath.Join("src", "apps", "web")) {
+		t.Fatalf("build dir = %+v", b)
+	}
+	zr, err := zip.OpenReader(filepath.Join(f.artifacts.Dir, "prj_1", "dep_1.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	for _, zf := range zr.File {
+		if strings.Contains(zf.Name, "apps/") || zf.Name == "README.md" {
+			t.Fatalf("bundle contains %s from outside the root dir", zf.Name)
+		}
+	}
+
+	p.RootDir = "apps/missing"
+	if err := f.st.UpdateProject(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	f.queue(t, "dep_2", models.TriggerManual, time.Now())
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_2"); d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "apps/missing/, which is not a directory") {
+		t.Fatalf("missing root = %+v", d)
+	}
+}
+
+func TestAppDirRefusesSymlinks(t *testing.T) {
+	src := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "apps", "real"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(src, "apps", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "file"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if dir, err := appDir(src, "apps/real"); err != nil || dir != filepath.Join(src, "apps", "real") {
+		t.Fatalf("appDir = %s, %v", dir, err)
+	}
+	for _, bad := range []string{"apps/link", "file", "nope"} {
+		if _, err := appDir(src, bad); err == nil {
+			t.Errorf("appDir(%q) accepted", bad)
+		}
+	}
+	if dir, _ := appDir(src, ""); dir != src {
+		t.Fatal("empty root must build the whole source")
+	}
+}
+
+func TestPoolDeploysAPlainStaticSiteWithoutBuilding(t *testing.T) {
+	f := newPool(t, map[string]string{"index.html": "<h1>hi</h1>", "style.css": "h1{}"})
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusBuilt || d.Entry != RuntimeEntry || !strings.Contains(d.BuildLog, "nothing to build") {
+		t.Fatalf("static deployment = %+v\n%s", d, d.BuildLog)
+	}
+	if n := len(f.exe.Builds()); n != 0 {
+		t.Fatalf("executor ran %d builds for a site with no build steps", n)
+	}
+	zr, err := zip.OpenReader(filepath.Join(f.artifacts.Dir, "prj_1", "dep_1.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	names := map[string]bool{}
+	for _, zf := range zr.File {
+		names[zf.Name] = true
+	}
+	for _, want := range []string{"index.html", "style.css", RuntimeEntry, ".appit/runtime.json"} {
+		if !names[want] {
+			t.Errorf("bundle missing %s: %v", want, names)
+		}
+	}
+}
+
+func TestPoolRegistersJobsOfLiveReleasesOnly(t *testing.T) {
+	ctx := context.Background()
+	files := map[string]string{"appit.toml": "[[jobs]]\nname = \"sync\"\nschedule = \"@hourly\"\npath = \"/jobs/sync\"\n"}
+	for k, v := range nodeApp {
+		files[k] = v
+	}
+	f := newPool(t, files)
+	rel := &fakeReleaser{}
+	f.pool.Releaser = rel
+	f.pool.JobKeys = &jobs.Keys{Store: f.st}
+	f.start(t)
+
+	preview := &models.Deployment{ID: "dep_p", ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40), Branch: "b",
+		Trigger: models.TriggerPush, Target: models.TargetPreview, Status: models.StatusQueued, CreatedAt: time.Now()}
+	if _, err := f.st.TouchPreview(ctx, "prj_1", "demo", "b", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.CreateDeployment(ctx, preview); err != nil {
+		t.Fatal(err)
+	}
+	f.pool.Notify()
+	f.waitFor(t, "dep_p")
+	if list, _ := f.st.ListJobs(ctx, "prj_1"); len(list) != 0 {
+		t.Fatalf("a preview registered jobs: %+v", list)
+	}
+
+	f.queue(t, "dep_1", models.TriggerPush, time.Now().Add(time.Second))
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_1"); d.Status != models.StatusReady || len(d.Jobs) != 1 {
+		t.Fatalf("live deployment = %+v", d)
+	}
+	list, _ := f.st.ListJobs(ctx, "prj_1")
+	if len(list) != 1 || list[0].Name != "sync" || list[0].NextRun.Before(time.Now()) {
+		t.Fatalf("jobs = %+v", list)
+	}
+	secret, _ := f.pool.JobKeys.ProjectSecret(ctx, "prj_1")
+	for _, r := range rel.reqs {
+		if r.Env[jobs.SecretEnv] != secret {
+			t.Fatalf("release %s lacks the job secret", r.DeploymentID)
+		}
 	}
 }

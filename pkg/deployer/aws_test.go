@@ -171,7 +171,7 @@ func TestRealLambdaWebFunctions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("deploy %d: %v", i, err)
 		}
-		t.Logf("deploy %d cold start (first request after switching traffic): %s", i, res.FirstResponse)
+		t.Logf("deploy %d first requests: cold %s, warm after switch %s", i, res.ColdResponse, res.FirstResponse)
 		if i == 1 {
 			firstRevision, endpointURL = res.RevisionID, res.URL
 		} else if res.RevisionID == firstRevision || res.URL != endpointURL {

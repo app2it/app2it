@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/appit-platform/appit/pkg/auth"
@@ -43,7 +44,11 @@ func RequireUser(st store.Store, next http.Handler) http.Handler {
 			unauthorized(w, "missing bearer token; run `appit login`")
 			return
 		}
-		user, _, err := auth.Authenticate(r.Context(), st, strings.TrimSpace(token))
+		user, tok, err := auth.Authenticate(r.Context(), st, strings.TrimSpace(token))
+		if errors.Is(err, auth.ErrUserDisabled) {
+			writeJSON(w, http.StatusForbidden, apiError{"your account is disabled; ask a platform admin"})
+			return
+		}
 		if errors.Is(err, auth.ErrInvalidToken) {
 			unauthorized(w, "invalid or revoked token")
 			return
@@ -53,8 +58,59 @@ func RequireUser(st store.Store, next http.Handler) http.Handler {
 			writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
+		if tok.Scoped() && !scopedRouteAllowed(r) {
+			writeJSON(w, http.StatusForbidden, apiError{"this token is scoped to projects; use an unscoped token for this request"})
+			return
+		}
+		ctx := context.WithValue(r.Context(), userKey{}, user)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, tokenKey{}, tok)))
 	})
+}
+
+type tokenKey struct{}
+
+// CurrentToken returns the token that authenticated the request.
+func CurrentToken(ctx context.Context) *models.APIToken {
+	t, _ := ctx.Value(tokenKey{}).(*models.APIToken)
+	return t
+}
+
+// scopedRouteAllowed: a scoped token (DECISIONS.md D37) may read who it is,
+// list projects, and work inside a project, but not manage tokens, users,
+// organizations, or project access, nor create projects.
+func scopedRouteAllowed(r *http.Request) bool {
+	p := r.URL.Path
+	switch {
+	case p == "/api/me" && r.Method == http.MethodGet:
+		return true
+	case p == "/api/projects" && r.Method == http.MethodGet:
+		return true
+	case strings.HasPrefix(p, "/api/projects/"):
+		rest := strings.TrimPrefix(p, "/api/projects/")
+		return !strings.Contains(rest, "/access")
+	}
+	return false
+}
+
+// capRole limits role by tok's scope: outside its projects there is none,
+// and its role cap is the most it allows.
+func capRole(role models.ProjectRole, tok *models.APIToken, p *models.Project) models.ProjectRole {
+	if tok == nil || !tok.Scoped() {
+		return role
+	}
+	if len(tok.ScopeProjects) > 0 && !slices.Contains(tok.ScopeProjects, p.ID) {
+		return models.RoleNone
+	}
+	if limit, ok := models.ParseGrantRole(tok.ScopeRole); ok && role > limit {
+		return limit
+	}
+	return role
+}
+
+// callerRole is the request's role on p: its user's, limited by its token.
+func callerRole(r *http.Request, st store.Store, p *models.Project) (models.ProjectRole, error) {
+	role, err := projectRole(r.Context(), st, CurrentUser(r.Context()), p)
+	return capRole(role, CurrentToken(r.Context()), p), err
 }
 
 // CurrentUser returns the user authenticated by RequireUser.
@@ -68,7 +124,42 @@ func unauthorized(w http.ResponseWriter, msg string) {
 	writeJSON(w, http.StatusUnauthorized, apiError{msg})
 }
 
-// canAccess reports whether u may manage project p: its owner or any admin.
-func canAccess(u *models.User, p *models.Project) bool {
-	return u != nil && (u.IsAdmin || (p.OwnerID != "" && p.OwnerID == u.ID))
+// projectRole is u's role on p (DECISIONS.md D36): owner for platform
+// admins, the project's owner and owners of its organization; otherwise the
+// highest role any of u's teams is granted; RoleNone if nothing applies.
+func projectRole(ctx context.Context, st store.Store, u *models.User, p *models.Project) (models.ProjectRole, error) {
+	if u == nil {
+		return models.RoleNone, nil
+	}
+	if u.IsAdmin || (p.OwnerID != "" && p.OwnerID == u.ID) {
+		return models.RoleOwner, nil
+	}
+	orgs, err := st.ListUserOrgs(ctx, u.ID)
+	if err != nil {
+		return models.RoleNone, err
+	}
+	for _, m := range orgs {
+		if m.OrgID == p.OrgID && m.Role == models.OrgRoleOwner {
+			return models.RoleOwner, nil
+		}
+	}
+	grants, err := st.ListProjectGrants(ctx, p.ID)
+	if err != nil || len(grants) == 0 {
+		return models.RoleNone, err
+	}
+	teams, err := st.ListUserTeams(ctx, u.ID)
+	if err != nil {
+		return models.RoleNone, err
+	}
+	mine := map[string]bool{}
+	for _, t := range teams {
+		mine[t.ID] = true
+	}
+	best := models.RoleNone
+	for _, g := range grants {
+		if r, ok := models.ParseGrantRole(g.Role); ok && mine[g.TeamID] && r > best {
+			best = r
+		}
+	}
+	return best, nil
 }

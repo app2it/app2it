@@ -33,7 +33,8 @@ type Container struct {
 
 // RunContainer starts image detached with the given env, publishing
 // containerPort on a free localhost port. The container is removed on Stop.
-func RunContainer(ctx context.Context, rt, image string, containerPort int, env map[string]string) (*Container, error) {
+// Any args follow the image, as the container's command.
+func RunContainer(ctx context.Context, rt, image string, containerPort int, env map[string]string, args ...string) (*Container, error) {
 	port, err := freePort()
 	if err != nil {
 		return nil, err
@@ -42,14 +43,14 @@ func RunContainer(ctx context.Context, rt, image string, containerPort int, env 
 	_, _ = rand.Read(b)
 	name := "appit-test-" + hex.EncodeToString(b)
 
-	args := []string{"run", "-d", "--rm", "--name", name,
+	run := []string{"run", "-d", "--rm", "--name", name,
 		"-p", fmt.Sprintf("127.0.0.1:%d:%d", port, containerPort)}
 	for k, v := range env {
-		args = append(args, "-e", k+"="+v)
+		run = append(run, "-e", k+"="+v)
 	}
-	args = append(args, image)
+	run = append(append(run, image), args...)
 
-	out, err := exec.CommandContext(ctx, rt, args...).CombinedOutput()
+	out, err := exec.CommandContext(ctx, rt, run...).CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("%s run %s: %w: %s", rt, image, err, strings.TrimSpace(string(out)))
 	}

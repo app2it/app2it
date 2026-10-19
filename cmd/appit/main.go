@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-)
 
-const version = "0.1.0"
+	"github.com/appit-platform/appit/internal/version"
+)
 
 func main() {
 	root := newRootCmd()
@@ -38,7 +38,7 @@ Get started:
   appit init                  Create a project and add the "appit" git remote
   git push appit main         Build and deploy
   appit logs -f               Follow live logs`,
-		Version:       version,
+		Version:       version.String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		CompletionOptions: cobra.CompletionOptions{
@@ -61,9 +61,9 @@ Get started:
 		}
 	}
 	add("start", newLoginCmd(), newInitCmd(), newTokensCmd())
-	add("deploy", newDeployCmd(), newDeploymentsCmd(), newLogsCmd(), newAutoDeployCmd())
-	add("config", newEnvCmd(), newDBCmd())
-	add("admin", newAdminCmd())
+	add("deploy", newDeployCmd(), newRollbackCmd(), newPromoteCmd(), newPreviewCmd(), newDeploymentsCmd(), newLogsCmd(), newAutoDeployCmd())
+	add("config", newEnvCmd(), newDBCmd(), newVerifyFirstCmd(), newGitHubCmd(), newRootDirCmd(), newJobsCmd())
+	add("admin", newProjectsCmd(), newOrgsCmd(), newOrgCmd(), newTeamCmd(), newAccessCmd(), newServiceAccountCmd(), newAdminCmd())
 	root.AddCommand(newGitCredentialCmd(), newVersionCmd())
 	return root
 }
@@ -74,7 +74,7 @@ func newVersionCmd() *cobra.Command {
 		Short: "Show the appit CLI version",
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
-			fmt.Fprintf(cmd.OutOrStdout(), "appit CLI version %s\n", version)
+			fmt.Fprintf(cmd.OutOrStdout(), "appit CLI version %s\n", version.String())
 		},
 	}
 }

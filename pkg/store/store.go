@@ -19,10 +19,109 @@ type Store interface {
 	CreateUser(ctx context.Context, u *models.User) error // ErrAlreadyExists on duplicate ID or email
 	GetUserByID(ctx context.Context, id string) (*models.User, error)
 	GetUserByEmail(ctx context.Context, email string) (*models.User, error)
-	CountUsers(ctx context.Context) (int, error)
+	CountUsers(ctx context.Context) (int, error) // including disabled and deleted users
+	// ListUsers returns users oldest first, without soft-deleted ones unless
+	// includeDeleted.
+	ListUsers(ctx context.Context, includeDeleted bool) ([]*models.User, error)
+
+	// User management. Each change is written together with its audit event
+	// (sealed by the store), or neither is written. Deleted users cannot be
+	// changed: these return ErrNotFound for unknown and deleted users alike.
+	SetUserDisabled(ctx context.Context, id string, disabled bool, ev *models.AuditEvent) error
+	// SoftDeleteUser marks the user deleted by ev.ActorID with reason and
+	// removes all their tokens. The record and its email are kept.
+	SoftDeleteUser(ctx context.Context, id, reason string, ev *models.AuditEvent) error
+	// ReplaceUserTokens revokes all the user's tokens and, if replacement is
+	// non-nil, adds it. It returns how many tokens were revoked and records
+	// that count in ev.Detail["revoked"].
+	ReplaceUserTokens(ctx context.Context, userID string, replacement *models.APIToken, ev *models.AuditEvent) (int, error)
+	// TransferProject makes newOwnerID (an existing, undeleted user) the owner.
+	TransferProject(ctx context.Context, projectID, newOwnerID string, ev *models.AuditEvent) error
+
+	// Single sign-on (DECISIONS.md D33).
+	SetUserSSOSubject(ctx context.Context, userID, subject string) error // ErrAlreadyExists if another user has it
+	GetUserBySSOSubject(ctx context.Context, subject string) (*models.User, error)
+	CreateLoginRequest(ctx context.Context, r *models.LoginRequest) error
+	// TakeLoginRequest returns and removes an unexpired request (single use).
+	TakeLoginRequest(ctx context.Context, stateHash string) (*models.LoginRequest, error)
+	CreateSession(ctx context.Context, s *models.Session) error                      // ErrNotFound if the user does not exist
+	GetSessionByHash(ctx context.Context, tokenHash string) (*models.Session, error) // ErrNotFound when expired
+	DeleteSession(ctx context.Context, id string) error
+	CreateDeviceAuthorization(ctx context.Context, d *models.DeviceAuthorization) error                         // ErrAlreadyExists on a used user code
+	GetDeviceAuthorizationByUserCode(ctx context.Context, userCode string) (*models.DeviceAuthorization, error) // unexpired only
+	// ResolveDeviceAuthorization approves or denies a pending, unexpired
+	// authorization on behalf of userID; ErrNotFound otherwise.
+	ResolveDeviceAuthorization(ctx context.Context, id, userID string, approve bool) error
+	// ClaimDeviceToken returns the unexpired authorization for the device
+	// code. If it is approved and no token was issued yet, it is marked
+	// issued (TokenIssued true) and the caller issues the token; an already
+	// issued one returns ErrNotFound, so a token is issued at most once.
+	ClaimDeviceToken(ctx context.Context, deviceCodeHash string) (*models.DeviceAuthorization, error)
+
+	// SCIM provisioning (DECISIONS.md D33).
+	// SetSCIMProfile creates or replaces a user's profile: ErrNotFound for
+	// unknown or deleted users, ErrAlreadyExists if another user has the
+	// userName (compared case-insensitively).
+	SetSCIMProfile(ctx context.Context, p *models.SCIMProfile) error
+	GetSCIMProfile(ctx context.Context, userID string) (*models.SCIMProfile, error)
+	GetSCIMProfileByUserName(ctx context.Context, userName string) (*models.SCIMProfile, error)
+	// UpdateUserIdentity changes a user's email and name with its audit
+	// event: ErrAlreadyExists if the email is taken, ErrNotFound for unknown
+	// or deleted users.
+	UpdateUserIdentity(ctx context.Context, userID, email, name string, ev *models.AuditEvent) error
+	// SCIM groups: members must be existing, undeleted users (ErrNotFound);
+	// names are unique (ErrAlreadyExists). Lists are oldest first.
+	CreateSCIMGroup(ctx context.Context, g *models.SCIMGroup) error
+	GetSCIMGroup(ctx context.Context, id string) (*models.SCIMGroup, error)
+	ListSCIMGroups(ctx context.Context) ([]*models.SCIMGroup, error)
+	UpdateSCIMGroup(ctx context.Context, g *models.SCIMGroup) error // name, external ID and the full member set
+	DeleteSCIMGroup(ctx context.Context, id string) error
+	// Settings: GetSetting returns ErrNotFound for unset keys; SetSetting
+	// writes the value with its audit event (nil for internal bookkeeping,
+	// such as the audit export cursor), and an empty value unsets it.
+	GetSetting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string, ev *models.AuditEvent) error
+
+	// Organizations, teams and project grants (DECISIONS.md D36). Every
+	// change is written with its audit event. New users join the default
+	// organization as members (CreateUser).
+	CreateOrg(ctx context.Context, o *models.Organization, ev *models.AuditEvent) error // ErrAlreadyExists on a used slug
+	GetOrgByID(ctx context.Context, id string) (*models.Organization, error)
+	GetOrgBySlug(ctx context.Context, slug string) (*models.Organization, error)
+	ListOrgs(ctx context.Context) ([]*models.Organization, error) // oldest first
+	// SetOrgMember adds a member or changes their role (owner or member):
+	// ErrNotFound for an unknown organization or an unknown or deleted user.
+	SetOrgMember(ctx context.Context, orgID, userID, role string, ev *models.AuditEvent) error
+	// RemoveOrgMember also removes the user from the organization's teams.
+	RemoveOrgMember(ctx context.Context, orgID, userID string, ev *models.AuditEvent) error
+	ListOrgMembers(ctx context.Context, orgID string) ([]*models.OrgMembership, error) // undeleted users, by user ID
+	ListUserOrgs(ctx context.Context, userID string) ([]*models.OrgMembership, error)
+	CreateTeam(ctx context.Context, t *models.Team, ev *models.AuditEvent) error // ErrAlreadyExists on a slug used in the org
+	GetTeam(ctx context.Context, orgID, slug string) (*models.Team, error)
+	GetTeamByID(ctx context.Context, id string) (*models.Team, error)
+	ListTeams(ctx context.Context, orgID string) ([]*models.Team, error) // by slug
+	DeleteTeam(ctx context.Context, id string, ev *models.AuditEvent) error
+	// SetTeamMember adds (member true) or removes a user. Added users must be
+	// members of the team's organization (ErrNotFound otherwise).
+	SetTeamMember(ctx context.Context, teamID, userID string, member bool, ev *models.AuditEvent) error
+	// LinkTeam makes a team take its members from a SCIM group ("" unlinks);
+	// ErrAlreadyExists if another team is linked to the group.
+	LinkTeam(ctx context.Context, teamID, scimGroupID string, ev *models.AuditEvent) error
+	// ListUserTeams returns the teams a user is an effective member of.
+	ListUserTeams(ctx context.Context, userID string) ([]*models.Team, error)
+	// SetProjectGrant gives a team of the project's organization a role on
+	// it (viewer, developer or maintainer); role "" revokes (ErrNotFound if
+	// there was none).
+	SetProjectGrant(ctx context.Context, projectID, teamID, role string, ev *models.AuditEvent) error
+	ListProjectGrants(ctx context.Context, projectID string) ([]*models.ProjectGrant, error)
+
+	// Audit log: append-only, hash-chained (models.VerifyAuditChain).
+	AppendAuditEvent(ctx context.Context, ev *models.AuditEvent) error // seals ev; ErrAlreadyExists on a duplicate ID
+	// ListAuditEvents returns up to limit events with Seq > afterSeq, ascending.
+	ListAuditEvents(ctx context.Context, afterSeq int64, limit int) ([]*models.AuditEvent, error)
 
 	// API tokens
-	CreateAPIToken(ctx context.Context, t *models.APIToken) error // ErrNotFound if the user does not exist
+	CreateAPIToken(ctx context.Context, t *models.APIToken) error // ErrNotFound if the user does not exist or is deleted
 	GetAPITokenByHash(ctx context.Context, hash string) (*models.APIToken, error)
 	ListAPITokensByUser(ctx context.Context, userID string) ([]*models.APIToken, error) // oldest first
 	TouchAPIToken(ctx context.Context, id string, usedAt time.Time) error
@@ -41,6 +140,10 @@ type Store interface {
 	CreateDeployment(ctx context.Context, d *models.Deployment) error
 	GetDeploymentByID(ctx context.Context, id string) (*models.Deployment, error)
 	ListDeploymentsByProject(ctx context.Context, projectID string) ([]*models.Deployment, error)
+	// QueueRollback creates the QUEUED rollback deployment d, turns on the
+	// project's ManualDeploy if it was off, and appends ev, all atomically.
+	// It reports whether auto-deploy was paused by this call.
+	QueueRollback(ctx context.Context, d *models.Deployment, ev *models.AuditEvent) (paused bool, err error)
 	UpdateDeploymentStatus(ctx context.Context, id string, status models.DeploymentStatus, errMsg string) error
 	UpdateDeploymentSuccess(ctx context.Context, id, functionARN, deployedURL string) error
 	// ReconcileDeploymentURLs changes only URLs of READY releases with a revision
@@ -50,8 +153,9 @@ type Store interface {
 	// ClaimNextDeployment atomically picks the next deployment to build and
 	// marks it BUILDING with StartedAt set. Projects with a deployment
 	// BUILDING or DEPLOYING are passed over. A project's QUEUED deployments are considered oldest
-	// first; a push-triggered one with any newer QUEUED deployment behind it
-	// is marked SKIPPED instead (manual deployments are never skipped).
+	// first; a push-triggered one with a newer QUEUED deployment of the same
+	// branch behind it is marked SKIPPED instead (other triggers are never
+	// skipped).
 	// Returns ErrNotFound when nothing is claimable.
 	ClaimNextDeployment(ctx context.Context) (*models.Deployment, error)
 	// FinishBuild records a build's outcome. It returns ErrNotFound unless
@@ -64,6 +168,30 @@ type Store interface {
 	// cutoff as FAILED with errMsg, recovering from a crashed worker. It
 	// returns how many were failed.
 	FailStaleBuilds(ctx context.Context, cutoff time.Time, errMsg string) (int, error)
+
+	// Previews (D59). TouchPreview creates the branch's preview, allocating a
+	// unique label that no project slug uses, or records a new push to it; it
+	// clears any removal request. ListExpiredPreviews returns previews whose
+	// removal was requested or whose last push is before idleBefore.
+	TouchPreview(ctx context.Context, projectID, slug, branch string, at time.Time) (*models.Preview, error)
+	GetPreview(ctx context.Context, projectID, branch string) (*models.Preview, error)
+	ListPreviews(ctx context.Context, projectID string) ([]*models.Preview, error) // by branch
+	SetPreviewDeployment(ctx context.Context, projectID, branch, deploymentID, commitSHA, url string) error
+	RequestPreviewRemoval(ctx context.Context, projectID, branch string) error
+	ListExpiredPreviews(ctx context.Context, idleBefore time.Time) ([]*models.Preview, error)
+	DeletePreview(ctx context.Context, projectID, branch string) error
+
+	// Scheduled jobs (D60). SetJobs replaces the project's jobs with jobs,
+	// keeping NextRun of a job whose schedule did not change. ClaimJob moves a
+	// job's NextRun from due to next only if it is still due, so one run
+	// starts per scheduled time.
+	SetJobs(ctx context.Context, projectID string, jobs []models.Job) error
+	ListJobs(ctx context.Context, projectID string) ([]models.Job, error) // by name
+	ListDueJobs(ctx context.Context, now time.Time) ([]models.Job, error)
+	ClaimJob(ctx context.Context, projectID, name string, due, next time.Time) (bool, error)
+	CreateJobRun(ctx context.Context, r *models.JobRun) error
+	FinishJobRun(ctx context.Context, id string, finished time.Time, status int, errMsg string) error
+	ListJobRuns(ctx context.Context, projectID, job string, limit int) ([]*models.JobRun, error) // newest first; job "" = all
 
 	// Environment Variables
 	SetEnvVar(ctx context.Context, ev *models.EnvVar) error

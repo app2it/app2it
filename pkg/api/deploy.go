@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/appit-platform/appit/internal/ids"
 	"github.com/appit-platform/appit/pkg/dbprov"
@@ -36,6 +37,37 @@ type options struct {
 	logs      *logger.Broker
 	onQueued  func()
 	databases dbprov.Manager
+	links     PreviewLinks
+	github    *GitHubSettings
+	trees     TreeResolver
+	jobs      JobRunner
+}
+
+// TreeResolver reports a directory's tree hash at a commit (the git server),
+// so pushes that change nothing under a project's root dir are skipped.
+type TreeResolver interface {
+	TreeHash(ctx context.Context, slug, sha, dir string) (string, error)
+}
+
+// WithTrees enables skipping monorepo pushes that leave a project's root
+// directory unchanged.
+func WithTrees(r TreeResolver) Option { return func(o *options) { o.trees = r } }
+
+// PreviewLinks signs access to private hosts (D59); the router implements it.
+type PreviewLinks interface {
+	SignedURL(ctx context.Context, label, path string, ttl time.Duration) (string, error)
+	HostURL(label string) string
+}
+
+// WithPreviewLinks enables signed links to previews and the next host.
+func WithPreviewLinks(l PreviewLinks) Option { return func(o *options) { o.links = l } }
+
+// hostURL is the address of a host label, or the label alone without routing.
+func (o options) hostURL(label string) string {
+	if o.links == nil {
+		return label
+	}
+	return o.links.HostURL(label)
 }
 
 // WithDatabases enables the database endpoints using m (Phase 5).
@@ -59,7 +91,7 @@ func buildOptions(opts []Option) options {
 
 // queueDeployment records a QUEUED deployment for a commit. Every trigger,
 // push or manual, goes through here so deployments are created consistently.
-func queueDeployment(ctx context.Context, st store.Store, o options, p *models.Project, sha, branch string, trigger models.DeploymentTrigger) (*models.Deployment, error) {
+func queueDeployment(ctx context.Context, st store.Store, o options, p *models.Project, sha, branch string, trigger models.DeploymentTrigger, target string) (*models.Deployment, error) {
 	dep := &models.Deployment{
 		ID:        ids.New("dep"),
 		ProjectID: p.ID,
@@ -67,6 +99,7 @@ func queueDeployment(ctx context.Context, st store.Store, o options, p *models.P
 		Branch:    branch,
 		Trigger:   trigger,
 		Status:    models.StatusQueued,
+		Target:    target,
 	}
 	if err := st.CreateDeployment(ctx, dep); err != nil {
 		return nil, fmt.Errorf("create deployment: %w", err)

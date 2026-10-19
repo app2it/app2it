@@ -1,0 +1,87 @@
+"""Offline checks that packing the installer components preserves their meaning and fits AWS limits."""
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("installer_policy", ROOT / "scripts/installer-policy.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+EXAMPLE = json.loads((ROOT / "docs/operators/examples/installer.json").read_text())
+LONGEST = dict(EXAMPLE, name_prefix="abcdefghijklmnopqr", app_domain="platform.subdomain.example-company.com",
+               cache_policy_id="00000000-0000-0000-0000-000000000000",
+               origin_request_policy_id="00000000-0000-0000-0000-000000000001",
+               state_kms_key_arn="arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000003")
+
+
+def all_statements(policies):
+    return [s for document in policies.values() for s in document["Statement"]]
+
+
+class PolicyAssembly(unittest.TestCase):
+    def test_packing_preserves_every_permission_and_deny(self):
+        for config in (EXAMPLE, LONGEST):
+            with self.subTest(prefix=config["name_prefix"]):
+                _, docs = module.components(config)
+                original = [s for doc in docs.values() for s in doc["Statement"]]
+                policies, _ = module.assemble(config)
+                packed = all_statements(policies)
+                self.assertEqual(module.atoms(packed), module.atoms(original))
+                self.assertEqual(sum(s["Effect"] == "Deny" for s in packed) > 0, True)
+                self.assertEqual({a for a in module.atoms(original) if a[0] == "Deny"},
+                                 {a for a in module.atoms(packed) if a[0] == "Deny"})
+
+    def test_sizes_and_attachment_limits(self):
+        for config in (EXAMPLE, LONGEST):
+            policies, manifest = module.assemble(config)
+            managed = [n for n in policies if n.startswith("managed-")]
+            self.assertLessEqual(len(managed), config["max_managed_policies"])
+            for name, document in policies.items():
+                limit = module.MANAGED_LIMIT if name.startswith("managed-") else module.INLINE_LIMIT
+                self.assertLessEqual(len(json.dumps(document, separators=(",", ":"))), limit, name)
+                self.assertEqual(manifest["policies"][name]["statements"], len(document["Statement"]))
+                self.assertNotIn("Sources", json.dumps(document))
+        self.assertNotIn("inline-01", module.assemble(EXAMPLE)[0])
+        self.assertIn("inline-01", module.assemble(LONGEST)[0])
+        with self.assertRaisesRegex(RuntimeError, "managed-policy quota"):
+            module.assemble(dict(LONGEST, use_inline_policy=False))
+        self.assertNotIn("inline-01", module.assemble(dict(LONGEST, max_managed_policies=20))[0])
+
+    def test_manifest_traces_every_component(self):
+        policies, manifest = module.assemble(EXAMPLE)
+        sources = {source.split(":")[0] for p in manifest["policies"].values() for group in p["sources"] for source in group}
+        self.assertEqual(sources, set(manifest["components"]))
+        self.assertEqual(len(manifest["components"]), 21)
+        without_compute = {k: v for k, v in EXAMPLE.items() if k != "compute_profiles"}
+        self.assertNotIn("compute-launch", module.assemble(without_compute)[1]["components"])
+
+    def test_merge_only_joins_identical_effect_and_condition(self):
+        statements = [
+            {"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::a/*", "Sources": ["x"]},
+            {"Effect": "Allow", "Action": "s3:PutObject", "Resource": "arn:aws:s3:::a/*", "Sources": ["y"]},
+            {"Effect": "Deny", "Action": "s3:PutObject", "Resource": "arn:aws:s3:::a/*", "Sources": ["z"]},
+            {"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::b/*",
+             "Condition": {"Bool": {"aws:SecureTransport": "true"}}, "Sources": ["w"]},
+        ]
+        merged = module.merge(statements)
+        self.assertEqual(len(merged), 3)
+        strip = [{k: v for k, v in s.items() if k != "Sources"} for s in merged]
+        self.assertEqual(module.atoms(strip), module.atoms(statements))
+
+    def test_strict_config(self):
+        for patch in ({"unexpected": "x"}, {"schema_version": 2}, {"account_id": "*"}, {"app_domain": ""},
+                      {"max_managed_policies": 21}, {"max_managed_policies": True}, {"use_inline_policy": "yes"}):
+            config = dict(copy.deepcopy(EXAMPLE), **patch)
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                module.validate(config)
+        missing = {k: v for k, v in EXAMPLE.items() if k != "hosted_zone_id"}
+        with self.assertRaises(ValueError):
+            module.validate(missing)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.json"
+            path.write_text('{"schema_version": 1, "schema_version": 1}')
+            with self.assertRaises(ValueError):
+                module.read_config(path)

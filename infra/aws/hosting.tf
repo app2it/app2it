@@ -10,6 +10,15 @@ variable "control_plane_instance_type" {
   default     = "m7g.large"
   description = "Non-burstable arm64 host; 8 GiB RAM supports one 4 GiB build plus daemons."
 }
+variable "control_plane_ami_id" {
+  type        = string
+  default     = ""
+  description = "Reviewed arm64 AL2023 AMI for restricted installer launches. Empty retains the public SSM lookup; pin an ID matching the installer policy before applying."
+  validation {
+    condition     = var.control_plane_ami_id == "" || can(regex("^ami-([a-f0-9]{8}|[a-f0-9]{17})$", var.control_plane_ami_id))
+    error_message = "Controller AMI must be a concrete EC2 image ID or empty for the SSM default."
+  }
+}
 variable "control_plane_release_digest" {
   type        = string
   default     = ""
@@ -21,6 +30,7 @@ variable "control_plane_installer_digest" {
   description = "SHA-256 of scripts/install-control-plane.sh as uploaded alongside the release."
 }
 locals {
+  control_plane_instance_tags = merge(local.installation_tags, { Name = "${local.name}-control-plane", "appit:purpose" = "control-plane" })
   # Bootstrap runs only on first boot, so later digest changes are ignored by
   # the instance; upgrade a running host through SSM (aws-control-plane.md).
   control_plane_bootstrap = var.enable_control_plane_host ? templatefile("${path.module}/templates/control-plane-bootstrap.sh.tftpl", {
@@ -32,13 +42,14 @@ locals {
   }) : ""
 }
 data "aws_ssm_parameter" "control_plane_ami" {
-  count = var.enable_control_plane_host ? 1 : 0
+  count = var.enable_control_plane_host && var.control_plane_ami_id == "" ? 1 : 0
   name  = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
 }
 resource "aws_iam_role" "control_plane_host" {
-  count              = var.enable_control_plane_host ? 1 : 0
-  name               = "${local.name}-control-plane-host"
-  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ec2.amazonaws.com" }, Action = "sts:AssumeRole" }] })
+  permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
+  count                = var.enable_control_plane_host ? 1 : 0
+  name                 = "${local.name}-control-plane-host"
+  assume_role_policy   = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ec2.amazonaws.com" }, Action = "sts:AssumeRole" }] })
 }
 resource "aws_iam_role_policy_attachment" "control_plane_ssm" {
   count      = var.enable_control_plane_host ? 1 : 0
@@ -57,7 +68,7 @@ resource "aws_iam_instance_profile" "control_plane_host" {
 }
 resource "aws_instance" "control_plane" {
   count                       = var.enable_control_plane_host ? 1 : 0
-  ami                         = data.aws_ssm_parameter.control_plane_ami[0].value
+  ami                         = var.control_plane_ami_id != "" ? var.control_plane_ami_id : data.aws_ssm_parameter.control_plane_ami[0].value
   instance_type               = var.control_plane_instance_type
   subnet_id                   = aws_subnet.private[0].id
   associate_public_ip_address = false
@@ -77,6 +88,9 @@ resource "aws_instance" "control_plane" {
     encrypted             = true
     delete_on_termination = false
   }
+  # Launch-time volume tags: root_block_device tags are added after launch,
+  # so RunInstances would carry no purpose tag (AWS acceptance, D57).
+  volume_tags = local.control_plane_instance_tags
   lifecycle {
     # Never replace or restart the host for a new release; its disk holds
     # the Git repositories.
@@ -90,7 +104,7 @@ resource "aws_instance" "control_plane" {
       error_message = "Upload a release with scripts/upload-control-plane-release.sh and set both digests."
     }
   }
-  tags = { Name = "${local.name}-control-plane" }
+  tags = local.control_plane_instance_tags
 }
 output "control_plane_instance_id" { value = var.enable_control_plane_host ? aws_instance.control_plane[0].id : null }
 
@@ -99,6 +113,7 @@ output "control_plane_instance_id" { value = var.enable_control_plane_host ? aws
 resource "aws_secretsmanager_secret" "control_plane_config" {
   count = var.enable_control_plane_host ? 1 : 0
   name  = "${local.name}-host-config"
+  tags  = local.installation_tags
 }
 resource "aws_iam_role_policy" "control_plane_config" {
   count  = var.enable_control_plane_host ? 1 : 0

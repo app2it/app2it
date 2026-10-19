@@ -33,6 +33,19 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"Users", testUsers},
 		{"APITokens", testAPITokens},
 		{"ProjectOwnership", testProjectOwnership},
+		{"UserLifecycle", testUserLifecycle},
+		{"ReplaceUserTokens", testReplaceUserTokens},
+		{"TransferProject", testTransferProject},
+		{"AuditLog", testAuditLog},
+		{"SSOSubject", testSSOSubject},
+		{"LoginRequests", testLoginRequests},
+		{"Sessions", testSessions},
+		{"DeviceAuthorizations", testDeviceAuthorizations},
+		{"SCIMProfiles", testSCIMProfiles},
+		{"SCIMGroups", testSCIMGroups},
+		{"Settings", testSettings},
+		{"Organizations", testOrganizations},
+		{"TeamsAndGrants", testTeamsAndGrants},
 		{"ClaimSkipRule", testClaimSkipRule},
 		{"ClaimAcrossProjects", testClaimAcrossProjects},
 		{"FinishBuild", testFinishBuild},
@@ -40,6 +53,10 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"ConcurrentClaims", testConcurrentClaims},
 		{"FinishDeploy", testFinishDeploy},
 		{"ReconcileDeploymentURLs", testReconcileDeploymentURLs},
+		{"QueueRollback", testQueueRollback},
+		{"ClaimSkipPerBranch", testClaimSkipPerBranch},
+		{"Previews", testPreviews},
+		{"Jobs", testJobs},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,6 +113,7 @@ func testProjects(t *testing.T, s store.Store) {
 	}
 	want := *p
 	want.UpdatedAt = base
+	want.OrgID = models.DefaultOrgID // projects without one join the default organization
 	if *got != want {
 		t.Fatalf("get by id:\n got %+v\nwant %+v", *got, want)
 	}
@@ -133,12 +151,14 @@ func testProjectUpdate(t *testing.T, s store.Store) {
 
 	p.Slug = "alpha-renamed"
 	p.ManualDeploy = true
+	p.VerifyFirst = true
+	p.GitHubRepo, p.GitHubInstallationID, p.RootDir = "acme/alpha", 42, "apps/web"
 	p.CreatedAt = base // must be ignored
 	if err := s.UpdateProject(ctx, p); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	got, err := s.GetProjectBySlug(ctx, "alpha-renamed")
-	if err != nil || !got.ManualDeploy {
+	if err != nil || !got.ManualDeploy || !got.VerifyFirst || got.GitHubRepo != "acme/alpha" || got.GitHubInstallationID != 42 || got.RootDir != "apps/web" {
 		t.Fatalf("renamed project: %+v, %v", got, err)
 	}
 	if !got.CreatedAt.Equal(orig.CreatedAt) {
@@ -213,7 +233,7 @@ func testDeployments(t *testing.T, s store.Store) {
 	wantErr(t, s.CreateDeployment(ctx, dep), store.ErrAlreadyExists, "duplicate deployment")
 
 	got, err := s.GetDeploymentByID(ctx, "dep_001")
-	if err != nil || *got != *dep {
+	if err != nil || !reflect.DeepEqual(*got, *dep) {
 		t.Fatalf("get:\n got %+v (%v)\nwant %+v", got, err, *dep)
 	}
 
@@ -461,8 +481,26 @@ func testAPITokens(t *testing.T, s store.Store) {
 	wantErr(t, s.CreateAPIToken(ctx, &models.APIToken{ID: "tok_1", UserID: "usr_1", TokenHash: "hashX"}), store.ErrAlreadyExists, "duplicate id")
 	wantErr(t, s.CreateAPIToken(ctx, &models.APIToken{ID: "tok_3", UserID: "ghost", TokenHash: "hash3"}), store.ErrNotFound, "unknown user")
 
+	expires := base.Add(12 * time.Hour)
+	if err := s.CreateAPIToken(ctx, &models.APIToken{ID: "tok_exp", UserID: "usr_2", TokenHash: "hashexp", CreatedAt: base, ExpiresAt: &expires}); err != nil {
+		t.Fatalf("create expiring: %v", err)
+	}
+	if got, err := s.GetAPITokenByHash(ctx, "hashexp"); err != nil || got.ExpiresAt == nil || !got.ExpiresAt.Equal(expires) {
+		t.Fatalf("expiring token = %+v, %v", got, err)
+	}
+	scoped := &models.APIToken{ID: "tok_sc", UserID: "usr_2", TokenHash: "hashsc", ScopeProjects: []string{"prj_a", "prj_b"}, ScopeRole: "developer"}
+	if err := s.CreateAPIToken(ctx, scoped); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetAPITokenByHash(ctx, "hashsc"); !reflect.DeepEqual(got.ScopeProjects, []string{"prj_a", "prj_b"}) || got.ScopeRole != "developer" || !got.Scoped() {
+		t.Fatalf("scoped token = %+v", got)
+	}
+	if got, _ := s.GetAPITokenByHash(ctx, "hashexp"); got.Scoped() || got.ScopeProjects != nil {
+		t.Fatalf("unscoped token reads as scoped: %+v", got)
+	}
+
 	got, err := s.GetAPITokenByHash(ctx, "hash1")
-	if err != nil || *got != *tok {
+	if err != nil || !reflect.DeepEqual(*got, *tok) {
 		t.Fatalf("get by hash:\n got %+v (%v)\nwant %+v", got, err, *tok)
 	}
 	_, err = s.GetAPITokenByHash(ctx, "nope")
@@ -772,12 +810,14 @@ func testFinishDeploy(t *testing.T, s store.Store) {
 		t.Fatalf("FailStaleBuilds = %d, %v", n, err)
 	}
 
-	o := models.DeployOutcome{Status: models.StatusReady, FunctionARN: "arn:rev", URL: "https://x.on.aws", Log: "build+deploy log"}
+	o := models.DeployOutcome{Status: models.StatusReady, FunctionARN: "arn:rev", URL: "https://x.on.aws", Log: "build+deploy log",
+		RevisionID: "rev-1", ColdResponseMS: 900, WarmResponseMS: 40}
 	if err := s.FinishDeploy(ctx, "d1", o); err != nil {
 		t.Fatal(err)
 	}
 	d := status(t, s, "d1")
-	if d.Status != models.StatusReady || d.FunctionARN != "arn:rev" || d.DeployedURL != "https://x.on.aws" || d.BuildLog != "build+deploy log" || d.CompletedAt == nil {
+	if d.Status != models.StatusReady || d.FunctionARN != "arn:rev" || d.DeployedURL != "https://x.on.aws" || d.BuildLog != "build+deploy log" || d.CompletedAt == nil ||
+		d.RevisionID != "rev-1" || d.ColdResponseMS != 900 || d.WarmResponseMS != 40 {
 		t.Fatalf("after deploy: %+v", d)
 	}
 	wantErr(t, s.FinishDeploy(ctx, "d1", o), store.ErrNotFound, "finish deploy twice")
@@ -827,5 +867,225 @@ func testReconcileDeploymentURLs(t *testing.T, s store.Store) {
 		if err != nil || !reflect.DeepEqual(actual, expected) {
 			t.Fatalf("%s collateral mutation: actual%+v expected%+v err%v", id, actual, expected, err)
 		}
+	}
+}
+
+func testQueueRollback(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "app")
+	queue(t, s, "proj_1", base, "push:good")
+	claim(t, s)
+	if err := s.FinishBuild(ctx, "good", models.BuildResult{Status: models.StatusDeploying, ArtifactKey: "proj_1/good.zip",
+		ArtifactVersion: "v1", Entry: "server.js"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(t, s, "good"); got.Entry != "server.js" {
+		t.Fatalf("entry not recorded: %+v", got)
+	}
+
+	rollback := func(id string) *models.Deployment {
+		return &models.Deployment{ID: id, ProjectID: "proj_1", CommitSHA: "abc", Branch: "main", Trigger: models.TriggerRollback,
+			Status: models.StatusQueued, SourceDeploymentID: "good", CreatedAt: base.Add(time.Hour)}
+	}
+	paused, err := s.QueueRollback(ctx, rollback("rb1"), event(models.AuditDeployRollback, "project", "proj_1"))
+	if err != nil || !paused {
+		t.Fatalf("first rollback: paused=%v err=%v", paused, err)
+	}
+	if got := status(t, s, "rb1"); got.SourceDeploymentID != "good" || got.Trigger != models.TriggerRollback || got.Status != models.StatusQueued {
+		t.Fatalf("rollback deployment: %+v", got)
+	}
+	if p, _ := s.GetProjectByID(ctx, "proj_1"); !p.ManualDeploy {
+		t.Fatal("rollback must pause auto-deploy")
+	}
+	// Auto-deploy already off: nothing more to pause.
+	paused, err = s.QueueRollback(ctx, rollback("rb2"), event(models.AuditDeployRollback, "project", "proj_1"))
+	if err != nil || paused {
+		t.Fatalf("second rollback: paused=%v err=%v", paused, err)
+	}
+	_, err = s.QueueRollback(ctx, rollback("rb2"), event(models.AuditDeployRollback, "project", "proj_1"))
+	wantErr(t, err, store.ErrAlreadyExists, "duplicate rollback")
+	missing := rollback("rb3")
+	missing.ProjectID = "proj_x"
+	_, err = s.QueueRollback(ctx, missing, event(models.AuditDeployRollback, "project", "proj_x"))
+	wantErr(t, err, store.ErrNotFound, "unknown project")
+	if _, err := s.GetDeploymentByID(ctx, "rb3"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("failed rollback left a deployment: %v", err)
+	}
+
+	events, err := s.ListAuditEvents(ctx, 0, 10)
+	if err != nil || len(events) != 2 {
+		t.Fatalf("audit: %d events, %v", len(events), err)
+	}
+	if events[0].Detail["auto_deploy_paused"] != "true" || events[1].Detail["auto_deploy_paused"] != "false" {
+		t.Fatalf("audit details: %v / %v", events[0].Detail, events[1].Detail)
+	}
+}
+
+func testClaimSkipPerBranch(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "app")
+	for i, spec := range []struct{ id, branch, target string }{
+		{"main1", "main", models.TargetLive}, {"feat1", "feat", models.TargetPreview},
+		{"main2", "main", models.TargetLive}, {"feat2", "feat", models.TargetPreview},
+	} {
+		if err := s.CreateDeployment(ctx, &models.Deployment{ID: spec.id, ProjectID: "proj_1", Branch: spec.branch, Target: spec.target,
+			Trigger: models.TriggerPush, Status: models.StatusQueued, CreatedAt: base.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A preview push never skips a production push: each branch keeps its newest.
+	if d := claim(t, s); d.ID != "main2" || d.Target != models.TargetLive {
+		t.Fatalf("first claim = %+v, want main2", d)
+	}
+	for id, want := range map[string]models.DeploymentStatus{"main1": models.StatusSkipped, "feat1": models.StatusSkipped, "feat2": models.StatusQueued} {
+		if got := status(t, s, id).Status; got != want {
+			t.Errorf("%s = %s, want %s", id, got, want)
+		}
+	}
+	finish(t, s, "main2")
+	if d := claim(t, s); d.ID != "feat2" || d.Target != models.TargetPreview {
+		t.Fatalf("second claim = %+v, want feat2", d)
+	}
+}
+
+func testPreviews(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "shop")
+	// A legacy project whose slug equals a preview label forces a suffix.
+	mustCreateProject(t, s, "proj_2", "shop--taken")
+
+	p, err := s.TouchPreview(ctx, "proj_1", "shop", "feature/Login", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Label != "shop--feature-login" || p.Endpoint != models.PreviewEndpoint("feature/Login") || !p.LastPushAt.Equal(base) || p.RemoveRequested {
+		t.Fatalf("new preview = %+v", p)
+	}
+	// Another branch reducing to the same label gets a unique one.
+	q, err := s.TouchPreview(ctx, "proj_1", "shop", "feature-login", base)
+	if err != nil || q.Label == p.Label || q.Label != models.PreviewLabel("shop", "feature-login", true) {
+		t.Fatalf("clashing preview = %+v, %v", q, err)
+	}
+	if r, err := s.TouchPreview(ctx, "proj_1", "shop", "taken", base); err != nil || r.Label == "shop--taken" {
+		t.Fatalf("label used by a project = %+v, %v", r, err)
+	}
+	_, err = s.TouchPreview(ctx, "proj_x", "x", "b", base)
+	wantErr(t, err, store.ErrNotFound, "preview of unknown project")
+
+	if err := s.SetPreviewDeployment(ctx, "proj_1", "feature/Login", "dep_1", "abc", "https://shop--feature-login.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, s.SetPreviewDeployment(ctx, "proj_1", "nope", "d", "c", "u"), store.ErrNotFound, "deployment of missing preview")
+	if err := s.RequestPreviewRemoval(ctx, "proj_1", "feature/Login"); err != nil {
+		t.Fatal(err)
+	}
+	// A new push keeps the label and record, and cancels the removal.
+	later := base.Add(48 * time.Hour)
+	again, err := s.TouchPreview(ctx, "proj_1", "shop", "feature/Login", later)
+	if err != nil || again.Label != p.Label || again.RemoveRequested || !again.LastPushAt.Equal(later) {
+		t.Fatalf("touched preview = %+v, %v", again, err)
+	}
+	got, err := s.GetPreview(ctx, "proj_1", "feature/Login")
+	if err != nil || got.DeploymentID != "dep_1" || got.URL == "" || got.RemoveRequested {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
+
+	list, err := s.ListPreviews(ctx, "proj_1")
+	if err != nil || len(list) != 3 || list[0].Branch != "feature-login" || list[1].Branch != "feature/Login" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	if err := s.RequestPreviewRemoval(ctx, "proj_1", "taken"); err != nil {
+		t.Fatal(err)
+	}
+	expired, err := s.ListExpiredPreviews(ctx, base.Add(time.Hour))
+	if err != nil || len(expired) != 2 || expired[0].Branch != "feature-login" || expired[1].Branch != "taken" {
+		t.Fatalf("expired = %+v, %v", expired, err)
+	}
+	if err := s.DeletePreview(ctx, "proj_1", "taken"); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, s.DeletePreview(ctx, "proj_1", "taken"), store.ErrNotFound, "delete twice")
+	_, err = s.GetPreview(ctx, "proj_1", "taken")
+	wantErr(t, err, store.ErrNotFound, "deleted preview")
+	wantErr(t, s.RequestPreviewRemoval(ctx, "proj_1", "taken"), store.ErrNotFound, "remove missing")
+
+	if err := s.DeleteProject(ctx, "proj_1"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.ListPreviews(ctx, "proj_1"); len(list) != 0 {
+		t.Fatalf("previews survived project deletion: %+v", list)
+	}
+}
+
+func testJobs(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "app")
+	at := func(m int) time.Time { return base.Add(time.Duration(m) * time.Minute) }
+	jobs := []models.Job{
+		{Name: "report", Schedule: "0 3 * * *", Path: "/jobs/report", TimeoutSeconds: 60, NextRun: at(10)},
+		{Name: "sync", Schedule: "*/5 * * * *", Path: "/jobs/sync", TimeoutSeconds: 30, NextRun: at(5)},
+	}
+	if err := s.SetJobs(ctx, "proj_1", jobs); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, s.SetJobs(ctx, "proj_x", jobs), store.ErrNotFound, "jobs of unknown project")
+
+	due, err := s.ListDueJobs(ctx, at(7))
+	if err != nil || len(due) != 1 || due[0].Name != "sync" || due[0].ProjectID != "proj_1" || !due[0].NextRun.Equal(at(5)) {
+		t.Fatalf("due = %+v, %v", due, err)
+	}
+	// One claim per scheduled time.
+	if ok, err := s.ClaimJob(ctx, "proj_1", "sync", at(5), at(10)); err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+	if ok, _ := s.ClaimJob(ctx, "proj_1", "sync", at(5), at(10)); ok {
+		t.Fatal("a job was claimed twice for one scheduled time")
+	}
+
+	// A redeploy keeps NextRun for unchanged schedules, resets changed ones,
+	// updates paths and removes jobs no longer declared.
+	if err := s.SetJobs(ctx, "proj_1", []models.Job{
+		{Name: "sync", Schedule: "*/5 * * * *", Path: "/jobs/sync2", TimeoutSeconds: 30, NextRun: at(99)},
+		{Name: "cleanup", Schedule: "@daily", Path: "/jobs/cleanup", TimeoutSeconds: 60, NextRun: at(60)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListJobs(ctx, "proj_1")
+	if err != nil || len(list) != 2 || list[0].Name != "cleanup" || list[1].Name != "sync" || !list[1].NextRun.Equal(at(10)) || list[1].Path != "/jobs/sync2" {
+		t.Fatalf("jobs after redeploy = %+v, %v", list, err)
+	}
+
+	for i, id := range []string{"run_1", "run_2", "run_3"} {
+		job := "sync"
+		if i == 1 {
+			job = "cleanup"
+		}
+		if err := s.CreateJobRun(ctx, &models.JobRun{ID: id, ProjectID: "proj_1", Job: job, Trigger: "schedule", StartedAt: at(i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantErr(t, s.CreateJobRun(ctx, &models.JobRun{ID: "run_1", ProjectID: "proj_1", Job: "sync", StartedAt: base}), store.ErrAlreadyExists, "duplicate run")
+	if err := s.FinishJobRun(ctx, "run_1", at(1), 200, ""); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, s.FinishJobRun(ctx, "run_1", at(2), 500, "again"), store.ErrNotFound, "finish twice")
+	runs, err := s.ListJobRuns(ctx, "proj_1", "sync", 10)
+	if err != nil || len(runs) != 2 || runs[0].ID != "run_3" || runs[1].ID != "run_1" || !runs[1].Succeeded() || runs[0].FinishedAt != nil {
+		t.Fatalf("sync runs = %+v, %v", runs, err)
+	}
+	if all, _ := s.ListJobRuns(ctx, "proj_1", "", 2); len(all) != 2 || all[0].ID != "run_3" {
+		t.Fatalf("limited runs = %+v", all)
+	}
+
+	// Deployments carry the jobs their build found.
+	queue(t, s, "proj_1", base, "push:d1")
+	claim(t, s)
+	if err := s.FinishBuild(ctx, "d1", models.BuildResult{Status: models.StatusBuilt, ArtifactKey: "k", Jobs: jobs}); err != nil {
+		t.Fatal(err)
+	}
+	if d := status(t, s, "d1"); len(d.Jobs) != 2 || d.Jobs[1].Path != "/jobs/sync" {
+		t.Fatalf("deployment jobs = %+v", d.Jobs)
+	}
+	if err := s.DeleteProject(ctx, "proj_1"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.ListJobs(ctx, "proj_1"); len(list) != 0 {
+		t.Fatal("jobs survived project deletion")
 	}
 }

@@ -1,0 +1,725 @@
+{
+  "source": "https://servicereference.us-east-1.amazonaws.com/v1/ec2/ec2.json",
+  "reviewed": "2026-10-15",
+  "actions": {
+    "AllocateAddress": {
+      "elastic-ip": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys"
+      ]
+    },
+    "AssociateRouteTable": {
+      "internet-gateway": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:InternetGatewayID",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "route-table": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID",
+        "ec2:Vpc"
+      ],
+      "subnet": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ]
+    },
+    "AttachInternetGateway": {
+      "internet-gateway": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:InternetGatewayID",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ]
+    },
+    "AuthorizeSecurityGroupEgress": {
+      "security-group": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ],
+      "security-group-rule": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys"
+      ]
+    },
+    "AuthorizeSecurityGroupIngress": {
+      "security-group": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ],
+      "security-group-rule": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys"
+      ]
+    },
+    "CreateInternetGateway": {
+      "internet-gateway": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:InternetGatewayID"
+      ]
+    },
+    "CreateNatGateway": {
+      "elastic-ip": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AllocationId",
+        "ec2:Domain",
+        "ec2:PublicIpAddress",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "natgateway": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys"
+      ],
+      "subnet": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ],
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ]
+    },
+    "CreateRoute": {
+      "route-table": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID",
+        "ec2:Vpc"
+      ]
+    },
+    "CreateRouteTable": {
+      "route-table": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:RouteTableID"
+      ],
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ]
+    },
+    "CreateSecurityGroup": {
+      "security-group": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:SecurityGroupID"
+      ],
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ]
+    },
+    "CreateSubnet": {
+      "subnet": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:Ipv4IpamPoolId",
+        "ec2:Ipv6IpamPoolId",
+        "ec2:SubnetID"
+      ],
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ]
+    },
+    "CreateTags": {
+      "elastic-ip": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:AllocationId",
+        "ec2:Domain",
+        "ec2:PublicIpAddress",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "internet-gateway": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:InternetGatewayID",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "natgateway": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "route-table": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID",
+        "ec2:Vpc"
+      ],
+      "security-group": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ],
+      "security-group-rule": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "subnet": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ],
+      "vpc": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ],
+      "vpc-endpoint": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ]
+    },
+    "CreateVpc": {
+      "vpc": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:Ipv4IpamPoolId",
+        "ec2:Ipv6IpamPoolId",
+        "ec2:VpcID"
+      ]
+    },
+    "CreateVpcEndpoint": {
+      "route-table": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID"
+      ],
+      "security-group": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID"
+      ],
+      "subnet": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID"
+      ],
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:VpcID"
+      ],
+      "vpc-endpoint": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:VpceMultiRegion",
+        "ec2:VpcePrivateDnsPreference",
+        "ec2:VpcePrivateDnsSpecifiedDomains",
+        "ec2:VpceServiceName",
+        "ec2:VpceServiceOwner",
+        "ec2:VpceServiceRegion"
+      ]
+    },
+    "DeleteInternetGateway": {
+      "internet-gateway": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:InternetGatewayID",
+        "ec2:ResourceTag/${TagKey}"
+      ]
+    },
+    "DeleteNatGateway": {
+      "natgateway": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}"
+      ]
+    },
+    "DeleteRoute": {
+      "route-table": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID",
+        "ec2:Vpc"
+      ]
+    },
+    "DeleteRouteTable": {
+      "route-table": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID",
+        "ec2:Vpc"
+      ]
+    },
+    "DeleteSecurityGroup": {
+      "security-group": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ]
+    },
+    "DeleteSubnet": {
+      "subnet": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ]
+    },
+    "DeleteTags": {
+      "elastic-ip": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "internet-gateway": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "natgateway": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "route-table": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "security-group": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "security-group-rule": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "subnet": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "vpc": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "vpc-endpoint": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ]
+    },
+    "DeleteVpc": {
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ]
+    },
+    "DeleteVpcEndpoints": {
+      "vpc-endpoint": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:VpceMultiRegion",
+        "ec2:VpceServiceName",
+        "ec2:VpceServiceRegion"
+      ]
+    },
+    "DescribeAccountAttributes": {},
+    "DescribeAddresses": {},
+    "DescribeAddressesAttribute": {},
+    "DescribeAvailabilityZones": {},
+    "DescribeDhcpOptions": {},
+    "DescribeInternetGateways": {},
+    "DescribeNatGateways": {},
+    "DescribeNetworkAcls": {},
+    "DescribeNetworkInterfaces": {},
+    "DescribePrefixLists": {},
+    "DescribeRouteTables": {},
+    "DescribeSecurityGroupRules": {},
+    "DescribeSecurityGroups": {},
+    "DescribeSubnets": {},
+    "DescribeTags": {},
+    "DescribeVpcAttribute": {
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ]
+    },
+    "DescribeVpcEndpointServices": {},
+    "DescribeVpcEndpoints": {},
+    "DescribeVpcs": {},
+    "DetachInternetGateway": {
+      "internet-gateway": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:InternetGatewayID",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ]
+    },
+    "DisassociateRouteTable": {
+      "internet-gateway": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:InternetGatewayID",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "route-table": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID",
+        "ec2:Vpc"
+      ],
+      "subnet": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ]
+    },
+    "ModifySecurityGroupRules": {
+      "security-group": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ],
+      "security-group-rule": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}"
+      ]
+    },
+    "ModifySubnetAttribute": {
+      "subnet": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:Attribute",
+        "ec2:Attribute/${AttributeName}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ]
+    },
+    "ModifyVpcAttribute": {
+      "vpc": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:Attribute",
+        "ec2:Attribute/${AttributeName}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Tenancy",
+        "ec2:VpcID"
+      ]
+    },
+    "ModifyVpcEndpoint": {
+      "route-table": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID"
+      ],
+      "security-group": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ],
+      "subnet": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ],
+      "vpc-endpoint": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:Attribute",
+        "ec2:Attribute/${AttributeName}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:VpceMultiRegion",
+        "ec2:VpceServiceRegion"
+      ]
+    },
+    "ReleaseAddress": {
+      "elastic-ip": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AllocationId",
+        "ec2:Domain",
+        "ec2:PublicIpAddress",
+        "ec2:ResourceTag/${TagKey}"
+      ]
+    },
+    "ReplaceRoute": {
+      "route-table": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID",
+        "ec2:Vpc"
+      ]
+    },
+    "ReplaceRouteTableAssociation": {
+      "internet-gateway": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:InternetGatewayID",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "route-table": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RouteTableID",
+        "ec2:Vpc"
+      ],
+      "subnet": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ]
+    },
+    "RevokeSecurityGroupEgress": {
+      "security-group": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ]
+    },
+    "RevokeSecurityGroupIngress": {
+      "security-group": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ]
+    }
+  },
+  "actionConditions": {
+    "AllocateAddress": [
+      "ec2:Region"
+    ],
+    "AssociateRouteTable": [
+      "ec2:Region"
+    ],
+    "AttachInternetGateway": [
+      "ec2:Region"
+    ],
+    "AuthorizeSecurityGroupEgress": [
+      "ec2:Region"
+    ],
+    "AuthorizeSecurityGroupIngress": [
+      "ec2:Region"
+    ],
+    "CreateInternetGateway": [
+      "ec2:Region"
+    ],
+    "CreateNatGateway": [
+      "ec2:Region"
+    ],
+    "CreateRoute": [
+      "ec2:Region"
+    ],
+    "CreateRouteTable": [
+      "ec2:Region"
+    ],
+    "CreateSecurityGroup": [
+      "ec2:Region"
+    ],
+    "CreateSubnet": [
+      "ec2:Region"
+    ],
+    "CreateTags": [
+      "ec2:CreateAction",
+      "ec2:Region"
+    ],
+    "CreateVpc": [
+      "ec2:Region"
+    ],
+    "CreateVpcEndpoint": [
+      "ec2:Region"
+    ],
+    "DeleteInternetGateway": [
+      "ec2:Region"
+    ],
+    "DeleteNatGateway": [
+      "ec2:Region"
+    ],
+    "DeleteRoute": [
+      "ec2:Region"
+    ],
+    "DeleteRouteTable": [
+      "ec2:Region"
+    ],
+    "DeleteSecurityGroup": [
+      "ec2:Region"
+    ],
+    "DeleteSubnet": [
+      "ec2:Region"
+    ],
+    "DeleteTags": [
+      "aws:TagKeys",
+      "ec2:Region"
+    ],
+    "DeleteVpc": [
+      "ec2:Region"
+    ],
+    "DeleteVpcEndpoints": [
+      "ec2:Region"
+    ],
+    "DescribeAccountAttributes": [
+      "ec2:Region"
+    ],
+    "DescribeAddresses": [
+      "ec2:Region"
+    ],
+    "DescribeAddressesAttribute": [
+      "ec2:Region"
+    ],
+    "DescribeAvailabilityZones": [
+      "ec2:Region"
+    ],
+    "DescribeDhcpOptions": [
+      "ec2:Region"
+    ],
+    "DescribeInternetGateways": [
+      "ec2:Region"
+    ],
+    "DescribeNatGateways": [
+      "ec2:Region"
+    ],
+    "DescribeNetworkAcls": [
+      "ec2:Region"
+    ],
+    "DescribeNetworkInterfaces": [
+      "ec2:Region"
+    ],
+    "DescribePrefixLists": [
+      "ec2:Region"
+    ],
+    "DescribeRouteTables": [
+      "ec2:Region"
+    ],
+    "DescribeSecurityGroupRules": [
+      "ec2:Region"
+    ],
+    "DescribeSecurityGroups": [
+      "ec2:Region"
+    ],
+    "DescribeSubnets": [
+      "ec2:Region"
+    ],
+    "DescribeTags": [
+      "ec2:Region"
+    ],
+    "DescribeVpcAttribute": [
+      "ec2:Region"
+    ],
+    "DescribeVpcEndpointServices": [
+      "ec2:Region"
+    ],
+    "DescribeVpcEndpoints": [
+      "ec2:Region"
+    ],
+    "DescribeVpcs": [
+      "ec2:Region"
+    ],
+    "DetachInternetGateway": [
+      "ec2:Region"
+    ],
+    "DisassociateRouteTable": [
+      "ec2:Region"
+    ],
+    "ModifySecurityGroupRules": [
+      "ec2:Region"
+    ],
+    "ModifySubnetAttribute": [
+      "ec2:Region"
+    ],
+    "ModifyVpcAttribute": [
+      "ec2:Region"
+    ],
+    "ModifyVpcEndpoint": [
+      "ec2:Region"
+    ],
+    "ReleaseAddress": [
+      "ec2:Region"
+    ],
+    "ReplaceRoute": [
+      "ec2:Region"
+    ],
+    "ReplaceRouteTableAssociation": [
+      "ec2:Region"
+    ],
+    "RevokeSecurityGroupEgress": [
+      "ec2:Region"
+    ],
+    "RevokeSecurityGroupIngress": [
+      "ec2:Region"
+    ]
+  },
+  "scope": "Only network resource types granted by installer-network-policy.py; other resource types are omitted."
+}

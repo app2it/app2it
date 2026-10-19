@@ -1,6 +1,7 @@
 package gitengine
 
 import (
+	"bufio"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -207,6 +208,17 @@ func (h *Handler) serveReceivePack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer body.Close()
+	// Before a push larger than http.postBuffer (1 MiB by default), git sends
+	// a probe holding only a flush packet to check authentication without
+	// streaming the pack; answer it like git-http-backend, with no output.
+	buffered := bufio.NewReader(body)
+	if head, err := buffered.Peek(5); string(head) == "0000" && errors.Is(err, io.EOF) {
+		w.Header().Set("Content-Type", "application/x-git-receive-pack-result")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	body = io.NopCloser(buffered)
 
 	res, err := h.mgr.receivePack(r.Context(), slug, body)
 	if err != nil {
@@ -291,6 +303,8 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, slug, action
 		challenge(w)
 	case errors.Is(err, ErrNoAccess):
 		http.Error(w, "repository not found", http.StatusNotFound)
+	case errors.Is(err, ErrReadOnly):
+		http.Error(w, ErrReadOnly.Error()+"; ask the project's owner for the developer role", http.StatusForbidden)
 	default:
 		log.Printf("[gitengine] authorize %s %s: %v", action, slug, err)
 		http.Error(w, "authorization service unavailable", http.StatusBadGateway)

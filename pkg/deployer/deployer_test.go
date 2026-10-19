@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb"
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb/types"
+
+	"github.com/appit-platform/appit/pkg/models"
 )
 
 // fakeAPI simulates Lambda Web Functions: revisions become Active (or
@@ -30,7 +33,8 @@ type fakeAPI struct {
 
 	functions map[string]bool
 	revisions map[string]*fakeRevision
-	endpoint  *fakeEndpoint
+	endpoint  *fakeEndpoint            // production
+	others    map[string]*fakeEndpoint // next and previews
 	nextRev   int
 
 	createdFunction *lambdaweb.CreateWebFunctionInput
@@ -41,6 +45,7 @@ type fakeAPI struct {
 type fakeRevision struct {
 	polls int
 	state types.RevisionState
+	seq   int // creation order
 }
 
 type fakeEndpoint struct {
@@ -50,13 +55,24 @@ type fakeEndpoint struct {
 }
 
 func newFakeAPI(domain string) *fakeAPI {
-	return &fakeAPI{domain: domain, pollsToActive: 2, functions: map[string]bool{}, revisions: map[string]*fakeRevision{}}
+	return &fakeAPI{domain: domain, pollsToActive: 2, functions: map[string]bool{}, revisions: map[string]*fakeRevision{}, others: map[string]*fakeEndpoint{}}
+}
+
+// lookup returns the named endpoint, nil when missing. Callers hold mu.
+func (f *fakeAPI) lookup(name string) *fakeEndpoint {
+	if name == DefaultEndpointName {
+		if f.noEndpoint {
+			return nil
+		}
+		return f.endpoint
+	}
+	return f.others[name]
 }
 
 func (f *fakeAPI) newRevision() string {
 	f.nextRev++
 	id := fmt.Sprintf("rev-%d", f.nextRev)
-	f.revisions[id] = &fakeRevision{state: types.RevisionStatePending}
+	f.revisions[id] = &fakeRevision{state: types.RevisionStatePending, seq: f.nextRev}
 	return id
 }
 
@@ -68,7 +84,7 @@ func (f *fakeAPI) GetWebFunction(_ context.Context, in *lambdaweb.GetWebFunction
 	if !f.functions[aws.ToString(in.FunctionName)] {
 		return nil, notFound()
 	}
-	return &lambdaweb.GetWebFunctionOutput{FunctionName: in.FunctionName, State: types.FunctionStateActive}, nil
+	return &lambdaweb.GetWebFunctionOutput{FunctionName: in.FunctionName, FunctionArn: aws.String("arn:fn"), State: types.FunctionStateActive}, nil
 }
 
 func (f *fakeAPI) CreateWebFunction(_ context.Context, in *lambdaweb.CreateWebFunctionInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.CreateWebFunctionOutput, error) {
@@ -116,26 +132,32 @@ func (f *fakeAPI) GetWebFunctionRevision(_ context.Context, in *lambdaweb.GetWeb
 func (f *fakeAPI) CreateWebFunctionEndpoint(_ context.Context, in *lambdaweb.CreateWebFunctionEndpointInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.CreateWebFunctionEndpointOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	ep := &fakeEndpoint{weights: in.RevisionWeights, pendingPolls: 1}
+	if aws.ToString(in.EndpointName) != DefaultEndpointName {
+		f.others[aws.ToString(in.EndpointName)] = ep
+		return &lambdaweb.CreateWebFunctionEndpointOutput{DomainName: aws.String(f.domain)}, nil
+	}
 	f.createdEndpoint = true
 	f.noEndpoint = false
-	f.endpoint = &fakeEndpoint{weights: in.RevisionWeights, pendingPolls: 1}
+	f.endpoint = ep
 	return &lambdaweb.CreateWebFunctionEndpointOutput{DomainName: aws.String(f.domain)}, nil
 }
 
-func (f *fakeAPI) GetWebFunctionEndpoint(_ context.Context, _ *lambdaweb.GetWebFunctionEndpointInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.GetWebFunctionEndpointOutput, error) {
+func (f *fakeAPI) GetWebFunctionEndpoint(_ context.Context, in *lambdaweb.GetWebFunctionEndpointInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.GetWebFunctionEndpointOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.endpoint == nil || f.noEndpoint {
+	ep := f.lookup(aws.ToString(in.EndpointName))
+	if ep == nil {
 		return nil, notFound()
 	}
 	out := &lambdaweb.GetWebFunctionEndpointOutput{DomainName: aws.String(f.domain), State: types.EndpointStateActive,
-		RevisionWeights: f.endpoint.weights, UpdateStatus: types.EndpointUpdateStatusSuccessful}
-	if f.endpoint.creationPolls > 0 {
-		f.endpoint.creationPolls--
+		RevisionWeights: ep.weights, UpdateStatus: types.EndpointUpdateStatusSuccessful}
+	if ep.creationPolls > 0 {
+		ep.creationPolls--
 		out.State = types.EndpointStatePending
 	}
-	if f.endpoint.pendingPolls > 0 {
-		f.endpoint.pendingPolls--
+	if ep.pendingPolls > 0 {
+		ep.pendingPolls--
 		out.UpdateStatus = types.EndpointUpdateStatusInProgress
 	}
 	return out, nil
@@ -144,22 +166,78 @@ func (f *fakeAPI) GetWebFunctionEndpoint(_ context.Context, _ *lambdaweb.GetWebF
 func (f *fakeAPI) UpdateWebFunctionEndpoint(_ context.Context, in *lambdaweb.UpdateWebFunctionEndpointInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.UpdateWebFunctionEndpointOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.endpoint == nil || f.noEndpoint {
+	ep := f.lookup(aws.ToString(in.EndpointName))
+	if ep == nil {
 		return nil, notFound()
 	}
-	if f.endpoint.creationPolls > 0 || f.endpoint.pendingPolls > 0 {
+	if ep.creationPolls > 0 || ep.pendingPolls > 0 {
 		return nil, &types.ConflictException{Message: aws.String("endpoint is not ready for an update")}
 	}
-	f.endpoint.weights = in.RevisionWeights
-	f.endpoint.pendingPolls = 2
+	ep.weights = in.RevisionWeights
+	ep.pendingPolls = 2
 	return &lambdaweb.UpdateWebFunctionEndpointOutput{}, nil
 }
 
-func (f *fakeAPI) weights() string {
+func (f *fakeAPI) ListWebFunctionEndpoints(_ context.Context, in *lambdaweb.ListWebFunctionEndpointsInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.ListWebFunctionEndpointsOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	out := &lambdaweb.ListWebFunctionEndpointsOutput{}
+	add := func(name string, ep *fakeEndpoint) {
+		if ep != nil {
+			out.Endpoints = append(out.Endpoints, types.FunctionEndpointSummary{EndpointName: aws.String(name), RevisionWeights: ep.weights})
+		}
+	}
+	if !f.noEndpoint {
+		add(DefaultEndpointName, f.endpoint)
+	}
+	for name, ep := range f.others {
+		add(name, ep)
+	}
+	return out, nil
+}
+
+func (f *fakeAPI) ListWebFunctionRevisions(_ context.Context, in *lambdaweb.ListWebFunctionRevisionsInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.ListWebFunctionRevisionsOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := &lambdaweb.ListWebFunctionRevisionsOutput{}
+	for id, r := range f.revisions {
+		created := time.Unix(int64(r.seq), 0)
+		out.Revisions = append(out.Revisions, types.FunctionRevisionSummary{RevisionId: aws.String(id), CreatedAt: &created, State: r.state})
+	}
+	return out, nil
+}
+
+func (f *fakeAPI) DeleteWebFunctionRevision(_ context.Context, in *lambdaweb.DeleteWebFunctionRevisionInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.DeleteWebFunctionRevisionOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.revisions[aws.ToString(in.RevisionId)] == nil {
+		return nil, notFound()
+	}
+	delete(f.revisions, aws.ToString(in.RevisionId))
+	return &lambdaweb.DeleteWebFunctionRevisionOutput{}, nil
+}
+
+func (f *fakeAPI) DeleteWebFunctionEndpoint(_ context.Context, in *lambdaweb.DeleteWebFunctionEndpointInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.DeleteWebFunctionEndpointOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.others[aws.ToString(in.EndpointName)] == nil {
+		return nil, notFound()
+	}
+	delete(f.others, aws.ToString(in.EndpointName))
+	return &lambdaweb.DeleteWebFunctionEndpointOutput{}, nil
+}
+
+func (f *fakeAPI) weights() string { return f.weightsOf(DefaultEndpointName) }
+
+func (f *fakeAPI) weightsOf(endpoint string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ep := f.lookup(endpoint)
+	if ep == nil {
+		return ""
+	}
 	var parts []string
-	for _, w := range f.endpoint.weights {
+	for _, w := range ep.weights {
 		parts = append(parts, fmt.Sprintf("%s=%d", aws.ToString(w.RevisionId), aws.ToInt32(w.Weight)))
 	}
 	return strings.Join(parts, ",")
@@ -219,7 +297,7 @@ func TestFirstDeployCreatesFunctionAndEndpoint(t *testing.T) {
 		t.Errorf("service config = %+v", svc)
 	}
 
-	if res.RevisionID != "rev-1" || res.RevisionARN != "arn:rev:rev-1" || res.URL != "https://"+api.domain || res.FirstResponse <= 0 {
+	if res.RevisionID != "rev-1" || res.RevisionARN != "arn:rev:rev-1" || res.URL != "https://"+api.domain || res.ColdResponse <= 0 || res.FirstResponse != 0 {
 		t.Errorf("result = %+v", res)
 	}
 	if got := api.weights(); got != "rev-1=100" {
@@ -401,17 +479,31 @@ func TestFunctionName(t *testing.T) {
 }
 
 type testRoutes struct {
+	mu           sync.Mutex
 	url          string
 	err          error
 	slug, origin string
+	published    []string // "label endpoint private"
 }
 
-func (r *testRoutes) Publish(_ context.Context, slug, arn, name, endpoint, origin string) (string, error) {
-	r.slug, r.origin = slug, origin
-	if arn == "" || name != "appit-prj-abc" || endpoint != "production" {
+func (r *testRoutes) Publish(_ context.Context, slug, arn, name, endpoint, origin string, private bool) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.published = append(r.published, fmt.Sprintf("%s %s %v", slug, endpoint, private))
+	if endpoint == DefaultEndpointName {
+		r.slug, r.origin = slug, origin
+	}
+	if arn == "" || name != "appit-prj-abc" || (endpoint == DefaultEndpointName) == private {
 		return "", errors.New("incorrect route identity")
 	}
+	if r.url == "" {
+		return "https://" + origin, r.err
+	}
 	return r.url, r.err
+}
+
+func (r *testRoutes) ProbeCookie(_ context.Context, label string) (string, error) {
+	return "__Host-appit-preview=token-for-" + label, nil
 }
 func TestDeploymentPublishesProtectedRoute(t *testing.T) {
 	d, api := newDeployer(t, ok)
@@ -468,7 +560,7 @@ func TestProbeWaitsForRoutePropagation(t *testing.T) {
 	}))
 	defer server.Close()
 	d.Config.ProbeClient = server.Client()
-	if elapsed, status := d.probe(context.Background(), server.URL, &output); elapsed == 0 || status != 200 || calls != 2 || strings.Contains(output.String(), "HTTP 404") {
+	if elapsed, status := d.probe(context.Background(), server.URL, "", &output); elapsed == 0 || status != 200 || calls != 2 || strings.Contains(output.String(), "HTTP 404") {
 		t.Fatalf("calls=%d log=%s", calls, output.String())
 	}
 }
@@ -484,5 +576,209 @@ func TestProjectIDFromFunctionName(t *testing.T) {
 		if id, ok := ProjectIDFromFunctionName(name); ok {
 			t.Errorf("%q parsed as %q", name, id)
 		}
+	}
+}
+
+// deployedOnce returns a routed deployer whose production endpoint already
+// serves rev-1, and the routes it publishes to.
+func deployedOnce(t *testing.T, handler http.HandlerFunc) (*Deployer, *fakeAPI, *testRoutes) {
+	t.Helper()
+	d, api := newDeployer(t, handler)
+	routes := &testRoutes{}
+	d.Routes = routes
+	req := request()
+	req.ProjectSlug, req.FirstLive = "shop", true
+	if _, err := d.Deploy(context.Background(), req, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	routes.published = nil
+	return d, api, routes
+}
+
+func TestLiveDeployWarmsAtNextBeforeSwitching(t *testing.T) {
+	var cookies []string
+	var mu sync.Mutex
+	d, api, routes := deployedOnce(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		cookies = append(cookies, r.Header.Get("Cookie"))
+		mu.Unlock()
+	})
+	cookies = nil
+	req := request()
+	req.ProjectSlug = "shop"
+	var log bytes.Buffer
+	res, err := d.Deploy(context.Background(), req, &log)
+	if err != nil {
+		t.Fatalf("deploy: %v\n%s", err, log.String())
+	}
+	if got := strings.Join(routes.published, "; "); got != "shop--next next true; shop production false" {
+		t.Fatalf("published = %s", got)
+	}
+	if api.weightsOf(NextEndpointName) != "rev-2=100" || api.weights() != "rev-2=100" {
+		t.Fatalf("weights next=%s production=%s", api.weightsOf(NextEndpointName), api.weights())
+	}
+	if len(cookies) != 2 || cookies[0] != "__Host-appit-preview=token-for-shop--next" || cookies[1] != "" {
+		t.Fatalf("probe cookies = %q", cookies)
+	}
+	if res.ColdResponse <= 0 || res.FirstResponse <= 0 {
+		t.Fatalf("timings = %+v", res)
+	}
+	if o := Outcome(res, nil); o.ColdResponseMS != res.ColdResponse.Milliseconds() || o.RevisionID != "rev-2" {
+		t.Fatalf("outcome = %+v", o)
+	}
+}
+
+func TestFailedWarmupLeavesLiveTrafficAlone(t *testing.T) {
+	broken := false
+	d, api, routes := deployedOnce(t, func(w http.ResponseWriter, r *http.Request) {
+		if broken {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	})
+	broken = true
+	req := request()
+	req.ProjectSlug = "shop"
+	_, err := d.Deploy(context.Background(), req, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "live traffic was not moved") {
+		t.Fatalf("err = %v", err)
+	}
+	if api.weights() != "rev-1=100" {
+		t.Fatalf("production weights = %s, want the old release", api.weights())
+	}
+	for _, p := range routes.published {
+		if strings.Contains(p, "production") {
+			t.Fatalf("live route touched: %v", routes.published)
+		}
+	}
+}
+
+func TestPreviewAndNextTargetsNeverTouchProduction(t *testing.T) {
+	d, api, routes := deployedOnce(t, ok)
+	preview := request()
+	preview.ProjectSlug, preview.Target, preview.Label, preview.Endpoint = "shop", models.TargetPreview, "shop--feature", "pv-0123456789"
+	res, err := d.Deploy(context.Background(), preview, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := request()
+	next.ProjectSlug, next.Target = "shop", models.TargetNext
+	if _, err := d.Deploy(context.Background(), next, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if api.weights() != "rev-1=100" || api.weightsOf("pv-0123456789") != "rev-2=100" || api.weightsOf(NextEndpointName) != "rev-3=100" {
+		t.Fatalf("weights production=%s preview=%s next=%s", api.weights(), api.weightsOf("pv-0123456789"), api.weightsOf(NextEndpointName))
+	}
+	if got := strings.Join(routes.published, "; "); got != "shop--feature pv-0123456789 true; shop--next next true" {
+		t.Fatalf("published = %s", got)
+	}
+	if res.ColdResponse <= 0 || res.FirstResponse != 0 {
+		t.Fatalf("preview timings = %+v", res)
+	}
+	bad := request()
+	bad.Target = models.TargetPreview
+	if _, err := d.Deploy(context.Background(), bad, io.Discard); err == nil {
+		t.Fatal("a preview without a label must fail")
+	}
+}
+
+func TestPromoteMovesAnExistingRevisionLive(t *testing.T) {
+	d, api, routes := deployedOnce(t, ok)
+	next := request()
+	next.ProjectSlug, next.Target = "shop", models.TargetNext
+	staged, err := d.Deploy(context.Background(), next, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes.published = nil
+	api.createdRevision = nil
+	promote := Request{ProjectID: "prj_abc", ProjectSlug: "shop", DeploymentID: "dep_9", ArtifactVersion: "v1", RevisionID: staged.RevisionID}
+	res, err := d.Deploy(context.Background(), promote, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if api.createdRevision != nil || api.weights() != staged.RevisionID+"=100" || res.RevisionID != staged.RevisionID {
+		t.Fatalf("promote created=%v production=%s", api.createdRevision, api.weights())
+	}
+	if got := strings.Join(routes.published, "; "); got != "shop production false" {
+		t.Fatalf("published = %s", got)
+	}
+	if res.FirstResponse <= 0 || res.ColdResponse != 0 {
+		t.Fatalf("promote timings = %+v", res)
+	}
+}
+
+func TestFirstLiveFailureDoesNotRestoreAPreviewRevision(t *testing.T) {
+	broken := false
+	d, api := newDeployer(t, func(w http.ResponseWriter, r *http.Request) {
+		if broken {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	})
+	d.Routes = &testRoutes{}
+	// The project's first push was a branch: its function exists with the
+	// preview's revision on the production endpoint.
+	preview := request()
+	preview.ProjectSlug, preview.Target, preview.Label, preview.Endpoint = "shop", models.TargetPreview, "shop--b", "pv-0123456789"
+	if _, err := d.Deploy(context.Background(), preview, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	broken = true
+	live := request()
+	live.ProjectSlug, live.FirstLive = "shop", true
+	_, err := d.Deploy(context.Background(), live, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "no earlier release to restore") {
+		t.Fatalf("err = %v", err)
+	}
+	if api.weights() != "rev-2=100" {
+		t.Fatalf("production = %s; the preview's revision must not be restored", api.weights())
+	}
+}
+
+func TestRemoveEndpoint(t *testing.T) {
+	d, api, _ := deployedOnce(t, ok)
+	preview := request()
+	preview.ProjectSlug, preview.Target, preview.Label, preview.Endpoint = "shop", models.TargetPreview, "shop--b", "pv-0123456789"
+	if _, err := d.Deploy(context.Background(), preview, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ { // the second removal finds nothing and succeeds
+		if err := d.RemoveEndpoint(context.Background(), "prj_abc", "pv-0123456789"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if api.weightsOf("pv-0123456789") != "" || api.weights() != "rev-1=100" {
+		t.Fatal("wrong endpoint removed")
+	}
+	if err := d.RemoveEndpoint(context.Background(), "prj_abc", DefaultEndpointName); err == nil {
+		t.Fatal("removed the production endpoint")
+	}
+}
+
+func TestOldRevisionsArePruned(t *testing.T) {
+	d, api, _ := deployedOnce(t, ok)
+	// A preview pins an early revision; it must survive however old it gets.
+	preview := request()
+	preview.ProjectSlug, preview.Target, preview.Label, preview.Endpoint = "shop", models.TargetPreview, "shop--b", "pv-0123456789"
+	if _, err := d.Deploy(context.Background(), preview, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	pinned := api.weightsOf("pv-0123456789")
+	var log bytes.Buffer
+	for i := 0; i < 15; i++ {
+		req := request()
+		req.ProjectSlug = "shop"
+		if _, err := d.Deploy(context.Background(), req, &log); err != nil {
+			t.Fatal(err)
+		}
+	}
+	api.mu.Lock()
+	n := len(api.revisions)
+	_, kept := api.revisions[strings.TrimSuffix(pinned, "=100")]
+	api.mu.Unlock()
+	if n != KeepRevisions+1 || !kept {
+		t.Fatalf("revisions = %d (pinned kept: %v), want %d plus the preview's", n, kept, KeepRevisions)
+	}
+	if !strings.Contains(log.String(), "old revision(s)") {
+		t.Errorf("pruning not logged:\n%s", log.String())
 	}
 }

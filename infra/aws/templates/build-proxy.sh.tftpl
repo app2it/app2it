@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+test -x /usr/local/bin/appit-build-proxy
+id appit-proxy >/dev/null
+cat > /etc/systemd/system/appit-build-proxy.service <<'UNIT'
+[Unit]
+Description=appit registry CONNECT proxy
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=appit-proxy
+Group=appit-proxy
+ExecStart=/usr/local/bin/appit-build-proxy --listen=:${port} --allow-hosts=${hosts} --deny-cidrs=${denied}
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+MemoryMax=512M
+TasksMax=256
+LimitNOFILE=4096
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now appit-build-proxy.service

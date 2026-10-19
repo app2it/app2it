@@ -17,7 +17,7 @@ import (
 )
 
 func newInitCmd() *cobra.Command {
-	var name, slug string
+	var name, slug, org, root string
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -25,16 +25,18 @@ func newInitCmd() *cobra.Command {
 		Long: `Creates a project for the git repository in the current directory, adds an
 "appit" git remote, and configures git to authenticate with your appit token.`,
 		Args: cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error { return runInit(&name, &slug, force) },
+		RunE: func(*cobra.Command, []string) error { return runInit(&name, &slug, org, root, force) },
 	}
 	cmd.Flags().StringVar(&name, "name", "", "project name (default: current directory name)")
 	cmd.Flags().StringVar(&slug, "slug", "", "project slug, used in URLs (default: derived from the name)")
+	cmd.Flags().StringVar(&org, "org", "", "organization to create the project in (default: the default organization)")
+	cmd.Flags().StringVar(&root, "root", "", "monorepos: the repository subdirectory this project builds from, e.g. apps/web")
 	cmd.Flags().BoolVar(&force, "force", false, "replace an existing \"appit\" git remote that points elsewhere")
 	return cmd
 }
 
 // runInit implements `appit init [--name <name>] [--slug <slug>] [--force]`.
-func runInit(name, slug *string, force bool) error {
+func runInit(name, slug *string, org, root string, force bool) error {
 
 	if out, err := exec.Command("git", "rev-parse", "--git-dir").CombinedOutput(); err != nil {
 		return fmt.Errorf("not inside a git repository (run `git init` first): %s", strings.TrimSpace(string(out)))
@@ -62,7 +64,7 @@ func runInit(name, slug *string, force bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	project, err := api.CreateProject(ctx, models.CreateProjectRequest{Name: *name, Slug: *slug})
+	project, err := api.CreateProject(ctx, models.CreateProjectRequest{Name: *name, Slug: *slug, Org: org, RootDir: root})
 	if err != nil {
 		return err
 	}

@@ -16,13 +16,21 @@ import (
 
 func newLoginCmd() *cobra.Command {
 	var token, apiURL string
+	var useSSO, noBrowser bool
 	cmd := &cobra.Command{
 		Use:   "login",
-		Short: "Save an API token for this machine (--token, or paste when prompted)",
+		Short: "Sign in: --sso through your identity provider, or save an API token (--token, or paste when prompted)",
 		Args:  cobra.NoArgs,
-		RunE:  func(*cobra.Command, []string) error { return runLogin(&token, apiURL) },
+		RunE: func(*cobra.Command, []string) error {
+			if useSSO {
+				return runSSOLogin(apiURL, !noBrowser)
+			}
+			return runLogin(&token, apiURL)
+		},
 	}
 	cmd.Flags().StringVar(&token, "token", "", "API token (prompted for when omitted)")
+	cmd.Flags().BoolVar(&useSSO, "sso", false, "sign in through your organization's single sign-on in a browser")
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "with --sso: print the link instead of opening a browser")
 	cmd.Flags().StringVar(&apiURL, "api-url", "", "control plane URL (default: APPIT_API_URL, saved value, or "+client.DefaultAPIURL+")")
 	return cmd
 }

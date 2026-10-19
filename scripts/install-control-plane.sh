@@ -98,6 +98,7 @@ trap 'rm -rf "$working_dir"' EXIT
 aws s3 cp "$release_uri" "$working_dir/release.tar.gz" --only-show-errors
 python3 - "$working_dir/release.tar.gz" "$release_digest" "/opt/appit/releases/$release_digest" <<'PY'
 import hashlib
+import os
 from pathlib import Path
 import sys
 import tarfile
@@ -113,9 +114,13 @@ with tarfile.open(artifact, 'r:gz') as archive:
     root = Path(destination)
     root.mkdir(mode=0o755, parents=True, exist_ok=True)
     for member in members:
+        # Replace by rename: rerunning the running release must not write into a
+        # busy executable (ETXTBSY), and readers never see a partial file.
         target = root / member.name
-        target.write_bytes(archive.extractfile(member).read())
-        target.chmod(0o755 if member.name != 'SHA256SUMS' else 0o644)
+        staged = root / ('.' + member.name + '.new')
+        staged.write_bytes(archive.extractfile(member).read())
+        staged.chmod(0o755 if member.name != 'SHA256SUMS' else 0o644)
+        os.replace(staged, target)
     for line in (root / 'SHA256SUMS').read_text().splitlines():
         checksum, name = line.split('  ', 1)
         if name not in {'control-plane', 'git-server'} or hashlib.sha256((root / name).read_bytes()).hexdigest() != checksum:
@@ -148,7 +153,11 @@ for daemon in ('control-plane', 'git-server'):
             raise SystemExit('Hosted git-server configuration has unsafe defaults')
     if daemon == 'control-plane':
         required |= {'DATABASE_URL', 'SECRETS_KMS_KEY_ID', 'AWS_EXECUTION_ROLE_ARN', 'AWS_ARTIFACT_BUCKET', 'AURORA_MASTER_SECRET_ARN', 'TENANT_DB_HOST'}
-        expected = {'APP_ENV': 'production', 'STORE_DRIVER': 'postgres', 'BUILD_EXECUTOR': 'container', 'DEPLOYER': 'lambdaweb', 'ARTIFACT_STORE': 's3', 'BUILD_CONCURRENCY': '1'}
+        expected = {'APP_ENV': 'production', 'STORE_DRIVER': 'postgres', 'DEPLOYER': 'lambdaweb', 'ARTIFACT_STORE': 's3', 'BUILD_CONCURRENCY': '1'}
+        if values.get('BUILD_EXECUTOR') not in ('container', 'ec2'):
+            raise SystemExit('Hosted builds must use container or ec2')
+        if values.get('BUILD_EXECUTOR') == 'ec2':
+            required |= {'BUILD_EC2_INSTALLATION', 'BUILD_EC2_AMI', 'BUILD_EC2_INSTANCE_TYPE', 'BUILD_EC2_SUBNET_ID', 'BUILD_EC2_SECURITY_GROUP_ID', 'BUILD_EC2_DISK_GIB', 'BUILD_EC2_PROXY_URL'}
         if any(values.get(key) != value for key, value in expected.items()):
             raise SystemExit('Hosted control-plane configuration has unsafe defaults')
     if any(not values.get(key) for key in required) or len(values.get('APPIT_INTERNAL_TOKEN', '')) < 32:
@@ -187,7 +196,7 @@ $( [[ $daemon == git-server ]] && echo 'PrivateTmp=true' )
 ExecStart=/opt/appit/current/$daemon
 Restart=on-failure
 RestartSec=5
-TimeoutStopSec=30
+TimeoutStopSec=100
 UMask=0077
 NoNewPrivileges=true
 ProtectSystem=full

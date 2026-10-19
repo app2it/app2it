@@ -84,6 +84,23 @@ func TestDatabaseLifecycle(t *testing.T) {
 	if rec := do(owner, http.MethodPost, "/api/projects/demo/database", ""); rec.Code != http.StatusConflict {
 		t.Fatalf("create with DATABASE_URL set: %d", rec.Code)
 	}
+
+	// Creating, reading the credentials and deleting are audited; the
+	// repeated create, plain info and refused requests are not. The URL set
+	// by hand is recorded by key only.
+	got := auditActions(t, withToken(f.h, f.adminToken))
+	want := "database.create,database.credentials.read,database.delete,env.set"
+	if strings.Join(got, ",") != want {
+		t.Errorf("audit = %v, want %s", got, want)
+	}
+	events := decode[[]*models.AuditEvent](t, do(withToken(f.h, f.adminToken), http.MethodGet, "/api/admin/audit", ""), http.StatusOK)
+	for _, e := range events {
+		for _, v := range e.Detail {
+			if strings.Contains(v, "pw@") || strings.Contains(v, "neon") {
+				t.Errorf("audit event %s leaks a URL: %v", e.Action, e.Detail)
+			}
+		}
+	}
 }
 
 func TestDatabaseAccessAndConfiguration(t *testing.T) {
@@ -103,5 +120,39 @@ func TestDatabaseAccessAndConfiguration(t *testing.T) {
 	plain := newFixture(t, &fakeResolver{})
 	if rec := do(withToken(plain.h, plain.owner), http.MethodPost, "/api/projects/demo/database", ""); rec.Code != http.StatusNotImplemented {
 		t.Fatalf("unconfigured create: %d", rec.Code)
+	}
+}
+
+// statsDBs also reports statistics, like dbprov.Provisioner.
+type statsDBs struct {
+	fakeDBs
+	err error
+}
+
+func (s *statsDBs) Stats(context.Context, string) (*models.DatabaseStats, error) {
+	return &models.DatabaseStats{SizeBytes: 2048, Connections: 1, ConnectionLimit: 7, Tables: 3}, s.err
+}
+
+func TestDatabaseStats(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	dbs := &statsDBs{}
+	f.h = NewHandler(f.st, &fakeResolver{}, "http://git.test", WithDatabases(dbs))
+	viewer := withToken(f.h, f.owner)
+	if rec := do(viewer, http.MethodPost, "/api/projects/demo/database", ""); rec.Code != http.StatusCreated {
+		t.Fatal(rec.Body)
+	}
+	var info models.DatabaseInfo
+	rec := do(viewer, http.MethodGet, "/api/projects/demo/database?stats=true", "")
+	if json.Unmarshal(rec.Body.Bytes(), &info) != nil || info.Stats == nil || info.Stats.Tables != 3 || info.ConnectionURL != "" {
+		t.Fatalf("stats: %s", rec.Body)
+	}
+	if rec := do(viewer, http.MethodGet, "/api/projects/demo/database", ""); strings.Contains(rec.Body.String(), "stats") {
+		t.Fatal("stats returned without being asked for")
+	}
+	// A statistics failure still returns the database details.
+	dbs.err = context.DeadlineExceeded
+	rec = do(viewer, http.MethodGet, "/api/projects/demo/database?stats=true", "")
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "stats") {
+		t.Fatalf("stats failure: %d %s", rec.Code, rec.Body)
 	}
 }

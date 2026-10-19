@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "account_id": "123456789012",
+  "region": "us-east-1",
+  "name_prefix": "appit",
+  "environment": "prod",
+  "platform_boundary_arn": "arn:aws:iam::123456789012:policy/appit-platform-boundary",
+  "project_boundary_arn": "arn:aws:iam::123456789012:policy/appit-project-boundary",
+  "installer_role_arn": "arn:aws:iam::123456789012:role/appit-installer",
+  "state_bucket": "example-appit-tfstate",
+  "controller_instance_id": "i-0123456789abcdef0",
+  "database_kms_key_arn": "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000",
+  "data_kms_key_arn": "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000002",
+  "app_domain": "apps.example.com",
+  "hosted_zone_id": "Z0123456789ABCDEFGHIJ",
+  "compute_profiles": {
+    "controller": {
+      "ami_id": "ami-0123456789abcdef0",
+      "instance_type": "m7g.large",
+      "subnet_id": "subnet-0123456789abcdef0",
+      "security_group_ids": [
+        "sg-0123456789abcdef0"
+      ],
+      "disk_gib": 100
+    },
+    "proxy": {
+      "ami_id": "ami-0123456789abcdef1",
+      "instance_type": "t4g.small",
+      "subnet_id": "subnet-0123456789abcdef1",
+      "security_group_ids": [
+        "sg-0123456789abcdef1"
+      ],
+      "disk_gib": 8
+    }
+  },
+  "max_managed_policies": 10,
+  "use_inline_policy": true
+}

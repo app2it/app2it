@@ -37,7 +37,7 @@ def invoke(action, **extra):
     return value
 
 
-outputs = json.loads(command(["terraform", "-chdir=infra/aws", "output", "-json"]).stdout)
+outputs = json.loads(command(["scripts/tf.sh", os.environ.get("APPIT_ENV", "dev"), "output", "-json"]).stdout)
 config = {key: value["value"] for key, value in outputs.items()}
 required = ["tenant_db_host", "aurora_master_secret_arn", "network_connector_arn", "database_test_role_arn"]
 if any(not config.get(key) for key in required):

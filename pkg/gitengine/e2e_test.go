@@ -48,10 +48,14 @@ func TestPushQueuesDeploymentEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected deployments %+v", deps)
 	}
 
-	// Non-default branches are acknowledged without deploying.
+	// Other branches deploy private previews (D59); deleting one removes it.
 	out = g.run(work, "push", base+"/git/demo.git", "main:refs/heads/dev")
-	if !strings.Contains(out, "remote: appit: pushed dev; only main is deployed") {
-		t.Errorf("expected ignored message:\n%s", out)
+	if !strings.Contains(out, "remote: appit: preview dep_") || !strings.Contains(out, "at demo--dev (private") {
+		t.Errorf("expected a preview message:\n%s", out)
+	}
+	out = g.run(work, "push", base+"/git/demo.git", ":refs/heads/dev")
+	if !strings.Contains(out, "remote: appit: deleted dev; its preview will be removed") {
+		t.Errorf("expected a preview removal message:\n%s", out)
 	}
 
 	// Unregistered projects still store the push but report why nothing deployed.
@@ -60,8 +64,8 @@ func TestPushQueuesDeploymentEndToEnd(t *testing.T) {
 		t.Errorf("expected unregistered project message:\n%s", out)
 	}
 
-	if deps, _ := st.ListDeploymentsByProject(ctx, "prj_1"); len(deps) != 1 {
-		t.Fatalf("expected still 1 deployment, got %d", len(deps))
+	if deps, _ := st.ListDeploymentsByProject(ctx, "prj_1"); len(deps) != 2 || deps[0].Target != models.TargetPreview {
+		t.Fatalf("expected the main deployment and the dev preview, got %+v", deps)
 	}
 }
 
@@ -146,8 +150,9 @@ func TestManualDeployAndRollbackEndToEnd(t *testing.T) {
 	if code, _ := deploy(`{"ref":"does-not-exist"}`); code != http.StatusNotFound {
 		t.Fatalf("unknown ref status = %d, want 404", code)
 	}
-	if deps, _ := st.ListDeploymentsByProject(ctx, "prj_1"); len(deps) != 3 {
-		t.Fatalf("expected 3 manual deployments, got %d", len(deps))
+	// Three manual deployments, plus the feature/x preview from its push.
+	if deps, _ := st.ListDeploymentsByProject(ctx, "prj_1"); len(deps) != 4 {
+		t.Fatalf("expected 3 manual deployments and a preview, got %d", len(deps))
 	}
 
 	// The git server's internal API requires the shared token.

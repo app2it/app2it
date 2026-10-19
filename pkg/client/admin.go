@@ -1,0 +1,124 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+
+	"github.com/appit-platform/appit/pkg/models"
+)
+
+// Admin calls (platform admins only; DECISIONS.md D31). A user is named by
+// email address or ID.
+
+func (c *Client) post(ctx context.Context, path string, in, out any) error {
+	body := []byte("{}")
+	if in != nil {
+		var err error
+		if body, err = json.Marshal(in); err != nil {
+			return err
+		}
+	}
+	return c.do(ctx, http.MethodPost, path, body, out)
+}
+
+func userPath(user string) string { return "/api/admin/users/" + url.PathEscape(user) }
+
+// ListUsers returns users oldest first; deleted ones only with includeDeleted.
+func (c *Client) ListUsers(ctx context.Context, includeDeleted bool) ([]models.UserSummary, error) {
+	path := "/api/admin/users"
+	if includeDeleted {
+		path += "?all=1"
+	}
+	var users []models.UserSummary
+	if err := c.do(ctx, http.MethodGet, path, nil, &users); err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
+func (c *Client) GetUser(ctx context.Context, user string) (*models.UserSummary, error) {
+	var u models.UserSummary
+	if err := c.do(ctx, http.MethodGet, userPath(user), nil, &u); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// SetUserDisabled disables (or enables) a user's API and Git access.
+func (c *Client) SetUserDisabled(ctx context.Context, user string, disabled bool) (*models.UserSummary, error) {
+	action := "/enable"
+	if disabled {
+		action = "/disable"
+	}
+	var u models.UserSummary
+	if err := c.post(ctx, userPath(user)+action, nil, &u); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// DeleteUser soft-deletes a user, recording reason.
+func (c *Client) DeleteUser(ctx context.Context, user, reason string) (*models.UserSummary, error) {
+	var u models.UserSummary
+	if err := c.post(ctx, userPath(user)+"/delete", models.DeleteUserRequest{Reason: reason}, &u); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// ResetUserTokens revokes all of a user's tokens and optionally issues one.
+func (c *Client) ResetUserTokens(ctx context.Context, user string, req models.ResetTokensRequest) (*models.ResetTokensResponse, error) {
+	var res models.ResetTokensResponse
+	if err := c.post(ctx, userPath(user)+"/tokens/reset", req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// ListAdminProjects returns every project with its owner's state.
+func (c *Client) ListAdminProjects(ctx context.Context, needsOwner bool) ([]models.AdminProject, error) {
+	path := "/api/admin/projects"
+	if needsOwner {
+		path += "?needs_owner=1"
+	}
+	var projects []models.AdminProject
+	if err := c.do(ctx, http.MethodGet, path, nil, &projects); err != nil {
+		return nil, err
+	}
+	return projects, nil
+}
+
+// TransferProject gives a project to another (active) user.
+func (c *Client) TransferProject(ctx context.Context, slug, owner string) (*models.AdminProject, error) {
+	var p models.AdminProject
+	if err := c.post(ctx, "/api/admin/projects/"+url.PathEscape(slug)+"/transfer", models.TransferProjectRequest{Owner: owner}, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// ListAuditEvents returns up to limit events after sequence number after.
+func (c *Client) ListAuditEvents(ctx context.Context, after int64, limit int) ([]*models.AuditEvent, error) {
+	var events []*models.AuditEvent
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/admin/audit?after=%d&limit=%d", after, limit), nil, &events); err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+// RotateSCIMToken creates the identity provider's SCIM token (shown once).
+func (c *Client) RotateSCIMToken(ctx context.Context) (*models.SCIMTokenResponse, error) {
+	var res models.SCIMTokenResponse
+	if err := c.post(ctx, "/api/admin/scim/token", nil, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// RevokeSCIMToken turns provisioning off.
+func (c *Client) RevokeSCIMToken(ctx context.Context) error {
+	return c.do(ctx, http.MethodDelete, "/api/admin/scim/token", nil, nil)
+}

@@ -5,3 +5,6 @@ dist/
 data/
 
 __pycache__/
+
+# Release signing keys: only cosign.pub is committed (docs/operators/releases.md).
+*.key

@@ -7,6 +7,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/appit-platform/appit/pkg/buildvm"
+	"github.com/appit-platform/appit/pkg/deployer"
 )
 
 // Config holds all runtime configurations for the appit platform.
@@ -41,6 +44,28 @@ type Config struct {
 	BootstrapAdminEmail string
 	BootstrapAdminToken string
 
+	// Single sign-on (DECISIONS.md D33): off unless OIDCIssuerURL is set.
+	OIDCIssuerURL    string
+	OIDCClientID     string
+	OIDCClientSecret string
+	// PublicURL is the control plane's public origin (sign-in callbacks and
+	// device-flow links); it defaults to GitPublicURL, the same origin.
+	PublicURL      string
+	SSOCLITokenTTL time.Duration
+
+	// GitHub App (DECISIONS.md D59): off unless GitHubAppID is set. The key
+	// is the App's PEM private key; GitHubAPIURL and GitHubWebURL default to
+	// github.com (set both for GitHub Enterprise Server).
+	GitHubAppID         int64
+	GitHubAppPrivateKey string
+	GitHubWebhookSecret string
+	GitHubAPIURL        string
+	GitHubWebURL        string
+
+	// AuditLogGroup is the CloudWatch Logs group the audit log is exported
+	// to (DECISIONS.md D38); empty disables the export.
+	AuditLogGroup string
+
 	// State Database (for appit control plane metadata)
 	StoreDriver string // "memory" or "postgres"
 	DatabaseURL string
@@ -49,6 +74,7 @@ type Config struct {
 	BuildConcurrency int
 	BuildTimeout     time.Duration
 	BuildExecutor    string // "container" or "local"
+	BuildEC2         buildvm.Config
 	BuildImage       string // container executor image
 	BuildCPUs        string
 	BuildMemory      string
@@ -73,6 +99,8 @@ type Config struct {
 	AWSEndpointURL             string // Optional: for Floci / LocalStack testing
 	AWSArtifactBucket          string
 	AWSExecutionRoleARN        string
+	ProjectRolePrefix          string
+	ProjectRoleBoundaryARN     string
 	AWSAppSubnetIDs            []string
 	AWSLambdaSecurityGroupID   string
 	CloudFrontDistributionARN  string
@@ -93,29 +121,49 @@ type Config struct {
 // Load loads configuration from environment variables with fallback defaults.
 func Load() *Config {
 	return &Config{
-		LogForwarderARN:            getEnv("LOG_FORWARDER_ARN", ""),
-		LogIngestToken:             getEnv("LOG_INGEST_TOKEN", ""),
-		LogOwnerAccount:            getEnv("LOG_OWNER_ACCOUNT", ""),
-		HTTPPort:                   getEnvInt("HTTP_PORT", 4000),
-		AppEnv:                     getEnv("APP_ENV", "development"),
-		GitHTTPPort:                getEnvInt("GIT_HTTP_PORT", 8080),
-		GitReposRoot:               getEnv("GIT_REPOS_ROOT", "./data/repos"),
-		GitBackupBucket:            getEnv("GIT_BACKUP_BUCKET", ""),
-		GitBackupDir:               getEnv("GIT_BACKUP_DIR", ""),
-		ControlPlaneURL:            getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
-		GitPublicURL:               getEnv("GIT_PUBLIC_URL", "http://localhost:8080"),
-		GitServerURL:               getEnv("GIT_SERVER_URL", "http://localhost:8080"),
-		SecretsKMSKeyID:            getEnv("SECRETS_KMS_KEY_ID", ""),
-		SecretsKey:                 getEnv("SECRETS_KEY", ""),
-		SecretsKeyFile:             getEnv("SECRETS_KEY_FILE", "./data/secrets.key"),
-		BootstrapAdminEmail:        getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
-		BootstrapAdminToken:        getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),
-		InternalAPIToken:           getEnv("APPIT_INTERNAL_TOKEN", ""),
-		StoreDriver:                getEnv("STORE_DRIVER", "memory"),
-		DatabaseURL:                getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
-		BuildConcurrency:           getEnvInt("BUILD_CONCURRENCY", 2),
-		BuildTimeout:               getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
-		BuildExecutor:              getEnv("BUILD_EXECUTOR", "container"),
+		LogForwarderARN:     getEnv("LOG_FORWARDER_ARN", ""),
+		LogIngestToken:      getEnv("LOG_INGEST_TOKEN", ""),
+		LogOwnerAccount:     getEnv("LOG_OWNER_ACCOUNT", ""),
+		HTTPPort:            getEnvInt("HTTP_PORT", 4000),
+		AppEnv:              getEnv("APP_ENV", "development"),
+		GitHTTPPort:         getEnvInt("GIT_HTTP_PORT", 8080),
+		GitReposRoot:        getEnv("GIT_REPOS_ROOT", "./data/repos"),
+		GitBackupBucket:     getEnv("GIT_BACKUP_BUCKET", ""),
+		GitBackupDir:        getEnv("GIT_BACKUP_DIR", ""),
+		ControlPlaneURL:     getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
+		GitPublicURL:        getEnv("GIT_PUBLIC_URL", "http://localhost:8080"),
+		GitServerURL:        getEnv("GIT_SERVER_URL", "http://localhost:8080"),
+		SecretsKMSKeyID:     getEnv("SECRETS_KMS_KEY_ID", ""),
+		SecretsKey:          getEnv("SECRETS_KEY", ""),
+		SecretsKeyFile:      getEnv("SECRETS_KEY_FILE", "./data/secrets.key"),
+		BootstrapAdminEmail: getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
+		BootstrapAdminToken: getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),
+		OIDCIssuerURL:       getEnv("OIDC_ISSUER_URL", ""),
+		OIDCClientID:        getEnv("OIDC_CLIENT_ID", ""),
+		OIDCClientSecret:    getEnv("OIDC_CLIENT_SECRET", ""),
+		PublicURL:           getEnv("APPIT_PUBLIC_URL", getEnv("GIT_PUBLIC_URL", "http://localhost:4000")),
+		SSOCLITokenTTL:      getEnvDuration("SSO_CLI_TOKEN_TTL", 12*time.Hour),
+		AuditLogGroup:       getEnv("AUDIT_LOG_GROUP", ""),
+		GitHubAppID:         int64(getEnvInt("GITHUB_APP_ID", 0)),
+		GitHubAppPrivateKey: getEnv("GITHUB_APP_PRIVATE_KEY", ""),
+		GitHubWebhookSecret: getEnv("GITHUB_WEBHOOK_SECRET", ""),
+		GitHubAPIURL:        getEnv("GITHUB_API_URL", "https://api.github.com"),
+		GitHubWebURL:        getEnv("GITHUB_WEB_URL", "https://github.com"),
+		InternalAPIToken:    getEnv("APPIT_INTERNAL_TOKEN", ""),
+		StoreDriver:         getEnv("STORE_DRIVER", "memory"),
+		DatabaseURL:         getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
+		BuildConcurrency:    getEnvInt("BUILD_CONCURRENCY", 2),
+		BuildTimeout:        getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
+		BuildExecutor:       getEnv("BUILD_EXECUTOR", "container"),
+		BuildEC2: buildvm.Config{
+			Installation:    getEnv("BUILD_EC2_INSTALLATION", ""),
+			AMI:             getEnv("BUILD_EC2_AMI", ""),
+			InstanceType:    getEnv("BUILD_EC2_INSTANCE_TYPE", "m7g.large"),
+			SubnetID:        getEnv("BUILD_EC2_SUBNET_ID", ""),
+			SecurityGroupID: getEnv("BUILD_EC2_SECURITY_GROUP_ID", ""),
+			DiskGiB:         int32(getEnvInt("BUILD_EC2_DISK_GIB", 24)),
+			ProxyURL:        getEnv("BUILD_EC2_PROXY_URL", ""),
+		},
 		BuildImage:                 getEnv("BUILD_IMAGE", "public.ecr.aws/lambda/nodejs:24"),
 		BuildCPUs:                  getEnv("BUILD_CPUS", "2"),
 		BuildMemory:                getEnv("BUILD_MEMORY", "4G"),
@@ -134,6 +182,8 @@ func Load() *Config {
 		AWSEndpointURL:             getEnv("AWS_ENDPOINT_URL", ""),
 		AWSArtifactBucket:          getEnv("AWS_ARTIFACT_BUCKET", "appit-bundles"),
 		AWSExecutionRoleARN:        getEnv("AWS_EXECUTION_ROLE_ARN", ""),
+		ProjectRolePrefix:          getEnv("PROJECT_EXECUTION_ROLE_PREFIX", ""),
+		ProjectRoleBoundaryARN:     getEnv("PROJECT_EXECUTION_BOUNDARY_ARN", ""),
 		AWSAppSubnetIDs:            getEnvSlice("AWS_APP_SUBNET_IDS", []string{"subnet-0123456789abcdef0", "subnet-0123456789abcdef1"}),
 		AWSLambdaSecurityGroupID:   getEnv("AWS_LAMBDA_SECURITY_GROUP_ID", "sg-0123456789abcdef0"),
 		CloudFrontDistributionARN:  getEnv("CLOUDFRONT_DISTRIBUTION_ARN", ""),
@@ -163,6 +213,25 @@ func (c *Config) Validate() error {
 		// poison packages that other projects then install.
 		if c.BuildCacheDir != "" {
 			return errors.New("BUILD_CACHE_DIR shares a package cache between tenants and is not allowed when APP_ENV=production")
+		}
+	}
+	if c.OIDCIssuerURL != "" {
+		if c.OIDCClientID == "" || c.OIDCClientSecret == "" {
+			return errors.New("single sign-on (OIDC_ISSUER_URL) requires OIDC_CLIENT_ID and OIDC_CLIENT_SECRET")
+		}
+		if c.AppEnv == "production" && (!strings.HasPrefix(c.OIDCIssuerURL, "https://") || !strings.HasPrefix(c.PublicURL, "https://")) {
+			return errors.New("single sign-on requires https issuer and public URLs when APP_ENV=production")
+		}
+		if c.SSOCLITokenTTL <= 0 || c.SSOCLITokenTTL > 7*24*time.Hour {
+			return errors.New("SSO_CLI_TOKEN_TTL must be between 1s and 168h")
+		}
+	}
+	if c.GitHubAppID != 0 || c.GitHubAppPrivateKey != "" || c.GitHubWebhookSecret != "" {
+		if c.GitHubAppID <= 0 || c.GitHubAppPrivateKey == "" || len(c.GitHubWebhookSecret) < 20 {
+			return errors.New("the GitHub App needs GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY and a GITHUB_WEBHOOK_SECRET of at least 20 characters")
+		}
+		if !strings.HasPrefix(c.GitHubAPIURL, "https://") || !strings.HasPrefix(c.GitHubWebURL, "https://") {
+			return errors.New("GITHUB_API_URL and GITHUB_WEB_URL must use https")
 		}
 	}
 	if (c.LogIngestToken != "") != (c.LogOwnerAccount != "") {
@@ -206,13 +275,24 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("unknown ARTIFACT_STORE %q (want local or s3)", c.ArtifactStore)
 	}
 	switch c.BuildExecutor {
+	case "ec2":
+		c.BuildEC2.WorkspaceLimit, _ = c.BuildMaxWorkspaceBytes()
+		if err := c.BuildEC2.Validate(); err != nil {
+			return err
+		}
+		if c.BuildTimeout <= 0 || c.BuildTimeout > time.Hour {
+			return errors.New("EC2 builds require BUILD_TIMEOUT greater than zero and at most 1h")
+		}
+		if c.BuildCacheDir != "" {
+			return errors.New("EC2 builds do not support shared BUILD_CACHE_DIR")
+		}
 	case "container":
 	case "local":
 		if c.AppEnv == "production" {
 			return errors.New("BUILD_EXECUTOR=local runs builds unsandboxed and is not allowed when APP_ENV=production")
 		}
 	default:
-		return fmt.Errorf("unknown BUILD_EXECUTOR %q (want container or local)", c.BuildExecutor)
+		return fmt.Errorf("unknown BUILD_EXECUTOR %q (want container, local or ec2)", c.BuildExecutor)
 	}
 	if c.TenantDBAdminURL != "" && c.AuroraMasterSecretARN != "" {
 		return errors.New("set either TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN, not both")
@@ -250,6 +330,14 @@ func (c *Config) Validate() error {
 		}
 	default:
 		return fmt.Errorf("unknown DEPLOYER %q (want none or lambdaweb)", c.Deployer)
+	}
+	if c.ProjectRolePrefix != "" || c.ProjectRoleBoundaryARN != "" {
+		if c.Deployer != "lambdaweb" {
+			return errors.New("project execution roles require DEPLOYER=lambdaweb")
+		}
+		if err := (deployer.RoleSettings{Prefix: c.ProjectRolePrefix, BoundaryARN: c.ProjectRoleBoundaryARN, Region: c.AWSRegion}).Validate(); err != nil {
+			return err
+		}
 	}
 	if c.BuildConcurrency < 1 {
 		return errors.New("BUILD_CONCURRENCY must be at least 1")

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/appit-platform/appit/internal/version"
 )
 
 // TestCommandSurface pins the commands, aliases and flags of the pre-Cobra
@@ -11,26 +13,70 @@ import (
 func TestCommandSurface(t *testing.T) {
 	root := newRootCmd()
 	for path, flags := range map[string][]string{
-		"login":             {"token", "api-url"},
-		"init":              {"name", "slug", "force"},
-		"deploy":            {"project"},
-		"deployments":       {"project"},
-		"auto-deploy":       {"project"},
-		"logs":              {"follow", "source", "project"},
-		"env list":          {"project"},
-		"env ls":            {"project"},
-		"env set":           {"secret", "project"},
-		"env unset":         {"project"},
-		"env rm":            {"project"},
-		"db create":         {"project"},
-		"db info":           {"url", "project"},
-		"db destroy":        {"confirm", "project"},
-		"admin create-user": {"email", "name", "admin"},
-		"git-credential":    nil,
-		"version":           nil,
-		"tokens list":       nil,
-		"tokens create":     nil,
-		"tokens revoke":     nil,
+		"login":                  {"token", "api-url", "sso", "no-browser"},
+		"init":                   {"name", "slug", "org", "root", "force"},
+		"root-dir":               {"project", "clear"},
+		"jobs":                   {"project"},
+		"jobs list":              {"project"},
+		"jobs runs":              {"project"},
+		"jobs run":               {"project"},
+		"deploy":                 {"project", "no-traffic", "wait", "detach"},
+		"promote":                {"project", "wait", "detach"},
+		"preview list":           {"project"},
+		"preview ls":             {"project"},
+		"preview url":            {"project", "next", "ttl", "path"},
+		"preview rm":             {"project"},
+		"verify-first":           {"project"},
+		"github":                 {"project"},
+		"github connect":         {"project"},
+		"github disconnect":      {"project"},
+		"rollback":               {"project", "yes", "wait", "detach"},
+		"deployments":            {"project"},
+		"auto-deploy":            {"project"},
+		"logs":                   {"follow", "source", "project"},
+		"env list":               {"project"},
+		"env ls":                 {"project"},
+		"env set":                {"secret", "project"},
+		"env unset":              {"project"},
+		"env rm":                 {"project"},
+		"db create":              {"project"},
+		"db info":                {"url", "project"},
+		"db destroy":             {"confirm", "project"},
+		"admin create-user":      {"email", "name", "admin"},
+		"admin users":            {"all"},
+		"admin user":             nil,
+		"admin disable":          nil,
+		"admin enable":           nil,
+		"admin delete":           {"reason"},
+		"admin reset-tokens":     {"issue", "name"},
+		"admin projects":         {"needs-owner"},
+		"admin transfer":         {"to"},
+		"admin audit":            {"after", "limit", "json", "verify"},
+		"admin scim-token":       {"revoke"},
+		"projects":               {"all"},
+		"orgs":                   nil,
+		"org create":             {"name"},
+		"org show":               nil,
+		"org add":                {"owner"},
+		"org remove":             nil,
+		"team create":            {"name"},
+		"team delete":            nil,
+		"team add":               nil,
+		"team remove":            nil,
+		"team link":              nil,
+		"team unlink":            nil,
+		"access":                 {"project"},
+		"access grant":           {"project"},
+		"access revoke":          {"project"},
+		"service-account create": nil,
+		"sa list":                nil,
+		"sa token":               {"name", "project", "role", "expires"},
+		"sa delete":              nil,
+		"git-credential":         nil,
+		"version":                nil,
+		"tokens list":            nil,
+		"tokens create":          {"project", "role", "expires"},
+		"tokens revoke":          nil,
 	} {
 		cmd, rest, err := root.Find(strings.Fields(path))
 		if err != nil || len(rest) != 0 {
@@ -58,7 +104,7 @@ func TestVersionForms(t *testing.T) {
 		var out bytes.Buffer
 		root.SetOut(&out)
 		root.SetArgs(args)
-		if err := root.Execute(); err != nil || strings.TrimSpace(out.String()) != "appit CLI version "+version {
+		if err := root.Execute(); err != nil || strings.TrimSpace(out.String()) != "appit CLI version "+version.String() {
 			t.Errorf("%v: %q, %v", args, out.String(), err)
 		}
 	}

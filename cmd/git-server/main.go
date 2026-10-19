@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/appit-platform/appit/internal/config"
+	"github.com/appit-platform/appit/internal/version"
 	"github.com/appit-platform/appit/pkg/builder"
 	"github.com/appit-platform/appit/pkg/gitengine"
 	"github.com/appit-platform/appit/pkg/repobackup"
@@ -19,7 +20,7 @@ import (
 func main() {
 	cfg := config.Load()
 
-	log.Printf("[appit-git-server] Starting Git Smart HTTP server on port %d...", cfg.GitHTTPPort)
+	log.Printf("[appit-git-server] appit %s starting Git Smart HTTP server on port %d...", version.String(), cfg.GitHTTPPort)
 	log.Printf("[appit-git-server] Repositories directory: %s", cfg.GitReposRoot)
 	log.Printf("[appit-git-server] Dispatching push events to %s", cfg.ControlPlaneURL)
 

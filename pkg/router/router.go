@@ -42,6 +42,7 @@ type Router struct {
 	DistributionARN string
 	Domain          string
 	PollInterval    time.Duration
+	keys            keyCache
 }
 
 // Backfill protects and publishes existing endpoints before workers start.
@@ -62,7 +63,7 @@ func (r *Router) Backfill(ctx context.Context, st store.Store) error {
 		if err != nil {
 			return fmt.Errorf("read endpoint for %s: %w", project.Slug, err)
 		}
-		url, err := r.Publish(ctx, project.Slug, aws.ToString(ep.FunctionArn), name, deployer.DefaultEndpointName, aws.ToString(ep.DomainName))
+		url, err := r.Publish(ctx, project.Slug, aws.ToString(ep.FunctionArn), name, deployer.DefaultEndpointName, aws.ToString(ep.DomainName), false)
 		if err != nil {
 			return fmt.Errorf("backfill %s: %w", project.Slug, err)
 		}
@@ -87,15 +88,21 @@ func New(ctx context.Context, region, kvsARN, distributionARN, domain string) (*
 
 var originPattern = regexp.MustCompile(`^[a-z0-9.-]+\.lambda-web\.[a-z0-9-]+\.on\.aws$`)
 
-// Publish protects the endpoint before making the slug reachable. Route
-// mutation is atomic and uses ETag retries, allowing concurrent projects.
-func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, endpoint, domain string) (string, error) {
+// Publish protects the endpoint before making the host label reachable. A
+// private route needs a signed token at the edge (D59). Route mutation is
+// atomic and uses ETag retries, allowing concurrent projects.
+func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, endpoint, domain string, private bool) (string, error) {
 	if !models.ValidSlug(slug) || !originPattern.MatchString(domain) {
 		return "", errors.New("invalid project slug or WebFunction origin")
 	}
+	value := domain
+	if private {
+		value = "p:" + domain
+	}
 	policy, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
 		"Sid": "AppitCloudFront", "Effect": "Allow", "Principal": map[string]string{"Service": "cloudfront.amazonaws.com"},
-		"Action": "lambda:InvokeWebFunctionEndpoint", "Resource": functionARN + "/endpoint/" + endpoint,
+		// Every endpoint of the function: production, next and previews.
+		"Action": "lambda:InvokeWebFunctionEndpoint", "Resource": functionARN + "/endpoint/*",
 		"Condition": map[string]any{"StringEquals": map[string]string{"aws:SourceArn": r.DistributionARN}},
 	}}})
 	if err != nil {
@@ -130,7 +137,7 @@ func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, e
 		}
 	}
 	if err := r.mutate(ctx, func(tag *string) error {
-		_, err := r.Keys.PutKey(ctx, &cloudfrontkeyvaluestore.PutKeyInput{KvsARN: aws.String(r.KVSARN), IfMatch: tag, Key: aws.String(slug), Value: aws.String(domain)})
+		_, err := r.Keys.PutKey(ctx, &cloudfrontkeyvaluestore.PutKeyInput{KvsARN: aws.String(r.KVSARN), IfMatch: tag, Key: aws.String(slug), Value: aws.String(value)})
 		return err
 	}); err != nil {
 		return "", fmt.Errorf("publish route: %w", err)

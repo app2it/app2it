@@ -4,6 +4,7 @@ resource "aws_subnet" "hosting_public" {
   vpc_id            = aws_vpc.database[0].id
   cidr_block        = cidrsubnet(var.database_vpc_cidr, 4, 9)
   availability_zone = data.aws_availability_zones.available.names[1]
+  tags              = local.installation_tags
 }
 resource "aws_route_table_association" "hosting_public" {
   count          = var.enable_control_plane_host ? 1 : 0
@@ -14,6 +15,7 @@ resource "aws_security_group" "hosting_edge" {
   count       = var.enable_control_plane_host ? 1 : 0
   name_prefix = "${local.name}-hosting-edge-"
   vpc_id      = aws_vpc.database[0].id
+  tags        = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "hosting_https" {
   count             = var.enable_control_plane_host ? 1 : 0
@@ -22,6 +24,7 @@ resource "aws_vpc_security_group_ingress_rule" "hosting_https" {
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
+  tags              = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "hosting_http" {
   count             = var.enable_control_plane_host ? 1 : 0
@@ -30,6 +33,7 @@ resource "aws_vpc_security_group_ingress_rule" "hosting_http" {
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
+  tags              = local.installation_tags
 }
 resource "aws_vpc_security_group_egress_rule" "hosting_targets" {
   for_each                     = var.enable_control_plane_host ? toset(["4000", "8080"]) : toset([])
@@ -38,6 +42,7 @@ resource "aws_vpc_security_group_egress_rule" "hosting_targets" {
   ip_protocol                  = "tcp"
   from_port                    = tonumber(each.value)
   to_port                      = tonumber(each.value)
+  tags                         = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "hosting_targets" {
   for_each                     = var.enable_control_plane_host ? toset(["4000", "8080"]) : toset([])
@@ -46,11 +51,13 @@ resource "aws_vpc_security_group_ingress_rule" "hosting_targets" {
   ip_protocol                  = "tcp"
   from_port                    = tonumber(each.value)
   to_port                      = tonumber(each.value)
+  tags                         = local.installation_tags
 }
 resource "aws_acm_certificate" "hosting" {
   count             = var.enable_control_plane_host ? 1 : 0
   domain_name       = "api.${var.app_domain}"
   validation_method = "DNS"
+  tags              = local.installation_tags
   lifecycle { create_before_destroy = true }
 }
 resource "aws_route53_record" "hosting_certificate" {
@@ -76,6 +83,7 @@ resource "aws_lb" "hosting" {
   idle_timeout       = 120
   # Reject requests with malformed header names rather than forwarding them.
   drop_invalid_header_fields = true
+  tags                       = local.installation_tags
 }
 resource "aws_lb_target_group" "hosting" {
   for_each = var.enable_control_plane_host ? { api = 4000, git = 8080 } : {}
@@ -84,6 +92,7 @@ resource "aws_lb_target_group" "hosting" {
   port     = each.value
   protocol = "HTTP"
   health_check { path = "/healthz" }
+  tags = local.installation_tags
 }
 resource "aws_lb_target_group_attachment" "hosting" {
   for_each         = var.enable_control_plane_host ? toset(["api", "git"]) : toset([])
@@ -103,6 +112,7 @@ resource "aws_lb_listener" "hosting_http" {
       status_code = "HTTP_301"
     }
   }
+  tags = local.installation_tags
 }
 resource "aws_lb_listener" "hosting_https" {
   count             = var.enable_control_plane_host ? 1 : 0
@@ -119,23 +129,29 @@ resource "aws_lb_listener" "hosting_https" {
       status_code  = "404"
     }
   }
+  tags = local.installation_tags
 }
 resource "aws_lb_listener_rule" "hosting_api" {
   count        = var.enable_control_plane_host ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
   priority     = 10
+  tags         = local.installation_tags
   action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.hosting["api"].arn
   }
   condition {
-    path_pattern { values = ["/api/*", "/healthz"] }
+    # /auth/* is single sign-on and /scim/* identity-provider provisioning
+    # (DECISIONS.md D33); /webhooks/github receives signed GitHub deliveries
+    # (D59). An ALB condition takes at most five patterns.
+    path_pattern { values = ["/api/*", "/healthz", "/auth/*", "/scim/*", "/webhooks/github"] }
   }
 }
 resource "aws_lb_listener_rule" "hosting_git" {
   count        = var.enable_control_plane_host ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
   priority     = 20
+  tags         = local.installation_tags
   action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.hosting["git"].arn
@@ -148,6 +164,7 @@ resource "aws_lb_listener_rule" "hosting_ingest" {
   count        = var.enable_control_plane_host ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
   priority     = 30
+  tags         = local.installation_tags
   action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.hosting["api"].arn
@@ -183,6 +200,7 @@ resource "aws_wafv2_web_acl" "hosting" {
   count = var.enable_control_plane_host ? 1 : 0
   name  = "${local.name}-api"
   scope = "REGIONAL"
+  tags  = local.installation_tags
   default_action {
     allow {}
   }

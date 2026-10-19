@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb"
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb/types"
 
@@ -30,6 +32,83 @@ type API interface {
 	CreateWebFunctionEndpoint(ctx context.Context, in *lambdaweb.CreateWebFunctionEndpointInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.CreateWebFunctionEndpointOutput, error)
 	GetWebFunctionEndpoint(ctx context.Context, in *lambdaweb.GetWebFunctionEndpointInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.GetWebFunctionEndpointOutput, error)
 	UpdateWebFunctionEndpoint(ctx context.Context, in *lambdaweb.UpdateWebFunctionEndpointInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.UpdateWebFunctionEndpointOutput, error)
+	DeleteWebFunctionEndpoint(ctx context.Context, in *lambdaweb.DeleteWebFunctionEndpointInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.DeleteWebFunctionEndpointOutput, error)
+	ListWebFunctionEndpoints(ctx context.Context, in *lambdaweb.ListWebFunctionEndpointsInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.ListWebFunctionEndpointsOutput, error)
+	ListWebFunctionRevisions(ctx context.Context, in *lambdaweb.ListWebFunctionRevisionsInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.ListWebFunctionRevisionsOutput, error)
+	DeleteWebFunctionRevision(ctx context.Context, in *lambdaweb.DeleteWebFunctionRevisionInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.DeleteWebFunctionRevisionOutput, error)
+}
+
+// KeepRevisions is how many of a function's newest revisions survive pruning
+// besides those an endpoint serves. Web Functions allow 50 revisions per
+// function (verified Oct 19); rollback reuses bundles, not old revisions.
+const KeepRevisions = 10
+
+// pruneRevisions deletes revisions that no endpoint serves, keeping the
+// newest KeepRevisions. It is best effort: a failure is logged, and the next
+// release tries again.
+func (d *Deployer) pruneRevisions(ctx context.Context, name string, log io.Writer) {
+	serving := map[string]bool{}
+	var token *string
+	for {
+		out, err := d.API.ListWebFunctionEndpoints(ctx, &lambdaweb.ListWebFunctionEndpointsInput{FunctionName: aws.String(name), NextToken: token})
+		if err != nil {
+			fmt.Fprintf(log, "# warning: could not list endpoints to prune old revisions: %v\n", err)
+			return
+		}
+		for _, ep := range out.Endpoints {
+			for _, w := range ep.RevisionWeights {
+				serving[aws.ToString(w.RevisionId)] = true
+			}
+		}
+		if token = out.NextToken; aws.ToString(token) == "" {
+			break
+		}
+	}
+	var revisions []types.FunctionRevisionSummary
+	token = nil
+	for {
+		out, err := d.API.ListWebFunctionRevisions(ctx, &lambdaweb.ListWebFunctionRevisionsInput{FunctionName: aws.String(name), NextToken: token})
+		if err != nil {
+			fmt.Fprintf(log, "# warning: could not list revisions to prune: %v\n", err)
+			return
+		}
+		revisions = append(revisions, out.Revisions...)
+		if token = out.NextToken; aws.ToString(token) == "" {
+			break
+		}
+	}
+	sort.Slice(revisions, func(i, j int) bool {
+		return aws.ToTime(revisions[i].CreatedAt).After(aws.ToTime(revisions[j].CreatedAt))
+	})
+	deleted := 0
+	for i, r := range revisions {
+		id := aws.ToString(r.RevisionId)
+		if i < KeepRevisions || serving[id] {
+			continue
+		}
+		if _, err := d.API.DeleteWebFunctionRevision(ctx, &lambdaweb.DeleteWebFunctionRevisionInput{FunctionName: aws.String(name), RevisionId: aws.String(id)}); err != nil && !isNotFound(err) {
+			fmt.Fprintf(log, "# warning: could not delete old revision %s: %v\n", id, err)
+			continue
+		}
+		deleted++
+	}
+	if deleted > 0 {
+		fmt.Fprintf(log, "# removed %d old revision(s); %d remain\n", deleted, len(revisions)-deleted)
+	}
+}
+
+// RemoveEndpoint deletes a preview's endpoint; one already gone is fine.
+// The production endpoint is never removed this way.
+func (d *Deployer) RemoveEndpoint(ctx context.Context, projectID, endpoint string) error {
+	if endpoint == d.endpoint() || endpoint == "" {
+		return fmt.Errorf("refusing to remove endpoint %q", endpoint)
+	}
+	_, err := d.API.DeleteWebFunctionEndpoint(ctx, &lambdaweb.DeleteWebFunctionEndpointInput{
+		FunctionName: aws.String(FunctionName(projectID)), EndpointName: aws.String(endpoint)})
+	if err != nil && !isNotFound(err) {
+		return fmt.Errorf("delete endpoint %s: %w", endpoint, err)
+	}
+	return nil
 }
 
 // Defaults (DECISIONS.md D9).
@@ -56,20 +135,26 @@ func LaunchRegion(region string) bool {
 
 // Config holds account-level settings shared by every deployment.
 type Config struct {
-	Bucket              string // versioned S3 bucket holding bundles
-	ExecutionRoleARN    string
-	NetworkConnectorARN string // optional VPC access (Phase 5)
-	Runtime             string // default DefaultRuntime
-	EndpointName        string // default DefaultEndpointName
-	TimeoutSeconds      int32  // per request; 0 = service default (30)
-	MaxConcurrency      int32  // per environment; 0 = service default (64)
-	PollInterval        time.Duration
+	Bucket                 string // versioned S3 bucket holding bundles
+	ExecutionRoleARN       string
+	ProjectRolePrefix      string
+	ProjectRoleBoundaryARN string
+	NetworkConnectorARN    string // optional VPC access (Phase 5)
+	Runtime                string // default DefaultRuntime
+	EndpointName           string // default DefaultEndpointName
+	TimeoutSeconds         int32  // per request; 0 = service default (30)
+	MaxConcurrency         int32  // per environment; 0 = service default (64)
+	PollInterval           time.Duration
 	// ProbeClient times the first request after a deploy (D14). Optional.
 	ProbeClient *http.Client
 }
 
 type RoutePublisher interface {
-	Publish(context.Context, string, string, string, string, string) (string, error)
+	// Publish(ctx, label, functionARN, functionName, endpoint, domain, private)
+	// makes label.<domain> serve the endpoint and returns its URL.
+	Publish(context.Context, string, string, string, string, string, bool) (string, error)
+	// ProbeCookie returns a Cookie header value granting access to a private label.
+	ProbeCookie(context.Context, string) (string, error)
 }
 
 type LogSubscriptions interface {
@@ -81,6 +166,7 @@ type Deployer struct {
 	API    API
 	Routes RoutePublisher
 	Logs   LogSubscriptions
+	Roles  ExecutionRoles
 	Config Config
 }
 
@@ -94,6 +180,16 @@ type Request struct {
 	ArtifactVersion string
 	Entry           string            // bundle-relative file the runtime imports
 	Env             map[string]string // project environment variables
+	// Target is models.TargetLive (default), TargetNext or TargetPreview.
+	Target string
+	// Label and Endpoint name a preview's host label and endpoint.
+	Label, Endpoint string
+	// RevisionID, for a promote, moves this existing revision live instead
+	// of creating one.
+	RevisionID string
+	// FirstLive means no earlier live release exists, so a failed live switch
+	// has nothing to restore (the endpoint may hold a preview's revision).
+	FirstLive bool
 }
 
 // Result describes a successful release.
@@ -105,7 +201,13 @@ type Result struct {
 	// FirstResponse is how long the first request took after traffic
 	// switched (zero if the probe failed).
 	FirstResponse time.Duration
+	// ColdResponse is the first request at the next endpoint before a live
+	// switch: the cold start that live traffic was spared (zero if none).
+	ColdResponse time.Duration
 }
+
+// NextEndpointName serves a release awaiting promote, and warms live releases.
+const NextEndpointName = "next"
 
 // New returns a Deployer using AWS configuration from the environment.
 // endpoint, when set, points the client at an emulator.
@@ -119,7 +221,15 @@ func New(ctx context.Context, region, endpoint string, cfg Config) (*Deployer, e
 			o.BaseEndpoint = aws.String(endpoint)
 		}
 	})
-	return &Deployer{API: client, Config: cfg}, nil
+	d := &Deployer{API: client, Config: cfg}
+	if cfg.ProjectRolePrefix != "" || cfg.ProjectRoleBoundaryARN != "" {
+		settings := RoleSettings{Prefix: cfg.ProjectRolePrefix, BoundaryARN: cfg.ProjectRoleBoundaryARN, Region: region}
+		if err := settings.Validate(); err != nil {
+			return nil, err
+		}
+		d.Roles = &ProjectRoles{API: iam.NewFromConfig(awsCfg), Settings: settings}
+	}
+	return d, nil
 }
 
 // FunctionName is the Web Function for a project, stable across slug renames.
@@ -177,26 +287,48 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 			return nil, err
 		}
 	}
-	revision := d.revisionConfig(req)
+	res := &Result{}
+	if req.RevisionID != "" {
+		fn, err := d.API.GetWebFunction(ctx, &lambdaweb.GetWebFunctionInput{FunctionName: aws.String(name)})
+		if err != nil {
+			return nil, fmt.Errorf("look up web function: %w", err)
+		}
+		res.FunctionARN, res.RevisionID = aws.ToString(fn.FunctionArn), req.RevisionID
+		fmt.Fprintf(log, "\n# promoting revision %s of %s\n", req.RevisionID, name)
+		return d.route(ctx, req, name, res, log)
+	}
+	roleARN := d.Config.ExecutionRoleARN
+	if d.Roles != nil {
+		var err error
+		roleARN, err = d.Roles.ForProject(ctx, req.ProjectID)
+		if err != nil {
+			return nil, fmt.Errorf("project execution role: %w", err)
+		}
+		if roleARN == "" {
+			return nil, errors.New("project execution role provider returned no role")
+		}
+	}
+	revision := d.revisionConfig(req, roleARN)
 
 	fmt.Fprintf(log, "\n# deploying to Lambda Web Function %s\n", name)
-	res := &Result{}
 	_, err := d.API.GetWebFunction(ctx, &lambdaweb.GetWebFunctionInput{FunctionName: aws.String(name)})
 	switch {
 	case isNotFound(err):
 		fmt.Fprintf(log, "# creating web function and %s endpoint\n", d.endpoint())
-		out, err := d.API.CreateWebFunction(ctx, &lambdaweb.CreateWebFunctionInput{
-			FunctionName: aws.String(name),
-			RevisionConfig: &types.RevisionConfig{
-				BuildConfig: revision.BuildConfig, ServiceConfig: revision.ServiceConfig, Description: revision.Description,
-			},
-			EndpointConfig: &types.EndpointConfig{
-				AuthType:           d.authType(),
-				EndpointName:       aws.String(d.endpoint()),
-				EndpointType:       types.EndpointTypeHomeRegion,
-				AutoDeploymentMode: types.AutoDeploymentModeDisabled,
-			},
-			Tags: map[string]string{"appit:project": req.ProjectID},
+		out, err := retryExecutionRole(ctx, d.Roles != nil, d.poll(), func(callCtx context.Context) (*lambdaweb.CreateWebFunctionOutput, error) {
+			return d.API.CreateWebFunction(callCtx, &lambdaweb.CreateWebFunctionInput{
+				FunctionName: aws.String(name),
+				RevisionConfig: &types.RevisionConfig{
+					BuildConfig: revision.BuildConfig, ServiceConfig: revision.ServiceConfig, Description: revision.Description,
+				},
+				EndpointConfig: &types.EndpointConfig{
+					AuthType:           d.authType(),
+					EndpointName:       aws.String(d.endpoint()),
+					EndpointType:       types.EndpointTypeHomeRegion,
+					AutoDeploymentMode: types.AutoDeploymentModeDisabled,
+				},
+				Tags: map[string]string{"appit:project": req.ProjectID},
+			})
 		})
 		if err != nil {
 			return nil, fmt.Errorf("create web function: %w", err)
@@ -209,7 +341,9 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 	case err != nil:
 		return nil, fmt.Errorf("look up web function: %w", err)
 	default:
-		out, err := d.API.CreateWebFunctionRevision(ctx, revision)
+		out, err := retryExecutionRole(ctx, d.Roles != nil, d.poll(), func(callCtx context.Context) (*lambdaweb.CreateWebFunctionRevisionOutput, error) {
+			return d.API.CreateWebFunctionRevision(callCtx, revision)
+		})
 		if err != nil {
 			return nil, fmt.Errorf("create revision: %w", err)
 		}
@@ -217,53 +351,102 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 		res.RevisionID = aws.ToString(out.RevisionId)
 	}
 	fmt.Fprintf(log, "# created revision %s; waiting for it to become active\n", res.RevisionID)
+	return d.route(ctx, req, name, res, log)
+}
 
+// route waits for the revision, then serves it at the request's target. A
+// new live release is first served and probed at the private next host, so
+// a release that fails to start never takes live traffic and the switch
+// itself meets a warm revision.
+func (d *Deployer) route(ctx context.Context, req Request, name string, res *Result, log io.Writer) (*Result, error) {
 	rev, err := d.waitForRevision(ctx, name, res.RevisionID)
 	if err != nil {
 		return nil, err
 	}
 	res.RevisionARN = aws.ToString(rev.RevisionArn)
 
-	domain, previous, err := d.switchTraffic(ctx, name, res.RevisionID, log)
+	switch req.Target {
+	case models.TargetPreview:
+		if req.Label == "" || req.Endpoint == "" {
+			return nil, errors.New("a preview needs a host label and an endpoint")
+		}
+		res.URL, res.FirstResponse, err = d.serve(ctx, req, name, res, req.Endpoint, req.Label, true, false, log)
+	case models.TargetNext:
+		res.URL, res.FirstResponse, err = d.serve(ctx, req, name, res, NextEndpointName, models.NextLabel(req.ProjectSlug), true, false, log)
+	case "", models.TargetLive:
+		if d.Routes != nil && req.RevisionID == "" && !req.FirstLive {
+			fmt.Fprintf(log, "# warming the release at the private next host before moving live traffic\n")
+			_, res.ColdResponse, err = d.serve(ctx, req, name, res, NextEndpointName, models.NextLabel(req.ProjectSlug), true, false, log)
+			if err != nil {
+				return nil, fmt.Errorf("%w; live traffic was not moved", err)
+			}
+		}
+		res.URL, res.FirstResponse, err = d.serve(ctx, req, name, res, d.endpoint(), req.ProjectSlug, false, req.FirstLive, log)
+	default:
+		return nil, fmt.Errorf("unknown deployment target %q", req.Target)
+	}
 	if err != nil {
 		return nil, err
 	}
+	// ColdResponse is the first request the new revision served anywhere;
+	// FirstResponse stays only when live traffic met an already warm revision.
+	if res.ColdResponse == 0 && req.RevisionID == "" {
+		res.ColdResponse, res.FirstResponse = res.FirstResponse, 0
+	}
+	d.pruneRevisions(ctx, name, log)
+	return res, nil
+}
+
+// serve points endpoint at the revision, publishes label and times the first
+// request. If that request shows the release failed to start (D25), the
+// endpoint's previous revision is restored unless noRestore is set.
+func (d *Deployer) serve(ctx context.Context, req Request, name string, res *Result, endpoint, label string, private, noRestore bool, log io.Writer) (string, time.Duration, error) {
+	weights := []types.RevisionWeight{{RevisionId: aws.String(res.RevisionID), Weight: aws.Int32(100)}}
+	domain, previous, err := d.setWeights(ctx, name, endpoint, weights, log)
+	if err != nil {
+		return "", 0, err
+	}
 	// A new endpoint already routes to its first revision: nothing to restore.
-	if sameWeights(previous, []types.RevisionWeight{{RevisionId: aws.String(res.RevisionID), Weight: aws.Int32(100)}}) {
+	if sameWeights(previous, weights) || noRestore {
 		previous = nil
 	}
-	res.URL = "https://" + domain
+	url := "https://" + domain
 	if d.Routes != nil {
-		res.URL, err = d.Routes.Publish(ctx, req.ProjectSlug, res.FunctionARN, name, d.endpoint(), domain)
+		url, err = d.Routes.Publish(ctx, label, res.FunctionARN, name, endpoint, domain, private)
 		if err != nil {
-			return nil, fmt.Errorf("publish project route: %w", err)
+			return "", 0, fmt.Errorf("publish route %s: %w", label, err)
 		}
 	}
-	fmt.Fprintf(log, "# %s endpoint now serves revision %s at %s\n", d.endpoint(), res.RevisionID, res.URL)
+	fmt.Fprintf(log, "# %s endpoint now serves revision %s at %s\n", endpoint, res.RevisionID, url)
 
-	elapsed, status := d.probe(ctx, res.URL, log)
-	res.FirstResponse = elapsed
+	cookie := ""
+	if private && d.Routes != nil {
+		if cookie, err = d.Routes.ProbeCookie(ctx, label); err != nil {
+			return "", 0, fmt.Errorf("sign probe for %s: %w", label, err)
+		}
+	}
+	elapsed, status := d.probe(ctx, url, cookie, log)
 	// 502 and 504 come from the platform, not the app: it failed to start
 	// (e.g. no listen within the import limit) or to answer. Confirm, then
-	// put the previous release back instead of leaving a broken one live.
+	// put the previous release back instead of leaving a broken one serving.
 	for retry := 0; unhealthy(status) && retry < 2; retry++ {
 		if err := sleep(ctx, 2*time.Second); err != nil {
-			return nil, err
+			return "", 0, err
 		}
-		_, status = d.probe(ctx, res.URL, io.Discard)
+		_, status = d.probe(ctx, url, cookie, io.Discard)
 	}
 	if unhealthy(status) {
 		failure := fmt.Errorf("the new release answered HTTP %d: it did not start or respond in time (listen on process.env.PORT while the entry file is imported, within about 9 seconds)", status)
 		if len(previous) == 0 {
-			return nil, fmt.Errorf("%w; there is no earlier release to restore", failure)
+			return "", 0, fmt.Errorf("%w; there is no earlier release to restore at %s", failure, endpoint)
 		}
-		fmt.Fprintf(log, "# rolling back: restoring the previous release\n")
-		if _, _, err := d.setWeights(ctx, name, previous, log); err != nil {
-			return nil, fmt.Errorf("%w; restoring the previous release also failed: %v", failure, err)
+		fmt.Fprintf(log, "# rolling back: restoring the previous release at %s\n", endpoint)
+		if _, _, err := d.setWeights(ctx, name, endpoint, previous, log); err != nil {
+			return "", 0, fmt.Errorf("%w; restoring the previous release also failed: %v", failure, err)
 		}
-		return nil, fmt.Errorf("%w; the previous release is serving again", failure)
+		return "", 0, fmt.Errorf("%w; the previous release is serving again", failure)
 	}
-	return res, nil
+	return url, elapsed, nil
 }
 
 // unhealthy reports whether a probe status means the release itself failed.
@@ -271,7 +454,7 @@ func unhealthy(status int) bool {
 	return status == http.StatusBadGateway || status == http.StatusGatewayTimeout
 }
 
-func (d *Deployer) revisionConfig(req Request) *lambdaweb.CreateWebFunctionRevisionInput {
+func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.CreateWebFunctionRevisionInput {
 	env := make(map[string]string, len(req.Env)+3)
 	for k, v := range req.Env {
 		env[k] = v
@@ -285,7 +468,7 @@ func (d *Deployer) revisionConfig(req Request) *lambdaweb.CreateWebFunctionRevis
 	env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = req.Entry
 
 	svc := &types.ServiceConfig{
-		ExecutionRoleArn:     aws.String(d.Config.ExecutionRoleARN),
+		ExecutionRoleArn:     aws.String(roleARN),
 		EnvironmentVariables: env,
 	}
 	if d.Config.NetworkConnectorARN != "" {
@@ -348,71 +531,65 @@ func revisionErrors(rev *lambdaweb.GetWebFunctionRevisionOutput) string {
 	return strings.Join(parts, "; ")
 }
 
-// switchTraffic points the endpoint at revisionID alone, creating the
-// endpoint if it is missing, and returns its domain once the update lands
-// and the weights it replaced (nil for a new endpoint).
-func (d *Deployer) switchTraffic(ctx context.Context, name, revisionID string, log io.Writer) (string, []types.RevisionWeight, error) {
-	return d.setWeights(ctx, name, []types.RevisionWeight{{RevisionId: aws.String(revisionID), Weight: aws.Int32(100)}}, log)
-}
-
-// setWeights replaces the endpoint's revision weights and waits until the
-// endpoint serves exactly them. It returns the domain and the replaced weights.
-func (d *Deployer) setWeights(ctx context.Context, name string, weights []types.RevisionWeight, log io.Writer) (string, []types.RevisionWeight, error) {
+// setWeights replaces the endpoint's revision weights, creating the endpoint
+// if it is missing, and waits until the endpoint serves exactly them. It
+// returns the domain and the replaced weights (nil for a new endpoint).
+func (d *Deployer) setWeights(ctx context.Context, name, endpoint string, weights []types.RevisionWeight, log io.Writer) (string, []types.RevisionWeight, error) {
 	var previous []types.RevisionWeight
 	// A first revision can become Active while its endpoint is still Pending.
 	// AWS rejects updates until the endpoint is Active and idle. Wait for that
 	// independently rather than treating revision readiness as endpoint readiness.
 	for {
 		ep, err := d.API.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{
-			FunctionName: aws.String(name), EndpointName: aws.String(d.endpoint()),
+			FunctionName: aws.String(name), EndpointName: aws.String(endpoint),
 		})
 		if isNotFound(err) {
 			break // the update below falls back to creating the missing endpoint
 		}
 		if err != nil {
-			return "", nil, fmt.Errorf("get %s endpoint before switch: %w", d.endpoint(), err)
+			return "", nil, fmt.Errorf("get %s endpoint before switch: %w", endpoint, err)
 		}
 		if ep.State == types.EndpointStateFailed || ep.UpdateStatus == types.EndpointUpdateStatusFailed {
-			return "", nil, fmt.Errorf("%s endpoint failed before switch: %s %s", d.endpoint(), aws.ToString(ep.StateReason), aws.ToString(ep.UpdateStatusReason))
+			return "", nil, fmt.Errorf("%s endpoint failed before switch: %s %s", endpoint, aws.ToString(ep.StateReason), aws.ToString(ep.UpdateStatusReason))
 		}
 		if ep.State == types.EndpointStateActive && ep.UpdateStatus != types.EndpointUpdateStatusInProgress {
 			previous = ep.RevisionWeights
 			break
 		}
 		if err := sleep(ctx, d.poll()); err != nil {
-			return "", nil, fmt.Errorf("waiting for %s endpoint before switch: %w", d.endpoint(), err)
+			return "", nil, fmt.Errorf("waiting for %s endpoint before switch: %w", endpoint, err)
 		}
 	}
 	_, err := d.API.UpdateWebFunctionEndpoint(ctx, &lambdaweb.UpdateWebFunctionEndpointInput{
-		FunctionName: aws.String(name), EndpointName: aws.String(d.endpoint()), RevisionWeights: weights,
+		FunctionName: aws.String(name), EndpointName: aws.String(endpoint), RevisionWeights: weights,
 	})
 	if isNotFound(err) {
-		fmt.Fprintf(log, "# %s endpoint missing; creating it\n", d.endpoint())
+		fmt.Fprintf(log, "# %s endpoint missing; creating it\n", endpoint)
 		_, err = d.API.CreateWebFunctionEndpoint(ctx, &lambdaweb.CreateWebFunctionEndpointInput{
-			FunctionName: aws.String(name), EndpointName: aws.String(d.endpoint()),
+			FunctionName: aws.String(name), EndpointName: aws.String(endpoint),
 			AuthType: d.authType(), EndpointType: types.EndpointTypeHomeRegion,
 			AutoDeploymentMode: types.AutoDeploymentModeDisabled, RevisionWeights: weights,
 		})
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("update %s endpoint weights: %w", d.endpoint(), err)
+		return "", nil, fmt.Errorf("update %s endpoint weights: %w", endpoint, err)
 	}
 
 	for {
 		ep, err := d.API.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{
-			FunctionName: aws.String(name), EndpointName: aws.String(d.endpoint()),
+			FunctionName: aws.String(name), EndpointName: aws.String(endpoint),
 		})
 		if err != nil {
-			return "", nil, fmt.Errorf("get %s endpoint: %w", d.endpoint(), err)
+			return "", nil, fmt.Errorf("get %s endpoint: %w", endpoint, err)
 		}
 		if ep.State == types.EndpointStateFailed || ep.UpdateStatus == types.EndpointUpdateStatusFailed {
-			return "", nil, fmt.Errorf("%s endpoint update failed: %s %s", d.endpoint(), aws.ToString(ep.StateReason), aws.ToString(ep.UpdateStatusReason))
+			return "", nil, fmt.Errorf("%s endpoint update failed: %s %s", endpoint, aws.ToString(ep.StateReason), aws.ToString(ep.UpdateStatusReason))
 		}
 		if ep.State == types.EndpointStateActive && ep.UpdateStatus != types.EndpointUpdateStatusInProgress && sameWeights(ep.RevisionWeights, weights) {
 			return aws.ToString(ep.DomainName), previous, nil
 		}
 		if err := sleep(ctx, d.poll()); err != nil {
-			return "", nil, fmt.Errorf("waiting for %s endpoint: %w", d.endpoint(), err)
+			return "", nil, fmt.Errorf("waiting for %s endpoint: %w", endpoint, err)
 		}
 	}
 }
@@ -433,7 +610,7 @@ func sameWeights(got, want []types.RevisionWeight) bool {
 // The new revision has no warm environments yet, so this approximates a
 // cold start. It returns the time and HTTP status (0 when no response
 // arrived; network problems are only logged, as they may be local).
-func (d *Deployer) probe(ctx context.Context, url string, log io.Writer) (time.Duration, int) {
+func (d *Deployer) probe(ctx context.Context, url, cookie string, log io.Writer) (time.Duration, int) {
 	client := d.Config.ProbeClient
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
@@ -441,6 +618,9 @@ func (d *Deployer) probe(ctx context.Context, url string, log io.Writer) (time.D
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return 0, 0
+	}
+	if cookie != "" {
+		req.Header.Set("Cookie", cookie)
 	}
 	deadline := time.Now().Add(60 * time.Second)
 	var elapsed time.Duration
@@ -502,5 +682,6 @@ func Outcome(res *Result, err error) models.DeployOutcome {
 	if err != nil {
 		return models.DeployOutcome{Status: models.StatusFailed, Error: err.Error()}
 	}
-	return models.DeployOutcome{Status: models.StatusReady, FunctionARN: res.RevisionARN, URL: res.URL}
+	return models.DeployOutcome{Status: models.StatusReady, FunctionARN: res.RevisionARN, URL: res.URL, RevisionID: res.RevisionID,
+		ColdResponseMS: res.ColdResponse.Milliseconds(), WarmResponseMS: res.FirstResponse.Milliseconds()}
 }

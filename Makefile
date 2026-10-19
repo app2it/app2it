@@ -8,8 +8,11 @@ build:
 	go build -o bin/control-plane ./cmd/control-plane
 	go build -o bin/git-server ./cmd/git-server
 	go build -o bin/host-config ./cmd/host-config
+	go build -o bin/build-agent ./cmd/build-agent
+	go build -o bin/build-proxy ./cmd/build-proxy
 
 test:
+	python3 -m unittest discover -s scripts -p 'test_*.py'
 	go test -v -race ./...
 
 clean:

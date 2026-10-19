@@ -1,11 +1,17 @@
 package hostconfig
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/appit-platform/appit/internal/config"
+
+	"github.com/appit-platform/appit/pkg/github"
 )
 
 const terraformEnv = `DEPLOYER=lambdaweb
@@ -24,6 +30,7 @@ CLOUDFRONT_WILDCARD_DOMAIN=example.net
 LOG_FORWARDER_ARN=arn:aws:lambda:us-east-1:123456789012:function:example-dev-log-forwarder
 LOG_OWNER_ACCOUNT=123456789012
 GIT_BACKUP_BUCKET=example-dev-repos-1
+AUDIT_LOG_GROUP=/example-dev/audit
 `
 
 func parse(t *testing.T) map[string]string {
@@ -141,5 +148,186 @@ func TestBuildRejectsUnsafeInputs(t *testing.T) {
 	delete(tf, "AURORA_MASTER_SECRET_ARN")
 	if _, err := Build(tf, nil, opts); err == nil {
 		t.Error("accepted Terraform environment without databases")
+	}
+}
+
+func TestRetiredBootstrapAdminStaysRetired(t *testing.T) {
+	first, err := Build(parse(t), nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !HasBootstrapAdmin(first) {
+		t.Fatal("a fresh configuration has no bootstrap admin")
+	}
+	retired := Retire(first)
+	if HasBootstrapAdmin(retired) || !HasBootstrapAdmin(first) {
+		t.Fatal("Retire did not remove the bootstrap admin from a copy")
+	}
+	if retired[ControlPlane]["APPIT_INTERNAL_TOKEN"] != first[ControlPlane]["APPIT_INTERNAL_TOKEN"] {
+		t.Error("Retire changed other settings")
+	}
+	loadsAs(t, retired[ControlPlane])
+
+	// Regenerating, even with Rotate and without an admin email, never
+	// brings back a bootstrap token once the first admin has taken over.
+	for _, rotate := range []bool{false, true} {
+		again, err := Build(parse(t), retired, Options{PublicURL: opts.PublicURL, Rotate: rotate})
+		if err != nil {
+			t.Fatalf("rotate=%v: %v", rotate, err)
+		}
+		if HasBootstrapAdmin(again) {
+			t.Errorf("rotate=%v: bootstrap admin regenerated after retirement", rotate)
+		}
+		if _, ok := again[ControlPlane]["APPIT_BOOTSTRAP_ADMIN_EMAIL"]; ok {
+			t.Errorf("rotate=%v: bootstrap email regenerated after retirement", rotate)
+		}
+	}
+}
+
+func TestSSOSettings(t *testing.T) {
+	sso := opts
+	sso.OIDCIssuerURL, sso.OIDCClientID, sso.OIDCClientSecret = "https://example.okta.com", "appit", "client-secret"
+	first, err := Build(parse(t), nil, sso)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := first[ControlPlane]
+	if cp["OIDC_ISSUER_URL"] != "https://example.okta.com" || cp["OIDC_CLIENT_SECRET"] != "client-secret" || cp["APPIT_PUBLIC_URL"] != "https://api.example.net" {
+		t.Fatalf("control plane = %v", cp)
+	}
+	if _, ok := first[GitServer]["OIDC_CLIENT_SECRET"]; ok {
+		t.Error("the git server received the OIDC client secret")
+	}
+	cfg := loadsAs(t, cp)
+	if cfg.OIDCIssuerURL == "" || cfg.PublicURL != "https://api.example.net" {
+		t.Errorf("loaded config = %+v", cfg)
+	}
+
+	// Regenerating without SSO flags keeps the settings; --disable-sso drops them.
+	again, err := Build(parse(t), first, opts)
+	if err != nil || again[ControlPlane]["OIDC_CLIENT_SECRET"] != "client-secret" {
+		t.Fatalf("regenerated: %v, %v", again[ControlPlane], err)
+	}
+	off := opts
+	off.DisableSSO = true
+	disabled, err := Build(parse(t), first, off)
+	if err != nil || disabled[ControlPlane]["OIDC_ISSUER_URL"] != "" {
+		t.Fatalf("disabled: %v, %v", disabled[ControlPlane], err)
+	}
+
+	for name, bad := range map[string]Options{
+		"http issuer":  {OIDCIssuerURL: "http://idp.example", OIDCClientID: "a", OIDCClientSecret: "s"},
+		"no secret":    {OIDCIssuerURL: "https://idp.example", OIDCClientID: "a"},
+		"no client id": {OIDCIssuerURL: "https://idp.example", OIDCClientSecret: "s"},
+	} {
+		bad.PublicURL, bad.AdminEmail = opts.PublicURL, opts.AdminEmail
+		if _, err := Build(parse(t), nil, bad); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestAuditExportSettingReachesTheControlPlane(t *testing.T) {
+	c, err := Build(parse(t), nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c[ControlPlane]["AUDIT_LOG_GROUP"] != "/example-dev/audit" {
+		t.Fatalf("control plane = %v", c[ControlPlane])
+	}
+	if cfg := loadsAs(t, c[ControlPlane]); cfg.AuditLogGroup != "/example-dev/audit" {
+		t.Errorf("loaded AuditLogGroup = %q", cfg.AuditLogGroup)
+	}
+}
+
+func TestEC2BuildConfiguration(t *testing.T) {
+	tf := parse(t)
+	for key, value := range map[string]string{
+		"BUILD_EXECUTOR": "ec2", "BUILD_EC2_INSTALLATION": "appit-test", "BUILD_EC2_AMI": "ami-1234", "BUILD_EC2_INSTANCE_TYPE": "m7g.large", "BUILD_EC2_SUBNET_ID": "subnet-build", "BUILD_EC2_SECURITY_GROUP_ID": "sg-build", "BUILD_EC2_DISK_GIB": "24", "BUILD_EC2_PROXY_URL": "http://10.0.1.5:3128",
+	} {
+		tf[key] = value
+	}
+	c, err := Build(tf, nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := loadsAs(t, c[ControlPlane])
+	if cfg.BuildExecutor != "ec2" || cfg.BuildEC2.AMI != "ami-1234" {
+		t.Fatal("EC2 settings lost")
+	}
+	for key := range tf {
+		if strings.HasPrefix(key, "BUILD_EC2_") && c[GitServer][key] != "" {
+			t.Fatal("VM settings sent to git server")
+		}
+	}
+	delete(tf, "BUILD_EC2_PROXY_URL")
+	if _, err := Build(tf, nil, opts); err == nil {
+		t.Fatal("accepted incomplete EC2 config")
+	}
+}
+
+func TestProjectRoleSettingsSurviveHostConfiguration(t *testing.T) {
+	tf := parse(t)
+	tf["PROJECT_EXECUTION_ROLE_PREFIX"] = "appit-test-runtime-"
+	tf["PROJECT_EXECUTION_BOUNDARY_ARN"] = "arn:aws:iam::123456789012:policy/runtime-boundary"
+	c, err := Build(tf, nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := loadsAs(t, c[ControlPlane])
+	if cfg.ProjectRolePrefix != tf["PROJECT_EXECUTION_ROLE_PREFIX"] || cfg.ProjectRoleBoundaryARN != tf["PROJECT_EXECUTION_BOUNDARY_ARN"] {
+		t.Fatal("project role settings lost")
+	}
+	if c[GitServer]["PROJECT_EXECUTION_BOUNDARY_ARN"] != "" {
+		t.Fatal("IAM management settings sent to git server")
+	}
+}
+
+func TestGitHubSettings(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemKey := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	gh := opts
+	gh.GitHubAppID, gh.GitHubAppPrivateKey, gh.GitHubWebhookSecret = "123", pemKey, "a-webhook-secret-of-enough-length"
+	first, err := Build(parse(t), nil, gh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := first[ControlPlane]
+	if cp["GITHUB_APP_ID"] != "123" || strings.ContainsAny(cp["GITHUB_APP_PRIVATE_KEY"], "\r\n") || cp["GITHUB_WEBHOOK_SECRET"] == "" {
+		t.Fatalf("control plane = %v", cp)
+	}
+	if _, ok := first[GitServer]["GITHUB_APP_PRIVATE_KEY"]; ok {
+		t.Error("the git server received the GitHub App key")
+	}
+	cfg := loadsAs(t, cp)
+	if err := cfg.Validate(); err != nil || cfg.GitHubAppID != 123 {
+		t.Fatalf("loaded config: %v %+v", err, cfg.GitHubAppID)
+	}
+	if _, err := github.NewApp(cfg.GitHubAppID, []byte(cfg.GitHubAppPrivateKey), ""); err != nil {
+		t.Fatalf("the stored key does not load: %v", err)
+	}
+
+	again, err := Build(parse(t), first, opts)
+	if err != nil || again[ControlPlane]["GITHUB_APP_PRIVATE_KEY"] != cp["GITHUB_APP_PRIVATE_KEY"] {
+		t.Fatalf("regenerated without flags lost the App: %v", err)
+	}
+	off := opts
+	off.DisableGitHub = true
+	if disabled, err := Build(parse(t), first, off); err != nil || disabled[ControlPlane]["GITHUB_APP_ID"] != "" {
+		t.Fatalf("disabled: %v", err)
+	}
+	for name, bad := range map[string]Options{
+		"short secret": {GitHubAppID: "1", GitHubAppPrivateKey: pemKey, GitHubWebhookSecret: "short"},
+		"no key":       {GitHubAppID: "1", GitHubWebhookSecret: "a-webhook-secret-of-enough-length"},
+		"bad id":       {GitHubAppID: "x", GitHubAppPrivateKey: pemKey, GitHubWebhookSecret: "a-webhook-secret-of-enough-length"},
+		"http api":     {GitHubAppID: "1", GitHubAppPrivateKey: pemKey, GitHubWebhookSecret: "a-webhook-secret-of-enough-length", GitHubAPIURL: "http://ghes/api/v3"},
+	} {
+		bad.PublicURL, bad.AdminEmail = opts.PublicURL, opts.AdminEmail
+		if _, err := Build(parse(t), nil, bad); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

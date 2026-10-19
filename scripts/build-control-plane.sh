@@ -1,9 +1,13 @@
 #!/bin/sh
+# Build the Linux arm64 daemons into dist/control-plane-linux-arm64.tar.gz.
+# GO_LDFLAGS (set by scripts/release.sh) stamps the release version.
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p dist/control-plane
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o dist/control-plane/control-plane ./cmd/control-plane
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o dist/control-plane/git-server ./cmd/git-server
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/control-plane/control-plane ./cmd/control-plane
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/control-plane/git-server ./cmd/git-server
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/build-agent-linux-arm64 ./cmd/build-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/build-proxy-linux-arm64 ./cmd/build-proxy
 python3 - <<'PY'
 import hashlib
 import tarfile

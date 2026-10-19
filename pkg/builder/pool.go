@@ -17,6 +17,7 @@ import (
 
 	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/deployer"
+	"github.com/appit-platform/appit/pkg/jobs"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
@@ -52,6 +53,12 @@ type Pool struct {
 	// projects with a database, with NODE_EXTRA_CA_CERTS and PGSSLROOTCERT
 	// pointing at it (dbprov.RDSCABundle on Aurora).
 	DatabaseCA []byte
+	// JobKeys, when set, gives releases APPIT_JOB_SECRET and registers a live
+	// release's scheduled jobs (D60).
+	JobKeys *jobs.Keys
+	// Events, when set, is told about each deployment state change (claimed,
+	// built, released) with the stored deployment. It must not block.
+	Events func(*models.Deployment)
 	// DeployTimeout bounds one release. Default 10m.
 	DeployTimeout time.Duration
 
@@ -147,6 +154,7 @@ func (p *Pool) worker(ctx context.Context, id int, wake chan struct{}) {
 		dep, err := p.Store.ClaimNextDeployment(ctx)
 		switch {
 		case err == nil:
+			p.event(dep.ID)
 			p.build(ctx, dep)
 			p.Notify() // other projects may be waiting behind this one
 			continue
@@ -201,10 +209,17 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	fmt.Fprintf(logBuf, "# appit build %s for commit %s\n", dep.ID, dep.CommitSHA)
 	log.Printf("[builder] building %s (%s)", dep.ID, shortSHA(dep.CommitSHA))
 
-	art, err := p.runBuild(buildCtx, dep, logBuf)
+	var art *Artifact
+	var err error
+	if dep.SourceDeploymentID != "" {
+		art, err = p.reuse(buildCtx, dep, logBuf)
+	}
+	if art == nil && err == nil {
+		art, err = p.runBuild(buildCtx, dep, logBuf)
+	}
 	var result models.BuildResult
 	if err == nil {
-		result = models.BuildResult{Status: models.StatusBuilt, ArtifactKey: art.Key, ArtifactVersion: art.Version}
+		result = models.BuildResult{Status: models.StatusBuilt, ArtifactKey: art.Key, ArtifactVersion: art.Version, Entry: art.Plan.Entry, Jobs: art.Plan.Jobs}
 		if p.Releaser != nil {
 			result.Status = models.StatusDeploying
 		}
@@ -217,7 +232,7 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 		}
 		fmt.Fprintf(logBuf, "\n# build failed: %v\n", err)
 		result = models.BuildResult{Status: models.StatusFailed, Error: err.Error()}
-	} else {
+	} else if !art.Reused {
 		fmt.Fprintf(logBuf, "\n# build succeeded in %s; artifact %s\n", time.Since(started).Round(time.Second), art.Key)
 	}
 	result.Log = logBuf.String()
@@ -230,6 +245,7 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 		return
 	}
 	log.Printf("[builder] %s %s in %s", dep.ID, strings.ToLower(string(result.Status)), time.Since(started).Round(100*time.Millisecond))
+	p.event(dep.ID)
 	if result.Status == models.StatusDeploying {
 		p.release(ctx, dep, art, logBuf)
 	}
@@ -245,7 +261,7 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		if err != nil {
 			return nil, fmt.Errorf("load project for release: %w", err)
 		}
-		return p.Releaser.Deploy(deployCtx, deployer.Request{
+		req := deployer.Request{
 			ProjectSlug:     project.Slug,
 			ProjectID:       dep.ProjectID,
 			DeploymentID:    dep.ID,
@@ -254,7 +270,29 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 			ArtifactVersion: art.Version,
 			Entry:           art.Plan.Entry,
 			Env:             art.Env,
-		}, logBuf)
+			Target:          dep.Target,
+			RevisionID:      art.RevisionID,
+		}
+		switch {
+		case dep.Target == models.TargetPreview:
+			preview, err := p.Store.GetPreview(deployCtx, dep.ProjectID, dep.Branch)
+			if err != nil {
+				return nil, fmt.Errorf("load preview of %s: %w", dep.Branch, err)
+			}
+			req.Label, req.Endpoint = preview.Label, preview.Endpoint
+		case dep.Live():
+			req.FirstLive, err = p.firstLive(deployCtx, dep)
+			if err != nil {
+				return nil, err
+			}
+		}
+		res, err := p.Releaser.Deploy(deployCtx, req, logBuf)
+		if err == nil && dep.Target == models.TargetPreview {
+			if err := p.Store.SetPreviewDeployment(deployCtx, dep.ProjectID, dep.Branch, dep.ID, dep.CommitSHA, res.URL); err != nil {
+				log.Printf("[builder] record preview of %s: %v", dep.ID, err)
+			}
+		}
+		return res, err
 	}()
 	if err != nil {
 		switch {
@@ -262,6 +300,9 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 			err = fmt.Errorf("deploy timed out after %s: %w", p.DeployTimeout, err)
 		case ctx.Err() != nil:
 			err = errors.New("deploy cancelled: the control plane is shutting down")
+		case art.Reused && art.RevisionID == "":
+			err = fmt.Errorf("%w (the rollback reused the bundle of %s; if it is no longer stored, deploy commit %s with appit deploy)",
+				err, dep.SourceDeploymentID, shortSHA(dep.CommitSHA))
 		}
 		fmt.Fprintf(logBuf, "\n# deploy failed: %v\n", err)
 	} else {
@@ -276,7 +317,39 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		log.Printf("[builder] record release of %s: %v", dep.ID, err)
 		return
 	}
+	if outcome.Status == models.StatusReady && dep.Live() && p.JobKeys != nil {
+		p.registerJobs(saveCtx, dep.ProjectID, art.Plan.Jobs)
+	}
 	log.Printf("[builder] %s %s", dep.ID, strings.ToLower(string(outcome.Status)))
+	p.event(dep.ID)
+}
+
+// registerJobs makes the live release's jobs the project's schedule.
+func (p *Pool) registerJobs(ctx context.Context, projectID string, planned []models.Job) {
+	now := time.Now()
+	scheduled := make([]models.Job, 0, len(planned))
+	for _, j := range planned {
+		j.NextRun = jobs.Next(j.Schedule, now)
+		if j.NextRun.IsZero() {
+			continue
+		}
+		scheduled = append(scheduled, j)
+	}
+	if err := p.Store.SetJobs(ctx, projectID, scheduled); err != nil {
+		log.Printf("[builder] register jobs of %s: %v", projectID, err)
+	}
+}
+
+// event reports a deployment's stored state to Events.
+func (p *Pool) event(id string) {
+	if p.Events == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if dep, err := p.Store.GetDeploymentByID(ctx, id); err == nil {
+		p.Events(dep)
+	}
 }
 
 // Artifact is a built, stored bundle.
@@ -285,6 +358,95 @@ type Artifact struct {
 	Version string // S3 object version; "" for unversioned stores
 	Plan    *Plan
 	Env     map[string]string // project environment variables, for the release
+	Reused  bool              // an earlier deployment's bundle (rollback), not a new build
+	// RevisionID is set for a promote: the existing revision to move live.
+	RevisionID string
+}
+
+// firstLive reports whether no live release precedes dep, so a failed switch
+// has nothing to restore.
+func (p *Pool) firstLive(ctx context.Context, dep *models.Deployment) (bool, error) {
+	deps, err := p.Store.ListDeploymentsByProject(ctx, dep.ProjectID)
+	if err != nil {
+		return false, fmt.Errorf("list deployments: %w", err)
+	}
+	for _, d := range deps {
+		if d.ID != dep.ID && d.Live() && d.Status == models.StatusReady {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// reuse prepares a rollback: the source deployment's bundle released with the
+// project's current environment. It returns nil and no error when the source
+// predates recorded entry files, so the caller rebuilds the commit instead.
+func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer) (*Artifact, error) {
+	source, err := p.Store.GetDeploymentByID(ctx, dep.SourceDeploymentID)
+	if err != nil {
+		return nil, fmt.Errorf("load rollback source %s: %w", dep.SourceDeploymentID, err)
+	}
+	if source.ProjectID != dep.ProjectID || source.S3ArtifactKey == "" {
+		return nil, fmt.Errorf("deployment %s has no bundle in this project to roll back to", source.ID)
+	}
+	if dep.Trigger == models.TriggerPromote {
+		if source.RevisionID == "" || source.Target != models.TargetNext {
+			return nil, fmt.Errorf("deployment %s is not a release awaiting promote", source.ID)
+		}
+		fmt.Fprintf(logw, "# promoting %s: moving its revision %s live (no build)\n", source.ID, source.RevisionID)
+		return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, Jobs: source.Jobs},
+			Reused: true, RevisionID: source.RevisionID}, nil
+	}
+	if source.Entry == "" {
+		fmt.Fprintf(logw, "# %s was built before appit recorded entry files; rebuilding commit %s instead\n", source.ID, shortSHA(dep.CommitSHA))
+		return nil, nil
+	}
+	fmt.Fprintf(logw, "# rolling back to %s: reusing its bundle %s (no build)\n", source.ID, source.S3ArtifactKey)
+	vars, err := p.Store.GetEnvVarsByProject(ctx, dep.ProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("load environment variables: %w", err)
+	}
+	env, _, err := p.releaseEnv(ctx, dep.ProjectID, vars, logw)
+	if err != nil {
+		return nil, err
+	}
+	return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, Jobs: source.Jobs}, Env: env, Reused: true}, nil
+}
+
+// releaseEnv is the environment a release runs with: the project's variables
+// plus DATABASE_URL and, with a CA bundle configured, the variables that
+// point common clients at it. The release (not the build) gets DATABASE_URL:
+// build containers can't reach the database's VPC in production (D19). It
+// reports whether the project has a database.
+func (p *Pool) releaseEnv(ctx context.Context, projectID string, vars []*models.EnvVar, logw io.Writer) (map[string]string, bool, error) {
+	vals := make(map[string]string, len(vars)+4)
+	for _, v := range vars {
+		vals[v.Key] = v.Value
+	}
+	if p.JobKeys != nil {
+		secret, err := p.JobKeys.ProjectSecret(ctx, projectID)
+		if err != nil {
+			return nil, false, err
+		}
+		vals[jobs.SecretEnv] = secret // set after project variables: not overridable
+	}
+	db, err := p.Store.GetDatabaseResourceByProject(ctx, projectID)
+	switch {
+	case err == nil:
+		vals[dbprov.EnvKey] = db.ConnectionURL
+		fmt.Fprintf(logw, "# %s will be set for database %s\n", dbprov.EnvKey, db.DBName)
+		if len(p.DatabaseCA) > 0 {
+			// Point common clients at it unless the project chose its own.
+			for _, k := range []string{"NODE_EXTRA_CA_CERTS", "PGSSLROOTCERT"} {
+				if _, set := vals[k]; !set {
+					vals[k] = ReleaseRoot + "/" + DatabaseCAPath
+				}
+			}
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		return nil, false, fmt.Errorf("load database: %w", err)
+	}
+	return vals, err == nil, nil
 }
 
 func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Writer) (*Artifact, error) {
@@ -317,8 +479,15 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err != nil {
 		return nil, err
 	}
+	app, err := appDir(src, project.RootDir)
+	if err != nil {
+		return nil, err
+	}
+	if app != src {
+		fmt.Fprintf(logw, "# building from %s/\n", project.RootDir)
+	}
 
-	plan, err := Detect(src)
+	plan, err := Detect(app)
 	if err != nil {
 		return nil, err
 	}
@@ -348,12 +517,17 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if p.MaxWorkspaceBytes > 0 {
 		go func() {
 			defer close(watched)
-			watchWorkspace(buildCtx, src, p.MaxWorkspaceBytes, workspaceCheckInterval, stopBuild)
+			watchWorkspace(buildCtx, app, p.MaxWorkspaceBytes, workspaceCheckInterval, stopBuild)
 		}()
 	} else {
 		close(watched)
 	}
-	err = p.Executor.Run(buildCtx, BuildSpec{Dir: src, Steps: plan.Steps, Env: env}, logw)
+	if len(plan.Steps) == 0 {
+		// A plain static site: nothing to install or build, so no sandbox.
+		fmt.Fprintf(logw, "# nothing to build\n")
+	} else {
+		err = p.Executor.Run(buildCtx, BuildSpec{ProjectID: project.ID, DeploymentID: dep.ID, Dir: app, Steps: plan.Steps, Env: env}, logw)
+	}
 	cause := context.Cause(buildCtx)
 	stopBuild(nil)
 	<-watched
@@ -363,49 +537,54 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err != nil {
 		return nil, err
 	}
-	if err := CheckEntry(src, plan); err != nil {
+	if err := PrepareRuntime(app, plan); err != nil {
+		return nil, err
+	}
+	if err := CheckEntry(app, plan); err != nil {
 		return nil, err
 	}
 
-	if err := writeManifest(src, plan); err != nil {
+	if err := writeManifest(app, plan); err != nil {
 		return nil, err
 	}
-	// The release (not the build) gets DATABASE_URL: build containers can't
-	// reach the database's VPC in production (D19).
-	vals := make(map[string]string, len(vars)+3)
-	for _, v := range vars {
-		vals[v.Key] = v.Value
+	vals, hasDB, err := p.releaseEnv(ctx, project.ID, vars, logw)
+	if err != nil {
+		return nil, err
 	}
-	db, err := p.Store.GetDatabaseResourceByProject(ctx, project.ID)
-	switch {
-	case err == nil:
-		vals[dbprov.EnvKey] = db.ConnectionURL
-		fmt.Fprintf(logw, "# %s will be set for database %s\n", dbprov.EnvKey, db.DBName)
-		if len(p.DatabaseCA) > 0 {
-			if err := writeBuildFile(src, DatabaseCAPath, p.DatabaseCA); err != nil {
-				return nil, err
-			}
-			// Point common clients at it unless the project chose its own.
-			for _, k := range []string{"NODE_EXTRA_CA_CERTS", "PGSSLROOTCERT"} {
-				if _, set := vals[k]; !set {
-					vals[k] = ReleaseRoot + "/" + DatabaseCAPath
-				}
-			}
+	if hasDB && len(p.DatabaseCA) > 0 {
+		if err := writeBuildFile(app, DatabaseCAPath, p.DatabaseCA); err != nil {
+			return nil, err
 		}
-	case !errors.Is(err, store.ErrNotFound):
-		return nil, fmt.Errorf("load database: %w", err)
 	}
 
 	key := fmt.Sprintf("%s/%s.zip", project.ID, dep.ID)
 	fmt.Fprintf(logw, "\n# packaging and uploading %s\n", key)
 	pr, pw := io.Pipe()
-	go func() { pw.CloseWithError(WriteZip(src, pw)) }()
+	go func() { pw.CloseWithError(WriteZip(app, pw)) }()
 	version, err := p.Artifacts.Put(ctx, key, pr)
 	pr.CloseWithError(err) // unblock the zip writer if the upload stopped early
 	if err != nil {
 		return nil, fmt.Errorf("upload artifact: %w", err)
 	}
 	return &Artifact{Key: key, Version: version, Plan: plan, Env: vals}, nil
+}
+
+// appDir is the directory inside the extracted source that a project builds
+// from (its RootDir). Every segment must be a real directory, never a
+// symlink, so a repository cannot point the build outside its source.
+func appDir(src, rootDir string) (string, error) {
+	if rootDir == "" {
+		return src, nil
+	}
+	dir := src
+	for _, seg := range strings.Split(rootDir, "/") {
+		dir = filepath.Join(dir, seg)
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return "", fmt.Errorf("the project builds from %s/, which is not a directory in this commit", rootDir)
+		}
+	}
+	return dir, nil
 }
 
 func writeManifest(src string, plan *Plan) error {

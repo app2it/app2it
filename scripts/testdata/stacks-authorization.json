@@ -1,0 +1,328 @@
+{
+  "actionConditions": {
+    "cloudformation:CreateStack": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys",
+      "cloudformation:ResourceTypes",
+      "cloudformation:RoleArn",
+      "cloudformation:StackPolicyUrl",
+      "cloudformation:TemplateUrl"
+    ],
+    "cloudformation:DeleteStack": [
+      "cloudformation:RoleArn"
+    ],
+    "cloudformation:DescribeStackEvents": [],
+    "cloudformation:DescribeStacks": [],
+    "cloudformation:GetTemplate": [],
+    "cloudformation:TagResource": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys",
+      "cloudformation:CreateAction"
+    ],
+    "cloudformation:UntagResource": [
+      "aws:TagKeys",
+      "cloudformation:CreateAction"
+    ],
+    "cloudformation:UpdateStack": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys",
+      "cloudformation:ResourceTypes",
+      "cloudformation:RoleArn",
+      "cloudformation:StackPolicyUrl",
+      "cloudformation:TemplateUrl"
+    ],
+    "cloudfront:CreateOriginAccessControl": [],
+    "cloudfront:DeleteOriginAccessControl": [],
+    "cloudfront:GetOriginAccessControl": [],
+    "cloudfront:GetOriginAccessControlConfig": [],
+    "cloudfront:ListOriginAccessControls": [],
+    "cloudfront:UpdateOriginAccessControl": [],
+    "lambda:AddPermission": [
+      "lambda:FunctionUrlAuthType",
+      "lambda:Principal"
+    ],
+    "lambda:CreateFunction": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys",
+      "lambda:CodeSigningConfigArn",
+      "lambda:Layer",
+      "lambda:SecurityGroupIds",
+      "lambda:SubnetIds",
+      "lambda:VpcIds"
+    ],
+    "lambda:CreateNetworkConnector": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys",
+      "lambda:SecurityGroupIds",
+      "lambda:SubnetIds"
+    ],
+    "lambda:DeleteFunction": [],
+    "lambda:DeleteNetworkConnector": [],
+    "lambda:GetFunction": [],
+    "lambda:GetFunctionCodeSigningConfig": [],
+    "lambda:GetFunctionConcurrency": [],
+    "lambda:GetFunctionConfiguration": [],
+    "lambda:GetNetworkConnector": [],
+    "lambda:GetPolicy": [],
+    "lambda:InvokeFunction": [
+      "lambda:EventSourceToken",
+      "lambda:InvokedViaFunctionUrl"
+    ],
+    "lambda:ListNetworkConnectorVersions": [],
+    "lambda:ListNetworkConnectors": [],
+    "lambda:ListTags": [],
+    "lambda:ListVersionsByFunction": [],
+    "lambda:PassNetworkConnector": [],
+    "lambda:RemovePermission": [
+      "lambda:FunctionUrlAuthType",
+      "lambda:Principal"
+    ],
+    "lambda:TagResource": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "lambda:UntagResource": [
+      "aws:TagKeys"
+    ],
+    "lambda:UpdateFunctionCode": [],
+    "lambda:UpdateFunctionConfiguration": [
+      "lambda:Layer",
+      "lambda:SecurityGroupIds",
+      "lambda:SubnetIds",
+      "lambda:VpcIds"
+    ],
+    "lambda:UpdateNetworkConnector": []
+  },
+  "actions": {
+    "cloudformation:CreateStack": {
+      "stack": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudformation:DeleteStack": {
+      "stack": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudformation:DescribeStackEvents": {
+      "stack": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudformation:DescribeStacks": {
+      "stack": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudformation:GetTemplate": {
+      "stack": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudformation:TagResource": {
+      "changeset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "stack": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "stackset": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudformation:UntagResource": {
+      "changeset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "stack": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "stackset": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudformation:UpdateStack": {
+      "stack": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:CreateOriginAccessControl": {},
+    "cloudfront:DeleteOriginAccessControl": {
+      "origin-access-control": []
+    },
+    "cloudfront:GetOriginAccessControl": {
+      "origin-access-control": []
+    },
+    "cloudfront:GetOriginAccessControlConfig": {
+      "origin-access-control": []
+    },
+    "cloudfront:ListOriginAccessControls": {},
+    "cloudfront:UpdateOriginAccessControl": {
+      "origin-access-control": []
+    },
+    "lambda:AddPermission": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:CreateFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:CreateNetworkConnector": {
+      "networkConnector": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:DeleteFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:DeleteNetworkConnector": {
+      "networkConnector": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:GetFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:GetFunctionCodeSigningConfig": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:GetFunctionConcurrency": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:GetFunctionConfiguration": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:GetNetworkConnector": {
+      "networkConnector": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:GetPolicy": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:InvokeFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:ListNetworkConnectorVersions": {
+      "networkConnector": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:ListNetworkConnectors": {},
+    "lambda:ListTags": {
+      "capacityProvider": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "code signing config": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "eventSourceMapping": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "microvmImage": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "networkConnector": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webFunction": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:ListVersionsByFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:PassNetworkConnector": {},
+    "lambda:RemovePermission": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:TagResource": {
+      "capacityProvider": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "code signing config": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "eventSourceMapping": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "microvmImage": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "networkConnector": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webFunction": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:UntagResource": {
+      "capacityProvider": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "code signing config": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "eventSourceMapping": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "microvmImage": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "networkConnector": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webFunction": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:UpdateFunctionCode": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:UpdateFunctionConfiguration": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "lambda:UpdateNetworkConnector": {
+      "networkConnector": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    }
+  },
+  "reviewed": "2026-10-17",
+  "scope": "Only actions granted, denied or simulated by installer-stacks-policy.py; resource types and condition keys copied from the AWS programmatic service reference.",
+  "source": "https://servicereference.us-east-1.amazonaws.com/v1/{cloudformation,lambda,cloudfront}/<service>.json"
+}

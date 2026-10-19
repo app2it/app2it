@@ -13,24 +13,35 @@ import (
 	"syscall"
 	"time"
 
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+
 	"github.com/appit-platform/appit/internal/config"
 	"github.com/appit-platform/appit/internal/container"
+	"github.com/appit-platform/appit/internal/version"
 	"github.com/appit-platform/appit/pkg/api"
+	"github.com/appit-platform/appit/pkg/auditexport"
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/builder"
+	"github.com/appit-platform/appit/pkg/buildvm"
 	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/appit-platform/appit/pkg/github"
+	"github.com/appit-platform/appit/pkg/jobs"
 	"github.com/appit-platform/appit/pkg/logger"
+	"github.com/appit-platform/appit/pkg/previews"
 	"github.com/appit-platform/appit/pkg/router"
 	"github.com/appit-platform/appit/pkg/secrets"
+	"github.com/appit-platform/appit/pkg/sso"
 	"github.com/appit-platform/appit/pkg/store"
 )
 
 func main() {
 	cfg := config.Load()
 
-	log.Printf("[appit-control-plane] Initializing in %s mode on port %d...", cfg.AppEnv, cfg.HTTPPort)
+	log.Printf("[appit-control-plane] appit %s initializing in %s mode on port %d...", version.String(), cfg.AppEnv, cfg.HTTPPort)
 
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("[appit-control-plane] Invalid configuration: %v", err)
@@ -105,7 +116,16 @@ func main() {
 		log.Fatalf("[appit-control-plane] Artifact store: %v", err)
 	}
 	var executor builder.Executor
+	var vmExecutor *buildvm.Executor
 	switch cfg.BuildExecutor {
+	case "ec2":
+		awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), awsconfig.WithRegion(cfg.AWSRegion))
+		if err != nil {
+			log.Fatalf("[appit-control-plane] EC2 builder: %v", err)
+		}
+		vmExecutor = &buildvm.Executor{API: ec2.NewFromConfig(awsCfg), Config: cfg.BuildEC2}
+		executor = vmExecutor
+		log.Printf("[appit-control-plane] Builds run on disposable EC2 instances (%s)", cfg.BuildEC2.InstanceType)
 	case "container":
 		rt := container.Detect()
 		if rt == "" {
@@ -137,13 +157,17 @@ func main() {
 	routeRunCtx, stopRouting := context.WithCancel(context.Background())
 	defer stopRouting()
 	var routeRunDone chan struct{}
+	reaper := &previews.Reaper{Store: st}
+	var links api.PreviewLinks
 	if cfg.Deployer == "lambdaweb" {
 		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
-			Bucket:              cfg.AWSArtifactBucket,
-			ExecutionRoleARN:    cfg.AWSExecutionRoleARN,
-			NetworkConnectorARN: cfg.NetworkConnectorARN,
-			TimeoutSeconds:      int32(cfg.LambdaTimeoutSeconds),
-			MaxConcurrency:      int32(cfg.LambdaMaxConcurrency),
+			Bucket:                 cfg.AWSArtifactBucket,
+			ExecutionRoleARN:       cfg.AWSExecutionRoleARN,
+			ProjectRolePrefix:      cfg.ProjectRolePrefix,
+			ProjectRoleBoundaryARN: cfg.ProjectRoleBoundaryARN,
+			NetworkConnectorARN:    cfg.NetworkConnectorARN,
+			TimeoutSeconds:         int32(cfg.LambdaTimeoutSeconds),
+			MaxConcurrency:         int32(cfg.LambdaMaxConcurrency),
 		})
 		if err != nil {
 			log.Fatalf("[appit-control-plane] Deployer: %v", err)
@@ -159,6 +183,7 @@ func main() {
 				log.Fatalf("[appit-control-plane] Routing: %v", routeErr)
 			}
 			d.Routes = routes
+			reaper.Routes, links = routes, routes
 			routeRunDone = make(chan struct{})
 			go func() { defer close(routeRunDone); routes.Run(routeRunCtx, st, 30*time.Second) }()
 		}
@@ -170,6 +195,7 @@ func main() {
 			d.Logs = subscriptions
 		}
 		pool.Releaser = d
+		reaper.Endpoints = d
 		pool.DeployTimeout = cfg.DeployTimeout
 		log.Printf("[appit-control-plane] Deploying to Lambda Web Functions in %s (bucket %s)", cfg.AWSRegion, cfg.AWSArtifactBucket)
 		if !deployer.LaunchRegion(cfg.AWSRegion) {
@@ -178,7 +204,32 @@ func main() {
 	} else {
 		log.Printf("[appit-control-plane] No deployer configured (DEPLOYER=none): successful builds end as BUILT")
 	}
-	apiOpts := []api.Option{api.WithOnQueued(pool.Notify), api.WithLogs(logs)}
+	apiOpts := []api.Option{api.WithOnQueued(pool.Notify), api.WithLogs(logs), api.WithTrees(gitServer)}
+	if links != nil {
+		apiOpts = append(apiOpts, api.WithPreviewLinks(links))
+	}
+	var hostURL func(string) string = func(label string) string { return label }
+	if links != nil {
+		hostURL = links.HostURL
+	}
+	if cfg.GitHubAppID != 0 {
+		app, err := github.NewApp(cfg.GitHubAppID, []byte(cfg.GitHubAppPrivateKey), cfg.GitHubAPIURL)
+		if err != nil {
+			log.Fatalf("[appit-control-plane] GitHub App: %v", err)
+		}
+		apiOpts = append(apiOpts, api.WithGitHub(api.GitHubSettings{App: app, Mirror: gitServer,
+			WebhookSecret: []byte(cfg.GitHubWebhookSecret), WebURL: cfg.GitHubWebURL}))
+		pool.Events = (&github.Notifier{App: app, Store: st, HostURL: hostURL}).Deployment
+		log.Printf("[appit-control-plane] GitHub App %d enabled (%s)", cfg.GitHubAppID, cfg.GitHubWebURL)
+	}
+	jobKeys := &jobs.Keys{Store: st}
+	pool.JobKeys = jobKeys
+	scheduler := &jobs.Scheduler{Store: st, Keys: jobKeys}
+	apiOpts = append(apiOpts, api.WithJobs(scheduler))
+	jobsDone := make(chan struct{})
+	go func() { defer close(jobsDone); scheduler.Run(routeRunCtx) }()
+	previewsDone := make(chan struct{})
+	go func() { defer close(previewsDone); reaper.Run(routeRunCtx) }()
 	if cfg.Deployer == "lambdaweb" {
 		history, err := logger.NewHistory(context.Background(), cfg.AWSRegion, cfg.LogOwnerAccount)
 		if err != nil {
@@ -201,8 +252,26 @@ func main() {
 	} else {
 		log.Printf("[appit-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)")
 	}
+	auditCtx, stopAudit := context.WithCancel(context.Background())
+	defer stopAudit()
+	if cfg.AuditLogGroup != "" {
+		awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), awsconfig.WithRegion(cfg.AWSRegion))
+		if err != nil {
+			log.Fatalf("[appit-control-plane] audit export: load AWS config: %v", err)
+		}
+		exporter := &auditexport.Exporter{Store: st, Sink: &auditexport.CloudWatch{
+			API: cloudwatchlogs.NewFromConfig(awsCfg), Group: cfg.AuditLogGroup}}
+		go exporter.Run(auditCtx)
+		log.Printf("[appit-control-plane] Exporting the audit log to CloudWatch Logs group %s", cfg.AuditLogGroup)
+	}
 	poolCtx, stopPool := context.WithCancel(context.Background())
 	poolDone := make(chan struct{})
+	vmReaperDone := make(chan struct{})
+	if vmExecutor != nil {
+		go func() { defer close(vmReaperDone); vmExecutor.RunReaper(poolCtx) }()
+	} else {
+		close(vmReaperDone)
+	}
 	go func() {
 		pool.Run(poolCtx)
 		close(poolDone)
@@ -219,6 +288,15 @@ func main() {
 	mux.Handle("POST /internal/logs", api.NewLogIngestionHandler(st, logs, cfg.LogIngestToken, cfg.LogOwnerAccount, cfg.AWSRegion))
 	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken, apiOpts...))
 	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, apiOpts...))
+	mux.Handle("POST /webhooks/github", api.NewGitHubWebhookHandler(st, apiOpts...))
+	var provider api.SSOProvider // nil: single sign-on is off
+	if cfg.OIDCIssuerURL != "" {
+		provider = sso.NewLazy(sso.Config{IssuerURL: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID,
+			ClientSecret: cfg.OIDCClientSecret, RedirectURL: strings.TrimSuffix(cfg.PublicURL, "/") + "/auth/callback"})
+		log.Printf("[appit-control-plane] Single sign-on through %s", cfg.OIDCIssuerURL)
+	}
+	mux.Handle("/scim/v2/", api.NewSCIMHandler(st, cfg.PublicURL))
+	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: cfg.PublicURL, CLITokenTTL: cfg.SSOCLITokenTTL}))
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.HTTPPort),
@@ -246,6 +324,16 @@ func main() {
 			log.Printf("[router] shutdown timed out")
 		}
 	}
+	select {
+	case <-jobsDone:
+	case <-time.After(5 * time.Second):
+		log.Printf("[jobs] shutdown timed out")
+	}
+	select {
+	case <-previewsDone:
+	case <-time.After(5 * time.Second):
+		log.Printf("[previews] shutdown timed out")
+	}
 
 	log.Println("[appit-control-plane] Shutting down gracefully...")
 	logs.Close()
@@ -258,9 +346,10 @@ func main() {
 	stopPool()
 	select {
 	case <-poolDone:
-	case <-time.After(15 * time.Second):
+	case <-time.After(70 * time.Second):
 		log.Printf("[appit-control-plane] Builder did not stop in time")
 	}
+	<-vmReaperDone
 }
 
 // initMetadata gives the metadata database in DATABASE_URL to its own

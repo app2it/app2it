@@ -1,18 +1,20 @@
 #!/bin/bash
 # Install a release on the running control-plane host through SSM: the same
 # verified download-and-install steps as the first-boot script. Usage:
-#   scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
+#   APPIT_ENV=dev scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
+# APPIT_ENV defaults to dev.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ $# != 2 || ! $1 =~ ^[a-f0-9]{64}$ || ! $2 =~ ^[a-f0-9]{64}$ ]]; then
   echo 'Usage: scripts/upgrade-control-plane.sh <release sha256> <installer sha256>' >&2
   exit 1
 fi
-out() { terraform -chdir=infra/aws output -raw "$1"; }
-bucket=$(out artifact_bucket)
-region=$(out region)
-instance=$(out control_plane_instance_id)
-secret=$(out control_plane_config_secret_arn)
+. scripts/tf-env.sh
+require_account
+bucket=$(tf_out artifact_bucket)
+region=$(tf_out region)
+instance=$(tf_out control_plane_instance_id)
+secret=$(tf_out control_plane_config_secret_arn)
 script=$(cat <<SCRIPT
 set -euo pipefail
 installer=\$(mktemp)

@@ -35,8 +35,10 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "repo_backups" {
   bucket = aws_s3_bucket.repo_backups[0].id
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = local.data_kms_key_arn
     }
+    bucket_key_enabled = true
   }
 }
 resource "aws_s3_bucket_ownership_controls" "repo_backups" {
@@ -95,6 +97,13 @@ resource "aws_iam_role_policy" "control_plane_repo_backups" {
         Action    = "s3:ListBucket"
         Resource  = aws_s3_bucket.repo_backups[0].arn
         Condition = { StringLike = { "s3:prefix" = ["repos/*"] } }
+      },
+      {
+        # SSE-KMS through S3 only (D40).
+        Effect    = "Allow"
+        Action    = ["kms:GenerateDataKey", "kms:Decrypt"]
+        Resource  = local.data_kms_key_arn
+        Condition = { StringEquals = { "kms:ViaService" = "s3.${var.region}.amazonaws.com" } }
       },
     ]
   })

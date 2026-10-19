@@ -2,6 +2,8 @@
 
 appit runs one Node 24 process per project, on arm64. The process is a normal HTTP server. The platform imports your entry file. It does not run a shell command such as `npm start`.
 
+Two other kinds of project run on the same Node process, with an entry file appit adds: [static sites](#static-sites) and [binaries](#binaries) built for linux/arm64 (Go, Rust).
+
 ## A server that deploys
 
 ```js
@@ -77,7 +79,14 @@ entry = "dist/server.js"       # file the platform imports
 
 [database]
 enabled = true                 # create the project database on the first build
+
+[static]                       # static sites only
+dir = "dist"                   # directory to serve (default: the root)
+spa = true                     # unknown HTML paths get index.html
 ```
+
+`[run] type` is `"node"` (the default), `"static"` or `"binary"`; `[run] binary`
+names the executable of a binary project.
 
 `[build] command` runs with `sh -c` inside the build container. `[database]` is described in [Databases](databases.md).
 
@@ -102,3 +111,46 @@ WebSocket upgrades are not available. A long-lived response can stream, includin
 The function can serve HTML, CSS, and scripts that you ship in the repository or generate during the build. The `lantern` example is a single HTML file. The `kite-loft` example writes its page during `npm run build`.
 
 Put large media somewhere the browser can fetch it, and store that URL in your app. The function is the server, not a file host for video. The `screening-room` example does this.
+
+## Static sites
+
+A repository with an `index.html` at its root and no `package.json` is served
+as a static site, with no build. With a build (for example Vite), add
+`package.json` as usual and tell appit what to serve:
+
+```toml
+[static]
+dir = "dist"
+spa = true      # for client-side routing; leave out for multi-page sites
+```
+
+appit serves `GET` and `HEAD` with content types for common files, answers a
+directory with its `index.html`, and serves `404.html` (status 404) for missing
+files when there is one. HTML is sent with `cache-control: no-cache`, other
+files with five minutes of caching. Files outside the directory, including
+through symlinks, are never served.
+
+## Binaries
+
+Web Functions run Node 24 only, so appit starts your binary from a small Node
+launcher:
+
+```toml
+[run]
+binary = "bin/server"         # linux/arm64, listening on 0.0.0.0:$PORT (3000)
+
+[build]
+command = "./build.sh"        # optional: whatever produces bin/server
+```
+
+- The binary must be built for **linux/arm64** (`GOOS=linux GOARCH=arm64
+  CGO_ENABLED=0 go build -o bin/server`) and listen on `0.0.0.0:$PORT`
+  within about 8 seconds of starting.
+- The build image has Node only. Either commit the binary on a deploy branch
+  (built in CI), or have `[build] command` fetch a toolchain where your
+  installation's build network allows it; with the filtering build proxy that
+  usually means building in CI instead.
+- `DATABASE_URL` and your environment variables reach the binary unchanged. Its
+  standard output and errors appear in `appit logs -f`.
+- If the binary exits, the environment stops and the next request starts a new
+  one.

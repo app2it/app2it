@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "account_id": "123456789012",
+  "region": "us-east-1",
+  "name_prefix": "appit",
+  "environment": "prod",
+  "profiles": {
+    "controller": {
+      "ami_id": "ami-0123456789abcdef0",
+      "instance_type": "m7g.large",
+      "subnet_id": "subnet-0123456789abcdef0",
+      "security_group_ids": ["sg-0123456789abcdef0"],
+      "disk_gib": 100
+    },
+    "proxy": {
+      "ami_id": "ami-0123456789abcdef1",
+      "instance_type": "t4g.small",
+      "subnet_id": "subnet-0123456789abcdef1",
+      "security_group_ids": ["sg-0123456789abcdef1"],
+      "disk_gib": 8
+    }
+  }
+}

@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/appit-platform/appit/internal/ids"
@@ -55,7 +56,7 @@ func envViews(vars []*models.EnvVar) []models.EnvVarView {
 // listEnv returns the project's variables sorted by key, with secret values
 // withheld.
 func (h *handler) listEnv(w http.ResponseWriter, r *http.Request) {
-	p := h.project(w, r)
+	p := h.projectAs(w, r, models.RoleViewer)
 	if p == nil {
 		return
 	}
@@ -71,7 +72,7 @@ func (h *handler) listEnv(w http.ResponseWriter, r *http.Request) {
 // setEnv creates or replaces one or more variables. The whole request is
 // validated before anything is written. Changes apply on the next deploy.
 func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
-	p := h.project(w, r)
+	p := h.projectAs(w, r, models.RoleDeveloper)
 	if p == nil {
 		return
 	}
@@ -134,6 +135,18 @@ func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Keys only: values, secret or not, never reach the audit log.
+	var keys, secretKeys []string
+	for _, in := range req {
+		keys = append(keys, in.Key)
+		if in.Secret {
+			secretKeys = append(secretKeys, in.Key)
+		}
+	}
+	sort.Strings(keys)
+	sort.Strings(secretKeys)
+	h.record(r, models.AuditEnvSet, "project", p.ID,
+		map[string]string{"slug": p.Slug, "keys": strings.Join(keys, ","), "secret_keys": strings.Join(secretKeys, ",")})
 	vars, err := h.store.GetEnvVarsByProject(r.Context(), p.ID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
@@ -144,7 +157,7 @@ func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
 
 // deleteEnv removes one variable. Changes apply on the next deploy.
 func (h *handler) deleteEnv(w http.ResponseWriter, r *http.Request) {
-	p := h.project(w, r)
+	p := h.projectAs(w, r, models.RoleDeveloper)
 	if p == nil {
 		return
 	}
@@ -167,5 +180,6 @@ func (h *handler) deleteEnv(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to delete variable"})
 		return
 	}
+	h.record(r, models.AuditEnvUnset, "project", p.ID, map[string]string{"slug": p.Slug, "key": key})
 	w.WriteHeader(http.StatusNoContent)
 }

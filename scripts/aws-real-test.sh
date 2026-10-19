@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Runs the opt-in real-AWS Lambda Web Functions test using the resources from
-# infra/aws (terraform apply first). It deploys a tiny app, measures the cold
-# start, and deletes the function. Uses your current AWS credentials, which
-# need the control-plane policy that infra/aws creates.
+# infra/aws for APPIT_ENV (default dev; run scripts/tf.sh <env> apply first).
+# It deploys a tiny app, measures the cold start, and deletes the function.
+# Uses your current AWS credentials, which need the control-plane policy that
+# infra/aws creates.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-tf="$root/infra/aws"
 
 # tf_output prints one string output. `terraform output -raw` exits 0 with a
 # warning when there is no state, so read the JSON form, which fails properly.
 tf_output() {
   local json
-  if ! json="$(terraform -chdir="$tf" output -json "$1" 2>/dev/null)"; then
-    echo "Terraform output '$1' not found in infra/aws. Run 'terraform init && terraform apply' there first." >&2
+  if ! json="$("$root/scripts/tf.sh" "${APPIT_ENV:-dev}" output -json "$1" 2>/dev/null)"; then
+    echo "Terraform output '$1' not found for ${APPIT_ENV:-dev}. Run 'scripts/tf.sh ${APPIT_ENV:-dev} apply' first." >&2
     exit 1
   fi
   json="${json#\"}"

@@ -1,0 +1,293 @@
+# All providers are mocked and every run is plan-only. These tests never
+# create AWS resources or touch the installed platform's state.
+mock_provider "aws" {
+  override_during = plan
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
+  }
+  mock_resource "aws_acm_certificate" {
+    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000", domain_validation_options = [{ domain_name = "api.appit.dev", resource_record_name = "_mock.appit.dev", resource_record_type = "CNAME", resource_record_value = "_mock.aws" }] }
+  }
+  mock_data "aws_partition" {
+    defaults = { partition = "aws", dns_suffix = "amazonaws.com", reverse_dns_prefix = "com.amazonaws" }
+  }
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012", arn = "arn:aws:iam::123456789012:root", user_id = "test" }
+  }
+  mock_data "aws_availability_zones" {
+    defaults = { names = ["us-east-1a", "us-east-1b", "us-east-1c"] }
+  }
+  mock_data "aws_ssm_parameter" {
+    defaults = { value = "ami-0123456789abcdef0" }
+  }
+  mock_resource "aws_rds_cluster" {
+    defaults = { master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:mock", kms_key_id = "mock", secret_status = "active" }] }
+  }
+  mock_resource "aws_cloudformation_stack" {
+    defaults = { outputs = { VersionArn = "arn:aws:lambda:us-east-1:123456789012:network-connector:mock:1" } }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::123456789012:role/mock" }
+  }
+  mock_resource "aws_iam_policy" {
+    defaults = { arn = "arn:aws:iam::123456789012:policy/mock" }
+  }
+  mock_resource "aws_lb" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/mock/0000000000000000" }
+  }
+  mock_resource "aws_lb_target_group" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/mock/0000000000000000" }
+  }
+  mock_resource "aws_lb_listener" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/mock/0000000000000000/0000000000000000" }
+  }
+  mock_resource "aws_wafv2_web_acl" {
+    defaults = { arn = "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/mock/00000000-0000-0000-0000-000000000000" }
+  }
+  mock_resource "aws_kms_key" {
+    defaults = { arn = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000" }
+  }
+  mock_resource "aws_instance" {
+    defaults = { private_ip = "10.42.80.5", iam_instance_profile = "" }
+  }
+}
+mock_provider "aws" {
+  alias           = "edge"
+  override_during = plan
+  mock_resource "aws_acm_certificate" {
+    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000", domain_validation_options = [{ domain_name = "appit.dev", resource_record_name = "_mock.appit.dev", resource_record_type = "CNAME", resource_record_value = "_mock.aws" }] }
+  }
+}
+variables {
+  account_id                     = "123456789012"
+  enable_databases               = true
+  enable_control_plane_host      = true
+  control_plane_release_digest   = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  control_plane_installer_digest = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  app_hosted_zone_id             = "ZMOCK"
+  enable_ec2_builds              = true
+  build_ami_id                   = "ami-0123456789abcdef0"
+  enable_managed_build_proxy     = true
+  build_proxy_ami_id             = "ami-0123456789abcdef1"
+}
+run "managed_proxy_is_isolated" {
+  command = plan
+  override_resource {
+    target          = aws_security_group.builds[0]
+    override_during = plan
+    values          = { id = "sg-builds-mock" }
+  }
+  assert {
+    condition     = aws_instance.build_proxy[0].associate_public_ip_address == false && (aws_instance.build_proxy[0].iam_instance_profile == null || aws_instance.build_proxy[0].iam_instance_profile == "")
+    error_message = "Proxy must have neither public IP nor instance role."
+  }
+  assert {
+    condition     = aws_instance.build_proxy[0].root_block_device[0].encrypted && aws_instance.build_proxy[0].root_block_device[0].delete_on_termination
+    error_message = "Proxy root disk must be encrypted and deleted with the instance."
+  }
+  assert {
+    condition     = length(aws_route_table.builds[0].route) == 0 && aws_vpc_security_group_egress_rule.build_proxy[0].cidr_ipv4 == "10.42.80.5/32"
+    error_message = "Builds must have no Internet route and only the proxy IPv4 egress rule."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.proxy_builds[0].referenced_security_group_id == aws_security_group.builds[0].id && aws_vpc_security_group_egress_rule.proxy_https[0].from_port == 443 && aws_vpc_security_group_egress_rule.proxy_https[0].to_port == 443
+    error_message = "Only build guests may access the proxy, whose egress is HTTPS only."
+  }
+  assert {
+    condition     = local.build_proxy_address == "10.42.80.5" && aws_instance.build_proxy[0].tags["appit:purpose"] == "build-proxy"
+    error_message = "Host config must select the managed proxy, which must not be tagged as a reapable build."
+  }
+}
+run "wildcard_policy_is_rejected" {
+  command = plan
+  variables { build_proxy_allowed_hosts = ["*.npmjs.org"] }
+  expect_failures = [var.build_proxy_allowed_hosts]
+}
+run "external_proxy_remains_supported" {
+  command = plan
+  variables {
+    enable_managed_build_proxy = false
+    build_proxy_ipv4           = "10.42.1.10"
+  }
+  assert {
+    condition     = length(aws_instance.build_proxy) == 0 && local.build_proxy_address == "10.42.1.10"
+    error_message = "An external proxy must not provision a managed host."
+  }
+}
+
+run "customer_boundaries_and_scoped_runtime_management" {
+  command = plan
+  variables {
+    platform_permissions_boundary_arn = "arn:aws:iam::123456789012:policy/CustomerPlatformBoundary"
+    enable_project_execution_roles    = true
+    project_execution_boundary_arn    = "arn:aws:iam::123456789012:policy/CustomerRuntimeBoundary"
+  }
+  assert {
+    condition = alltrue([
+      aws_iam_role.control_plane_host[0].permissions_boundary == var.platform_permissions_boundary_arn,
+      aws_iam_role.execution.permissions_boundary == var.platform_permissions_boundary_arn,
+      aws_iam_role.connector[0].permissions_boundary == var.platform_permissions_boundary_arn,
+      aws_iam_role.database_test[0].permissions_boundary == var.platform_permissions_boundary_arn
+    ])
+    error_message = "Terraform-created platform roles must carry the customer's ceiling."
+  }
+  assert {
+    condition     = length(aws_iam_policy.project_execution_boundary) == 0 && local.project_boundary_arn == var.project_execution_boundary_arn
+    error_message = "Appit must reuse the customer's runtime boundary instead of creating a replacement."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(aws_iam_role_policy.project_execution_manager[0].policy).Statement : s
+      if s.Sid == "SetProjectLogPolicy"
+    ]).Condition.StringEquals["iam:PermissionsBoundary"] == var.project_execution_boundary_arn
+    error_message = "Inline policies must not be writable on an unbounded role, even if it has matching tags."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(aws_iam_role_policy.project_execution_manager[0].policy).Statement : s
+      if s.Sid == "CreateBoundedProjectRoles"
+    ]).Condition.StringEquals["iam:PermissionsBoundary"] == var.project_execution_boundary_arn
+    error_message = "Runtime role creation must require the exact customer boundary."
+  }
+  assert {
+    condition = one([
+      for s in jsondecode(aws_iam_role_policy.project_execution_manager[0].policy).Statement : s
+      if s.Sid == "PassProjectRolesToLambda"
+    ]).Condition.StringEquals["iam:PassedToService"] == "lambda.amazonaws.com"
+    error_message = "Runtime roles must not be passable to arbitrary AWS services."
+  }
+}
+
+run "network_resources_have_installation_ownership" {
+  command = plan
+  assert {
+    condition = alltrue([
+      for resource in concat(
+        aws_vpc.database, aws_subnet.private, aws_subnet.public,
+        aws_subnet.builds, aws_subnet.build_proxy, aws_subnet.hosting_public,
+        aws_security_group.apps, aws_security_group.control_plane,
+        aws_security_group.database, aws_security_group.secrets_endpoint,
+        aws_security_group.builds, aws_security_group.build_proxy,
+        aws_route_table.public, aws_route_table.private, aws_route_table.builds,
+        aws_internet_gateway.database, aws_eip.nat, aws_nat_gateway.database,
+        aws_vpc_endpoint.secrets, aws_vpc_security_group_ingress_rule.build_ssh,
+        aws_vpc_security_group_egress_rule.build_proxy
+      ) : resource.tags["appit:installation"] == local.name
+    ])
+    error_message = "Network resources must carry the stable installation ownership tag used by installer IAM."
+  }
+}
+
+run "database_resources_match_installer_scope" {
+  command = plan
+  assert {
+    condition = alltrue([
+      for resource in concat(
+        aws_db_subnet_group.database, aws_rds_cluster_parameter_group.database,
+        aws_rds_cluster.database, aws_rds_cluster_instance.database
+      ) : resource.tags["appit:installation"] == local.name
+    ])
+    error_message = "Aurora resources must carry the installation ownership tag used by installer IAM."
+  }
+  assert {
+    condition = (
+      aws_rds_cluster.database[0].cluster_identifier == "${local.name}-aurora" &&
+      aws_rds_cluster_instance.database[0].identifier == "${local.name}-aurora-writer" &&
+      aws_rds_cluster.database[0].manage_master_user_password &&
+      aws_rds_cluster.database[0].storage_encrypted &&
+      !aws_rds_cluster_instance.database[0].publicly_accessible
+    )
+    error_message = "Aurora names and settings must match scripts/installer-database-policy.py."
+  }
+}
+
+run "keys_and_secrets_have_installation_ownership" {
+  command = plan
+  assert {
+    condition = alltrue([
+      for resource in concat([aws_kms_key.secrets], aws_kms_key.data, aws_secretsmanager_secret.control_plane_config) :
+      resource.tags["appit:installation"] == local.name
+    ])
+    error_message = "Installation keys and named secrets must carry the ownership tag used by installer IAM."
+  }
+  assert {
+    condition     = !aws_kms_key.secrets.multi_region && aws_kms_key.secrets.enable_key_rotation && aws_kms_key.data[0].enable_key_rotation
+    error_message = "Installation keys must match the key shape in scripts/installer-secrets-policy.py."
+  }
+}
+
+run "stacks_have_installation_ownership" {
+  command = plan
+  variables {
+    enable_routing = true
+  }
+  assert {
+    condition = alltrue([
+      for stack in concat(aws_cloudformation_stack.connector, aws_cloudformation_stack.oac) :
+      stack.tags["appit:installation"] == local.name && stack.iam_role_arn == null
+    ])
+    error_message = "CloudFormation stacks must carry the ownership tag and use no service role (installer-stacks-policy.py)."
+  }
+  assert {
+    condition     = length(aws_cloudformation_stack.oac) == 1 && length(aws_cloudformation_stack.connector) == 1
+    error_message = "Both stacks must be planned for this check."
+  }
+}
+
+run "edge_resources_have_installation_ownership" {
+  command = plan
+  variables {
+    enable_routing = true
+  }
+  assert {
+    condition = alltrue([
+      for resource in concat(
+        aws_acm_certificate.apps, aws_acm_certificate.hosting, aws_cloudfront_key_value_store.routes,
+        aws_cloudfront_function.route, aws_cloudfront_distribution.apps
+      ) : resource.tags["appit:installation"] == local.name
+    ])
+    error_message = "Certificates and CloudFront resources must carry the ownership tag used by installer IAM."
+  }
+  assert {
+    condition     = aws_acm_certificate.apps[0].domain_name == "*.${var.app_domain}" && aws_acm_certificate.hosting[0].domain_name == "api.${var.app_domain}"
+    error_message = "Certificate names must match scripts/installer-edge-policy.py."
+  }
+}
+
+run "ingress_resources_have_installation_ownership" {
+  command = plan
+  assert {
+    condition = alltrue([
+      for resource in concat(
+        aws_lb.hosting, values(aws_lb_target_group.hosting), aws_lb_listener.hosting_http, aws_lb_listener.hosting_https,
+        aws_lb_listener_rule.hosting_api, aws_lb_listener_rule.hosting_git, aws_lb_listener_rule.hosting_ingest,
+        aws_wafv2_web_acl.hosting, aws_cloudwatch_log_group.audit
+      ) : resource.tags["appit:installation"] == local.name
+    ])
+    error_message = "Load balancer, WAF and audit log resources must carry the ownership tag used by installer IAM."
+  }
+  assert {
+    condition     = aws_lb_listener.hosting_https[0].ssl_policy == "ELBSecurityPolicy-TLS13-1-2-2021-06" && aws_lb_listener.hosting_http[0].protocol == "HTTP"
+    error_message = "Listener settings must match scripts/installer-ingress-policy.py."
+  }
+}
+
+run "platform_compute_has_pinned_image_and_owned_disks" {
+  command = plan
+  variables { control_plane_ami_id = "ami-0123456789abcdef2" }
+  assert {
+    condition     = aws_instance.control_plane[0].ami == var.control_plane_ami_id && length(data.aws_ssm_parameter.control_plane_ami) == 0
+    error_message = "A reviewed controller AMI pin must bypass the moving public SSM parameter."
+  }
+  assert {
+    condition = alltrue([
+      aws_instance.control_plane[0].tags["appit:installation"] == local.name,
+      aws_instance.control_plane[0].tags["appit:purpose"] == "control-plane",
+      aws_instance.control_plane[0].volume_tags["appit:installation"] == local.name,
+      aws_instance.control_plane[0].volume_tags["appit:purpose"] == "control-plane",
+      aws_instance.build_proxy[0].tags["appit:installation"] == local.name,
+      aws_instance.build_proxy[0].volume_tags["appit:purpose"] == "build-proxy"
+    ])
+    error_message = "Platform instances and root disks must have explicit stable ownership/purpose tags."
+  }
+}

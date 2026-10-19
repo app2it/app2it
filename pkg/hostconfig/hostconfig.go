@@ -15,9 +15,11 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/appit-platform/appit/pkg/auth"
+	"github.com/appit-platform/appit/pkg/buildvm"
 )
 
 // Daemon environment maps, keyed by daemon name as the installer expects.
@@ -44,6 +46,21 @@ type Options struct {
 	// Rotate discards the existing generated credentials (internal token,
 	// metadata password, bootstrap admin token) and generates new ones.
 	Rotate bool
+	// Single sign-on (DECISIONS.md D33). Empty values keep the current
+	// settings; DisableSSO removes them.
+	OIDCIssuerURL    string
+	OIDCClientID     string
+	OIDCClientSecret string
+	DisableSSO       bool
+	// GitHub App (D59). Empty values keep the current settings;
+	// DisableGitHub removes them. The private key is stored base64-encoded
+	// (systemd environment files cannot hold PEM line breaks).
+	GitHubAppID         string
+	GitHubAppPrivateKey []byte
+	GitHubWebhookSecret string
+	GitHubAPIURL        string
+	GitHubWebURL        string
+	DisableGitHub       bool
 }
 
 // terraformKeys are the control_plane_env output entries the host accepts;
@@ -54,7 +71,11 @@ var terraformKeys = map[string]bool{
 	"AURORA_MASTER_SECRET_ARN": true, "TENANT_DB_SSLMODE": true, "LAMBDA_NETWORK_CONNECTOR_ARN": true,
 	"CLOUDFRONT_DISTRIBUTION_ARN": true, "CLOUDFRONT_KEY_VALUE_STORE_ARN": true,
 	"CLOUDFRONT_WILDCARD_DOMAIN": true, "LOG_FORWARDER_ARN": true, "LOG_OWNER_ACCOUNT": true,
-	"GIT_BACKUP_BUCKET": true,
+	"GIT_BACKUP_BUCKET": true, "AUDIT_LOG_GROUP": true,
+	"BUILD_EXECUTOR": true, "BUILD_EC2_INSTALLATION": true, "BUILD_EC2_AMI": true,
+	"BUILD_EC2_INSTANCE_TYPE": true, "BUILD_EC2_SUBNET_ID": true,
+	"BUILD_EC2_SECURITY_GROUP_ID": true, "BUILD_EC2_DISK_GIB": true, "BUILD_EC2_PROXY_URL": true,
+	"PROJECT_EXECUTION_ROLE_PREFIX": true, "PROJECT_EXECUTION_BOUNDARY_ARN": true,
 }
 
 // ParseEnv reads KEY=VALUE lines (terraform output -raw control_plane_env).
@@ -90,7 +111,10 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	if err != nil || public.Scheme != "https" || public.Host == "" || (public.Path != "" && public.Path != "/") {
 		return nil, errors.New("public URL must be an https origin such as https://api.example.com")
 	}
-	if !emailPattern.MatchString(opts.AdminEmail) {
+	// Once the first admin has taken over (Retire), the configuration never
+	// gets a bootstrap admin again, so no email is needed.
+	retired := existing != nil && !HasBootstrapAdmin(existing)
+	if !retired && !emailPattern.MatchString(opts.AdminEmail) {
 		return nil, errors.New("a bootstrap admin email is required")
 	}
 	if opts.LogIngestToken != "" && len(opts.LogIngestToken) < 32 {
@@ -106,7 +130,7 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	}
 	internal := keep(old["APPIT_INTERNAL_TOKEN"], 32, randomSecret)
 	adminToken := old["APPIT_BOOTSTRAP_ADMIN_TOKEN"]
-	if auth.ValidateToken(adminToken) != nil {
+	if !retired && auth.ValidateToken(adminToken) != nil {
 		adminToken = auth.NewToken()
 	}
 	password := ""
@@ -148,6 +172,32 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	} {
 		cp[k] = v
 	}
+	if retired {
+		delete(cp, "APPIT_BOOTSTRAP_ADMIN_EMAIL")
+		delete(cp, "APPIT_BOOTSTRAP_ADMIN_TOKEN")
+	}
+	if tf["BUILD_EXECUTOR"] != "" && tf["BUILD_EXECUTOR"] != "container" && tf["BUILD_EXECUTOR"] != "ec2" {
+		return nil, errors.New("hosted builds must use container or ec2")
+	}
+	if tf["BUILD_EXECUTOR"] == "ec2" {
+		// Validate the same configuration as the daemon before writing the secret.
+		var disk int
+		if _, err := fmt.Sscan(tf["BUILD_EC2_DISK_GIB"], &disk); err != nil {
+			return nil, errors.New("invalid EC2 build disk")
+		}
+		vm := buildvm.Config{Installation: tf["BUILD_EC2_INSTALLATION"], AMI: tf["BUILD_EC2_AMI"], InstanceType: tf["BUILD_EC2_INSTANCE_TYPE"], SubnetID: tf["BUILD_EC2_SUBNET_ID"], SecurityGroupID: tf["BUILD_EC2_SECURITY_GROUP_ID"], DiskGiB: int32(disk), WorkspaceLimit: buildvm.DefaultWorkspaceLimit, ProxyURL: tf["BUILD_EC2_PROXY_URL"]}
+		if err := vm.Validate(); err != nil {
+			return nil, err
+		}
+		cp["BUILD_EXECUTOR"] = "ec2"
+	}
+	cp["APPIT_PUBLIC_URL"] = origin
+	if err := setGitHub(cp, existing[ControlPlane], opts); err != nil {
+		return nil, err
+	}
+	if err := setSSO(cp, existing[ControlPlane], opts); err != nil {
+		return nil, err
+	}
 	if opts.LogIngestToken != "" {
 		cp["LOG_INGEST_TOKEN"] = opts.LogIngestToken
 	} else {
@@ -165,6 +215,91 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 			"GIT_BACKUP_BUCKET":    tf["GIT_BACKUP_BUCKET"],
 		},
 	}, nil
+}
+
+// setSSO writes the single sign-on settings into cp: the options, falling
+// back to the previous configuration old, unless disabled.
+func setSSO(cp, old map[string]string, opts Options) error {
+	if opts.DisableSSO {
+		return nil
+	}
+	pick := func(key, v string) string {
+		if v != "" {
+			return v
+		}
+		return old[key]
+	}
+	issuer := pick("OIDC_ISSUER_URL", opts.OIDCIssuerURL)
+	id := pick("OIDC_CLIENT_ID", opts.OIDCClientID)
+	secret := pick("OIDC_CLIENT_SECRET", opts.OIDCClientSecret)
+	if issuer == "" && id == "" && secret == "" {
+		return nil
+	}
+	u, err := url.Parse(issuer)
+	if err != nil || u.Scheme != "https" || u.Host == "" || id == "" || secret == "" {
+		return errors.New("single sign-on needs an https issuer URL, a client ID and a client secret")
+	}
+	cp["OIDC_ISSUER_URL"], cp["OIDC_CLIENT_ID"], cp["OIDC_CLIENT_SECRET"] = issuer, id, secret
+	return nil
+}
+
+// setGitHub writes the GitHub App settings into cp: the options, falling back
+// to the previous configuration old, unless disabled.
+func setGitHub(cp, old map[string]string, opts Options) error {
+	if opts.DisableGitHub {
+		return nil
+	}
+	pick := func(key, v string) string {
+		if v != "" {
+			return v
+		}
+		return old[key]
+	}
+	key := old["GITHUB_APP_PRIVATE_KEY"]
+	if len(opts.GitHubAppPrivateKey) > 0 {
+		key = base64.StdEncoding.EncodeToString(opts.GitHubAppPrivateKey)
+	}
+	id, secret := pick("GITHUB_APP_ID", opts.GitHubAppID), pick("GITHUB_WEBHOOK_SECRET", opts.GitHubWebhookSecret)
+	if id == "" && key == "" && secret == "" {
+		return nil
+	}
+	if n, err := strconv.ParseInt(id, 10, 64); err != nil || n <= 0 || key == "" || len(secret) < 20 {
+		return errors.New("the GitHub App needs an App ID, its private key file and a webhook secret of at least 20 characters")
+	}
+	cp["GITHUB_APP_ID"], cp["GITHUB_APP_PRIVATE_KEY"], cp["GITHUB_WEBHOOK_SECRET"] = id, key, secret
+	for env, v := range map[string]string{"GITHUB_API_URL": pick("GITHUB_API_URL", opts.GitHubAPIURL), "GITHUB_WEB_URL": pick("GITHUB_WEB_URL", opts.GitHubWebURL)} {
+		if v == "" {
+			continue
+		}
+		if u, err := url.Parse(v); err != nil || u.Scheme != "https" || u.Host == "" {
+			return fmt.Errorf("%s must be an https URL", env)
+		}
+		cp[env] = v
+	}
+	return nil
+}
+
+// HasBootstrapAdmin reports whether c still carries the bootstrap admin
+// token, which the control plane uses to create the first admin.
+func HasBootstrapAdmin(c Config) bool {
+	return c[ControlPlane]["APPIT_BOOTSTRAP_ADMIN_TOKEN"] != ""
+}
+
+// Retire returns a copy of c without the bootstrap admin email and token.
+// Run it after the first admin has a token of their own and the bootstrap
+// token is revoked; later Builds keep it retired.
+func Retire(c Config) Config {
+	out := Config{}
+	for daemon, env := range c {
+		copied := map[string]string{}
+		for k, v := range env {
+			copied[k] = v
+		}
+		out[daemon] = copied
+	}
+	delete(out[ControlPlane], "APPIT_BOOTSTRAP_ADMIN_EMAIL")
+	delete(out[ControlPlane], "APPIT_BOOTSTRAP_ADMIN_TOKEN")
+	return out
 }
 
 func keep(value string, minLen int, generate func() string) string {

@@ -153,3 +153,52 @@ func TestBootstrap(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthenticateRejectsExpiredTokens(t *testing.T) {
+	st := store.NewMemStore()
+	u, _, err := CreateUser(ctx, st, "ada@example.com", "Ada", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, _, err := IssueExpiringToken(ctx, st, u.ID, "sso:laptop", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, tok, err := Authenticate(ctx, st, live); err != nil || tok.ExpiresAt == nil {
+		t.Fatalf("live expiring token: %+v, %v", tok, err)
+	}
+	plaintext, rec := NewTokenRecord(u.ID, "old")
+	past := time.Now().Add(-time.Minute)
+	rec.ExpiresAt = &past
+	if err := st.CreateAPIToken(ctx, rec); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Authenticate(ctx, st, plaintext); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("expired token: err = %v, want ErrInvalidToken", err)
+	}
+}
+
+// A disabled user's tokens stop working at once and work again on enable.
+func TestAuthenticateRejectsDisabledUser(t *testing.T) {
+	st := store.NewMemStore()
+	u, token, err := CreateUser(ctx, st, "ada@example.com", "Ada", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := func(action string) *models.AuditEvent {
+		return &models.AuditEvent{ID: "aud_" + action, ActorID: "usr_admin", Action: action, TargetType: "user", TargetID: u.ID}
+	}
+	if err := st.SetUserDisabled(ctx, u.ID, true, ev(models.AuditUserDisable)); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = Authenticate(ctx, st, token)
+	if !errors.Is(err, ErrUserDisabled) || !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("disabled user: err = %v, want ErrUserDisabled (an ErrInvalidToken)", err)
+	}
+	if err := st.SetUserDisabled(ctx, u.ID, false, ev(models.AuditUserEnable)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Authenticate(ctx, st, token); err != nil {
+		t.Fatalf("enabled user: %v", err)
+	}
+}

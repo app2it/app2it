@@ -1,0 +1,319 @@
+{
+  "source": "https://servicereference.us-east-1.amazonaws.com/v1/ec2/ec2.json",
+  "reviewed": "2026-10-18",
+  "scope": "Only compute resource types granted by installer-compute-policy.py; other resource types are omitted.",
+  "actions": {
+    "CreateTags": {
+      "image": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ImageID",
+        "ec2:ImageType",
+        "ec2:Owner",
+        "ec2:Public",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RootDeviceType"
+      ],
+      "instance": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:CpuOptionsAmdSevSnp",
+        "ec2:EbsOptimized",
+        "ec2:InstanceAutoRecovery",
+        "ec2:InstanceBandwidthWeighting",
+        "ec2:InstanceID",
+        "ec2:InstanceMarketType",
+        "ec2:InstanceMetadataTags",
+        "ec2:InstanceProfile",
+        "ec2:InstanceType",
+        "ec2:ManagedResourceOperator",
+        "ec2:MetadataHttpEndpoint",
+        "ec2:MetadataHttpPutResponseHopLimit",
+        "ec2:MetadataHttpTokens",
+        "ec2:PlacementGroup",
+        "ec2:ProductCode",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RootDeviceType",
+        "ec2:Tenancy"
+      ],
+      "network-interface": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:AuthorizedUser",
+        "ec2:AvailabilityZone",
+        "ec2:ManagedResourceOperator",
+        "ec2:NetworkInterfaceID",
+        "ec2:Permission",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:Subnet",
+        "ec2:Vpc"
+      ],
+      "security-group": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ],
+      "subnet": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ],
+      "volume": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:Encrypted",
+        "ec2:ManagedResourceOperator",
+        "ec2:ParentSnapshot",
+        "ec2:ParentVolume",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:VolumeID",
+        "ec2:VolumeInitializationRate",
+        "ec2:VolumeIops",
+        "ec2:VolumeSize",
+        "ec2:VolumeThroughput",
+        "ec2:VolumeType"
+      ]
+    },
+    "DeleteTags": {
+      "image": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "instance": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "network-interface": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "security-group": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "subnet": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ],
+      "volume": [
+        "aws:RequestTag/${TagKey}",
+        "aws:ResourceTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:ResourceTag/${TagKey}"
+      ]
+    },
+    "DescribeIamInstanceProfileAssociations": {},
+    "DescribeImages": {},
+    "DescribeInstanceAttribute": {
+      "instance": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:CpuOptionsAmdSevSnp",
+        "ec2:EbsOptimized",
+        "ec2:InstanceAutoRecovery",
+        "ec2:InstanceBandwidthWeighting",
+        "ec2:InstanceID",
+        "ec2:InstanceMarketType",
+        "ec2:InstanceMetadataTags",
+        "ec2:InstanceProfile",
+        "ec2:InstanceType",
+        "ec2:ManagedResourceOperator",
+        "ec2:MetadataHttpEndpoint",
+        "ec2:MetadataHttpPutResponseHopLimit",
+        "ec2:MetadataHttpTokens",
+        "ec2:PlacementGroup",
+        "ec2:ProductCode",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RootDeviceType",
+        "ec2:Tenancy"
+      ]
+    },
+    "DescribeInstanceCreditSpecifications": {},
+    "DescribeInstanceStatus": {},
+    "DescribeInstances": {},
+    "DescribeVolumeStatus": {},
+    "DescribeVolumes": {},
+    "RunInstances": {
+      "image": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:ImageID",
+        "ec2:ImageType",
+        "ec2:IsLaunchTemplateResource",
+        "ec2:LaunchTemplate",
+        "ec2:Owner",
+        "ec2:Public",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RootDeviceType"
+      ],
+      "instance": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:CpuOptionsAmdSevSnp",
+        "ec2:EbsOptimized",
+        "ec2:InstanceAutoRecovery",
+        "ec2:InstanceBandwidthWeighting",
+        "ec2:InstanceID",
+        "ec2:InstanceMarketType",
+        "ec2:InstanceMetadataTags",
+        "ec2:InstanceProfile",
+        "ec2:InstanceType",
+        "ec2:IsLaunchTemplateResource",
+        "ec2:LaunchTemplate",
+        "ec2:ManagedResourceOperator",
+        "ec2:MetadataHttpEndpoint",
+        "ec2:MetadataHttpPutResponseHopLimit",
+        "ec2:MetadataHttpTokens",
+        "ec2:PlacementGroup",
+        "ec2:ProductCode",
+        "ec2:RootDeviceType",
+        "ec2:Tenancy"
+      ],
+      "network-interface": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:AssociatePublicIpAddress",
+        "ec2:AuthorizedService",
+        "ec2:AvailabilityZone",
+        "ec2:IsLaunchTemplateResource",
+        "ec2:LaunchTemplate",
+        "ec2:ManagedResourceOperator",
+        "ec2:NetworkInterfaceID",
+        "ec2:Subnet",
+        "ec2:Vpc"
+      ],
+      "security-group": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:IsLaunchTemplateResource",
+        "ec2:LaunchTemplate",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SecurityGroupID",
+        "ec2:Vpc"
+      ],
+      "subnet": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:IsLaunchTemplateResource",
+        "ec2:LaunchTemplate",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:SubnetID",
+        "ec2:Vpc"
+      ],
+      "volume": [
+        "aws:RequestTag/${TagKey}",
+        "aws:TagKeys",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:Encrypted",
+        "ec2:IsLaunchTemplateResource",
+        "ec2:LaunchTemplate",
+        "ec2:ManagedResourceOperator",
+        "ec2:ParentSnapshot",
+        "ec2:VolumeID",
+        "ec2:VolumeInitializationRate",
+        "ec2:VolumeIops",
+        "ec2:VolumeSize",
+        "ec2:VolumeThroughput",
+        "ec2:VolumeType"
+      ]
+    },
+    "TerminateInstances": {
+      "instance": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:CpuOptionsAmdSevSnp",
+        "ec2:EbsOptimized",
+        "ec2:InstanceAutoRecovery",
+        "ec2:InstanceBandwidthWeighting",
+        "ec2:InstanceID",
+        "ec2:InstanceMarketType",
+        "ec2:InstanceMetadataTags",
+        "ec2:InstanceProfile",
+        "ec2:InstanceType",
+        "ec2:ManagedResourceOperator",
+        "ec2:MetadataHttpEndpoint",
+        "ec2:MetadataHttpPutResponseHopLimit",
+        "ec2:MetadataHttpTokens",
+        "ec2:PlacementGroup",
+        "ec2:ProductCode",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RootDeviceType",
+        "ec2:Tenancy"
+      ]
+    },
+    "DescribeInstanceTypes": {}
+  },
+  "actionConditions": {
+    "CreateTags": [
+      "ec2:CreateAction",
+      "ec2:Region"
+    ],
+    "DeleteTags": [
+      "aws:TagKeys",
+      "ec2:Region"
+    ],
+    "DescribeIamInstanceProfileAssociations": [
+      "ec2:Region"
+    ],
+    "DescribeImages": [
+      "ec2:Region"
+    ],
+    "DescribeInstanceAttribute": [
+      "ec2:Region"
+    ],
+    "DescribeInstanceCreditSpecifications": [
+      "ec2:Region"
+    ],
+    "DescribeInstanceStatus": [
+      "ec2:Region"
+    ],
+    "DescribeInstances": [
+      "ec2:Region"
+    ],
+    "DescribeVolumeStatus": [
+      "ec2:Region"
+    ],
+    "DescribeVolumes": [
+      "ec2:Region"
+    ],
+    "RunInstances": [
+      "ec2:Region"
+    ],
+    "TerminateInstances": [
+      "ec2:Region"
+    ],
+    "DescribeInstanceTypes": [
+      "ec2:Region"
+    ]
+  }
+}

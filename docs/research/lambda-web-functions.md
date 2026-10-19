@@ -86,11 +86,30 @@ WebFunction  (name, state: Pending|Active|Failed|Deleting)
 * **VPC access** goes through a **Lambda network connector**: `ServiceConfig.EgressNetworkConnectorArn` takes a fully qualified ARN, including the connector version. Revisions that use a connector support only `HomeRegion` endpoints. **Verified** (SDK docs). How a connector is created isn't covered by the `lambdaweb` SDK. **Unverified** (Phase 5).
 * **Serving under your own domain** (appit uses `*.appit.dev`): endpoints have no native custom-domain option that I found. The recommended front door is CloudFront with an `IamAuth` endpoint, an origin access control of type `lambda` that always signs, and a resource policy granting `cloudfront.amazonaws.com` the `lambda:InvokeWebFunctionEndpoint` action. **Reported.** appit's analysis is in [`docs/design/phase6-routing.md`](../design/phase6-routing.md).
 
+## Pricing **Reported** (October 18, 2026)
+
+US East (N. Virginia), Arm, as reported at launch by third parties (not yet
+checked against the AWS pricing page): requests $0.30 per million, active vCPU
+$0.0000276944 per vCPU-second, memory $0.0000036667 per GB-second for as long as
+an environment exists, 1 ms granularity. A worked example (10M requests/month,
+50 ms active CPU each, one environment all month at ~0.29 GB) totals about
+$19.61. Sources: [Classmethod](https://dev.classmethod.jp/en/articles/aws-lambda-web-functions-ga-express/),
+[AWS Builder Center](https://builder.aws.com/content/3KgdjNoXaCVsE5cpXwlOXiGModm/aws-lambda-web-functions-bring-your-http-server-leave-the-handler-behind).
+User-facing guidance: [cold-starts.md](../users/cold-starts.md).
+
 ## Regions and quotas **Reported**
 
 * **Launch regions:** us-east-1, us-east-2, us-west-2, ap-northeast-1, eu-west-1. A function homed in one region can deploy to others.
 * **Documented quotas:** 2,000 vCPUs and 100,000 requests per second per region.
 * **A new account showed** 200 vCPUs (100 environments) and 10,000 requests per second (`get-web-account-settings`).
+* **Endpoints (verified Oct 19):** each named endpoint gets its own domain; a
+  revision can serve several endpoints at once (promote reuses the revision
+  serving `next`); `DeleteWebFunctionEndpoint` removes a preview cleanly; a
+  resource policy on `…/endpoint/*` covers all of a function's endpoints for
+  CloudFront. Whether warm environments carry over between endpoints is
+  unknown: the first live request after warming at `next` was only 30–80 ms
+  faster for a small app.
+* **Per function (verified Oct 19, `GetWebAccountSettings` on the reference account):** `MaxEndpointsPerFunction` 10 and `MaxRevisionsPerFunction` 50. appit caps previews at 8 per project and prunes revisions no endpoint serves beyond the newest 10 (D61).
 
 ## Local emulation
 
@@ -134,3 +153,21 @@ Typical framework apps and idle cold starts remain unmeasured.
 * [Aidan Steele: Some notes on Lambda Web Functions](https://awsteele.com/blog/2026/10/12/some-notes-on-lambda-web-functions.html) (runtime internals, quotas, and gotchas from hands-on testing)
 * [LocalStack adds support for AWS Lambda Web Functions](https://www.globenewswire.com/news-release/2026/10/13/3379951/0/en/localstack-adds-support-for-aws-lambda-web-functions-in-local-aws-sandbox-environments.html)
 * `github.com/aws/aws-sdk-go-v2/service/lambdaweb` v1.2.1 source: types, enums, and field documentation
+
+## Project runtime role scoping (October 15, 2026)
+
+**Documentation verified, AWS acceptance pending:** AWS's current
+[Web Function permissions guide](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-permissions.html)
+shows the three log write actions scoped to the centralized group and its
+`.local` counterpart. Appit currently serves HomeRegion endpoints, so D43
+restricts both to the home region. Multi-region endpoints would need revisiting
+that scope. The new roles retain the Lambda service trust verified in D9.
+
+The [Lambda authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_lambda.html)
+supports Web Function resource-level permissions. D43 replaces the former
+service-wide management wildcard with explicit actions and appit Web Function
+ARNs; read-only inventory actions without resource scoping are separated.
+Principal tags in the boundary follow
+[IAM policy variables](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_variables.html).
+Actual service session-tag behavior and cross-project denial still need the
+restricted-role AWS test; local/fake tests do not establish those controls.

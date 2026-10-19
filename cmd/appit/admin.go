@@ -14,9 +14,14 @@ import (
 func newAdminCmd() *cobra.Command {
 	admin := &cobra.Command{
 		Use:   "admin",
-		Short: "Admin tasks: create-user --email <email> [--name] [--admin]",
-		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Short: "Platform admin tasks: users, access, project ownership, audit log",
+		Long: `Platform admin tasks. Users are named by email address or ID.
+
+Users are never removed: disable blocks API and Git access until enable, and
+delete is a soft delete that keeps the record. Every change is written to an
+append-only audit log (appit admin audit).`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	var email, name string
 	var isAdmin bool
@@ -30,7 +35,9 @@ func newAdminCmd() *cobra.Command {
 	createUser.Flags().StringVar(&name, "name", "", "display name")
 	createUser.Flags().BoolVar(&isAdmin, "admin", false, "grant admin access")
 	_ = createUser.MarkFlagRequired("email")
-	admin.AddCommand(createUser)
+	admin.AddCommand(createUser, newAdminUsersCmd(), newAdminUserCmd(),
+		newAdminSetDisabledCmd(true), newAdminSetDisabledCmd(false), newAdminDeleteCmd(),
+		newAdminResetTokensCmd(), newAdminProjectsCmd(), newAdminTransferCmd(), newAdminAuditCmd(), newAdminSCIMTokenCmd())
 	return admin
 }
 

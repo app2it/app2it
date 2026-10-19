@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -78,27 +80,42 @@ func (s *Postgres) execOne(ctx context.Context, sql string, args ...any) error {
 
 // Users
 
+// deleted_by and sso_subject are NULL until set; the model uses "".
+const userColumns = `id, email, name, is_admin, created_at, disabled_at, deleted_at, COALESCE(deleted_by, ''), delete_reason, COALESCE(sso_subject, ''), is_service`
+
 func scanUser(row pgx.Row) (*models.User, error) {
 	var u models.User
-	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.CreatedAt, &u.DisabledAt, &u.DeletedAt, &u.DeletedBy, &u.DeleteReason, &u.SSOSubject, &u.IsService); err != nil {
 		return nil, mapErr(err)
 	}
 	u.CreatedAt = u.CreatedAt.UTC()
+	u.DisabledAt, u.DeletedAt = utcPtr(u.DisabledAt), utcPtr(u.DeletedAt)
 	return &u, nil
 }
 
+// CreateUser also makes the user a member of the default organization,
+// unless it is a service account.
 func (s *Postgres) CreateUser(ctx context.Context, u *models.User) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO users (id, email, name, is_admin, created_at)
-		VALUES ($1, $2, $3, $4, $5)`, u.ID, u.Email, u.Name, u.IsAdmin, timestamp(u.CreatedAt))
-	return mapErr(err)
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name, is_admin, created_at, is_service)
+			VALUES ($1, $2, $3, $4, $5, $6)`, u.ID, u.Email, u.Name, u.IsAdmin, timestamp(u.CreatedAt), u.IsService); err != nil {
+			return mapErr(err)
+		}
+		if u.IsService {
+			return nil // service accounts join only their own organization
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, $3)`,
+			models.DefaultOrgID, u.ID, models.OrgRoleMember)
+		return mapErr(err)
+	})
 }
 
 func (s *Postgres) GetUserByID(ctx context.Context, id string) (*models.User, error) {
-	return scanUser(s.pool.QueryRow(ctx, `SELECT id, email, name, is_admin, created_at FROM users WHERE id = $1`, id))
+	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id))
 }
 
 func (s *Postgres) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
-	return scanUser(s.pool.QueryRow(ctx, `SELECT id, email, name, is_admin, created_at FROM users WHERE email = $1`, email))
+	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE email = $1`, email))
 }
 
 func (s *Postgres) CountUsers(ctx context.Context) (int, error) {
@@ -109,14 +126,18 @@ func (s *Postgres) CountUsers(ctx context.Context) (int, error) {
 
 // API tokens
 
-const tokenColumns = `id, user_id, name, prefix, token_hash, created_at, last_used_at`
+const tokenColumns = `id, user_id, name, prefix, token_hash, created_at, last_used_at, expires_at, scope_projects, scope_role`
 
 func scanToken(row pgx.Row) (*models.APIToken, error) {
 	var t models.APIToken
-	if err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.TokenHash, &t.CreatedAt, &t.LastUsedAt); err != nil {
+	if err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.TokenHash, &t.CreatedAt, &t.LastUsedAt, &t.ExpiresAt, &t.ScopeProjects, &t.ScopeRole); err != nil {
 		return nil, mapErr(err)
 	}
 	t.CreatedAt = t.CreatedAt.UTC()
+	t.ExpiresAt = utcPtr(t.ExpiresAt)
+	if len(t.ScopeProjects) == 0 {
+		t.ScopeProjects = nil
+	}
 	if t.LastUsedAt != nil {
 		used := t.LastUsedAt.UTC()
 		t.LastUsedAt = &used
@@ -125,10 +146,25 @@ func scanToken(row pgx.Row) (*models.APIToken, error) {
 }
 
 func (s *Postgres) CreateAPIToken(ctx context.Context, t *models.APIToken) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO api_tokens (`+tokenColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		t.ID, t.UserID, t.Name, t.Prefix, t.TokenHash, timestamp(t.CreatedAt), t.LastUsedAt)
-	return mapErr(err)
+	return insertToken(ctx, s.pool, t)
+}
+
+// insertToken adds t unless its user is missing or deleted (ErrNotFound).
+func insertToken(ctx context.Context, db interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, t *models.APIToken) error {
+	tag, err := db.Exec(ctx, `INSERT INTO api_tokens (`+tokenColumns+`)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+		WHERE EXISTS (SELECT 1 FROM users WHERE id = $2 AND deleted_at IS NULL)`,
+		t.ID, t.UserID, t.Name, t.Prefix, t.TokenHash, timestamp(t.CreatedAt), t.LastUsedAt, truncPtr(t.ExpiresAt),
+		nonNil(t.ScopeProjects), t.ScopeRole)
+	if err != nil {
+		return mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Postgres) GetAPITokenByHash(ctx context.Context, hash string) (*models.APIToken, error) {
@@ -155,12 +191,12 @@ func (s *Postgres) DeleteAPIToken(ctx context.Context, userID, id string) error 
 // Projects
 
 // owner_id is NULL for projects without an owner; the model uses "".
-const projectColumns = `id, COALESCE(owner_id, ''), slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at`
+const projectColumns = `id, COALESCE(owner_id, ''), org_id, slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at, verify_first, github_repo, github_installation_id, root_dir`
 
 func scanProject(row pgx.Row) (*models.Project, error) {
 	var p models.Project
-	err := row.Scan(&p.ID, &p.OwnerID, &p.Slug, &p.Name, &p.GitRepoPath, &p.DefaultBranch,
-		&p.DatabaseEnabled, &p.ManualDeploy, &p.CreatedAt, &p.UpdatedAt)
+	err := row.Scan(&p.ID, &p.OwnerID, &p.OrgID, &p.Slug, &p.Name, &p.GitRepoPath, &p.DefaultBranch,
+		&p.DatabaseEnabled, &p.ManualDeploy, &p.CreatedAt, &p.UpdatedAt, &p.VerifyFirst, &p.GitHubRepo, &p.GitHubInstallationID, &p.RootDir)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -171,9 +207,10 @@ func scanProject(row pgx.Row) (*models.Project, error) {
 func (s *Postgres) CreateProject(ctx context.Context, p *models.Project) error {
 	created := timestamp(p.CreatedAt)
 	_, err := s.pool.Exec(ctx, `INSERT INTO projects (id, owner_id, slug, name, git_repo_path,
-		default_branch, database_enabled, manual_deploy, created_at, updated_at)
-		VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8, $9, $9)`,
-		p.ID, p.OwnerID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, created)
+		default_branch, database_enabled, manual_deploy, created_at, updated_at, org_id, verify_first, github_repo, github_installation_id, root_dir)
+		VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8, $9, $9, COALESCE(NULLIF($10, ''), 'org_default'), $11, $12, $13, $14)`,
+		p.ID, p.OwnerID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, created, p.OrgID, p.VerifyFirst,
+		p.GitHubRepo, p.GitHubInstallationID, p.RootDir)
 	return mapErr(err)
 }
 
@@ -205,8 +242,9 @@ func (s *Postgres) ListProjectsByOwner(ctx context.Context, ownerID string) ([]*
 func (s *Postgres) UpdateProject(ctx context.Context, p *models.Project) error {
 	return s.execOne(ctx, `UPDATE projects SET slug = $2, name = $3, git_repo_path = $4,
 		default_branch = $5, database_enabled = $6, manual_deploy = $7, updated_at = $8,
-		owner_id = NULLIF($9, '') WHERE id = $1`,
-		p.ID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, now(), p.OwnerID)
+		owner_id = NULLIF($9, ''), verify_first = $10, github_repo = $11, github_installation_id = $12, root_dir = $13 WHERE id = $1`,
+		p.ID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, now(), p.OwnerID, p.VerifyFirst,
+		p.GitHubRepo, p.GitHubInstallationID, p.RootDir)
 }
 
 func (s *Postgres) DeleteProject(ctx context.Context, id string) error {
@@ -216,14 +254,23 @@ func (s *Postgres) DeleteProject(ctx context.Context, id string) error {
 // Deployments
 
 const deploymentColumns = `id, project_id, commit_sha, branch, trigger, status, build_log,
-	s3_artifact_key, artifact_version, function_arn, deployed_url, error_message, created_at, started_at, completed_at`
+	s3_artifact_key, artifact_version, function_arn, deployed_url, error_message, created_at, started_at, completed_at,
+	entry, source_deployment_id, target, revision_id, cold_response_ms, warm_response_ms, jobs`
 
 func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 	var d models.Deployment
+	var jobs []byte
 	err := row.Scan(&d.ID, &d.ProjectID, &d.CommitSHA, &d.Branch, &d.Trigger, &d.Status, &d.BuildLog,
-		&d.S3ArtifactKey, &d.ArtifactVersion, &d.FunctionARN, &d.DeployedURL, &d.ErrorMessage, &d.CreatedAt, &d.StartedAt, &d.CompletedAt)
+		&d.S3ArtifactKey, &d.ArtifactVersion, &d.FunctionARN, &d.DeployedURL, &d.ErrorMessage, &d.CreatedAt, &d.StartedAt, &d.CompletedAt,
+		&d.Entry, &d.SourceDeploymentID, &d.Target, &d.RevisionID, &d.ColdResponseMS, &d.WarmResponseMS, &jobs)
 	if err != nil {
 		return nil, mapErr(err)
+	}
+	if err := json.Unmarshal(jobs, &d.Jobs); err != nil {
+		return nil, fmt.Errorf("decode jobs of %s: %w", d.ID, err)
+	}
+	if len(d.Jobs) == 0 {
+		d.Jobs = nil
 	}
 	d.CreatedAt = d.CreatedAt.UTC()
 	d.StartedAt = utcPtr(d.StartedAt)
@@ -232,12 +279,39 @@ func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 }
 
 func (s *Postgres) CreateDeployment(ctx context.Context, d *models.Deployment) error {
+	return insertDeployment(ctx, s.pool, d)
+}
+
+func insertDeployment(ctx context.Context, db interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, d *models.Deployment) error {
 	created := timestamp(d.CreatedAt)
-	_, err := s.pool.Exec(ctx, `INSERT INTO deployments (`+deploymentColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+	_, err := db.Exec(ctx, `INSERT INTO deployments (`+deploymentColumns+`)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
 		d.ID, d.ProjectID, d.CommitSHA, d.Branch, d.Trigger, d.Status, d.BuildLog,
-		d.S3ArtifactKey, d.ArtifactVersion, d.FunctionARN, d.DeployedURL, d.ErrorMessage, created, d.StartedAt, d.CompletedAt)
+		d.S3ArtifactKey, d.ArtifactVersion, d.FunctionARN, d.DeployedURL, d.ErrorMessage, created, d.StartedAt, d.CompletedAt,
+		d.Entry, d.SourceDeploymentID, d.Target, d.RevisionID, d.ColdResponseMS, d.WarmResponseMS, jobsJSON(d.Jobs))
 	return mapErr(err)
+}
+
+// QueueRollback queues d and pauses auto-deploy in one transaction, with ev.
+func (s *Postgres) QueueRollback(ctx context.Context, d *models.Deployment, ev *models.AuditEvent) (bool, error) {
+	paused := false
+	err := s.audited(ctx, ev, func(tx pgx.Tx) error {
+		var manual bool
+		if err := tx.QueryRow(ctx, `SELECT manual_deploy FROM projects WHERE id = $1 FOR UPDATE`, d.ProjectID).Scan(&manual); err != nil {
+			return mapErr(err)
+		}
+		if !manual {
+			if _, err := tx.Exec(ctx, `UPDATE projects SET manual_deploy = true, updated_at = $2 WHERE id = $1`, d.ProjectID, now()); err != nil {
+				return err
+			}
+			paused = true
+		}
+		setDetail(ev, "auto_deploy_paused", strconv.FormatBool(paused))
+		return insertDeployment(ctx, tx, d)
+	})
+	return paused, err
 }
 
 func (s *Postgres) GetDeploymentByID(ctx context.Context, id string) (*models.Deployment, error) {
@@ -329,11 +403,10 @@ func (s *Postgres) claimForProject(ctx context.Context, projectID string) (*mode
 		}
 
 		t := now()
-		newest := queued[len(queued)-1].ID
 		for i, d := range queued {
-			if d.Trigger == models.TriggerPush && i < len(queued)-1 {
+			if newer := supersededBy(queued, i); newer != "" {
 				if _, err := tx.Exec(ctx, `UPDATE deployments SET status = $2, error_message = $3,
-					completed_at = $4 WHERE id = $1`, d.ID, models.StatusSkipped, "superseded by "+newest, t); err != nil {
+					completed_at = $4 WHERE id = $1`, d.ID, models.StatusSkipped, "superseded by "+newer, t); err != nil {
 					return err
 				}
 				continue
@@ -358,14 +431,15 @@ func (s *Postgres) FinishBuild(ctx context.Context, id string, r models.BuildRes
 		completed = &t
 	}
 	return s.execOne(ctx, `UPDATE deployments SET status = $2, build_log = $3, s3_artifact_key = $4,
-		artifact_version = $5, error_message = $6, completed_at = $7 WHERE id = $1 AND status = 'BUILDING'`,
-		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed)
+		artifact_version = $5, error_message = $6, completed_at = $7, entry = $8, jobs = $9 WHERE id = $1 AND status = 'BUILDING'`,
+		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed, r.Entry, jobsJSON(r.Jobs))
 }
 
 func (s *Postgres) FinishDeploy(ctx context.Context, id string, o models.DeployOutcome) error {
 	return s.execOne(ctx, `UPDATE deployments SET status = $2, function_arn = $3, deployed_url = $4,
-		build_log = $5, error_message = $6, completed_at = $7 WHERE id = $1 AND status = 'DEPLOYING'`,
-		id, o.Status, o.FunctionARN, o.URL, o.Log, o.Error, now())
+		build_log = $5, error_message = $6, completed_at = $7, revision_id = $8, cold_response_ms = $9,
+		warm_response_ms = $10 WHERE id = $1 AND status = 'DEPLOYING'`,
+		id, o.Status, o.FunctionARN, o.URL, o.Log, o.Error, now(), o.RevisionID, o.ColdResponseMS, o.WarmResponseMS)
 }
 
 func (s *Postgres) FailStaleBuilds(ctx context.Context, cutoff time.Time, errMsg string) (int, error) {
@@ -449,6 +523,22 @@ func utcPtr(t *time.Time) *time.Time {
 	return &u
 }
 
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// truncPtr normalizes an optional time like timestamp, keeping nil.
+func truncPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	v := t.UTC().Truncate(time.Microsecond)
+	return &v
+}
+
 // collect scans every row with scan and closes rows.
 func collect[T any](rows pgx.Rows, scan func(pgx.Row) (*T, error)) ([]*T, error) {
 	defer rows.Close()
@@ -469,4 +559,179 @@ func (s *Postgres) ReconcileDeploymentURLs(ctx context.Context, projectID, url s
 		return fmt.Errorf("reconcile deployment URLs: %w", err)
 	}
 	return nil
+}
+
+// Previews
+
+const previewColumns = `project_id, branch, label, endpoint, deployment_id, commit_sha, url, last_push_at, created_at, remove_requested`
+
+func scanPreview(row pgx.Row) (*models.Preview, error) {
+	var p models.Preview
+	err := row.Scan(&p.ProjectID, &p.Branch, &p.Label, &p.Endpoint, &p.DeploymentID, &p.CommitSHA, &p.URL,
+		&p.LastPushAt, &p.CreatedAt, &p.RemoveRequested)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	p.LastPushAt, p.CreatedAt = p.LastPushAt.UTC(), p.CreatedAt.UTC()
+	return &p, nil
+}
+
+func (s *Postgres) TouchPreview(ctx context.Context, projectID, slug, branch string, at time.Time) (*models.Preview, error) {
+	var out *models.Preview
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Serialize label allocation across the installation.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, previewLockID); err != nil {
+			return err
+		}
+		existing, err := scanPreview(tx.QueryRow(ctx, `SELECT `+previewColumns+` FROM previews WHERE project_id = $1 AND branch = $2`, projectID, branch))
+		switch {
+		case err == nil:
+			existing.LastPushAt, existing.RemoveRequested = timestamp(at), false
+			out = existing
+			return execOneTx(ctx, tx, `UPDATE previews SET last_push_at = $3, remove_requested = false
+				WHERE project_id = $1 AND branch = $2`, projectID, branch, existing.LastPushAt)
+		case !errors.Is(err, ErrNotFound):
+			return err
+		}
+		label := models.PreviewLabel(slug, branch, false)
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM previews WHERE label = $1)
+			OR EXISTS (SELECT 1 FROM projects WHERE slug = $1)`, label).Scan(&taken); err != nil {
+			return err
+		}
+		if taken {
+			label = models.PreviewLabel(slug, branch, true)
+		}
+		p := &models.Preview{ProjectID: projectID, Branch: branch, Label: label, Endpoint: models.PreviewEndpoint(branch),
+			LastPushAt: timestamp(at), CreatedAt: timestamp(at)}
+		if _, err := tx.Exec(ctx, `INSERT INTO previews (`+previewColumns+`) VALUES ($1, $2, $3, $4, '', '', '', $5, $6, false)`,
+			p.ProjectID, p.Branch, p.Label, p.Endpoint, p.LastPushAt, p.CreatedAt); err != nil {
+			return mapErr(err)
+		}
+		out = p
+		return nil
+	})
+	return out, err
+}
+
+func (s *Postgres) GetPreview(ctx context.Context, projectID, branch string) (*models.Preview, error) {
+	return scanPreview(s.pool.QueryRow(ctx, `SELECT `+previewColumns+` FROM previews WHERE project_id = $1 AND branch = $2`, projectID, branch))
+}
+
+func (s *Postgres) ListPreviews(ctx context.Context, projectID string) ([]*models.Preview, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+previewColumns+` FROM previews WHERE project_id = $1 ORDER BY branch`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, scanPreview)
+}
+
+func (s *Postgres) SetPreviewDeployment(ctx context.Context, projectID, branch, deploymentID, commitSHA, url string) error {
+	return s.execOne(ctx, `UPDATE previews SET deployment_id = $3, commit_sha = $4, url = $5
+		WHERE project_id = $1 AND branch = $2`, projectID, branch, deploymentID, commitSHA, url)
+}
+
+func (s *Postgres) RequestPreviewRemoval(ctx context.Context, projectID, branch string) error {
+	return s.execOne(ctx, `UPDATE previews SET remove_requested = true WHERE project_id = $1 AND branch = $2`, projectID, branch)
+}
+
+func (s *Postgres) ListExpiredPreviews(ctx context.Context, idleBefore time.Time) ([]*models.Preview, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+previewColumns+` FROM previews
+		WHERE remove_requested OR last_push_at < $1 ORDER BY project_id, branch`, idleBefore)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, scanPreview)
+}
+
+func (s *Postgres) DeletePreview(ctx context.Context, projectID, branch string) error {
+	return s.execOne(ctx, `DELETE FROM previews WHERE project_id = $1 AND branch = $2`, projectID, branch)
+}
+
+// Scheduled jobs
+
+func jobsJSON(jobs []models.Job) []byte {
+	if len(jobs) == 0 {
+		return []byte("[]")
+	}
+	b, _ := json.Marshal(jobs)
+	return b
+}
+
+const jobColumns = `project_id, name, schedule, path, timeout_seconds, next_run`
+
+func scanJob(row pgx.Row) (models.Job, error) {
+	var j models.Job
+	err := row.Scan(&j.ProjectID, &j.Name, &j.Schedule, &j.Path, &j.TimeoutSeconds, &j.NextRun)
+	j.NextRun = j.NextRun.UTC()
+	return j, mapErr(err)
+}
+
+func (s *Postgres) SetJobs(ctx context.Context, projectID string, jobs []models.Job) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		names := make([]string, 0, len(jobs))
+		for _, j := range jobs {
+			names = append(names, j.Name)
+			if _, err := tx.Exec(ctx, `INSERT INTO jobs (`+jobColumns+`) VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (project_id, name) DO UPDATE SET path = EXCLUDED.path, timeout_seconds = EXCLUDED.timeout_seconds,
+				next_run = CASE WHEN jobs.schedule = EXCLUDED.schedule THEN jobs.next_run ELSE EXCLUDED.next_run END,
+				schedule = EXCLUDED.schedule`, projectID, j.Name, j.Schedule, j.Path, j.TimeoutSeconds, timestamp(j.NextRun)); err != nil {
+				return mapErr(err)
+			}
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM jobs WHERE project_id = $1 AND NOT (name = ANY($2))`, projectID, names)
+		return err
+	})
+}
+
+func (s *Postgres) ListJobs(ctx context.Context, projectID string) ([]models.Job, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+jobColumns+` FROM jobs WHERE project_id = $1 ORDER BY name`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (models.Job, error) { return scanJob(r) })
+}
+
+func (s *Postgres) ListDueJobs(ctx context.Context, now time.Time) ([]models.Job, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+jobColumns+` FROM jobs WHERE next_run <= $1 ORDER BY next_run, project_id, name`, now)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (models.Job, error) { return scanJob(r) })
+}
+
+func (s *Postgres) ClaimJob(ctx context.Context, projectID, name string, due, next time.Time) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE jobs SET next_run = $4 WHERE project_id = $1 AND name = $2 AND next_run = $3`,
+		projectID, name, due, timestamp(next))
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (s *Postgres) CreateJobRun(ctx context.Context, r *models.JobRun) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO job_runs (id, project_id, job, trigger, started_at) VALUES ($1, $2, $3, $4, $5)`,
+		r.ID, r.ProjectID, r.Job, r.Trigger, timestamp(r.StartedAt))
+	return mapErr(err)
+}
+
+func (s *Postgres) FinishJobRun(ctx context.Context, id string, finished time.Time, status int, errMsg string) error {
+	return s.execOne(ctx, `UPDATE job_runs SET finished_at = $2, http_status = $3, error = $4 WHERE id = $1 AND finished_at IS NULL`,
+		id, timestamp(finished), status, errMsg)
+}
+
+func (s *Postgres) ListJobRuns(ctx context.Context, projectID, job string, limit int) ([]*models.JobRun, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, project_id, job, trigger, started_at, finished_at, http_status, error FROM job_runs
+		WHERE project_id = $1 AND ($2 = '' OR job = $2) ORDER BY started_at DESC, id DESC LIMIT $3`, projectID, job, limit)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, func(row pgx.Row) (*models.JobRun, error) {
+		var r models.JobRun
+		if err := row.Scan(&r.ID, &r.ProjectID, &r.Job, &r.Trigger, &r.StartedAt, &r.FinishedAt, &r.HTTPStatus, &r.Error); err != nil {
+			return nil, mapErr(err)
+		}
+		r.StartedAt, r.FinishedAt = r.StartedAt.UTC(), utcPtr(r.FinishedAt)
+		return &r, nil
+	})
 }

@@ -1,0 +1,104 @@
+package models
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+// Audit actions.
+const (
+	AuditUserCreate      = "user.create"
+	AuditUserDisable     = "user.disable"
+	AuditUserEnable      = "user.enable"
+	AuditUserDelete      = "user.delete"
+	AuditUserTokensReset = "user.tokens.reset"
+	AuditProjectTransfer = "project.transfer"
+
+	AuditProjectCreate       = "project.create"
+	AuditProjectUpdate       = "project.update"
+	AuditDeployRequest       = "deploy.request"
+	AuditDeployRollback      = "deploy.rollback"
+	AuditDeployPromote       = "deploy.promote"
+	AuditPreviewLink         = "preview.link"
+	AuditPreviewRemove       = "preview.remove"
+	AuditGitHubConnect       = "github.connect"
+	AuditGitHubDisconnect    = "github.disconnect"
+	AuditJobRun              = "job.run"
+	AuditGitPush             = "git.push"
+	AuditEnvSet              = "env.set"
+	AuditEnvUnset            = "env.unset"
+	AuditDatabaseCreate      = "database.create"
+	AuditDatabaseDelete      = "database.delete"
+	AuditDatabaseCredentials = "database.credentials.read"
+	AuditTokenCreate         = "token.create"
+	AuditTokenRevoke         = "token.revoke"
+)
+
+// AuditEvent records one action in the append-only audit log: who did what,
+// to which resource, from where. The store assigns Seq (1, 2, 3, … with no
+// gaps), Time, PrevHash and Hash. Each event's hash covers the previous
+// event's hash, so any edit, removal or reordering breaks the chain
+// (VerifyAuditChain).
+type AuditEvent struct {
+	Seq        int64             `json:"seq"`
+	ID         string            `json:"id"`
+	Time       time.Time         `json:"time"`
+	ActorID    string            `json:"actor_id"`
+	ActorEmail string            `json:"actor_email"`
+	Source     string            `json:"source"` // client IP address
+	Action     string            `json:"action"`
+	TargetType string            `json:"target_type"` // "user" or "project"
+	TargetID   string            `json:"target_id"`
+	Detail     map[string]string `json:"detail,omitempty"`
+	PrevHash   string            `json:"prev_hash"`
+	Hash       string            `json:"hash"`
+}
+
+// ComputeHash returns the SHA-256 (hex) of the event's canonical JSON
+// encoding without Hash. Time must already be UTC with microsecond
+// precision, as stored.
+func (e *AuditEvent) ComputeHash() string {
+	canonical := *e
+	canonical.Hash = ""
+	canonical.Time = e.Time.UTC()
+	// encoding/json writes struct fields in declaration order and map keys
+	// sorted, so this encoding is stable.
+	data, err := json.Marshal(canonical)
+	if err != nil {
+		panic(fmt.Sprintf("encode audit event: %v", err)) // only strings, ints and a time
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// VerifyAuditChain checks consecutive events (ascending Seq) that follow the
+// event with sequence number afterSeq and hash prevHash ("" and 0 for the
+// start of the log). It returns the last event's hash, to continue with the
+// next page.
+func VerifyAuditChain(events []*AuditEvent, afterSeq int64, prevHash string) (string, error) {
+	for _, e := range events {
+		if e.Seq != afterSeq+1 {
+			return "", fmt.Errorf("audit event %d follows %d: events are missing or out of order", e.Seq, afterSeq)
+		}
+		if e.PrevHash != prevHash {
+			return "", fmt.Errorf("audit event %d does not link to event %d", e.Seq, afterSeq)
+		}
+		if e.ComputeHash() != e.Hash {
+			return "", fmt.Errorf("audit event %d was modified", e.Seq)
+		}
+		afterSeq, prevHash = e.Seq, e.Hash
+	}
+	return prevHash, nil
+}
+
+// SealAuditEvent sets e's chain fields after the event with sequence number
+// prevSeq and hash prevHash. Stores call it while holding the log's lock.
+func SealAuditEvent(e *AuditEvent, prevSeq int64, prevHash string, at time.Time) {
+	e.Seq = prevSeq + 1
+	e.Time = at.UTC().Truncate(time.Microsecond)
+	e.PrevHash = prevHash
+	e.Hash = e.ComputeHash()
+}

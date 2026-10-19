@@ -20,12 +20,17 @@ import (
 
 func newDeployCmd() *cobra.Command {
 	var project string
-	var wait, detach bool
+	var wait, detach, noTraffic bool
 	cmd := &cobra.Command{
 		Use:   "deploy [branch | commit-sha]",
-		Short: "Deploy a pushed branch or commit (use a commit SHA to roll back)",
+		Short: "Deploy a pushed branch or commit",
 		Long: `Deploys the given branch or commit (default: the project's default branch).
-Use a commit SHA to roll back. The commit must already be pushed.
+The commit must already be pushed. To undo a release without rebuilding, use
+"appit rollback".
+
+With --no-traffic (or "appit verify-first on"), the release is served only at
+the private <project>--next host; try it with a link from
+"appit preview url --next", then move live traffic to it with "appit promote".
 
 In a terminal, deploy shows progress until the deployment is live (press q to
 detach; it keeps running). Elsewhere it returns once the deployment is queued;
@@ -43,17 +48,18 @@ pass --wait to stream progress and exit non-zero if the deployment fails.`,
 			if detach {
 				wait = false
 			}
-			return runDeploy(project, ref, wait, interactive)
+			return runDeploy(project, ref, noTraffic, wait, interactive)
 		},
 	}
 	addProjectFlag(cmd, &project)
 	cmd.Flags().BoolVar(&wait, "wait", false, "wait for the deployment to finish (default: on in a terminal)")
 	cmd.Flags().BoolVar(&detach, "detach", false, "return once the deployment is queued")
+	cmd.Flags().BoolVar(&noTraffic, "no-traffic", false, "serve the release only at the private next host until `appit promote`")
 	return cmd
 }
 
 // runDeploy implements `appit deploy [--project <slug>] [ref]`.
-func runDeploy(project, ref string, wait, interactive bool) error {
+func runDeploy(project, ref string, noTraffic, wait, interactive bool) error {
 	slug, err := resolveProject(project)
 	if err != nil {
 		return err
@@ -74,7 +80,7 @@ func runDeploy(project, ref string, wait, interactive bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	dep, err := api.Deploy(ctx, slug, ref)
+	dep, err := api.Deploy(ctx, slug, ref, noTraffic)
 	if err != nil {
 		return err
 	}
@@ -84,6 +90,10 @@ func runDeploy(project, ref string, wait, interactive bool) error {
 		target = dep.Branch + "@" + target
 	}
 	fmt.Printf("Deployment %s queued for %s (%s)\n", dep.ID, slug, target)
+	if dep.Target == models.TargetNext {
+		fmt.Printf("It will wait at %s--next for review. Open it with `appit preview url --next`, then run `appit promote`.\n", slug)
+		fmt.Println("Note: it uses the production database; keep migrations backward compatible.")
+	}
 	if !wait {
 		return nil
 	}

@@ -2,9 +2,12 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/models"
@@ -26,12 +29,60 @@ func (h *handler) createToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, apiError{"token name is required"})
 		return
 	}
-	plaintext, tok, err := auth.IssueToken(r.Context(), h.store, CurrentUser(r.Context()).ID, name)
-	if err != nil {
+	h.issueToken(w, r, CurrentUser(r.Context()), name, req, "")
+}
+
+// maxTokenLifetime bounds expires_in.
+const maxTokenLifetime = 366 * 24 * time.Hour
+
+// issueToken creates a token for u with req's optional scope and lifetime
+// (DECISIONS.md D37) and responds with it. Scoped projects are named by
+// slug; the caller must have a role on each and, when orgID is set, they
+// must belong to that organization (service accounts).
+func (h *handler) issueToken(w http.ResponseWriter, r *http.Request, u *models.User, name string, req models.CreateTokenRequest, orgID string) {
+	plaintext, tok := auth.NewTokenRecord(u.ID, name)
+	if req.Role != "" {
+		if _, ok := models.ParseGrantRole(req.Role); !ok {
+			writeJSON(w, http.StatusBadRequest, apiError{"role must be viewer, developer or maintainer"})
+			return
+		}
+		tok.ScopeRole = req.Role
+	}
+	for _, slug := range req.Projects {
+		p, err := h.store.GetProjectBySlug(r.Context(), strings.TrimSpace(slug))
+		role := models.RoleNone
+		if err == nil {
+			role, err = callerRole(r, h.store, p)
+		}
+		if errors.Is(err, store.ErrNotFound) || (err == nil && (role == models.RoleNone || (orgID != "" && p.OrgID != orgID))) {
+			writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("project %q not found", slug)})
+			return
+		}
+		if err != nil {
+			internalError(w, "resolve project", err)
+			return
+		}
+		tok.ScopeProjects = append(tok.ScopeProjects, p.ID)
+	}
+	if req.ExpiresIn != "" {
+		d, err := time.ParseDuration(req.ExpiresIn)
+		if err != nil || d <= 0 || d > maxTokenLifetime {
+			writeJSON(w, http.StatusBadRequest, apiError{"expires_in must be a duration such as 720h, up to 8784h"})
+			return
+		}
+		expires := time.Now().Add(d).UTC().Truncate(time.Microsecond)
+		tok.ExpiresAt = &expires
+	}
+	if err := h.store.CreateAPIToken(r.Context(), tok); err != nil {
 		log.Printf("[api] issue token: %v", err)
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to create token"})
 		return
 	}
+	detail := map[string]string{"name": tok.Name, "prefix": tok.Prefix, "user": u.Email}
+	if tok.Scoped() {
+		detail["scope_projects"], detail["scope_role"] = strings.Join(req.Projects, ","), tok.ScopeRole
+	}
+	h.record(r, models.AuditTokenCreate, "token", tok.ID, detail)
 	writeJSON(w, http.StatusCreated, models.CreateTokenResponse{Token: plaintext, APIToken: *tok})
 }
 
@@ -59,6 +110,7 @@ func (h *handler) deleteToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
 		return
 	}
+	h.record(r, models.AuditTokenRevoke, "token", r.PathValue("id"), nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -87,5 +139,9 @@ func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[api] %s created user %s (admin=%t)", CurrentUser(r.Context()).Email, user.Email, user.IsAdmin)
+	// Creating a user and its first token are separate writes, so the audit
+	// event follows them.
+	h.record(r, models.AuditUserCreate, "user", user.ID,
+		map[string]string{"email": user.Email, "admin": strconv.FormatBool(user.IsAdmin)})
 	writeJSON(w, http.StatusCreated, models.CreateUserResponse{User: *user, Token: token})
 }

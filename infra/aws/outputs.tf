@@ -1,3 +1,6 @@
+output "environment" { value = var.environment }
+output "account_id" { value = var.account_id }
+
 output "region" {
   description = "Region the resources live in."
   value       = var.region
@@ -38,6 +41,20 @@ output "control_plane_env" {
     "CLOUDFRONT_WILDCARD_DOMAIN=${var.app_domain}",
     ] : [], local.repository_backups ? [
     "GIT_BACKUP_BUCKET=${aws_s3_bucket.repo_backups[0].bucket}",
+    ] : [], var.enable_control_plane_host ? [
+    "AUDIT_LOG_GROUP=${aws_cloudwatch_log_group.audit[0].name}",
+    ] : [], var.enable_project_execution_roles ? [
+    "PROJECT_EXECUTION_ROLE_PREFIX=${local.project_role_prefix}",
+    "PROJECT_EXECUTION_BOUNDARY_ARN=${local.project_boundary_arn}",
+    ] : [], var.enable_ec2_builds ? [
+    "BUILD_EXECUTOR=ec2",
+    "BUILD_EC2_INSTALLATION=${local.name}",
+    "BUILD_EC2_AMI=${var.build_ami_id}",
+    "BUILD_EC2_INSTANCE_TYPE=${var.build_instance_type}",
+    "BUILD_EC2_SUBNET_ID=${aws_subnet.builds[0].id}",
+    "BUILD_EC2_SECURITY_GROUP_ID=${aws_security_group.builds[0].id}",
+    "BUILD_EC2_DISK_GIB=${var.build_disk_gib}",
+    "BUILD_EC2_PROXY_URL=http://${local.build_proxy_address}:${var.build_proxy_port}",
     ] : [], var.enable_log_forwarder ? [
     "LOG_FORWARDER_ARN=${aws_lambda_function.log_forwarder[0].arn}",
     "LOG_OWNER_ACCOUNT=${local.account_id}",

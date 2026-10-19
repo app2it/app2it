@@ -1,7 +1,19 @@
-# Copy to terraform.tfvars (ignored by git) and adjust.
-region      = "us-east-1"
+# Copy to <environment>.tfvars (ignored by git), e.g. dev.tfvars, and adjust.
+# scripts/tf.sh <environment> passes it, with -var environment=<environment>.
+# scripts/install.sh fills in the feature flags and release digests.
+account_id  = "123456789012"
+region      = "us-east-1" # us-east-1, us-east-2, us-west-2, ap-northeast-1 or eu-west-1
 environment = "dev"
 
-# Attach the control-plane policy to the IAM user whose credentials run the
-# control plane or the real-AWS test.
+# The platform domain: the API is api.<domain>, apps are <slug>.<domain>.
+# The Route 53 public hosted zone must exist and be delegated by the registrar.
+app_domain         = "apps.example.com"
+app_hosted_zone_id = "Z0123456789EXAMPLE"
+
+# Production: keep stored bundles and repository backups on destroy (the
+# default, true, suits development). Aurora deletion protection is on by default.
+# force_destroy = false
+
+# Optionally attach the control-plane policy to IAM users or roles whose
+# credentials run the real-AWS tests.
 # operator_user_names = ["your-iam-user"]

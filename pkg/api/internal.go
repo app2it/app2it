@@ -2,13 +2,17 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"regexp"
+	"strings"
+	"time"
 
+	"github.com/appit-platform/appit/internal/ids"
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
@@ -32,17 +36,18 @@ type internalHandler struct {
 	opts  options
 }
 
-// deploy queues a deployment when a push updates the project's default branch
-// and auto-deploy is on. Other pushes are acknowledged and ignored; preview
-// environments are out of scope for V1.
+// deploy handles a push notification (D59): a push to the default branch
+// queues a live deployment while auto-deploy is on (or one awaiting promote
+// with verify-first); a push to any other branch updates its private preview,
+// and deleting the branch removes the preview.
 func (h *internalHandler) deploy(w http.ResponseWriter, r *http.Request) {
 	var ev models.PushEvent
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&ev); err != nil {
 		writeJSON(w, http.StatusBadRequest, models.PushResult{Status: models.PushError, Message: "invalid push event"})
 		return
 	}
-	if ev.ProjectSlug == "" || ev.Branch == "" || !shaPattern.MatchString(ev.CommitSHA) {
-		writeJSON(w, http.StatusBadRequest, models.PushResult{Status: models.PushError, Message: "push event requires project_slug, branch, and a 40-character commit_sha"})
+	if ev.ProjectSlug == "" || ev.Branch == "" || (ev.Deleted && ev.CommitSHA != "") || (!ev.Deleted && !shaPattern.MatchString(ev.CommitSHA)) {
+		writeJSON(w, http.StatusBadRequest, models.PushResult{Status: models.PushError, Message: "push event requires project_slug, branch, and a 40-character commit_sha (none for a deleted branch)"})
 		return
 	}
 
@@ -58,33 +63,139 @@ func (h *internalHandler) deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	status, result := handlePush(ctx, h.store, h.opts, project, ev)
+	writeJSON(w, status, result)
+}
+
+// handlePush applies a push (from the git server or a GitHub webhook) to
+// project and returns the HTTP status and result for the pusher.
+func handlePush(ctx context.Context, st store.Store, o options, project *models.Project, ev models.PushEvent) (int, models.PushResult) {
 	branch := defaultBranch(project)
-	if ev.Branch != branch {
-		writeJSON(w, http.StatusOK, models.PushResult{
-			Status:  models.PushIgnored,
-			Message: fmt.Sprintf("pushed %s; only %s is deployed", ev.Branch, branch),
-		})
-		return
+	ignore := func(msg string) (int, models.PushResult) {
+		recordPush(ctx, st, project, ev, models.PushIgnored, "")
+		return http.StatusOK, models.PushResult{Status: models.PushIgnored, Message: msg}
 	}
-	if project.ManualDeploy {
-		writeJSON(w, http.StatusOK, models.PushResult{
-			Status:  models.PushIgnored,
-			Message: fmt.Sprintf("auto-deploy is off; run `appit deploy %s` to deploy", shortSHA(ev.CommitSHA)),
-		})
-		return
+	if !ev.Deleted && (ev.Branch != branch || !project.ManualDeploy) {
+		if since := unchangedSince(ctx, st, o, project, ev); since != "" {
+			if ev.Branch != branch {
+				// Keep the preview alive: it still matches this branch.
+				if _, err := st.TouchPreview(ctx, project.ID, project.Slug, ev.Branch, time.Now()); err != nil {
+					log.Printf("[api] %s: touch preview of %s: %v", project.Slug, ev.Branch, err)
+				}
+			}
+			return ignore(fmt.Sprintf("nothing changed under %s/ since %s; not redeployed", project.RootDir, since))
+		}
+	}
+	switch {
+	case ev.Deleted:
+		err := st.RequestPreviewRemoval(ctx, project.ID, ev.Branch)
+		if errors.Is(err, store.ErrNotFound) {
+			return ignore(fmt.Sprintf("deleted %s; it had no preview", ev.Branch))
+		}
+		if err != nil {
+			log.Printf("[api] %s: remove preview of %s: %v", project.Slug, ev.Branch, err)
+			return http.StatusInternalServerError, models.PushResult{Status: models.PushError, Message: "failed to remove the preview"}
+		}
+		return ignore(fmt.Sprintf("deleted %s; its preview will be removed", ev.Branch))
+	case ev.Branch != branch:
+		return queuePreview(ctx, st, o, project, ev)
+	case project.ManualDeploy:
+		return ignore(fmt.Sprintf("auto-deploy is off; run `appit deploy %s` to deploy", shortSHA(ev.CommitSHA)))
 	}
 
-	dep, err := queueDeployment(ctx, h.store, h.opts, project, ev.CommitSHA, ev.Branch, models.TriggerPush)
+	target := models.TargetLive
+	if project.VerifyFirst {
+		target = models.TargetNext
+	}
+	dep, err := queueDeployment(ctx, st, o, project, ev.CommitSHA, ev.Branch, models.TriggerPush, target)
 	if err != nil {
 		log.Printf("[api] %s: %v", project.Slug, err)
-		writeJSON(w, http.StatusInternalServerError, models.PushResult{Status: models.PushError, Message: "failed to queue deployment"})
-		return
+		return http.StatusInternalServerError, models.PushResult{Status: models.PushError, Message: "failed to queue deployment"}
 	}
-	writeJSON(w, http.StatusAccepted, models.PushResult{
-		Status:       models.PushQueued,
-		DeploymentID: dep.ID,
-		Message:      fmt.Sprintf("deployment %s queued for %s@%s", dep.ID, dep.Branch, shortSHA(dep.CommitSHA)),
-	})
+	recordPush(ctx, st, project, ev, models.PushQueued, dep.ID)
+	msg := fmt.Sprintf("deployment %s queued for %s@%s", dep.ID, dep.Branch, shortSHA(dep.CommitSHA))
+	if target == models.TargetNext {
+		msg += fmt.Sprintf("; verify-first is on: it will wait at %s for `appit promote`", o.hostURL(models.NextLabel(project.Slug)))
+	}
+	return http.StatusAccepted, models.PushResult{Status: models.PushQueued, DeploymentID: dep.ID, Message: msg}
+}
+
+// unchangedSince returns the deployment of the same branch that already has
+// this commit's content under the project's root dir, or "" when the push
+// must deploy. Projects at the repository root always deploy; lookup errors
+// deploy too.
+func unchangedSince(ctx context.Context, st store.Store, o options, project *models.Project, ev models.PushEvent) string {
+	if project.RootDir == "" || o.trees == nil {
+		return ""
+	}
+	deps, err := st.ListDeploymentsByProject(ctx, project.ID)
+	if err != nil {
+		return ""
+	}
+	var previous *models.Deployment
+	for _, d := range deps { // newest first
+		if d.Branch == ev.Branch && d.Status != models.StatusFailed && d.Status != models.StatusSkipped && d.CommitSHA != "" {
+			previous = d
+			break
+		}
+	}
+	if previous == nil || previous.CommitSHA == ev.CommitSHA {
+		return ""
+	}
+	before, err := o.trees.TreeHash(ctx, project.Slug, previous.CommitSHA, project.RootDir)
+	if err != nil || before == "" {
+		return ""
+	}
+	after, err := o.trees.TreeHash(ctx, project.Slug, ev.CommitSHA, project.RootDir)
+	if err != nil || after != before {
+		return ""
+	}
+	return previous.ID
+}
+
+// queuePreview records the push to a branch's preview and queues its deployment.
+func queuePreview(ctx context.Context, st store.Store, o options, project *models.Project, ev models.PushEvent) (int, models.PushResult) {
+	if _, err := st.GetPreview(ctx, project.ID, ev.Branch); errors.Is(err, store.ErrNotFound) {
+		existing, err := st.ListPreviews(ctx, project.ID)
+		if err == nil && len(existing) >= models.MaxPreviews {
+			recordPush(ctx, st, project, ev, models.PushIgnored, "")
+			return http.StatusConflict, models.PushResult{Status: models.PushError, Message: fmt.Sprintf(
+				"%s already has %d previews, the most it can have; remove one with `appit preview rm <branch>` (or delete its branch) and push again",
+				project.Slug, models.MaxPreviews)}
+		}
+	}
+	preview, err := st.TouchPreview(ctx, project.ID, project.Slug, ev.Branch, time.Now())
+	if err == nil {
+		var dep *models.Deployment
+		if dep, err = queueDeployment(ctx, st, o, project, ev.CommitSHA, ev.Branch, models.TriggerPush, models.TargetPreview); err == nil {
+			recordPush(ctx, st, project, ev, models.PushQueued, dep.ID)
+			return http.StatusAccepted, models.PushResult{Status: models.PushQueued, DeploymentID: dep.ID,
+				Message: fmt.Sprintf("preview %s queued for %s@%s at %s (private: get a link with `appit preview url %s`)",
+					dep.ID, ev.Branch, shortSHA(ev.CommitSHA), o.hostURL(preview.Label), ev.Branch)}
+		}
+	}
+	log.Printf("[api] %s: preview of %s: %v", project.Slug, ev.Branch, err)
+	return http.StatusInternalServerError, models.PushResult{Status: models.PushError, Message: "failed to queue the preview"}
+}
+
+// recordPush audits a push to the project. The git server reports the
+// authenticated pusher's email; the push's client address stays with the
+// git server, so the source is recorded as "git-server".
+func recordPush(ctx context.Context, st store.Store, p *models.Project, ev models.PushEvent, outcome, deploymentID string) {
+	actorID := ""
+	if u, err := st.GetUserByEmail(ctx, ev.PushedBy); err == nil {
+		actorID = u.ID
+	}
+	detail := map[string]string{"slug": p.Slug, "branch": ev.Branch, "commit": ev.CommitSHA, "outcome": outcome}
+	if deploymentID != "" {
+		detail["deployment"] = deploymentID
+	}
+	source := "git-server"
+	if strings.HasPrefix(ev.PushedBy, "github:") {
+		source = "github"
+	}
+	recordAction(st, &models.AuditEvent{ID: ids.New("aud"), ActorID: actorID, ActorEmail: ev.PushedBy,
+		Source: source, Action: models.AuditGitPush, TargetType: "project", TargetID: p.ID, Detail: detail})
 }
 
 // authorize tells the git server whether a token may read or push a
@@ -103,7 +214,7 @@ func (h *internalHandler) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	user, _, err := auth.Authenticate(ctx, h.store, req.Token)
+	user, tok, err := auth.Authenticate(ctx, h.store, req.Token)
 	if errors.Is(err, auth.ErrInvalidToken) {
 		writeJSON(w, http.StatusUnauthorized, apiError{"invalid or revoked token"})
 		return
@@ -114,9 +225,27 @@ func (h *internalHandler) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Reading needs any role; pushing needs developer (DECISIONS.md D36).
+	need := models.RoleViewer
+	if req.Action == models.GitWrite {
+		need = models.RoleDeveloper
+	}
 	project, err := h.store.GetProjectBySlug(ctx, req.Slug)
-	if err == nil && !canAccess(user, project) {
+	role := models.RoleNone
+	if err == nil {
+		role, err = projectRole(ctx, h.store, user, project)
+		role = capRole(role, tok, project)
+	}
+	if err == nil && role == models.RoleNone {
 		err = store.ErrNotFound
+	}
+	if err == nil && role < need {
+		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("your role on %s is %s; pushing needs developer", req.Slug, role)})
+		return
+	}
+	if err == nil && req.Action == models.GitWrite && project.GitHubRepo != "" {
+		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("%s deploys from GitHub (%s); push there instead", req.Slug, project.GitHubRepo)})
+		return
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("project %q not found", req.Slug)})

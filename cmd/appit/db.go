@@ -57,6 +57,29 @@ func printDB(info *models.DatabaseInfo) {
 	if !info.CreatedAt.IsZero() {
 		fmt.Printf("  Created:  %s\n", info.CreatedAt.Local().Format(time.RFC1123))
 	}
+	if s := info.Stats; s != nil {
+		limit := "no limit"
+		if s.ConnectionLimit >= 0 {
+			limit = fmt.Sprintf("limit %d", s.ConnectionLimit)
+		}
+		fmt.Printf("  Size:     %s in %d tables\n  Connections: %d open (%s)\n", humanBytes(s.SizeBytes), s.Tables, s.Connections, limit)
+		for _, t := range s.Largest {
+			fmt.Printf("    %-32s %10s  ~%d rows\n", t.Name, humanBytes(t.SizeBytes), t.Rows)
+		}
+	}
+}
+
+func humanBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
 func dbCreate(project string) error {

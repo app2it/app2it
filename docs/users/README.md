@@ -2,7 +2,7 @@
 
 These pages are for people who deploy applications. They assume someone else runs the platform and has given you an API token.
 
-If you are changing appit itself, use [Developing appit](../DEVELOPMENT.md) instead.
+If you are changing appit itself, use [Developing appit](../DEVELOPMENT.md) instead. To install and run the platform, see [Installing appit](../operators/install.md).
 
 | Guide | What it covers |
 | --- | --- |
@@ -10,6 +10,10 @@ If you are changing appit itself, use [Developing appit](../DEVELOPMENT.md) inst
 | [Your app](your-app.md) | The Node server the platform runs, `package.json`, and `appit.toml` |
 | [Databases](databases.md) | The project Postgres database, TLS, and how to migrate and seed |
 | [Configuration](configuration.md) | Environment variables, tokens, and when a push deploys |
+| [Previews](previews.md) | Branch previews, private links, and verify-before-switch with `appit promote` |
+| [Cold starts and cost](cold-starts.md) | What happens to a quiet app, the cold and warm timings appit reports, and idle cost |
+| [Scheduled jobs](jobs.md) | Cron schedules that call your app, signature checks, and run history |
+| [GitHub](github.md) | Deploying from a connected GitHub repository, commit statuses and pull request comments |
 
 Working examples of each shape (a single HTML page, a build step, a todo list with Postgres, and a video page with Postgres) are in the `appit-test-apps` folder next to this repository (`~/Work/code/ai-tools/appit-test-apps`). Each app there is its own Git repository, because appit deploys a whole repository from its root.
 
@@ -17,6 +21,6 @@ Working examples of each shape (a single HTML page, a build step, a todo list wi
 
 You push a git commit. appit installs dependencies, runs your build, and publishes one Node process. That process is an ordinary HTTP server. It listens on the port in `PORT`, which the platform sets to `3000`.
 
-The public address is `https://<slug>.<platform domain>`. On the hosted platform that is `https://<slug>.apps.example.com`. There is one address per project. Custom domains are not available. `appit deployments` prints the URL after a deploy is live.
+The public address is `https://<slug>.<platform domain>`, where the platform domain is the one your platform team installed appit with (these guides use `apps.example.com`). There is one public address per project; branch previews and releases awaiting `appit promote` get private addresses ([Previews](previews.md)). Custom domains are not available. `appit deployments` prints the URL after a deploy is live.
 
 Git is HTTPS only. `appit init` stores your token in a credential helper, so `git push appit main` does not use an SSH key.

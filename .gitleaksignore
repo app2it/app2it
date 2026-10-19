@@ -1,0 +1,10 @@
+# gitleaks false positives in Git history (commit:file:rule:line): prose
+# about access checks in the M2 row of milestone-completion.md, not a key.
+# The current line carries an inline gitleaks:allow marker instead.
+d6fa77d3164c5057b1bbb1651a108933b1a55045:docs/design/milestone-completion.md:generic-api-key:12
+# V2/V3 (reviewed Oct 19, all false positives): a fixed dummy HMAC key in a
+# router test, code comparing S3ArtifactKey fields, and prose about
+# "credential denial" in the session handoff.
+cdeb7da7b763819cb5f8af1d7c506246c1fef1f6:pkg/router/router_test.go:generic-api-key:181
+d3050b6f187648d1c63ee6d8f1f614e4970e34ae:pkg/api/rollback.go:generic-api-key:108
+43c5fff2d4b33a57734d3913bed20745bdd4b00c:SESSION_HANDOFF.md:generic-api-key:268

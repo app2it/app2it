@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -70,15 +71,20 @@ func TestDeployQueuesDefaultBranchPush(t *testing.T) {
 func TestDeployRespectsProjectDefaultBranch(t *testing.T) {
 	h, st := newTestHandler(t, "")
 
-	if rec, res := postDeploy(h, "", pushJSON("legacy", "main", testSHA)); rec.Code != http.StatusOK || res.Status != models.PushIgnored {
+	// On a trunk project, main is just another branch: it gets a preview (D59).
+	if rec, res := postDeploy(h, "", pushJSON("legacy", "main", testSHA)); rec.Code != http.StatusAccepted || !strings.Contains(res.Message, "preview") {
 		t.Fatalf("push to main on trunk project: got %d %+v", rec.Code, res)
 	}
 	if rec, res := postDeploy(h, "", pushJSON("legacy", "trunk", testSHA)); rec.Code != http.StatusAccepted || res.Status != models.PushQueued {
 		t.Fatalf("push to trunk: got %d %+v", rec.Code, res)
 	}
 	deps, _ := st.ListDeploymentsByProject(context.Background(), "prj_2")
-	if len(deps) != 1 {
-		t.Fatalf("expected only the trunk push to create a deployment, got %d", len(deps))
+	targets := map[string]string{}
+	for _, d := range deps {
+		targets[d.Branch] = d.Target
+	}
+	if len(deps) != 2 || targets["trunk"] != models.TargetLive || targets["main"] != models.TargetPreview {
+		t.Fatalf("only trunk deploys live; got %v", targets)
 	}
 }
 
@@ -133,9 +139,75 @@ func TestOnQueuedIsCalled(t *testing.T) {
 	}
 	calls := 0
 	h := NewInternalHandler(st, "", WithOnQueued(func() { calls++ }))
-	postDeploy(h, "", pushJSON("demo", "feature", testSHA)) // ignored: not the default branch
+	postDeploy(h, "", pushJSON("demo", "feature", testSHA)) // a preview
 	postDeploy(h, "", pushJSON("demo", "main", testSHA))
-	if calls != 1 {
-		t.Fatalf("onQueued called %d times, want 1", calls)
+	postDeploy(h, "", `{"project_slug":"demo","branch":"feature","deleted":true}`) // nothing to build
+	if calls != 2 {
+		t.Fatalf("onQueued called %d times, want 2", calls)
+	}
+}
+
+func TestPushRoutesPreviewsAndVerifyFirst(t *testing.T) {
+	ctx := context.Background()
+	h, st := newTestHandler(t, "")
+	if err := st.CreateProject(ctx, &models.Project{ID: "prj_4", Slug: "careful", DefaultBranch: "main", VerifyFirst: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Branch pushes deploy previews even while auto-deploy is off.
+	rec, res := postDeploy(h, "", pushJSON("gated", "feature/Login", testSHA))
+	if rec.Code != http.StatusAccepted || !strings.Contains(res.Message, "gated--feature-login") || !strings.Contains(res.Message, "appit preview url feature/Login") {
+		t.Fatalf("preview push: %d %+v", rec.Code, res)
+	}
+	dep, _ := st.GetDeploymentByID(ctx, res.DeploymentID)
+	if dep.Target != models.TargetPreview || dep.Branch != "feature/Login" {
+		t.Fatalf("preview deployment = %+v", dep)
+	}
+	if pv, err := st.GetPreview(ctx, "prj_3", "feature/Login"); err != nil || pv.Label != "gated--feature-login" {
+		t.Fatalf("preview = %+v, %v", pv, err)
+	}
+
+	// Verify-first sends default-branch pushes to the next host.
+	rec, res = postDeploy(h, "", pushJSON("careful", "main", testSHA))
+	if rec.Code != http.StatusAccepted || !strings.Contains(res.Message, "careful--next") || !strings.Contains(res.Message, "appit promote") {
+		t.Fatalf("verify-first push: %d %+v", rec.Code, res)
+	}
+	if dep, _ := st.GetDeploymentByID(ctx, res.DeploymentID); dep.Target != models.TargetNext {
+		t.Fatalf("verify-first deployment = %+v", dep)
+	}
+
+	// Deleting the branch requests removal; deleting an unknown one is ignored.
+	rec, res = postDeploy(h, "", `{"project_slug":"gated","branch":"feature/Login","deleted":true}`)
+	if rec.Code != http.StatusOK || !strings.Contains(res.Message, "will be removed") {
+		t.Fatalf("delete: %d %+v", rec.Code, res)
+	}
+	if pv, _ := st.GetPreview(ctx, "prj_3", "feature/Login"); !pv.RemoveRequested {
+		t.Fatal("deleting the branch must request removal")
+	}
+	if rec, res := postDeploy(h, "", `{"project_slug":"gated","branch":"other","deleted":true}`); rec.Code != http.StatusOK || !strings.Contains(res.Message, "no preview") {
+		t.Fatalf("delete without preview: %d %+v", rec.Code, res)
+	}
+	if rec, _ := postDeploy(h, "", `{"project_slug":"gated","branch":"x","deleted":true,"commit_sha":"`+testSHA+`"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("deletion with a commit: %d", rec.Code)
+	}
+}
+
+func TestPreviewLimit(t *testing.T) {
+	h, st := newTestHandler(t, "")
+	for i := 0; i < models.MaxPreviews; i++ {
+		if rec, res := postDeploy(h, "", pushJSON("demo", fmt.Sprintf("b%d", i), testSHA)); rec.Code != http.StatusAccepted {
+			t.Fatalf("preview %d: %d %+v", i, rec.Code, res)
+		}
+	}
+	rec, res := postDeploy(h, "", pushJSON("demo", "one-too-many", testSHA))
+	if rec.Code != http.StatusConflict || !strings.Contains(res.Message, "appit preview rm") {
+		t.Fatalf("over the limit: %d %+v", rec.Code, res)
+	}
+	// Existing previews keep updating.
+	if rec, _ := postDeploy(h, "", pushJSON("demo", "b0", testSHA)); rec.Code != http.StatusAccepted {
+		t.Fatalf("update of an existing preview: %d", rec.Code)
+	}
+	if list, _ := st.ListPreviews(context.Background(), "prj_1"); len(list) != models.MaxPreviews {
+		t.Fatalf("previews = %d", len(list))
 	}
 }

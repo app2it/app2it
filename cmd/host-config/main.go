@@ -3,8 +3,14 @@
 // are generated (or preserved from the current secret) and written directly
 // to Secrets Manager; they are never printed.
 //
-//	terraform -chdir=infra/aws output -raw control_plane_env |
+//	scripts/tf.sh <env> output -raw control_plane_env |
 //	  host-config --secret-id ARN --public-url https://api.example.com --admin-email ops@example.com
+//
+// Once the control plane has created the first admin, hand over from the
+// bootstrap token to one of the admin's own and retire the bootstrap token:
+//
+//	host-config --secret-id ARN --public-url https://api.example.com \
+//	  --retire-bootstrap-admin --admin-token-file ~/appit-admin-token
 package main
 
 import (
@@ -15,8 +21,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/url"
 	"os"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -24,6 +33,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager/types"
 
+	apiclient "github.com/appit-platform/appit/pkg/client"
 	"github.com/appit-platform/appit/pkg/hostconfig"
 )
 
@@ -44,10 +54,67 @@ func main() {
 	endpoint := flag.String("endpoint", "", "Secrets Manager endpoint override (emulators only)")
 	flag.StringVar(&o.SecretID, "secret-id", "", "ARN of the host configuration secret (control_plane_config_secret_arn)")
 	flag.StringVar(&o.PublicURL, "public-url", "", "public HTTPS origin (control_plane_public_url)")
-	flag.StringVar(&o.AdminEmail, "admin-email", "", "bootstrap admin email")
+	flag.StringVar(&o.AdminEmail, "admin-email", "", "bootstrap admin email (not needed once the bootstrap admin is retired)")
 	flag.StringVar(&o.LogIngestSecret, "log-ingest-secret", "", "optional ARN of the log forwarder's ingest secret (log_ingest_secret_arn); a token is generated into it if empty")
 	flag.BoolVar(&o.Rotate, "rotate", false, "generate new internal token, metadata password and bootstrap admin token (restart the daemons afterwards)")
+	flag.StringVar(&o.OIDCIssuerURL, "oidc-issuer", "", "single sign-on: the identity provider's issuer URL (kept when omitted)")
+	flag.StringVar(&o.OIDCClientID, "oidc-client-id", "", "single sign-on: appit's client ID at the identity provider")
+	secretFile := flag.String("oidc-client-secret-file", "", "single sign-on: file holding the client secret (never pass it as an argument)")
+	flag.BoolVar(&o.DisableSSO, "disable-sso", false, "remove the single sign-on settings")
+	flag.StringVar(&o.GitHubAppID, "github-app-id", "", "GitHub App: its numeric App ID (kept when omitted)")
+	githubKeyFile := flag.String("github-app-key-file", "", "GitHub App: file holding its PEM private key")
+	githubSecretFile := flag.String("github-webhook-secret-file", "", "GitHub App: file holding its webhook secret (never pass it as an argument)")
+	flag.StringVar(&o.GitHubAPIURL, "github-api-url", "", "GitHub Enterprise Server only: https://<host>/api/v3")
+	flag.StringVar(&o.GitHubWebURL, "github-web-url", "", "GitHub Enterprise Server only: https://<host>")
+	flag.BoolVar(&o.DisableGitHub, "disable-github", false, "remove the GitHub App settings")
+	retire := flag.Bool("retire-bootstrap-admin", false, "create the first admin's own token, revoke the bootstrap token and remove it from the secret")
+	tokenFile := flag.String("admin-token-file", "", "with --retire-bootstrap-admin: file for the admin's new token (created 0600; reused if it already holds a working token)")
+	tokenName := flag.String("token-name", "first-admin", "with --retire-bootstrap-admin: name of the admin's new token")
 	flag.Parse()
+
+	if *retire {
+		region, err := arnRegion(o.SecretID)
+		if err != nil {
+			log.Fatal(err)
+		}
+		public, err := url.Parse(o.PublicURL)
+		if err != nil || public.Scheme != "https" || public.Host == "" {
+			log.Fatal("--public-url must be the control plane's https origin")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		client := newSecretsClient(ctx, region, *endpoint)
+		newAPI := func(token string) adminAPI {
+			return &apiclient.Client{BaseURL: public.Scheme + "://" + public.Host, Token: token}
+		}
+		if err := handover(ctx, client, newAPI, handoverOptions{SecretID: o.SecretID, TokenFile: *tokenFile, TokenName: *tokenName}, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
+	if *secretFile != "" {
+		data, err := os.ReadFile(*secretFile)
+		if err != nil {
+			log.Fatalf("read OIDC client secret: %v", err)
+		}
+		o.OIDCClientSecret = strings.TrimSpace(string(data))
+	}
+
+	if *githubKeyFile != "" {
+		data, err := os.ReadFile(*githubKeyFile)
+		if err != nil {
+			log.Fatalf("read GitHub App key: %v", err)
+		}
+		o.GitHubAppPrivateKey = data
+	}
+	if *githubSecretFile != "" {
+		data, err := os.ReadFile(*githubSecretFile)
+		if err != nil {
+			log.Fatalf("read GitHub webhook secret: %v", err)
+		}
+		o.GitHubWebhookSecret = strings.TrimSpace(string(data))
+	}
 
 	in := io.Reader(os.Stdin)
 	if *envFile != "-" {
@@ -64,15 +131,7 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(tf["AWS_REGION"]))
-	if err != nil {
-		log.Fatalf("load AWS config: %v", err)
-	}
-	client := secretsmanager.NewFromConfig(cfg, func(opt *secretsmanager.Options) {
-		if *endpoint != "" {
-			opt.BaseEndpoint = aws.String(*endpoint)
-		}
-	})
+	client := newSecretsClient(ctx, tf["AWS_REGION"], *endpoint)
 	keys, err := run(ctx, client, tf, o)
 	if err != nil {
 		log.Fatal(err)
@@ -81,7 +140,30 @@ func main() {
 	for _, daemon := range []string{hostconfig.ControlPlane, hostconfig.GitServer} {
 		fmt.Printf("  %s: %v\n", daemon, keys[daemon])
 	}
-	fmt.Println("Read the bootstrap admin token from the secret (control-plane APPIT_BOOTSTRAP_ADMIN_TOKEN) when logging in.")
+	if slices.Contains(keys[hostconfig.ControlPlane], "APPIT_BOOTSTRAP_ADMIN_TOKEN") {
+		fmt.Println("After the first start, run host-config --retire-bootstrap-admin to give the first admin their own token.")
+	}
+}
+
+func newSecretsClient(ctx context.Context, region, endpoint string) *secretsmanager.Client {
+	cfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(region))
+	if err != nil {
+		log.Fatalf("load AWS config: %v", err)
+	}
+	return secretsmanager.NewFromConfig(cfg, func(opt *secretsmanager.Options) {
+		if endpoint != "" {
+			opt.BaseEndpoint = aws.String(endpoint)
+		}
+	})
+}
+
+// arnRegion returns the region of a Secrets Manager ARN.
+func arnRegion(arn string) (string, error) {
+	parts := strings.SplitN(arn, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "secretsmanager" || parts[3] == "" {
+		return "", fmt.Errorf("--secret-id must be a Secrets Manager ARN, got %q", arn)
+	}
+	return parts[3], nil
 }
 
 // run builds the configuration and stores it, returning the variable names

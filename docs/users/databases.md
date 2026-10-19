@@ -22,7 +22,7 @@ appit deploy
 ```
 
 ```bash
-appit db info            # host, database name, role
+appit db info            # host, database name, role, size, connections, largest tables
 appit db info --url      # DATABASE_URL, including the password
 ```
 
@@ -121,3 +121,11 @@ appit db destroy --confirm <slug>
 `<slug>` has to be the project slug. This terminates connections and deletes the data. Then deploy so the running app loses `DATABASE_URL`.
 
 If `appit.toml` still says `enabled = true`, the next build creates a new empty database. Remove that setting when you mean for the database to stay gone.
+
+## Size and connections
+
+`appit db info` also reports the database's size, open connections against the
+project's connection limit, the number of tables, and the five largest tables
+with their size (including indexes) and estimated rows. It reads PostgreSQL's
+catalog only, never your data. Row counts are estimates from the last
+`ANALYZE` or autovacuum, so a table just filled can still show 0.

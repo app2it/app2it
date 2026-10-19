@@ -17,6 +17,10 @@ import (
 var (
 	// ErrInvalidToken is returned for unknown, revoked, or malformed tokens.
 	ErrInvalidToken = errors.New("invalid token")
+	// ErrUserDisabled is returned for a valid token of a disabled (or
+	// deleted) user. It wraps ErrInvalidToken, so callers that only check
+	// for ErrInvalidToken deny access too.
+	ErrUserDisabled = fmt.Errorf("%w: account disabled", ErrInvalidToken)
 	// ErrInvalidEmail is returned for syntactically invalid email addresses.
 	ErrInvalidEmail = errors.New("invalid email address")
 )
@@ -37,12 +41,18 @@ func Authenticate(ctx context.Context, st store.Store, token string) (*models.Us
 	if err != nil {
 		return nil, nil, fmt.Errorf("look up token: %w", err)
 	}
+	if tok.ExpiresAt != nil && !time.Now().Before(*tok.ExpiresAt) {
+		return nil, nil, ErrInvalidToken
+	}
 	user, err := st.GetUserByID(ctx, tok.UserID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil, ErrInvalidToken
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("look up token owner: %w", err)
+	}
+	if !user.Active() {
+		return nil, nil, ErrUserDisabled
 	}
 
 	now := time.Now()
@@ -62,14 +72,37 @@ func IssueToken(ctx context.Context, st store.Store, userID, name string) (strin
 	return plaintext, tok, err
 }
 
-func saveToken(ctx context.Context, st store.Store, userID, name, plaintext string) (*models.APIToken, error) {
-	tok := &models.APIToken{
+// IssueExpiringToken is IssueToken for a token that stops working after ttl
+// (single sign-on; DECISIONS.md D33).
+func IssueExpiringToken(ctx context.Context, st store.Store, userID, name string, ttl time.Duration) (string, *models.APIToken, error) {
+	plaintext, tok := NewTokenRecord(userID, name)
+	expires := time.Now().Add(ttl).UTC().Truncate(time.Microsecond)
+	tok.ExpiresAt = &expires
+	if err := st.CreateAPIToken(ctx, tok); err != nil {
+		return "", nil, fmt.Errorf("save token: %w", err)
+	}
+	return plaintext, tok, nil
+}
+
+// NewTokenRecord returns a new token and its unsaved record, for callers
+// that store it themselves (store.ReplaceUserTokens).
+func NewTokenRecord(userID, name string) (string, *models.APIToken) {
+	plaintext := NewToken()
+	return plaintext, tokenRecord(userID, name, plaintext)
+}
+
+func tokenRecord(userID, name, plaintext string) *models.APIToken {
+	return &models.APIToken{
 		ID:        ids.New("tok"),
 		UserID:    userID,
 		Name:      name,
 		Prefix:    DisplayPrefix(plaintext),
 		TokenHash: HashToken(plaintext),
 	}
+}
+
+func saveToken(ctx context.Context, st store.Store, userID, name, plaintext string) (*models.APIToken, error) {
+	tok := tokenRecord(userID, name, plaintext)
 	if err := st.CreateAPIToken(ctx, tok); err != nil {
 		return nil, fmt.Errorf("save token: %w", err)
 	}

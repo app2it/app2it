@@ -97,6 +97,8 @@ func (d *ControlPlane) Authorize(ctx context.Context, token, slug, action string
 		return nil, ErrUnauthenticated
 	case http.StatusNotFound:
 		return nil, ErrNoAccess
+	case http.StatusForbidden:
+		return nil, ErrReadOnly
 	default:
 		return nil, fmt.Errorf("control plane authorize returned %s", resp.Status)
 	}

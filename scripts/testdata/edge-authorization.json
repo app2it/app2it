@@ -1,0 +1,296 @@
+{
+  "actionConditions": {
+    "acm:AddTagsToCertificate": [
+      "acm:CertificateKeyPairOrigin",
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "acm:DeleteCertificate": [
+      "acm:CertificateKeyPairOrigin"
+    ],
+    "acm:DescribeCertificate": [],
+    "acm:ListTagsForCertificate": [],
+    "acm:RemoveTagsFromCertificate": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "acm:RequestCertificate": [
+      "acm:CertificateAuthority",
+      "acm:CertificateKeyPairOrigin",
+      "acm:CertificateTransparencyLogging",
+      "acm:DomainNames",
+      "acm:Export",
+      "acm:KeyAlgorithm",
+      "acm:ValidationMethod",
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "cloudfront:CreateCachePolicy": [],
+    "cloudfront:CreateDistribution": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "cloudfront:CreateFunction": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "cloudfront:CreateKeyValueStore": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "cloudfront:CreateOriginRequestPolicy": [],
+    "cloudfront:DeleteCachePolicy": [],
+    "cloudfront:DeleteDistribution": [],
+    "cloudfront:DeleteFunction": [],
+    "cloudfront:DeleteKeyValueStore": [],
+    "cloudfront:DeleteOriginRequestPolicy": [],
+    "cloudfront:DescribeFunction": [],
+    "cloudfront:DescribeKeyValueStore": [],
+    "cloudfront:GetCachePolicy": [],
+    "cloudfront:GetDistribution": [],
+    "cloudfront:GetDistributionConfig": [],
+    "cloudfront:GetFunction": [],
+    "cloudfront:GetOriginRequestPolicy": [],
+    "cloudfront:ListTagsForResource": [],
+    "cloudfront:PublishFunction": [],
+    "cloudfront:TagResource": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "cloudfront:UntagResource": [
+      "aws:TagKeys"
+    ],
+    "cloudfront:UpdateCachePolicy": [],
+    "cloudfront:UpdateDistribution": [],
+    "cloudfront:UpdateFunction": [],
+    "cloudfront:UpdateKeyValueStore": [],
+    "cloudfront:UpdateOriginRequestPolicy": [],
+    "route53:ChangeResourceRecordSets": [
+      "route53:ChangeResourceRecordSetsActions",
+      "route53:ChangeResourceRecordSetsNormalizedRecordNames",
+      "route53:ChangeResourceRecordSetsRecordTypes"
+    ],
+    "route53:GetChange": [],
+    "route53:GetHostedZone": [],
+    "route53:ListResourceRecordSets": []
+  },
+  "actions": {
+    "acm:AddTagsToCertificate": {
+      "certificate": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "acm:DeleteCertificate": {
+      "certificate": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "acm:DescribeCertificate": {
+      "certificate": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "acm:ListTagsForCertificate": {
+      "certificate": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "acm:RemoveTagsFromCertificate": {
+      "certificate": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "acm:RequestCertificate": {},
+    "cloudfront:CreateCachePolicy": {},
+    "cloudfront:CreateDistribution": {},
+    "cloudfront:CreateFunction": {},
+    "cloudfront:CreateKeyValueStore": {},
+    "cloudfront:CreateOriginRequestPolicy": {},
+    "cloudfront:DeleteCachePolicy": {
+      "cache-policy": []
+    },
+    "cloudfront:DeleteDistribution": {
+      "distribution": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:DeleteFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:DeleteKeyValueStore": {
+      "key-value-store": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:DeleteOriginRequestPolicy": {
+      "origin-request-policy": []
+    },
+    "cloudfront:DescribeFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:DescribeKeyValueStore": {
+      "key-value-store": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:GetCachePolicy": {
+      "cache-policy": []
+    },
+    "cloudfront:GetDistribution": {
+      "distribution": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:GetDistributionConfig": {
+      "distribution": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:GetFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:GetOriginRequestPolicy": {
+      "origin-request-policy": []
+    },
+    "cloudfront:ListTagsForResource": {
+      "anycast-ip-list": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "connection-function": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "connection-group": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "distribution": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "distribution-tenant": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "key-value-store": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "trust-store": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "vpcorigin": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:PublishFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:TagResource": {
+      "anycast-ip-list": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "connection-function": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "connection-group": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "distribution": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "distribution-tenant": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "key-value-store": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "streaming-distribution": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "trust-store": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "vpcorigin": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:UntagResource": {
+      "anycast-ip-list": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "connection-function": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "connection-group": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "distribution": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "distribution-tenant": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "key-value-store": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "streaming-distribution": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "trust-store": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "vpcorigin": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:UpdateCachePolicy": {
+      "cache-policy": []
+    },
+    "cloudfront:UpdateDistribution": {
+      "distribution": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:UpdateFunction": {
+      "function": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:UpdateKeyValueStore": {
+      "key-value-store": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "cloudfront:UpdateOriginRequestPolicy": {
+      "origin-request-policy": []
+    },
+    "route53:ChangeResourceRecordSets": {
+      "hostedzone": []
+    },
+    "route53:GetChange": {
+      "change": []
+    },
+    "route53:GetHostedZone": {
+      "hostedzone": []
+    },
+    "route53:ListResourceRecordSets": {
+      "hostedzone": []
+    }
+  },
+  "reviewed": "2026-10-17",
+  "scope": "Only actions granted or denied by installer-edge-policy.py; resource types and condition keys copied from the AWS programmatic service reference.",
+  "source": "https://servicereference.us-east-1.amazonaws.com/v1/{acm,route53,cloudfront}/<service>.json"
+}

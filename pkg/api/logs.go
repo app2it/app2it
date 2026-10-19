@@ -1,6 +1,8 @@
 package api
 
 import (
+	"github.com/appit-platform/appit/pkg/models"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,7 +13,7 @@ import (
 )
 
 func (h *handler) streamLogs(w http.ResponseWriter, r *http.Request) {
-	project := h.project(w, r)
+	project := h.projectAs(w, r, models.RoleViewer)
 	if project == nil {
 		return
 	}

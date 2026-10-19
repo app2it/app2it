@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -109,7 +110,7 @@ func fixture() (*Router, *fakeKeys, *fakeFunctions) {
 func TestPublishProtectsOriginAndRetriesConflicts(t *testing.T) {
 	r, keys, functions := fixture()
 	keys.conflicts = 2
-	url, err := r.Publish(context.Background(), "demo", "arn:fn", "appit-demo", "production", "id.shard.lambda-web.us-east-1.on.aws")
+	url, err := r.Publish(context.Background(), "demo", "arn:fn", "appit-demo", "production", "id.shard.lambda-web.us-east-1.on.aws", false)
 	if err != nil || url != "https://demo.example.test" {
 		t.Fatalf("url=%s,err=%v", url, err)
 	}
@@ -125,7 +126,7 @@ func TestPublishProtectsOriginAndRetriesConflicts(t *testing.T) {
 	if err := json.Unmarshal([]byte(functions.policy), &policy); err != nil {
 		t.Fatal(err)
 	}
-	if policy.Statement[0].Resource != "arn:fn/endpoint/production" || policy.Statement[0].Condition["StringEquals"]["aws:SourceArn"] != "arn:distribution" {
+	if policy.Statement[0].Resource != "arn:fn/endpoint/*" || policy.Statement[0].Condition["StringEquals"]["aws:SourceArn"] != "arn:distribution" {
 		t.Fatalf("policy=%s", functions.policy)
 	}
 	if err := r.Remove(context.Background(), "demo"); err != nil || len(keys.values) != 0 {
@@ -135,14 +136,14 @@ func TestPublishProtectsOriginAndRetriesConflicts(t *testing.T) {
 func TestPolicyFailureNeverPublishes(t *testing.T) {
 	r, keys, functions := fixture()
 	functions.fail = true
-	if _, err := r.Publish(context.Background(), "demo", "arn:fn", "fn", "production", "id.shard.lambda-web.us-east-1.on.aws"); err == nil || len(keys.values) != 0 {
+	if _, err := r.Publish(context.Background(), "demo", "arn:fn", "fn", "production", "id.shard.lambda-web.us-east-1.on.aws", false); err == nil || len(keys.values) != 0 {
 		t.Fatal("failed protection published a route")
 	}
 }
 func TestPublishRejectsUnsafeRoutes(t *testing.T) {
 	r, keys, _ := fixture()
 	for _, input := range []struct{ slug, domain string }{{"../bad", "id.shard.lambda-web.us-east-1.on.aws"}, {"demo", "169.254.169.254"}, {"demo", "host.example.org"}, {"demo", "id.lambda-web.us-east-1.on.aws:443"}} {
-		if _, err := r.Publish(context.Background(), input.slug, "arn:fn", "fn", "production", input.domain); err == nil {
+		if _, err := r.Publish(context.Background(), input.slug, "arn:fn", "fn", "production", input.domain, false); err == nil {
 			t.Errorf("accepted %+v", input)
 		}
 	}
@@ -158,7 +159,7 @@ func TestConcurrentProjects(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := r.Publish(context.Background(), fmt.Sprintf("project-%d", i), "arn:fn", "fn", "production", "id.shard.lambda-web.us-east-1.on.aws"); err != nil {
+			if _, err := r.Publish(context.Background(), fmt.Sprintf("project-%d", i), "arn:fn", "fn", "production", "id.shard.lambda-web.us-east-1.on.aws", false); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -177,17 +178,99 @@ func TestEdgeRouting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" // gitleaks:allow (test key)
+	future := time.Now().Add(time.Hour).Unix()
+	tokens := map[string]string{
+		"VALID":    signToken(key, "shop--feat", future),
+		"OTHER":    signToken(key, "shop--next", future),
+		"EXPIRED":  signToken(key, "shop--feat", time.Now().Add(-time.Minute).Unix()),
+		"WRONGKEY": signToken(strings.Repeat("f", 64), "shop--feat", future),
+	}
 	program := `const vm=require('vm');const assert=require('assert');let source='';process.stdin.on('data',chunk=>source+=chunk);process.stdin.on('end',async()=>{
-let origin=null;const cf={kvs:()=>({get:async key=>{if(key!=='demo')throw Error('missing');return 'id.shard.lambda-web.us-east-1.on.aws'}}),updateRequestOrigin:value=>origin=value};
-const sandbox={cf};vm.createContext(sandbox);vm.runInContext(source.replace("import cf from 'cloudfront';",'').replace('__APPIT_DOMAIN__',JSON.stringify('example.test')),sandbox);
-for(const host of ['other.test','evil.demo.example.test','unknown.example.test','demo.example.test:443']){const out=await sandbox.handler({request:{headers:{host:{value:host}}}});assert.equal(out.statusCode,404);assert.equal(origin,null)}
-const request={headers:{host:{value:'DEMO.EXAMPLE.TEST'},authorization:{value:'Bearer user-token'}}};
-const out=await sandbox.handler({request});assert.equal(out,request);assert.equal(origin.domainName,'id.shard.lambda-web.us-east-1.on.aws');assert.equal(origin.hostHeader,undefined);assert.equal(origin.sni,undefined);assert.equal(origin.customOriginConfig,undefined);assert.equal(out.headers['x-forwarded-host'].value,'demo.example.test');assert.equal(out.headers.authorization.value,'Bearer user-token');assert.equal(origin.originAccessControlConfig,undefined);
+const routes={demo:'id.shard.lambda-web.us-east-1.on.aws','shop--feat':'p:pv.shard.lambda-web.us-east-1.on.aws',bad:'p:evil.example.org',_key:process.env.KEY};
+let origin=null;const cf={kvs:()=>({get:async key=>{if(!(key in routes))throw Error('missing');return routes[key]}}),updateRequestOrigin:value=>origin=value};
+const sandbox={cf,crypto:require('crypto'),Date};vm.createContext(sandbox);vm.runInContext(source.replace("import cf from 'cloudfront';",'').replace("import crypto from 'crypto';",'').replace('__APPIT_DOMAIN__',JSON.stringify('example.test')),sandbox);
+const req=(host,extra)=>Object.assign({uri:'/',querystring:{},cookies:{},headers:{host:{value:host}}},extra||{});
+for(const host of ['other.test','evil.demo.example.test','unknown.example.test','demo.example.test:443','_key.example.test','bad.example.test']){const out=await sandbox.handler({request:req(host)});assert.equal(out.statusCode,404,host);assert.equal(origin,null)}
+const request=req('DEMO.EXAMPLE.TEST',{headers:{host:{value:'DEMO.EXAMPLE.TEST'},authorization:{value:'Bearer user-token'}}});
+let out=await sandbox.handler({request});assert.equal(out,request);assert.equal(origin.domainName,'id.shard.lambda-web.us-east-1.on.aws');assert.equal(origin.hostHeader,undefined);assert.equal(origin.sni,undefined);assert.equal(origin.customOriginConfig,undefined);assert.equal(out.headers['x-forwarded-host'].value,'demo.example.test');assert.equal(out.headers.authorization.value,'Bearer user-token');assert.equal(origin.originAccessControlConfig,undefined);
+// Private hosts: no cookie, other host's token, expired, wrong key are refused.
+origin=null;
+for(const c of [undefined,process.env.OTHER,process.env.EXPIRED,process.env.WRONGKEY,'garbage']){const cookies=c?{'__Host-appit-preview':{value:c}}:{};out=await sandbox.handler({request:req('shop--feat.example.test',{cookies})});assert.equal(out.statusCode,401);assert.equal(origin,null)}
+// A valid cookie reaches the app, without the cookie.
+const ok=req('shop--feat.example.test',{cookies:{'__Host-appit-preview':{value:process.env.VALID},session:{value:'s'}}});
+out=await sandbox.handler({request:ok});assert.equal(out,ok);assert.equal(origin.domainName,'pv.shard.lambda-web.us-east-1.on.aws');assert.equal(out.cookies['__Host-appit-preview'],undefined);assert.equal(out.cookies.session.value,'s');
+// The auth link sets the cookie and redirects to a relative path only.
+out=await sandbox.handler({request:req('shop--feat.example.test',{uri:'/_appit/auth',querystring:{t:{value:process.env.VALID},next:{value:'%2Fcart%3Fx%3D1'}}})});
+assert.equal(out.statusCode,302);assert.equal(out.headers.location.value,'/cart?x=1');assert.equal(out.cookies['__Host-appit-preview'].value,process.env.VALID);assert.match(out.cookies['__Host-appit-preview'].attributes,/Secure; HttpOnly; SameSite=Lax; Path=\/; Max-Age=3[0-9]{3}$/);
+for(const next of ['https://evil.test','//evil.test','/\\evil.test','%2F%2Fevil.test']){out=await sandbox.handler({request:req('shop--feat.example.test',{uri:'/_appit/auth',querystring:{t:{value:process.env.VALID},next:{value:next}}})});assert.equal(out.headers.location.value,'/',next)}
+out=await sandbox.handler({request:req('shop--feat.example.test',{uri:'/_appit/auth',querystring:{t:{value:process.env.OTHER}}})});assert.equal(out.statusCode,401);
 console.log('edge cases passed');});`
 	cmd := exec.Command("node", "-e", program)
 	cmd.Stdin = strings.NewReader(string(source))
+	cmd.Env = append(os.Environ(), "KEY="+key)
+	for name, token := range tokens {
+		cmd.Env = append(cmd.Env, name+"="+token)
+	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("edge test: %v\n%s", err, out)
+	}
+}
+
+func TestSigningKeyAndLinks(t *testing.T) {
+	r, keys, _ := fixture()
+	ctx := context.Background()
+	link, err := r.SignedURL(ctx, "shop--feat", "/cart?x=1", DefaultLinkTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := keys.values[signingKeyName]
+	if len(key) != 64 {
+		t.Fatalf("signing key = %q", key)
+	}
+	prefix := "https://shop--feat.example.test/_appit/auth?t="
+	if !strings.HasPrefix(link, prefix) || !strings.HasSuffix(link, "&next=%2Fcart%3Fx%3D1") {
+		t.Fatalf("link = %s", link)
+	}
+	token := strings.TrimSuffix(strings.TrimPrefix(link, prefix), "&next=%2Fcart%3Fx%3D1")
+	exp, _, _ := strings.Cut(token, ".")
+	expiry, _ := strconv.ParseInt(exp, 10, 64)
+	if token != signToken(key, "shop--feat", expiry) || expiry < time.Now().Add(23*time.Hour).Unix() {
+		t.Fatalf("token = %s", token)
+	}
+	// A second router (another control plane) reuses the stored key.
+	other := &Router{Keys: keys, KVSARN: "arn:kvs", Domain: "example.test"}
+	if k, err := other.signingKey(ctx); err != nil || k != key {
+		t.Fatalf("second router key = %q, %v", k, err)
+	}
+	if cookie, err := r.ProbeCookie(ctx, "shop--next"); err != nil || !strings.HasPrefix(cookie, PreviewCookie+"=") {
+		t.Fatalf("probe cookie = %q, %v", cookie, err)
+	}
+	for _, bad := range []struct {
+		label string
+		ttl   time.Duration
+	}{{"_key", time.Hour}, {"shop--feat", 0}, {"shop--feat", MaxLinkTTL + time.Second}} {
+		if _, err := r.Token(ctx, bad.label, bad.ttl); err == nil {
+			t.Errorf("Token(%q, %s) accepted", bad.label, bad.ttl)
+		}
+	}
+}
+
+func TestPrivateRoutesSurviveReconciliation(t *testing.T) {
+	r, keys, _ := fixture()
+	ctx := context.Background()
+	if _, err := r.Publish(ctx, "shop--feat", "arn:fn", "fn", "pv-1", "pv.shard.lambda-web.us-east-1.on.aws", true); err != nil {
+		t.Fatal(err)
+	}
+	if keys.values["shop--feat"] != "p:pv.shard.lambda-web.us-east-1.on.aws" {
+		t.Fatalf("private route value = %q", keys.values["shop--feat"])
+	}
+	keys.values[signingKeyName] = strings.Repeat("a", 64)
+	if err := r.Backfill(ctx, store.NewMemStore()); err != nil {
+		t.Fatal(err)
+	}
+	if keys.values["shop--feat"] == "" || keys.values[signingKeyName] == "" {
+		t.Fatalf("reconciliation removed private data: %v", keys.values)
 	}
 }
 

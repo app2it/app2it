@@ -12,9 +12,10 @@ data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
 locals {
-  name       = "${var.name_prefix}-${var.environment}"
-  account_id = data.aws_caller_identity.current.account_id
-  partition  = data.aws_partition.current.partition
+  name              = "${var.name_prefix}-${var.environment}"
+  account_id        = data.aws_caller_identity.current.account_id
+  partition         = data.aws_partition.current.partition
+  installation_tags = { "appit:installation" = local.name }
 }
 
 # ---------------------------------------------------------------------------
@@ -142,9 +143,10 @@ data "aws_iam_policy_document" "lambda_assume" {
 }
 
 resource "aws_iam_role" "execution" {
-  name               = "${local.name}-webfunction-execution"
-  description        = "Assumed by appit Lambda Web Functions"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+  permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
+  name                 = "${local.name}-webfunction-execution"
+  description          = "Assumed by appit Lambda Web Functions"
+  assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
 }
 
 # CloudWatch Logs (/aws/lambda/web/<function>[.local]).
@@ -186,19 +188,21 @@ data "aws_iam_policy_document" "operator" {
   }
 
   statement {
-    sid = "ManageWebFunctions"
-    # Web Functions use the lambda IAM namespace. The wildcard covers the
-    # lambdaweb API; the full policy passed AWS Access Analyzer validation.
+    sid = "ManageAppitWebFunctions"
     actions = [
-      "lambda:*WebFunction*",
-      "lambda:GetWebAccountSettings",
-      "lambda:PutResourcePolicy",
-      "lambda:GetResourcePolicy",
-      "lambda:DeleteResourcePolicy",
-      "lambda:TagResource",
-      "lambda:UntagResource",
-      "lambda:ListTags",
+      "lambda:CreateWebFunction", "lambda:GetWebFunction", "lambda:DeleteWebFunction",
+      "lambda:CreateWebFunctionRevision", "lambda:GetWebFunctionRevision", "lambda:DeleteWebFunctionRevision", "lambda:ListWebFunctionRevisions",
+      "lambda:CreateWebFunctionEndpoint", "lambda:GetWebFunctionEndpoint", "lambda:UpdateWebFunctionEndpoint", "lambda:DeleteWebFunctionEndpoint", "lambda:ListWebFunctionEndpoints",
+      "lambda:PutResourcePolicy", "lambda:GetResourcePolicy", "lambda:DeleteResourcePolicy",
+      "lambda:TagResource", "lambda:UntagResource", "lambda:ListTags",
     ]
+    resources = ["arn:${local.partition}:lambda:${var.region}:${local.account_id}:web-function/appit-prj-*"]
+  }
+
+  statement {
+    sid = "ReadWebAccountInventory"
+    # AWS does not support resource-level authorization for these read APIs.
+    actions   = ["lambda:GetWebAccountSettings", "lambda:ListWebFunctions"]
     resources = ["*"]
   }
 

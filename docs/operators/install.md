@@ -1,0 +1,147 @@
+# Installing appit in your AWS account
+
+This guide is for the platform team that runs appit. appit is single-tenant:
+each installation lives in your own AWS account, and nothing depends on a
+service run by anyone else. Developers who deploy apps should read
+[Using appit](../users/README.md) instead.
+
+One run of `scripts/install.sh` takes an empty account to a working platform.
+Every step is safe to rerun, so an interrupted install continues where it
+stopped.
+
+## Before you start
+
+**AWS**
+- An AWS account per environment (`dev`, `stage`, `prod`) is recommended.
+  Separate environments in one account also work: each has its own resources,
+  state key and name prefix (`appit-<env>-…`).
+- Credentials with administrator access to that account (for example
+  `aws sso login` and `AWS_PROFILE`). The installer creates IAM roles, a VPC,
+  Aurora, CloudFront, an ALB and an EC2 host.
+- A **supported region**. Lambda Web Functions are available only in
+  `us-east-1`, `us-east-2`, `us-west-2`, `ap-northeast-1` and `eu-west-1`
+  (October 2026). The CloudFront certificate is always issued in `us-east-1`.
+- A **platform domain** with a Route 53 public hosted zone, delegated by the
+  registrar. The API is served at `api.<domain>` and every app at
+  `<slug>.<domain>`. Custom domains per app are not supported.
+
+**Tools on the machine that runs the install**
+- Terraform 1.10 or newer, the AWS CLI v2, Go (the version in `go.mod`),
+  Python 3 and `curl`.
+- A clone of this repository. The installer builds the control-plane release
+  and the log forwarder from it.
+
+**Cost.** A minimal installation costs about $100–150 a month before usage: an
+`m7g.large` host, an ALB, WAF, a NAT gateway, VPC endpoints and Aurora
+Serverless v2 at 0.5 ACU minimum. See
+[aws-hosting-costs.md](../design/aws-hosting-costs.md) for the breakdown.
+
+## Install
+
+1. Create the environment's settings from the example. The file is ignored by
+   Git; keep it with your other private operations files.
+
+   ```bash
+   cp infra/aws/example.tfvars infra/aws/prod.tfvars
+   ```
+
+   Set `account_id`, `region`, `environment`, `app_domain` and
+   `app_hosted_zone_id`. For production, also set `force_destroy = false`.
+
+2. Run the installer with the first admin's email address:
+
+   ```bash
+   scripts/install.sh prod --admin-email platform-team@example.com
+   ```
+
+   Each `terraform apply` shows its plan and waits for you to approve it. Add
+   `--yes` to approve automatically, for example in a pipeline.
+
+3. Sign in with the admin token the installer wrote (by default
+   `~/appit-<env>-admin-token`, mode 0600), then delete the file:
+
+   ```bash
+   appit login --api-url https://api.apps.example.com < ~/appit-prod-admin-token
+   rm ~/appit-prod-admin-token
+   ```
+
+4. Create accounts for your developers. Each gets a token, shown once:
+
+   ```bash
+   appit admin create-user --email dev@example.com
+   ```
+
+   Disabling, removing and auditing accounts is covered in
+   [Managing users](users.md); organizations, teams and project roles in
+   [Organizations, teams and access](access.md).
+
+### What the installer does
+
+| Step | What happens | Done when |
+|---|---|---|
+| 1. Terraform state | `scripts/bootstrap-state.sh` creates the state bucket `appit-tfstate-<account>` (versioned, encrypted, TLS only) and writes `infra/aws/<env>.tfbackend`. | The bucket and file exist |
+| 2. Base stack | Turns on databases, routing and the log forwarder in `<env>.tfvars` and applies: the VPC, Aurora, the CloudFront wildcard distribution and certificate, and the log forwarder. | The apply finishes |
+| 3. Release | Builds the control plane for Linux arm64, uploads it to the bundle bucket under its SHA-256 digest, and records both digests in `<env>.tfvars`. Skipped when digests are already recorded. | The digests are in the tfvars |
+| 4. Host | Turns on the control-plane host and applies: the EC2 instance (private subnet, SSM only), the ALB with WAF, and `api.<domain>`. | The apply finishes |
+| 5. Configuration | `cmd/host-config` writes the daemons' settings and generated credentials to Secrets Manager. The host was waiting for this; it now installs and starts the daemons. | The secret has a value |
+| 6. First admin | Waits for `https://api.<domain>/healthz`. Then it signs in with the generated bootstrap token, creates the admin's own token, revokes the bootstrap token and removes it from the configuration. | The bootstrap token is retired |
+
+After step 5 the host installs Docker and the daemons and migrates the
+metadata database before the API answers. The installer waits up to 40
+minutes. If the host is not healthy by then, read its bootstrap log
+through Session Manager (`journalctl -t appit-bootstrap`) and rerun the
+installer.
+
+### Check an installation
+
+```bash
+scripts/install.sh prod --check
+```
+
+This reports each step as done or pending and changes nothing. It never prints
+secret values.
+
+## Operating an installation
+
+All Terraform commands go through `scripts/tf.sh <env>`, which picks the
+environment's state and settings and refuses credentials for another account.
+See [infra/aws/README.md](../../infra/aws/README.md#environments).
+
+```bash
+scripts/tf.sh prod plan                        # should show no changes
+APPIT_ENV=prod scripts/upload-control-plane-release.sh
+APPIT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
+```
+
+After an upgrade, record the new digests in `<env>.tfvars`. The upgrade and
+host-configuration runbooks are in
+[aws-control-plane.md](../design/aws-control-plane.md).
+
+## Security
+
+[Security and ISO 27001](security.md) covers the architecture, encryption
+(including bringing your own KMS key), shared responsibility and the Annex A
+control mapping.
+
+## Uninstall
+
+Apps' Web Functions are created by the control plane, not by Terraform, so
+remove them first. Each is named `appit-prj-…`. Then destroy the stack:
+
+```bash
+scripts/tf.sh prod destroy
+```
+
+Aurora has deletion protection on by default. Set
+`database_deletion_protection = false` and apply before destroying, and only
+after exporting any data you need. With `force_destroy = false`, the bundle and
+repository-backup buckets must be emptied by hand. The state bucket is not part
+of the stack; delete it last if nothing else uses it.
+
+## Known limits
+
+- One control-plane host per installation (high availability is V2 track E4).
+- Builds run in containers on the control-plane host (short-lived build VMs
+  are V2 track E5).
+- By default the installer builds the release from your clone. To install a
+  signed release instead, see [Releases](releases.md).

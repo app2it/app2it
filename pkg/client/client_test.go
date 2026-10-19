@@ -21,7 +21,7 @@ func TestDeploy(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	dep, err := (&Client{BaseURL: srv.URL}).Deploy(context.Background(), "demo", "main")
+	dep, err := (&Client{BaseURL: srv.URL}).Deploy(context.Background(), "demo", "main", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestDeployReturnsAPIError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := (&Client{BaseURL: srv.URL}).Deploy(context.Background(), "ghost", "")
+	_, err := (&Client{BaseURL: srv.URL}).Deploy(context.Background(), "ghost", "", false)
 	if err == nil || err.Error() != `project "ghost" not found` {
 		t.Fatalf("err = %v, want API error message", err)
 	}

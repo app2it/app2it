@@ -1,0 +1,698 @@
+{
+  "actionConditions": {
+    "elasticloadbalancing:AddTags": [
+      "aws:RequestTag/${TagKey}",
+      "aws:ResourceTag/${TagKey}",
+      "aws:TagKeys",
+      "elasticloadbalancing:CreateAction",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:CreateListener": [
+      "aws:RequestTag/${TagKey}",
+      "aws:ResourceTag/${TagKey}",
+      "aws:TagKeys",
+      "elasticloadbalancing:ListenerProtocol",
+      "elasticloadbalancing:ResourceTag/${TagKey}",
+      "elasticloadbalancing:SecurityPolicy"
+    ],
+    "elasticloadbalancing:CreateLoadBalancer": [
+      "aws:RequestTag/${TagKey}",
+      "aws:ResourceTag/${TagKey}",
+      "aws:TagKeys",
+      "elasticloadbalancing:ResourceTag/${TagKey}",
+      "elasticloadbalancing:Scheme",
+      "elasticloadbalancing:SecurityGroup",
+      "elasticloadbalancing:Subnet"
+    ],
+    "elasticloadbalancing:CreateRule": [
+      "aws:RequestTag/${TagKey}",
+      "aws:ResourceTag/${TagKey}",
+      "aws:TagKeys",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:CreateTargetGroup": [
+      "aws:RequestTag/${TagKey}",
+      "aws:ResourceTag/${TagKey}",
+      "aws:TagKeys",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:DeleteListener": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:DeleteLoadBalancer": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:DeleteRule": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:DeleteTargetGroup": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:DeregisterTargets": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:DescribeCapacityReservation": [],
+    "elasticloadbalancing:DescribeListenerAttributes": [],
+    "elasticloadbalancing:DescribeListeners": [],
+    "elasticloadbalancing:DescribeLoadBalancerAttributes": [],
+    "elasticloadbalancing:DescribeLoadBalancers": [],
+    "elasticloadbalancing:DescribeRules": [],
+    "elasticloadbalancing:DescribeTags": [],
+    "elasticloadbalancing:DescribeTargetGroupAttributes": [],
+    "elasticloadbalancing:DescribeTargetGroups": [],
+    "elasticloadbalancing:DescribeTargetHealth": [],
+    "elasticloadbalancing:ModifyListener": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ListenerProtocol",
+      "elasticloadbalancing:ResourceTag/${TagKey}",
+      "elasticloadbalancing:SecurityPolicy"
+    ],
+    "elasticloadbalancing:ModifyListenerAttributes": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:ModifyLoadBalancerAttributes": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:ModifyRule": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:ModifyTargetGroup": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:ModifyTargetGroupAttributes": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:RegisterTargets": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:RemoveTags": [
+      "aws:RequestTag/${TagKey}",
+      "aws:ResourceTag/${TagKey}",
+      "aws:TagKeys",
+      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ],
+    "elasticloadbalancing:SetSecurityGroups": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}",
+      "elasticloadbalancing:SecurityGroup"
+    ],
+    "elasticloadbalancing:SetSubnets": [
+      "aws:ResourceTag/${TagKey}",
+      "elasticloadbalancing:ResourceTag/${TagKey}",
+      "elasticloadbalancing:Subnet"
+    ],
+    "elasticloadbalancing:SetWebAcl": [],
+    "kms:DescribeKey": [
+      "kms:CallerAccount",
+      "kms:RequestAlias",
+      "kms:ViaService"
+    ],
+    "logs:AssociateKmsKey": [],
+    "logs:CreateLogGroup": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "logs:DeleteRetentionPolicy": [],
+    "logs:DescribeLogGroups": [],
+    "logs:ListTagsForResource": [],
+    "logs:PutRetentionPolicy": [],
+    "logs:TagResource": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "logs:UntagResource": [
+      "aws:TagKeys"
+    ],
+    "wafv2:AssociateWebACL": [],
+    "wafv2:CreateWebACL": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "wafv2:DeleteWebACL": [],
+    "wafv2:DisassociateWebACL": [],
+    "wafv2:GetWebACL": [
+      "aws:ResourceTag/${TagKey}"
+    ],
+    "wafv2:GetWebACLForResource": [],
+    "wafv2:ListTagsForResource": [
+      "aws:ResourceTag/${TagKey}"
+    ],
+    "wafv2:ListWebACLs": [],
+    "wafv2:TagResource": [
+      "aws:RequestTag/${TagKey}",
+      "aws:ResourceTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "wafv2:UntagResource": [
+      "aws:TagKeys"
+    ],
+    "wafv2:UpdateWebACL": [
+      "aws:ResourceTag/${TagKey}"
+    ]
+  },
+  "actions": {
+    "elasticloadbalancing:AddTags": {
+      "listener-rule/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener-rule/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/gwy": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/app/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/gwy/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/net/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "targetgroup": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "truststore": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:CreateListener": {
+      "loadbalancer/app/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/gwy/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/net/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:CreateLoadBalancer": {
+      "loadbalancer": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/app/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/gwy/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/net/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:CreateRule": {
+      "listener/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:CreateTargetGroup": {
+      "targetgroup": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:DeleteListener": {
+      "listener/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/gwy": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:DeleteLoadBalancer": {
+      "loadbalancer": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/app/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/gwy/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/net/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:DeleteRule": {
+      "listener-rule/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener-rule/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:DeleteTargetGroup": {
+      "targetgroup": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:DeregisterTargets": {
+      "targetgroup": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:DescribeCapacityReservation": {},
+    "elasticloadbalancing:DescribeListenerAttributes": {},
+    "elasticloadbalancing:DescribeListeners": {},
+    "elasticloadbalancing:DescribeLoadBalancerAttributes": {},
+    "elasticloadbalancing:DescribeLoadBalancers": {},
+    "elasticloadbalancing:DescribeRules": {},
+    "elasticloadbalancing:DescribeTags": {},
+    "elasticloadbalancing:DescribeTargetGroupAttributes": {},
+    "elasticloadbalancing:DescribeTargetGroups": {},
+    "elasticloadbalancing:DescribeTargetHealth": {},
+    "elasticloadbalancing:ModifyListener": {
+      "listener/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/gwy": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:ModifyListenerAttributes": {
+      "listener/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/gwy": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:ModifyLoadBalancerAttributes": {
+      "loadbalancer": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/app/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/gwy/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/net/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:ModifyRule": {
+      "listener-rule/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener-rule/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:ModifyTargetGroup": {
+      "targetgroup": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:ModifyTargetGroupAttributes": {
+      "targetgroup": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:RegisterTargets": {
+      "targetgroup": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:RemoveTags": {
+      "listener-rule/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener-rule/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/app": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/gwy": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "listener/net": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/app/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/gwy/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/net/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "targetgroup": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "truststore": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:SetSecurityGroups": {
+      "loadbalancer/app/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/net/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:SetSubnets": {
+      "loadbalancer/app/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/gwy/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ],
+      "loadbalancer/net/": [
+        "aws:ResourceTag/${TagKey}",
+        "elasticloadbalancing:ResourceTag/${TagKey}"
+      ]
+    },
+    "elasticloadbalancing:SetWebAcl": {},
+    "kms:DescribeKey": {
+      "key": [
+        "aws:ResourceTag/${TagKey}",
+        "kms:KeyOrigin",
+        "kms:KeySpec",
+        "kms:KeyUsage",
+        "kms:MultiRegion",
+        "kms:MultiRegionKeyType",
+        "kms:ResourceAliases"
+      ]
+    },
+    "logs:AssociateKmsKey": {
+      "log-group": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "logs:CreateLogGroup": {
+      "log-group": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "logs:DeleteRetentionPolicy": {
+      "log-group": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "logs:DescribeLogGroups": {},
+    "logs:ListTagsForResource": {
+      "anomaly-detector": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "delivery": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "delivery-destination": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "delivery-source": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "destination": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "log-group": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "lookup-table": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "logs:PutRetentionPolicy": {
+      "log-group": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "logs:TagResource": {
+      "anomaly-detector": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "delivery": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "delivery-destination": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "delivery-source": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "destination": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "log-group": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "lookup-table": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "scheduled-query": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "logs:UntagResource": {
+      "anomaly-detector": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "delivery": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "delivery-destination": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "delivery-source": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "destination": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "log-group": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "lookup-table": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "scheduled-query": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:AssociateWebACL": {
+      "agentcore-gateway": [],
+      "amplify-app": [],
+      "apigateway": [],
+      "apprunner": [],
+      "appsync": [],
+      "loadbalancer/app/": [],
+      "userpool": [],
+      "verified-access-instance": [],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:CreateWebACL": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "managedruleset": [],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:DeleteWebACL": {
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:DisassociateWebACL": {
+      "agentcore-gateway": [],
+      "amplify-app": [],
+      "apigateway": [],
+      "apprunner": [],
+      "appsync": [],
+      "loadbalancer/app/": [],
+      "userpool": [],
+      "verified-access-instance": []
+    },
+    "wafv2:GetWebACL": {
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:GetWebACLForResource": {
+      "agentcore-gateway": [],
+      "amplify-app": [],
+      "apigateway": [],
+      "apprunner": [],
+      "appsync": [],
+      "loadbalancer/app/": [],
+      "userpool": [],
+      "verified-access-instance": [],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:ListTagsForResource": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:ListWebACLs": {},
+    "wafv2:TagResource": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:UntagResource": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:UpdateWebACL": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "managedruleset": [],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    }
+  },
+  "reviewed": "2026-10-17",
+  "scope": "Only actions granted or denied by installer-ingress-policy.py; resource types and condition keys copied from the AWS programmatic service reference.",
+  "source": "https://servicereference.us-east-1.amazonaws.com/v1/{elasticloadbalancing,wafv2,logs,kms}/<service>.json"
+}

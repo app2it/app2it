@@ -7,7 +7,7 @@ resource "aws_vpc" "database" {
   cidr_block           = var.database_vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
-  tags                 = { Name = "${local.name}-database" }
+  tags                 = merge(local.installation_tags, { Name = "${local.name}-database" })
 }
 
 resource "aws_subnet" "private" {
@@ -15,7 +15,7 @@ resource "aws_subnet" "private" {
   vpc_id            = aws_vpc.database[0].id
   cidr_block        = cidrsubnet(var.database_vpc_cidr, 4, count.index)
   availability_zone = data.aws_availability_zones.available.names[count.index]
-  tags              = { Name = "${local.name}-private-${count.index}" }
+  tags              = merge(local.installation_tags, { Name = "${local.name}-private-${count.index}" })
 }
 
 resource "aws_security_group" "apps" {
@@ -23,30 +23,35 @@ resource "aws_security_group" "apps" {
   name_prefix = "${local.name}-apps-"
   vpc_id      = aws_vpc.database[0].id
   description = "Outbound access for WebFunction network connectors"
+  tags        = local.installation_tags
 }
 resource "aws_vpc_security_group_egress_rule" "apps" {
   count             = var.enable_databases ? 1 : 0
   security_group_id = aws_security_group.apps[0].id
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
+  tags              = local.installation_tags
 }
 resource "aws_security_group" "control_plane" {
   count       = var.enable_databases ? 1 : 0
   name_prefix = "${local.name}-control-plane-"
   vpc_id      = aws_vpc.database[0].id
   description = "Attach to the control-plane host and temporary Aurora test runner"
+  tags        = local.installation_tags
 }
 resource "aws_vpc_security_group_egress_rule" "control_plane" {
   count             = var.enable_databases ? 1 : 0
   security_group_id = aws_security_group.control_plane[0].id
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
+  tags              = local.installation_tags
 }
 resource "aws_security_group" "database" {
   count       = var.enable_databases ? 1 : 0
   name_prefix = "${local.name}-aurora-"
   vpc_id      = aws_vpc.database[0].id
   description = "Postgres accepts only app and control-plane security groups"
+  tags        = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "database_apps" {
   count                        = var.enable_databases ? 1 : 0
@@ -55,6 +60,7 @@ resource "aws_vpc_security_group_ingress_rule" "database_apps" {
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
+  tags                         = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "database_control_plane" {
   count                        = var.enable_databases ? 1 : 0
@@ -63,6 +69,7 @@ resource "aws_vpc_security_group_ingress_rule" "database_control_plane" {
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
+  tags                         = local.installation_tags
 }
 
 # Private control-plane processes need Secrets Manager without public routing.
@@ -70,6 +77,7 @@ resource "aws_security_group" "secrets_endpoint" {
   count       = var.enable_databases ? 1 : 0
   name_prefix = "${local.name}-secrets-endpoint-"
   vpc_id      = aws_vpc.database[0].id
+  tags        = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "secrets_control_plane" {
   count                        = var.enable_databases ? 1 : 0
@@ -78,6 +86,7 @@ resource "aws_vpc_security_group_ingress_rule" "secrets_control_plane" {
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443
+  tags                         = local.installation_tags
 }
 resource "aws_vpc_endpoint" "secrets" {
   count               = var.enable_databases ? 1 : 0
@@ -87,6 +96,7 @@ resource "aws_vpc_endpoint" "secrets" {
   subnet_ids          = aws_subnet.private[*].id
   security_group_ids  = [aws_security_group.secrets_endpoint[0].id]
   private_dns_enabled = true
+  tags                = local.installation_tags
 }
 
 # One NAT gateway for development; production can extend this to per-AZ NAT.
@@ -94,12 +104,14 @@ resource "aws_vpc_endpoint" "secrets" {
 resource "aws_internet_gateway" "database" {
   count  = var.enable_databases && var.enable_database_nat ? 1 : 0
   vpc_id = aws_vpc.database[0].id
+  tags   = local.installation_tags
 }
 resource "aws_subnet" "public" {
   count             = var.enable_databases && var.enable_database_nat ? 1 : 0
   vpc_id            = aws_vpc.database[0].id
   cidr_block        = cidrsubnet(var.database_vpc_cidr, 4, 8)
   availability_zone = data.aws_availability_zones.available.names[0]
+  tags              = local.installation_tags
 }
 resource "aws_route_table" "public" {
   count  = var.enable_databases && var.enable_database_nat ? 1 : 0
@@ -108,6 +120,7 @@ resource "aws_route_table" "public" {
     cidr_block = "0.0.0.0/0"
     gateway_id = aws_internet_gateway.database[0].id
   }
+  tags = local.installation_tags
 }
 resource "aws_route_table_association" "public" {
   count          = var.enable_databases && var.enable_database_nat ? 1 : 0
@@ -117,12 +130,14 @@ resource "aws_route_table_association" "public" {
 resource "aws_eip" "nat" {
   count  = var.enable_databases && var.enable_database_nat ? 1 : 0
   domain = "vpc"
+  tags   = local.installation_tags
 }
 resource "aws_nat_gateway" "database" {
   count         = var.enable_databases && var.enable_database_nat ? 1 : 0
   subnet_id     = aws_subnet.public[0].id
   allocation_id = aws_eip.nat[0].id
   depends_on    = [aws_internet_gateway.database]
+  tags          = local.installation_tags
 }
 resource "aws_route_table" "private" {
   count  = var.enable_databases ? 1 : 0
@@ -134,6 +149,7 @@ resource "aws_route_table" "private" {
       nat_gateway_id = aws_nat_gateway.database[0].id
     }
   }
+  tags = local.installation_tags
 }
 resource "aws_route_table_association" "private" {
   count          = var.enable_databases ? 3 : 0
@@ -145,11 +161,13 @@ resource "aws_db_subnet_group" "database" {
   count      = var.enable_databases ? 1 : 0
   name       = "${local.name}-aurora"
   subnet_ids = aws_subnet.private[*].id
+  tags       = local.installation_tags
 }
 resource "aws_rds_cluster_parameter_group" "database" {
   count  = var.enable_databases ? 1 : 0
   name   = "${local.name}-aurora${split(".", var.database_engine_version)[0]}"
   family = "aurora-postgresql${split(".", var.database_engine_version)[0]}"
+  tags   = local.installation_tags
   parameter {
     name         = "rds.force_ssl"
     value        = "1"
@@ -177,6 +195,7 @@ resource "aws_rds_cluster" "database" {
   master_username                 = "appit_admin"
   manage_master_user_password     = true
   storage_encrypted               = true
+  kms_key_id                      = var.database_kms_key_arn != "" ? var.database_kms_key_arn : null
   db_subnet_group_name            = aws_db_subnet_group.database[0].name
   db_cluster_parameter_group_name = aws_rds_cluster_parameter_group.database[0].name
   vpc_security_group_ids          = [aws_security_group.database[0].id]
@@ -184,6 +203,7 @@ resource "aws_rds_cluster" "database" {
   deletion_protection             = var.database_deletion_protection
   skip_final_snapshot             = false
   final_snapshot_identifier       = "${local.name}-aurora-final"
+  tags                            = local.installation_tags
   serverlessv2_scaling_configuration {
     min_capacity = var.database_min_capacity
     max_capacity = var.database_max_capacity
@@ -199,12 +219,14 @@ resource "aws_rds_cluster_instance" "database" {
   publicly_accessible        = false
   auto_minor_version_upgrade = true
   db_subnet_group_name       = aws_db_subnet_group.database[0].name
+  tags                       = local.installation_tags
 }
 
 resource "aws_iam_role" "connector" {
-  count              = var.enable_databases ? 1 : 0
-  name               = "${local.name}-network-connector"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+  permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
+  count                = var.enable_databases ? 1 : 0
+  name                 = "${local.name}-network-connector"
+  assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
 }
 resource "aws_iam_role_policy_attachment" "connector" {
   count      = var.enable_databases ? 1 : 0
@@ -218,6 +240,7 @@ resource "aws_cloudformation_stack" "connector" {
   count              = var.enable_databases ? 1 : 0
   name               = "${local.name}-web-network"
   timeout_in_minutes = 20
+  tags               = local.installation_tags
   template_body = jsonencode({
     AWSTemplateFormatVersion = "2010-09-09"
     Resources = {
@@ -241,6 +264,7 @@ resource "aws_kms_key" "secrets" {
   description             = "Appit control-plane envelope encryption"
   enable_key_rotation     = true
   deletion_window_in_days = 30
+  tags                    = local.installation_tags
 }
 resource "aws_kms_alias" "secrets" {
   name          = "alias/${local.name}-secrets"
@@ -249,9 +273,10 @@ resource "aws_kms_alias" "secrets" {
 
 # Test runners have admin-secret access; tenant execution roles do not.
 resource "aws_iam_role" "database_test" {
-  count              = var.enable_databases ? 1 : 0
-  name               = "${local.name}-aurora-test"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+  permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
+  count                = var.enable_databases ? 1 : 0
+  name                 = "${local.name}-aurora-test"
+  assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
 }
 resource "aws_iam_role_policy_attachment" "database_test" {
   count      = var.enable_databases ? 1 : 0

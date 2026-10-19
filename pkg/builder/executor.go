@@ -12,9 +12,11 @@ import (
 
 // BuildSpec is one build to run.
 type BuildSpec struct {
-	Dir   string   // source directory, also the working directory
-	Steps []Step   // run in order; the first failure stops the build
-	Env   []string // project environment variables, "KEY=value"
+	ProjectID    string // resource tags for isolated remote builds
+	DeploymentID string
+	Dir          string   // source directory, also the working directory
+	Steps        []Step   // run in order; the first failure stops the build
+	Env          []string // project environment variables, "KEY=value"
 }
 
 // Executor runs build steps. Implementations decide where and how isolated.

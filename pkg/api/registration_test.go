@@ -118,4 +118,22 @@ func TestInternalAuthorize(t *testing.T) {
 		}
 	}
 
+	// Disabling the owner blocks Git at once; enabling restores it.
+	owner, _ := f.st.GetUserByEmail(context.Background(), "owner@example.com")
+	ev := func(id, action string) *models.AuditEvent {
+		return &models.AuditEvent{ID: id, ActorID: "usr_x", Action: action, TargetType: "user", TargetID: owner.ID}
+	}
+	if err := f.st.SetUserDisabled(context.Background(), owner.ID, true, ev("aud_1", models.AuditUserDisable)); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := authorize(f.owner, "demo", models.GitRead); code != http.StatusUnauthorized {
+		t.Errorf("disabled owner: status %d, want 401", code)
+	}
+	if err := f.st.SetUserDisabled(context.Background(), owner.ID, false, ev("aud_2", models.AuditUserEnable)); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := authorize(f.owner, "demo", models.GitWrite); code != http.StatusOK {
+		t.Errorf("re-enabled owner: status %d", code)
+	}
+
 }

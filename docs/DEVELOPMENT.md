@@ -15,6 +15,21 @@ make build   # bin/appit, bin/control-plane, bin/git-server
 
 `make test` always passes without a container runtime: tests that need one skip themselves.
 
+Notes from running the suite (October 2026):
+
+- **Start the container services before testing** (`container system start`).
+  Without them the Postgres, Floci and container-build tests are *skipped*,
+  not failed, so a green run may have exercised only the in-memory store.
+  Run `go test -v -run '/QueueRollback' ./pkg/store` to see `SKIP` vs `PASS`.
+- With the container runtime up, `pkg/builder` takes about a minute (a real
+  container build) and `TestS3StoreOnFloci` occasionally fails to start its
+  container while the whole suite runs in parallel; rerun it alone before
+  investigating.
+- Some tests run `node` (the edge function and the static/binary runtimes)
+  and skip without it. Tests that start a process which starts children must
+  put it in its own process group and kill the group, or a leftover child keeps
+  `go test`'s output open and the run hangs after the tests pass.
+
 ## Container runtime
 
 Tests and local services run OCI images (Postgres today; Floci later) through a container CLI. The test helper (`internal/testutil`) picks one automatically:
@@ -132,6 +147,10 @@ appit env unset KEY
 | `SECRETS_KMS_KEY_ID` | *(none)* | control plane — KMS key wrapping secret data keys; required in production (D18) |
 | `SECRETS_KEY`, `SECRETS_KEY_FILE` | *(none)*, `./data/secrets.key` | control plane — development key (base64, 32 bytes); the file is created if neither is set. **Back it up**: losing it makes stored secrets unreadable |
 | `APPIT_BOOTSTRAP_ADMIN_EMAIL`, `APPIT_BOOTSTRAP_ADMIN_TOKEN` | *(unset)* | control plane — first admin, only when no users exist; set both or neither |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | *(unset: SSO off)* | control plane — single sign-on ([operators/sso.md](operators/sso.md)) |
+| `APPIT_PUBLIC_URL` | `GIT_PUBLIC_URL` | control plane — public origin for sign-in callbacks and device links |
+| `SSO_CLI_TOKEN_TTL` | `12h` | control plane — lifetime of `appit login --sso` tokens (max `168h`) |
+| `APPIT_TEST_KEYCLOAK_URL` | *(unset: start a container)* | tests — use a running Keycloak (admin/admin) for SSO tests |
 | `APPIT_API_URL`, `APPIT_TOKEN` | saved by `appit login`, else `http://localhost:4000` | CLI — override the credentials file |
 | `APPIT_PROJECT` | from the `appit` git remote | CLI |
 | `BUILD_CONCURRENCY` | `2` | control plane — builds run at once |
@@ -180,6 +199,16 @@ Pushes to a project's default branch queue a deployment. Build workers inside th
 
 With `ARTIFACT_STORE=local`, bundles land in `ARTIFACT_DIR`. To use S3 against Floci, set `ARTIFACT_STORE=s3 AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test`, and create the bucket once (`aws --endpoint-url http://localhost:4566 s3 mb s3://appit-bundles`).
 
+### Disposable EC2 builds (V2)
+
+`BUILD_EXECUTOR=ec2` uses a private, disposable arm64 VM per build. The
+controller needs no local container runtime in this mode. See
+[operators/builds.md](operators/builds.md) for the AMI, proxy, configuration
+and AWS acceptance gates. Local tests use a fake EC2 API and real SSH sockets;
+`APPIT_TEST_EC2=1 go test -race ./pkg/buildvm -run TestRealEC2Build -count=1 -v`
+is a **billable AWS test**, requiring the documented `BUILD_EC2_*` settings
+and explicit permission to launch instances. It is skipped by default.
+
 ## Deploying to Lambda Web Functions
 
 With `DEPLOYER=lambdaweb`, each successful build is released:
@@ -197,7 +226,7 @@ Requirements:
 * an execution role
 * a launch region: us-east-1, us-east-2, us-west-2, ap-northeast-1, or eu-west-1
 
-`infra/aws` (Terraform) creates all three, plus an IAM policy for the control plane's credentials. See [`infra/aws/README.md`](../infra/aws/README.md). `terraform output -raw control_plane_env` prints the settings, and `scripts/aws-real-test.sh` runs the real-AWS test against them.
+`infra/aws` (Terraform) creates all three, plus an IAM policy for the control plane's credentials. See [`infra/aws/README.md`](../infra/aws/README.md). `scripts/tf.sh dev output -raw control_plane_env` prints the settings, and `scripts/aws-real-test.sh` (for `APPIT_ENV`, default `dev`) runs the real-AWS test against them.
 
 Floci doesn't emulate Web Functions yet, so the deployer is tested against a fake. `pkg/deployer/aws_test.go` deploys to real AWS when `APPIT_TEST_LAMBDAWEB=1`, `APPIT_TEST_LAMBDAWEB_BUCKET`, `APPIT_TEST_LAMBDAWEB_ROLE_ARN`, and `AWS_REGION` are set. It verifies a first and subsequent revision at the same endpoint, then deletes the function and its test bundle versions. This test passed in us-east-1; see the [research record](research/lambda-web-functions.md#real-aws-verification-october-13-2026).
 

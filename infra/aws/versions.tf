@@ -1,16 +1,12 @@
 terraform {
   required_version = ">= 1.10"
 
-  # Shared, durable state (created outside this configuration with the AWS
-  # CLI: versioned, AES256, public access blocked, TLS only, 90-day history).
-  # use_lockfile takes an S3 lock object, so no DynamoDB table is needed.
-  backend "s3" {
-    bucket       = "appit-tfstate-123456789012"
-    key          = "appit/dev/terraform.tfstate"
-    region       = "us-east-1"
-    encrypt      = true
-    use_lockfile = true
-  }
+  # Shared, durable state in S3. The backend is a partial configuration: each
+  # installation and environment supplies its own bucket, key and region with
+  # `terraform init -backend-config=<env>.tfbackend`, a file written by
+  # scripts/bootstrap-state.sh. use_lockfile takes an S3 lock object, so no
+  # DynamoDB table is needed.
+  backend "s3" {}
 
   required_providers {
     aws = {
@@ -21,12 +17,14 @@ terraform {
 }
 
 provider "aws" {
-  region = var.region
+  region              = var.region
+  allowed_account_ids = [var.account_id]
 
   default_tags {
     tags = {
-      "appit:managed-by"  = "terraform"
-      "appit:environment" = var.environment
+      "appit:managed-by"   = "terraform"
+      "appit:environment"  = var.environment
+      "appit:installation" = local.name
     }
   }
 }

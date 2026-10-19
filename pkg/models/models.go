@@ -24,9 +24,12 @@ func (s DeploymentStatus) Terminal() bool {
 type DeployOutcome struct {
 	Status      DeploymentStatus // StatusReady or StatusFailed
 	FunctionARN string           // revision ARN on success
-	URL         string           // endpoint URL on success
-	Log         string           // full log: build output plus deploy steps
-	Error       string           // set on failure
+	RevisionID  string           // set on success
+	// ColdResponseMS and WarmResponseMS: see Deployment.
+	ColdResponseMS, WarmResponseMS int64
+	URL                            string // endpoint URL on success
+	Log                            string // full log: build output plus deploy steps
+	Error                          string // set on failure
 }
 
 // BuildResult is what the builder records when a build finishes.
@@ -35,16 +38,47 @@ type BuildResult struct {
 	Log             string
 	ArtifactKey     string // set on success
 	ArtifactVersion string // S3 object version, when the store is versioned
+	Entry           string // detected entry file, set on success
+	Jobs            []Job  // scheduled jobs from appit.toml, set on success
 	Error           string // set on failure
 }
 
 // User is a developer account. Admins can manage users and access every project.
+// Users are never removed: a disabled user can be enabled again, and a
+// soft-deleted one keeps its record (who deleted it, when and why).
 type User struct {
 	ID        string    `json:"id" db:"id"`
 	Email     string    `json:"email" db:"email"`
 	Name      string    `json:"name" db:"name"`
 	IsAdmin   bool      `json:"is_admin" db:"is_admin"`
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	// DisabledAt is set while the user is disabled.
+	DisabledAt *time.Time `json:"disabled_at,omitempty" db:"disabled_at"`
+	// DeletedAt, DeletedBy (a user ID) and DeleteReason record a soft delete.
+	DeletedAt    *time.Time `json:"deleted_at,omitempty" db:"deleted_at"`
+	DeletedBy    string     `json:"deleted_by,omitempty" db:"deleted_by"`
+	DeleteReason string     `json:"delete_reason,omitempty" db:"delete_reason"`
+	// SSOSubject is the identity provider's "sub" for this user, linked on
+	// their first single sign-on.
+	SSOSubject string `json:"sso_subject,omitempty" db:"sso_subject"`
+	// IsService marks a service account (CI and other automation): it signs
+	// in only with tokens, belongs to one organization, and is never matched
+	// by single sign-on or provisioning (DECISIONS.md D37).
+	IsService bool `json:"is_service,omitempty" db:"is_service"`
+}
+
+// Active reports whether the user may sign in: neither disabled nor deleted.
+func (u *User) Active() bool { return u.DisabledAt == nil && u.DeletedAt == nil }
+
+// Status is "active", "disabled" or "deleted".
+func (u *User) Status() string {
+	switch {
+	case u.DeletedAt != nil:
+		return "deleted"
+	case u.DisabledAt != nil:
+		return "disabled"
+	}
+	return "active"
 }
 
 // APIToken is a personal access token. Only the SHA-256 hash of the token is
@@ -57,12 +91,24 @@ type APIToken struct {
 	TokenHash  string     `json:"-" db:"token_hash"`
 	CreatedAt  time.Time  `json:"created_at" db:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty" db:"last_used_at"`
+	// ExpiresAt is set for tokens that stop working at that time (SSO
+	// sign-ins); personal tokens have none.
+	ExpiresAt *time.Time `json:"expires_at,omitempty" db:"expires_at"`
+	// ScopeProjects limits the token to these project IDs, and ScopeRole caps
+	// its role on them (DECISIONS.md D37). A token with either set is scoped:
+	// it may only use project endpoints. Unscoped tokens act as their user.
+	ScopeProjects []string `json:"scope_projects,omitempty" db:"scope_projects"`
+	ScopeRole     string   `json:"scope_role,omitempty" db:"scope_role"`
 }
+
+// Scoped reports whether the token is limited to some projects or a role.
+func (t *APIToken) Scoped() bool { return len(t.ScopeProjects) > 0 || t.ScopeRole != "" }
 
 // Project represents an application registered on the appit PaaS.
 type Project struct {
 	ID              string `json:"id" db:"id"`
 	OwnerID         string `json:"owner_id" db:"owner_id"` // empty for projects created before auth
+	OrgID           string `json:"org_id" db:"org_id"`     // the organization it belongs to
 	Slug            string `json:"slug" db:"slug"`
 	Name            string `json:"name" db:"name"`
 	GitRepoPath     string `json:"git_repo_path" db:"git_repo_path"`
@@ -70,9 +116,19 @@ type Project struct {
 	DatabaseEnabled bool   `json:"database_enabled" db:"database_enabled"`
 	// ManualDeploy turns off deploy-on-push; deployments then only start from
 	// an explicit deploy request. The zero value keeps auto-deploy on.
-	ManualDeploy bool      `json:"manual_deploy" db:"manual_deploy"`
-	CreatedAt    time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at" db:"updated_at"`
+	ManualDeploy bool `json:"manual_deploy" db:"manual_deploy"`
+	// VerifyFirst makes every default-branch deploy wait at the private
+	// <slug>--next host until promoted (D59).
+	VerifyFirst bool `json:"verify_first" db:"verify_first"`
+	// GitHubRepo ("owner/name") makes GitHub the project's source (D59):
+	// webhooks deploy it and `git push appit` is refused.
+	GitHubRepo           string `json:"github_repo,omitempty" db:"github_repo"`
+	GitHubInstallationID int64  `json:"github_installation_id,omitempty" db:"github_installation_id"`
+	// RootDir is the repository subdirectory the project builds from
+	// ("" = the root), so several projects can share one repository (D59).
+	RootDir   string    `json:"root_dir,omitempty" db:"root_dir"`
+	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
 }
 
 // DeploymentTrigger records what started a deployment.
@@ -80,7 +136,18 @@ type DeploymentTrigger string
 
 const (
 	TriggerPush   DeploymentTrigger = "push"   // git push to the default branch
-	TriggerManual DeploymentTrigger = "manual" // explicit deploy request (CLI, API, rollback)
+	TriggerManual DeploymentTrigger = "manual" // explicit deploy request (CLI, API)
+	// TriggerRollback reuses an earlier deployment's bundle without building.
+	TriggerRollback DeploymentTrigger = "rollback"
+	// TriggerPromote moves live traffic to the revision serving at next.
+	TriggerPromote DeploymentTrigger = "promote"
+)
+
+// Deployment targets: which endpoint a deployment serves from (D59).
+const (
+	TargetLive    = "live"    // the project's public URL
+	TargetNext    = "next"    // private <slug>--next, awaiting promote
+	TargetPreview = "preview" // private <slug>--<branch>
 )
 
 // Deployment represents an immutable build and deployment event for a specific commit.
@@ -95,13 +162,48 @@ type Deployment struct {
 	S3ArtifactKey string            `json:"s3_artifact_key,omitempty" db:"s3_artifact_key"`
 	// ArtifactVersion is the S3 object version of the bundle (Web Functions
 	// require versioned code).
-	ArtifactVersion string     `json:"artifact_version,omitempty" db:"artifact_version"`
-	FunctionARN     string     `json:"function_arn,omitempty" db:"function_arn"`
-	DeployedURL     string     `json:"deployed_url" db:"deployed_url"`
-	ErrorMessage    string     `json:"error_message,omitempty" db:"error_message"`
-	CreatedAt       time.Time  `json:"created_at" db:"created_at"`
-	StartedAt       *time.Time `json:"started_at,omitempty" db:"started_at"` // when a worker claimed it
-	CompletedAt     *time.Time `json:"completed_at,omitempty" db:"completed_at"`
+	ArtifactVersion string `json:"artifact_version,omitempty" db:"artifact_version"`
+	// Entry is the app entry file the build detected; a rollback needs it to
+	// release the bundle again. Empty for deployments built before it was kept.
+	Entry string `json:"entry,omitempty" db:"entry"`
+	// SourceDeploymentID is the deployment whose bundle a rollback reuses,
+	// or whose revision a promote moves live.
+	SourceDeploymentID string `json:"source_deployment_id,omitempty" db:"source_deployment_id"`
+	// Target is TargetLive, TargetNext or TargetPreview ("" reads as live).
+	Target     string `json:"target,omitempty" db:"target"`
+	RevisionID string `json:"revision_id,omitempty" db:"revision_id"`
+	// ColdResponseMS and WarmResponseMS time the first request to the new
+	// revision before traffic moved, and the first one after (0 = unknown).
+	// Jobs are the scheduled jobs the build found in appit.toml; they take
+	// effect when the deployment goes live.
+	Jobs           []Job      `json:"jobs,omitempty" db:"jobs"`
+	ColdResponseMS int64      `json:"cold_response_ms,omitempty" db:"cold_response_ms"`
+	WarmResponseMS int64      `json:"warm_response_ms,omitempty" db:"warm_response_ms"`
+	FunctionARN    string     `json:"function_arn,omitempty" db:"function_arn"`
+	DeployedURL    string     `json:"deployed_url" db:"deployed_url"`
+	ErrorMessage   string     `json:"error_message,omitempty" db:"error_message"`
+	CreatedAt      time.Time  `json:"created_at" db:"created_at"`
+	StartedAt      *time.Time `json:"started_at,omitempty" db:"started_at"` // when a worker claimed it
+	CompletedAt    *time.Time `json:"completed_at,omitempty" db:"completed_at"`
+}
+
+// Live reports whether the deployment served (or serves) the public URL.
+func (d *Deployment) Live() bool { return d.Target == "" || d.Target == TargetLive }
+
+// Preview is a branch served at a private <label>.<domain> host (D59).
+type Preview struct {
+	ProjectID    string    `json:"project_id"`
+	Branch       string    `json:"branch"`
+	Label        string    `json:"label"`    // DNS label, e.g. shop--feature-x
+	Endpoint     string    `json:"endpoint"` // Web Function endpoint name
+	DeploymentID string    `json:"deployment_id,omitempty"`
+	CommitSHA    string    `json:"commit_sha,omitempty"`
+	URL          string    `json:"url,omitempty"`
+	LastPushAt   time.Time `json:"last_push_at"`
+	CreatedAt    time.Time `json:"created_at"`
+	// RemoveRequested marks a preview whose branch was deleted or that a user
+	// removed; the reaper tears it down.
+	RemoveRequested bool `json:"remove_requested,omitempty"`
 }
 
 // EnvVar represents an environment variable attached to a project.
@@ -136,6 +238,8 @@ type PushEvent struct {
 	Branch      string `json:"branch"`
 	PushedBy    string `json:"pushed_by"`
 	Message     string `json:"message,omitempty"`
+	// Deleted reports a branch deletion; CommitSHA is then empty.
+	Deleted bool `json:"deleted,omitempty"`
 }
 
 // PushOutcome values describe how the control plane handled a PushEvent.
@@ -165,6 +269,27 @@ type DeployRequest struct {
 	// Ref is a branch name or full commit SHA. Empty means the tip of the
 	// project's default branch.
 	Ref string `json:"ref,omitempty"`
+	// NoTraffic serves the release only at the private next host until
+	// promoted (D59).
+	NoTraffic bool `json:"no_traffic,omitempty"`
+}
+
+// RollbackRequest is the body of POST /api/projects/{slug}/rollback. An empty
+// DeploymentID means the release that was live before the current one.
+type RollbackRequest struct {
+	DeploymentID string `json:"deployment_id,omitempty"`
+	// DryRun reports the target without queuing anything.
+	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// RollbackResponse describes a queued rollback, or for a dry run (no
+// Deployment) the release it would restore.
+type RollbackResponse struct {
+	Deployment *Deployment `json:"deployment,omitempty"`
+	// Target is the deployment whose bundle is restored.
+	Target *Deployment `json:"target"`
+	// AutoDeployPaused is true when this rollback turned auto-deploy off.
+	AutoDeployPaused bool `json:"auto_deploy_paused"`
 }
 
 // CreateUserRequest is the body of POST /api/admin/users.
@@ -183,6 +308,11 @@ type CreateUserResponse struct {
 // CreateTokenRequest is the body of POST /api/tokens.
 type CreateTokenRequest struct {
 	Name string `json:"name"`
+	// Optional scope (DECISIONS.md D37): project slugs, a role cap (viewer,
+	// developer or maintainer), and a lifetime such as "720h".
+	Projects  []string `json:"projects,omitempty"`
+	Role      string   `json:"role,omitempty"`
+	ExpiresIn string   `json:"expires_in,omitempty"`
 }
 
 // CreateTokenResponse returns a new token's plaintext, shown once.
@@ -216,6 +346,25 @@ type DatabaseInfo struct {
 	DBUser        string    `json:"db_user"`
 	CreatedAt     time.Time `json:"created_at"`
 	ConnectionURL string    `json:"connection_url,omitempty"`
+	// Stats is set when requested and the provisioner can read them.
+	Stats *DatabaseStats `json:"stats,omitempty"`
+}
+
+// DatabaseStats is a project database's usage (catalog data only).
+type DatabaseStats struct {
+	SizeBytes       int64        `json:"size_bytes"`
+	Connections     int          `json:"connections"`
+	ConnectionLimit int          `json:"connection_limit"` // -1: no limit
+	Tables          int          `json:"tables"`
+	Largest         []TableStats `json:"largest,omitempty"`
+}
+
+// TableStats is one table's total size (with indexes and TOAST) and its
+// estimated rows (as of the last ANALYZE or autovacuum).
+type TableStats struct {
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"`
+	Rows      int64  `json:"rows"`
 }
 
 // CreateProjectRequest is the body of POST /api/projects. Slug defaults to
@@ -223,12 +372,18 @@ type DatabaseInfo struct {
 type CreateProjectRequest struct {
 	Name string `json:"name"`
 	Slug string `json:"slug,omitempty"`
+	// Org is the organization's slug; empty means the default one.
+	Org string `json:"org,omitempty"`
+	// RootDir is the repository subdirectory to build (see Project.RootDir).
+	RootDir string `json:"root_dir,omitempty"`
 }
 
 // ProjectInfo is a project as returned by the API, with its git remote URL.
 type ProjectInfo struct {
 	Project
 	GitURL string `json:"git_url"`
+	// Role is the caller's role on the project (viewer to owner).
+	Role string `json:"role,omitempty"`
 }
 
 // Git access levels checked by POST /internal/authorize.
@@ -261,8 +416,107 @@ type AppitManifest struct {
 	} `toml:"build"`
 	Run struct {
 		Entry string `toml:"entry"` // file the Web Functions runtime imports
+		// Type is "node" (default), "static" or "binary" (D59).
+		Type string `toml:"type"`
+		// Binary is the linux-arm64 executable for type "binary", relative to
+		// the project root; it must listen on 0.0.0.0:$PORT.
+		Binary string `toml:"binary"`
 	} `toml:"run"`
+	Static struct {
+		Dir string `toml:"dir"` // directory to serve, e.g. "dist" (default: the root)
+		SPA bool   `toml:"spa"` // serve index.html for unknown HTML paths
+	} `toml:"static"`
 	Database struct {
 		Enabled bool `toml:"enabled"` // Phase 5
 	} `toml:"database"`
+	// Jobs are scheduled HTTP calls to the live app ([[jobs]], D60).
+	Jobs []JobSpec `toml:"jobs"`
+}
+
+// JobSpec is one [[jobs]] entry: appit calls POST <path> on the live app at
+// each schedule (five-field cron, UTC).
+type JobSpec struct {
+	Name     string `toml:"name" json:"name"`
+	Schedule string `toml:"schedule" json:"schedule"`
+	Path     string `toml:"path" json:"path"`
+	// Timeout is a duration such as "5m" (default 1m, at most 15m).
+	Timeout string `toml:"timeout" json:"timeout,omitempty"`
+}
+
+// Job is a scheduled job of a project's live release.
+type Job struct {
+	ProjectID      string    `json:"project_id"`
+	Name           string    `json:"name"`
+	Schedule       string    `json:"schedule"`
+	Path           string    `json:"path"`
+	TimeoutSeconds int       `json:"timeout_seconds"`
+	NextRun        time.Time `json:"next_run"`
+}
+
+// JobRun is one call of a job.
+type JobRun struct {
+	ID         string     `json:"id"`
+	ProjectID  string     `json:"project_id"`
+	Job        string     `json:"job"`
+	Trigger    string     `json:"trigger"` // "schedule" or "manual"
+	StartedAt  time.Time  `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	HTTPStatus int        `json:"http_status,omitempty"`
+	Error      string     `json:"error,omitempty"`
+}
+
+// Succeeded reports whether a finished run got a 2xx answer.
+func (r *JobRun) Succeeded() bool {
+	return r.FinishedAt != nil && r.HTTPStatus >= 200 && r.HTTPStatus < 300
+}
+
+// UserSummary is a user in the admin listing (GET /api/admin/users).
+type UserSummary struct {
+	User
+	Status       string     `json:"status"` // active, disabled or deleted
+	ProjectCount int        `json:"project_count"`
+	LastTokenUse *time.Time `json:"last_token_use,omitempty"`
+	Projects     []string   `json:"projects,omitempty"` // slugs; only for a single user
+}
+
+// DeleteUserRequest is the body of POST /api/admin/users/{user}/delete.
+type DeleteUserRequest struct {
+	Reason string `json:"reason"`
+}
+
+// ResetTokensRequest is the body of POST /api/admin/users/{user}/tokens/reset.
+// Issue creates a replacement token, returned once.
+type ResetTokensRequest struct {
+	Issue bool   `json:"issue"`
+	Name  string `json:"name,omitempty"`
+}
+
+// ResetTokensResponse reports how many tokens were revoked and the
+// replacement, if one was issued.
+type ResetTokensResponse struct {
+	Revoked  int       `json:"revoked"`
+	Token    string    `json:"token,omitempty"`
+	APIToken *APIToken `json:"api_token,omitempty"`
+}
+
+// TransferProjectRequest is the body of POST /api/admin/projects/{slug}/transfer.
+// Owner is the new owner's email address or user ID.
+type TransferProjectRequest struct {
+	Owner string `json:"owner"`
+}
+
+// AdminProject is a project in the admin listing (GET /api/admin/projects).
+// NeedsOwner is set when the project has no owner, or its owner is deleted.
+type AdminProject struct {
+	Project
+	OwnerEmail  string `json:"owner_email,omitempty"`
+	OwnerStatus string `json:"owner_status,omitempty"`
+	NeedsOwner  bool   `json:"needs_owner"`
+}
+
+// JobsInfo is GET /api/projects/{slug}/jobs: the live release's jobs and the
+// latest runs.
+type JobsInfo struct {
+	Jobs []Job     `json:"jobs"`
+	Runs []*JobRun `json:"runs"`
 }

@@ -23,6 +23,7 @@ import (
 func TestMain(m *testing.M) {
 	code := m.Run()
 	testutil.StopPostgres()
+	testutil.StopKeycloak()
 	os.Exit(code)
 }
 

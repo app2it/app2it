@@ -5,3 +5,8 @@
 *.tfvars
 !example.tfvars
 crash.log
+*.tfbackend
+*.compute.json
+*.installer.json
+installer-policies/
+!example.tfbackend

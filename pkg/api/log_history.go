@@ -1,6 +1,8 @@
 package api
 
 import (
+	"github.com/appit-platform/appit/pkg/models"
+
 	"context"
 	"net/http"
 	"time"
@@ -9,7 +11,7 @@ import (
 )
 
 func (h *handler) logHistory(w http.ResponseWriter, r *http.Request) {
-	project := h.project(w, r)
+	project := h.projectAs(w, r, models.RoleViewer)
 	if project == nil {
 		return
 	}

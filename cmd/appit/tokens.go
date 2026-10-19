@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/appit-platform/appit/pkg/models"
 )
 
 func newTokensCmd() *cobra.Command {
@@ -26,12 +28,22 @@ as soon as it may have leaked; it stops working immediately.`,
 		Args:    cobra.NoArgs,
 		RunE:    func(*cobra.Command, []string) error { return tokensList() },
 	})
-	tokens.AddCommand(&cobra.Command{
+	var scope models.CreateTokenRequest
+	create := &cobra.Command{
 		Use:   "create <name>",
 		Short: "Create a token (shown once), e.g. for CI or another machine",
-		Args:  cobra.ExactArgs(1),
-		RunE:  func(_ *cobra.Command, args []string) error { return tokensCreate(args[0]) },
-	})
+		Long: `Create a token, shown once. Limit what it can do with --project (repeat for
+several), --role (viewer, developer or maintainer) and --expires (e.g. 720h).
+A scoped token works only with those projects, at most with that role, and
+cannot manage tokens or anything outside projects.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			scope.Name = args[0]
+			return tokensCreate(scope)
+		},
+	}
+	addScopeFlags(create, &scope)
+	tokens.AddCommand(create)
 	tokens.AddCommand(&cobra.Command{
 		Use:     "revoke <id>",
 		Aliases: []string{"rm"},
@@ -54,7 +66,7 @@ func tokensList() error {
 		return err
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tNAME\tPREFIX\tCREATED\tLAST USED")
+	fmt.Fprintln(tw, "ID\tNAME\tPREFIX\tCREATED\tLAST USED\tEXPIRES")
 	for _, t := range list {
 		used := "never"
 		if t.LastUsedAt != nil {
@@ -64,24 +76,39 @@ func tokensList() error {
 		if len(api.Token) >= len(t.Prefix) && api.Token[:len(t.Prefix)] == t.Prefix {
 			current = " (this machine)"
 		}
-		fmt.Fprintf(tw, "%s\t%s%s\t%s…\t%s\t%s\n", t.ID, t.Name, current, t.Prefix, ago(t.CreatedAt), used)
+		expires := "never"
+		if t.ExpiresAt != nil {
+			expires = t.ExpiresAt.Local().Format("2006-01-02 15:04")
+		}
+		fmt.Fprintf(tw, "%s\t%s%s\t%s…\t%s\t%s\t%s\n", t.ID, t.Name, current, t.Prefix, ago(t.CreatedAt), used, expires)
 	}
 	return tw.Flush()
 }
 
-func tokensCreate(name string) error {
+// addScopeFlags registers --project, --role and --expires (DECISIONS.md D37).
+func addScopeFlags(cmd *cobra.Command, req *models.CreateTokenRequest) {
+	cmd.Flags().StringArrayVar(&req.Projects, "project", nil, "limit the token to this project (repeat for several)")
+	cmd.Flags().StringVar(&req.Role, "role", "", "most the token may do: viewer, developer or maintainer")
+	cmd.Flags().StringVar(&req.ExpiresIn, "expires", "", "lifetime, e.g. 720h (default: never)")
+}
+
+func printNewToken(res *models.CreateTokenResponse) {
+	fmt.Fprintf(os.Stderr, "Created token %s (%s). It is shown only once:\n", res.APIToken.ID, res.APIToken.Name)
+	fmt.Println(res.Token)
+}
+
+func tokensCreate(req models.CreateTokenRequest) error {
 	api, err := loggedIn()
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	res, err := api.CreateToken(ctx, name)
+	res, err := api.CreateScopedToken(ctx, req)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "Created token %s (%s). It is shown only once:\n", res.APIToken.ID, res.APIToken.Name)
-	fmt.Println(res.Token)
+	printNewToken(res)
 	return nil
 }
 

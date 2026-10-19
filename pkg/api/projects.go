@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/appit-platform/appit/internal/ids"
@@ -22,7 +24,9 @@ type apiError struct {
 // ProjectSettings is the body of PATCH /api/projects/{slug}. Nil fields are
 // left unchanged.
 type ProjectSettings struct {
-	ManualDeploy *bool `json:"manual_deploy,omitempty"`
+	ManualDeploy *bool   `json:"manual_deploy,omitempty"`
+	VerifyFirst  *bool   `json:"verify_first,omitempty"`
+	RootDir      *string `json:"root_dir,omitempty"` // "" builds from the repository root
 }
 
 // NewHandler returns the developer-facing API used by the appit CLI. Every
@@ -39,8 +43,47 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("GET /api/tokens", h.listTokens)
 	mux.HandleFunc("DELETE /api/tokens/{id}", h.deleteToken)
 	mux.HandleFunc("POST /api/admin/users", h.createUser)
+	mux.HandleFunc("GET /api/admin/users", h.listUsers)
+	mux.HandleFunc("GET /api/admin/users/{user}", h.showUser)
+	mux.HandleFunc("POST /api/admin/users/{user}/disable", h.setDisabled(true))
+	mux.HandleFunc("POST /api/admin/users/{user}/enable", h.setDisabled(false))
+	mux.HandleFunc("POST /api/admin/users/{user}/delete", h.deleteUser)
+	mux.HandleFunc("POST /api/admin/users/{user}/tokens/reset", h.resetTokens)
+	mux.HandleFunc("GET /api/admin/projects", h.listAdminProjects)
+	mux.HandleFunc("POST /api/admin/projects/{slug}/transfer", h.transferProject)
+	mux.HandleFunc("GET /api/admin/audit", h.listAudit)
+	mux.HandleFunc("GET /api/orgs", h.listOrgs)
+	mux.HandleFunc("POST /api/orgs", h.createOrg)
+	mux.HandleFunc("GET /api/orgs/{org}", h.showOrg)
+	mux.HandleFunc("PUT /api/orgs/{org}/members/{user}", h.setOrgMember)
+	mux.HandleFunc("DELETE /api/orgs/{org}/members/{user}", h.removeOrgMember)
+	mux.HandleFunc("GET /api/orgs/{org}/teams", h.listTeams)
+	mux.HandleFunc("POST /api/orgs/{org}/teams", h.createTeam)
+	mux.HandleFunc("DELETE /api/orgs/{org}/teams/{team}", h.deleteTeam)
+	mux.HandleFunc("PUT /api/orgs/{org}/teams/{team}/members/{user}", h.setTeamMember(true))
+	mux.HandleFunc("DELETE /api/orgs/{org}/teams/{team}/members/{user}", h.setTeamMember(false))
+	mux.HandleFunc("PUT /api/orgs/{org}/teams/{team}/scim-group", h.linkTeam(true))
+	mux.HandleFunc("DELETE /api/orgs/{org}/teams/{team}/scim-group", h.linkTeam(false))
+	mux.HandleFunc("GET /api/orgs/{org}/service-accounts", h.listServiceAccounts)
+	mux.HandleFunc("POST /api/orgs/{org}/service-accounts", h.createServiceAccount)
+	mux.HandleFunc("POST /api/orgs/{org}/service-accounts/{name}/tokens", h.issueServiceToken)
+	mux.HandleFunc("DELETE /api/orgs/{org}/service-accounts/{name}", h.deleteServiceAccount)
+	mux.HandleFunc("GET /api/projects/{slug}/access", h.listAccess)
+	mux.HandleFunc("PUT /api/projects/{slug}/access/{team}", h.setAccess(true))
+	mux.HandleFunc("DELETE /api/projects/{slug}/access/{team}", h.setAccess(false))
+	mux.HandleFunc("POST /api/admin/scim/token", h.rotateSCIMToken)
+	mux.HandleFunc("DELETE /api/admin/scim/token", h.revokeSCIMToken)
 	mux.HandleFunc("PATCH /api/projects/{slug}", h.updateProject)
 	mux.HandleFunc("POST /api/projects/{slug}/deployments", h.createDeployment)
+	mux.HandleFunc("POST /api/projects/{slug}/rollback", h.rollback)
+	mux.HandleFunc("POST /api/projects/{slug}/promote", h.promote)
+	mux.HandleFunc("GET /api/projects/{slug}/previews", h.listPreviews)
+	mux.HandleFunc("POST /api/projects/{slug}/previews/link", h.previewLink)
+	mux.HandleFunc("DELETE /api/projects/{slug}/previews", h.removePreview)
+	mux.HandleFunc("PUT /api/projects/{slug}/github", h.connectGitHub)
+	mux.HandleFunc("DELETE /api/projects/{slug}/github", h.disconnectGitHub)
+	mux.HandleFunc("GET /api/projects/{slug}/jobs", h.listJobs)
+	mux.HandleFunc("POST /api/projects/{slug}/jobs/{name}/run", h.runJob)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments", h.listDeployments)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments/{id}", h.getDeployment)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments/{id}/logs", h.streamLogs)
@@ -61,8 +104,37 @@ type handler struct {
 	opts    options
 }
 
-func (h *handler) info(p *models.Project) models.ProjectInfo {
-	return models.ProjectInfo{Project: *p, GitURL: h.gitURL + "/git/" + p.Slug + ".git"}
+func (h *handler) info(p *models.Project, role models.ProjectRole) models.ProjectInfo {
+	return models.ProjectInfo{Project: *p, GitURL: h.gitURL + "/git/" + p.Slug + ".git", Role: role.String()}
+}
+
+// projectOrg resolves the organization a new project goes into: the
+// requested one (by slug) or the default. The caller must be a member,
+// unless they are a platform admin.
+func (h *handler) projectOrg(ctx context.Context, u *models.User, slug string) (*models.Organization, string, error) {
+	var org *models.Organization
+	var err error
+	if slug == "" {
+		org, err = h.store.GetOrgByID(ctx, models.DefaultOrgID)
+	} else {
+		org, err = h.store.GetOrgBySlug(ctx, slug)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, fmt.Sprintf("organization %q not found", slug), nil
+	}
+	if err != nil || u.IsAdmin {
+		return org, "", err
+	}
+	orgs, err := h.store.ListUserOrgs(ctx, u.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	for _, m := range orgs {
+		if m.OrgID == org.ID {
+			return org, "", nil
+		}
+	}
+	return nil, fmt.Sprintf("you are not a member of the organization %q", org.Slug), nil
 }
 
 // createProject registers a project owned by the caller.
@@ -83,19 +155,38 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 	case !models.ValidSlug(slug):
 		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("invalid slug %q: use 1-63 lowercase letters, digits, or dashes, not starting or ending with a dash", slug)})
 		return
+	case strings.Contains(slug, "--"):
+		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("invalid slug %q: \"--\" is reserved for preview hostnames", slug)})
+		return
 	case models.IsReservedSlug(slug):
 		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("slug %q is reserved; choose another with --slug", slug)})
 		return
 	}
 
+	rootDir, err := models.CleanRootDir(req.RootDir)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, apiError{err.Error()})
+		return
+	}
+	org, refusal, err := h.projectOrg(r.Context(), CurrentUser(r.Context()), strings.TrimSpace(req.Org))
+	if err != nil {
+		internalError(w, "resolve organization", err)
+		return
+	}
+	if refusal != "" {
+		writeJSON(w, http.StatusForbidden, apiError{refusal})
+		return
+	}
 	p := &models.Project{
 		ID:            ids.New("prj"),
 		OwnerID:       CurrentUser(r.Context()).ID,
+		OrgID:         org.ID,
 		Slug:          slug,
 		Name:          name,
 		DefaultBranch: "main",
+		RootDir:       rootDir,
 	}
-	err := h.store.CreateProject(r.Context(), p)
+	err = h.store.CreateProject(r.Context(), p)
 	if errors.Is(err, store.ErrAlreadyExists) {
 		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("slug %q is already taken; choose another with --slug", slug)})
 		return
@@ -112,37 +203,68 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[api] %s created project %s", CurrentUser(r.Context()).Email, slug)
-	writeJSON(w, http.StatusCreated, h.info(created))
+	h.record(r, models.AuditProjectCreate, "project", p.ID, map[string]string{"slug": slug, "name": name, "org": org.Slug, "root_dir": rootDir})
+	writeJSON(w, http.StatusCreated, h.info(created, models.RoleOwner))
 }
 
-// listProjects returns the caller's own projects.
+// listProjects returns the projects the caller has a role on. Platform
+// admins see their own projects here and every project with ?all=1.
 func (h *handler) listProjects(w http.ResponseWriter, r *http.Request) {
-	projects, err := h.store.ListProjectsByOwner(r.Context(), CurrentUser(r.Context()).ID)
+	u := CurrentUser(r.Context())
+	projects, err := h.store.ListProjects(r.Context())
 	if err != nil {
 		log.Printf("[api] list projects: %v", err)
 		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
 		return
 	}
+	all := u.IsAdmin && r.URL.Query().Get("all") == "1"
 	out := make([]models.ProjectInfo, 0, len(projects))
 	for _, p := range projects {
-		out = append(out, h.info(p))
+		role, err := projectRole(r.Context(), h.store, u, p)
+		if err != nil {
+			internalError(w, "resolve project role", err)
+			return
+		}
+		// An admin's implicit owner role on everything would make every
+		// project "theirs"; without ?all=1 list what they own or are granted.
+		if u.IsAdmin && !all && p.OwnerID != u.ID {
+			asMember := *u
+			asMember.IsAdmin = false
+			if role, err = projectRole(r.Context(), h.store, &asMember, p); err != nil {
+				internalError(w, "resolve project role", err)
+				return
+			}
+		}
+		if role = capRole(role, CurrentToken(r.Context()), p); role > models.RoleNone {
+			out = append(out, h.info(p, role))
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *handler) getProject(w http.ResponseWriter, r *http.Request) {
-	if p := h.project(w, r); p != nil {
-		writeJSON(w, http.StatusOK, h.info(p))
+	if p := h.projectAs(w, r, models.RoleViewer); p != nil {
+		role, err := callerRole(r, h.store, p)
+		if err != nil {
+			internalError(w, "resolve project role", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, h.info(p, role))
 	}
 }
 
-// project loads the project named in the URL, writing an error response and
-// returning nil when it cannot. Projects the caller may not access are
-// reported as not found, so other users' slugs are not revealed.
-func (h *handler) project(w http.ResponseWriter, r *http.Request) *models.Project {
+// projectAs loads the project named in the URL if the caller has at least
+// role min on it, writing an error response and returning nil otherwise.
+// Projects the caller has no role on are reported as not found, so other
+// teams' slugs are not revealed; a lower role is 403.
+func (h *handler) projectAs(w http.ResponseWriter, r *http.Request, min models.ProjectRole) *models.Project {
 	slug := r.PathValue("slug")
 	p, err := h.store.GetProjectBySlug(r.Context(), slug)
-	if err == nil && !canAccess(CurrentUser(r.Context()), p) {
+	role := models.RoleNone
+	if err == nil {
+		role, err = callerRole(r, h.store, p)
+	}
+	if err == nil && role == models.RoleNone {
 		err = store.ErrNotFound
 	}
 	if errors.Is(err, store.ErrNotFound) {
@@ -152,6 +274,10 @@ func (h *handler) project(w http.ResponseWriter, r *http.Request) *models.Projec
 	if err != nil {
 		log.Printf("[api] look up project %q: %v", slug, err)
 		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+		return nil
+	}
+	if role < min {
+		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("your role on %s is %s; this needs %s", slug, role, min)})
 		return nil
 	}
 	return p
@@ -172,7 +298,7 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 
 func (h *handler) updateProject(w http.ResponseWriter, r *http.Request) {
-	p := h.project(w, r)
+	p := h.projectAs(w, r, models.RoleMaintainer)
 	if p == nil {
 		return
 	}
@@ -183,11 +309,24 @@ func (h *handler) updateProject(w http.ResponseWriter, r *http.Request) {
 	if req.ManualDeploy != nil {
 		p.ManualDeploy = *req.ManualDeploy
 	}
+	if req.VerifyFirst != nil {
+		p.VerifyFirst = *req.VerifyFirst
+	}
+	if req.RootDir != nil {
+		dir, err := models.CleanRootDir(*req.RootDir)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, apiError{err.Error()})
+			return
+		}
+		p.RootDir = dir
+	}
 	if err := h.store.UpdateProject(r.Context(), p); err != nil {
 		log.Printf("[api] update project %q: %v", p.Slug, err)
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to update project"})
 		return
 	}
+	h.record(r, models.AuditProjectUpdate, "project", p.ID,
+		map[string]string{"slug": p.Slug, "manual_deploy": strconv.FormatBool(p.ManualDeploy), "verify_first": strconv.FormatBool(p.VerifyFirst), "root_dir": p.RootDir})
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -195,7 +334,7 @@ func (h *handler) updateProject(w http.ResponseWriter, r *http.Request) {
 // auto-deploy setting. It serves `appit deploy`, redeploys after config
 // changes, and rollbacks to an earlier commit.
 func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
-	p := h.project(w, r)
+	p := h.projectAs(w, r, models.RoleDeveloper)
 	if p == nil {
 		return
 	}
@@ -219,12 +358,18 @@ func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dep, err := queueDeployment(r.Context(), h.store, h.opts, p, commit.SHA, commit.Branch, models.TriggerManual)
+	target := models.TargetLive
+	if req.NoTraffic || p.VerifyFirst {
+		target = models.TargetNext
+	}
+	dep, err := queueDeployment(r.Context(), h.store, h.opts, p, commit.SHA, commit.Branch, models.TriggerManual, target)
 	if err != nil {
 		log.Printf("[api] %s: %v", p.Slug, err)
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to queue deployment"})
 		return
 	}
+	h.record(r, models.AuditDeployRequest, "project", p.ID,
+		map[string]string{"slug": p.Slug, "ref": ref, "commit": dep.CommitSHA, "deployment": dep.ID, "target": target})
 	writeJSON(w, http.StatusAccepted, dep)
 }
 
@@ -234,7 +379,7 @@ const maxListedDeployments = 50
 // listDeployments returns the project's most recent deployments, newest
 // first, without build logs.
 func (h *handler) listDeployments(w http.ResponseWriter, r *http.Request) {
-	p := h.project(w, r)
+	p := h.projectAs(w, r, models.RoleViewer)
 	if p == nil {
 		return
 	}
@@ -257,7 +402,7 @@ func (h *handler) listDeployments(w http.ResponseWriter, r *http.Request) {
 
 // getDeployment returns one deployment of the project, including its build log.
 func (h *handler) getDeployment(w http.ResponseWriter, r *http.Request) {
-	p := h.project(w, r)
+	p := h.projectAs(w, r, models.RoleViewer)
 	if p == nil {
 		return
 	}

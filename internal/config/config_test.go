@@ -28,6 +28,18 @@ func TestValidateStoreDriver(t *testing.T) {
 		}), true},
 		{"unknown executor", with(dev(), func(c *Config) { c.BuildExecutor = "vm" }), true},
 		{"no deployer in production", with(prod(), func(c *Config) { c.Deployer = "none" }), true},
+		{"sso configured", with(prod(), func(c *Config) {
+			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example/oauth2", "appit", "s", "https://api.example", 12*time.Hour
+		}), false},
+		{"sso without client secret", with(prod(), func(c *Config) {
+			c.OIDCIssuerURL, c.OIDCClientID, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example", "appit", "https://api.example", time.Hour
+		}), true},
+		{"sso over http in production", with(prod(), func(c *Config) {
+			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "http://idp.example", "appit", "s", "https://api.example", time.Hour
+		}), true},
+		{"sso token lifetime too long", with(prod(), func(c *Config) {
+			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example", "appit", "s", "https://api.example", 30*24*time.Hour
+		}), true},
 		{"lambdaweb in production", prod(), false},
 		{"lambdaweb without s3", with(prod(), func(c *Config) { c.AppEnv, c.ArtifactStore = "development", "local" }), true},
 		{"lambdaweb without role", with(prod(), func(c *Config) { c.AWSExecutionRoleARN = "" }), true},
@@ -100,5 +112,68 @@ func TestBuildMaxWorkspaceBytes(t *testing.T) {
 	bad := with(dev(), func(c *Config) { c.BuildMaxWorkspace = "lots" })
 	if err := bad.Validate(); err == nil {
 		t.Error("Validate accepted an invalid BUILD_MAX_WORKSPACE")
+	}
+}
+
+func TestEC2BuildConfigValidation(t *testing.T) {
+	for key, value := range map[string]string{"BUILD_EXECUTOR": "ec2", "BUILD_EC2_INSTALLATION": "appit-test", "BUILD_EC2_AMI": "ami-1234", "BUILD_EC2_SUBNET_ID": "subnet-build", "BUILD_EC2_SECURITY_GROUP_ID": "sg-build", "BUILD_EC2_PROXY_URL": "http://10.0.1.5:3128"} {
+		t.Setenv(key, value)
+	}
+	cfg := Load()
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.BuildTimeout = 2 * time.Hour
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("accepted excessive timeout")
+	}
+	cfg.BuildTimeout = time.Minute
+	cfg.BuildMaxWorkspace = "0"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("accepted unbounded workspace")
+	}
+}
+
+func TestProjectRoleConfiguration(t *testing.T) {
+	cfg := prod()
+	cfg.AWSRegion = "us-east-1"
+	cfg.ProjectRolePrefix = "appit-test-runtime-"
+	if cfg.Validate() == nil {
+		t.Fatal("accepted missing role boundary")
+	}
+	cfg.ProjectRoleBoundaryARN = "arn:aws:iam::123456789012:policy/runtime-boundary"
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ProjectRolePrefix = "unsafe/*"
+	if cfg.Validate() == nil {
+		t.Fatal("accepted unsafe role prefix")
+	}
+}
+
+func TestGitHubAppConfiguration(t *testing.T) {
+	cfg := Load()
+	if err := cfg.Validate(); err != nil || cfg.GitHubAppID != 0 {
+		t.Fatalf("GitHub must be off by default: %v", err)
+	}
+	t.Setenv("GITHUB_APP_ID", "123")
+	t.Setenv("GITHUB_APP_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----")
+	t.Setenv("GITHUB_WEBHOOK_SECRET", "short")
+	if err := Load().Validate(); err == nil {
+		t.Fatal("accepted a short webhook secret")
+	}
+	t.Setenv("GITHUB_WEBHOOK_SECRET", "a-webhook-secret-of-enough-length")
+	cfg = Load()
+	if err := cfg.Validate(); err != nil || cfg.GitHubAppID != 123 || cfg.GitHubAPIURL != "https://api.github.com" {
+		t.Fatalf("valid GitHub config: %v %+v", err, cfg.GitHubAPIURL)
+	}
+	t.Setenv("GITHUB_API_URL", "http://ghes.internal/api/v3")
+	if err := Load().Validate(); err == nil {
+		t.Fatal("accepted a plain-HTTP GitHub API")
+	}
+	t.Setenv("GITHUB_API_URL", "https://api.github.com")
+	t.Setenv("GITHUB_APP_ID", "")
+	if err := Load().Validate(); err == nil {
+		t.Fatal("accepted a key without an App ID")
 	}
 }

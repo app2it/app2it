@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -22,6 +23,14 @@ type MemStore struct {
 	deployments map[string]*models.Deployment
 	envVars     map[string]map[string]*models.EnvVar // projectID -> key -> EnvVar
 	databases   map[string]*models.DatabaseResource  // projectID -> DatabaseResource
+	audit       []*models.AuditEvent                 // ascending Seq
+	ssoData     *ssoState
+	scimData    *scimState
+	orgData     *orgState
+	auditIDs    map[string]bool
+	previews    map[string]map[string]*models.Preview // projectID -> branch -> Preview
+	jobs        map[string]map[string]models.Job      // projectID -> name -> Job
+	jobRuns     []*models.JobRun
 }
 
 // NewMemStore returns a new initialized MemStore.
@@ -36,6 +45,9 @@ func NewMemStore() *MemStore {
 		deployments: make(map[string]*models.Deployment),
 		envVars:     make(map[string]map[string]*models.EnvVar),
 		databases:   make(map[string]*models.DatabaseResource),
+		auditIDs:    make(map[string]bool),
+		previews:    make(map[string]map[string]*models.Preview),
+		jobs:        make(map[string]map[string]models.Job),
 	}
 }
 
@@ -61,6 +73,9 @@ func (s *MemStore) CreateUser(_ context.Context, u *models.User) error {
 	uCopy.CreatedAt = timestamp(u.CreatedAt)
 	s.users[u.ID] = &uCopy
 	s.emailToID[u.Email] = u.ID
+	if !u.IsService {
+		s.org().members[models.DefaultOrgID][u.ID] = models.OrgRoleMember
+	}
 	return nil
 }
 
@@ -98,7 +113,7 @@ func (s *MemStore) CreateAPIToken(_ context.Context, t *models.APIToken) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, exists := s.users[t.UserID]; !exists {
+	if u, exists := s.users[t.UserID]; !exists || u.DeletedAt != nil {
 		return ErrNotFound
 	}
 	if _, exists := s.tokens[t.ID]; exists {
@@ -109,6 +124,8 @@ func (s *MemStore) CreateAPIToken(_ context.Context, t *models.APIToken) error {
 	}
 	tCopy := *t
 	tCopy.CreatedAt = timestamp(t.CreatedAt)
+	tCopy.ExpiresAt = truncPtr(t.ExpiresAt)
+	tCopy.ScopeProjects = append([]string(nil), t.ScopeProjects...)
 	s.tokens[t.ID] = &tCopy
 	s.hashToID[t.TokenHash] = t.ID
 	return nil
@@ -191,6 +208,10 @@ func (s *MemStore) CreateProject(_ context.Context, p *models.Project) error {
 	}
 
 	pCopy := *p
+	pCopy.OrgID = projectOrg(p)
+	if _, ok := s.org().orgs[pCopy.OrgID]; !ok {
+		return ErrNotFound
+	}
 	pCopy.CreatedAt = timestamp(p.CreatedAt)
 	pCopy.UpdatedAt = pCopy.CreatedAt
 
@@ -296,6 +317,15 @@ func (s *MemStore) DeleteProject(_ context.Context, id string) error {
 	delete(s.projects, id)
 	delete(s.envVars, id)
 	delete(s.databases, id)
+	delete(s.previews, id)
+	delete(s.jobs, id)
+	kept := s.jobRuns[:0]
+	for _, r := range s.jobRuns {
+		if r.ProjectID != id {
+			kept = append(kept, r)
+		}
+	}
+	s.jobRuns = kept
 	for depID, d := range s.deployments {
 		if d.ProjectID == id {
 			delete(s.deployments, depID)
@@ -318,6 +348,32 @@ func (s *MemStore) CreateDeployment(_ context.Context, d *models.Deployment) err
 	dCopy.CreatedAt = timestamp(d.CreatedAt)
 	s.deployments[d.ID] = &dCopy
 	return nil
+}
+
+func (s *MemStore) QueueRollback(_ context.Context, d *models.Deployment, ev *models.AuditEvent) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	p, ok := s.projects[d.ProjectID]
+	if !ok {
+		return false, ErrNotFound
+	}
+	if _, exists := s.deployments[d.ID]; exists {
+		return false, ErrAlreadyExists
+	}
+	if s.auditIDs[ev.ID] {
+		return false, ErrAlreadyExists
+	}
+	paused := !p.ManualDeploy
+	if paused {
+		p.ManualDeploy = true
+		p.UpdatedAt = now()
+	}
+	dCopy := *d
+	dCopy.CreatedAt = timestamp(d.CreatedAt)
+	s.deployments[d.ID] = &dCopy
+	setDetail(ev, "auto_deploy_paused", strconv.FormatBool(paused))
+	return paused, s.appendAudit(ev)
 }
 
 func (s *MemStore) GetDeploymentByID(_ context.Context, id string) (*models.Deployment, error) {
@@ -421,9 +477,9 @@ func (s *MemStore) ClaimNextDeployment(_ context.Context) (*models.Deployment, e
 	ds := queued[projects[0]]
 	t := now()
 	for i, d := range ds {
-		if d.Trigger == models.TriggerPush && i < len(ds)-1 {
+		if newer := supersededBy(ds, i); newer != "" {
 			d.Status = models.StatusSkipped
-			d.ErrorMessage = "superseded by " + ds[len(ds)-1].ID
+			d.ErrorMessage = "superseded by " + newer
 			d.CompletedAt = &t
 			continue
 		}
@@ -433,6 +489,22 @@ func (s *MemStore) ClaimNextDeployment(_ context.Context) (*models.Deployment, e
 		return &dCopy, nil
 	}
 	panic("unreachable: the newest queued deployment is never skipped")
+}
+
+// supersededBy returns the newest queued deployment of the same branch that
+// replaces queued[i] (oldest first), or "" when it must run. Only pushes are
+// replaced: an explicit deploy, rollback or promote always runs.
+func supersededBy(queued []*models.Deployment, i int) string {
+	if queued[i].Trigger != models.TriggerPush {
+		return ""
+	}
+	newer := ""
+	for _, d := range queued[i+1:] {
+		if d.Branch == queued[i].Branch {
+			newer = d.ID
+		}
+	}
+	return newer
 }
 
 // deploymentBefore orders deployments oldest first, ties broken by ID.
@@ -455,6 +527,8 @@ func (s *MemStore) FinishBuild(_ context.Context, id string, r models.BuildResul
 	d.BuildLog = r.Log
 	d.S3ArtifactKey = r.ArtifactKey
 	d.ArtifactVersion = r.ArtifactVersion
+	d.Entry = r.Entry
+	d.Jobs = append([]models.Job(nil), r.Jobs...)
 	d.ErrorMessage = r.Error
 	if r.Status.Terminal() {
 		t := now()
@@ -474,6 +548,8 @@ func (s *MemStore) FinishDeploy(_ context.Context, id string, o models.DeployOut
 	d.Status = o.Status
 	d.FunctionARN = o.FunctionARN
 	d.DeployedURL = o.URL
+	d.RevisionID = o.RevisionID
+	d.ColdResponseMS, d.WarmResponseMS = o.ColdResponseMS, o.WarmResponseMS
 	d.BuildLog = o.Log
 	d.ErrorMessage = o.Error
 	t := now()
@@ -584,4 +660,235 @@ func (s *MemStore) ReconcileDeploymentURLs(_ context.Context, projectID, url str
 		}
 	}
 	return nil
+}
+
+func (s *MemStore) TouchPreview(_ context.Context, projectID, slug, branch string, at time.Time) (*models.Preview, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.projects[projectID]; !ok {
+		return nil, ErrNotFound
+	}
+	if p, ok := s.previews[projectID][branch]; ok {
+		p.LastPushAt, p.RemoveRequested = timestamp(at), false
+		c := *p
+		return &c, nil
+	}
+	label := models.PreviewLabel(slug, branch, false)
+	if s.labelTaken(label) {
+		label = models.PreviewLabel(slug, branch, true)
+	}
+	p := &models.Preview{ProjectID: projectID, Branch: branch, Label: label, Endpoint: models.PreviewEndpoint(branch),
+		LastPushAt: timestamp(at), CreatedAt: timestamp(at)}
+	if s.previews[projectID] == nil {
+		s.previews[projectID] = map[string]*models.Preview{}
+	}
+	s.previews[projectID][branch] = p
+	c := *p
+	return &c, nil
+}
+
+func (s *MemStore) labelTaken(label string) bool {
+	if _, ok := s.slugToID[label]; ok {
+		return true
+	}
+	for _, branches := range s.previews {
+		for _, p := range branches {
+			if p.Label == label {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *MemStore) GetPreview(_ context.Context, projectID, branch string) (*models.Preview, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	p, ok := s.previews[projectID][branch]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	c := *p
+	return &c, nil
+}
+
+func (s *MemStore) ListPreviews(_ context.Context, projectID string) ([]*models.Preview, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return sortedPreviews(s.previews[projectID], func(*models.Preview) bool { return true }), nil
+}
+
+func sortedPreviews(branches map[string]*models.Preview, keep func(*models.Preview) bool) []*models.Preview {
+	var out []*models.Preview
+	for _, p := range branches {
+		if keep(p) {
+			c := *p
+			out = append(out, &c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Branch < out[j].Branch })
+	return out
+}
+
+func (s *MemStore) SetPreviewDeployment(_ context.Context, projectID, branch, deploymentID, commitSHA, url string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.previews[projectID][branch]
+	if !ok {
+		return ErrNotFound
+	}
+	p.DeploymentID, p.CommitSHA, p.URL = deploymentID, commitSHA, url
+	return nil
+}
+
+func (s *MemStore) RequestPreviewRemoval(_ context.Context, projectID, branch string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.previews[projectID][branch]
+	if !ok {
+		return ErrNotFound
+	}
+	p.RemoveRequested = true
+	return nil
+}
+
+func (s *MemStore) ListExpiredPreviews(_ context.Context, idleBefore time.Time) ([]*models.Preview, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var ids []string
+	for id := range s.previews {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var out []*models.Preview
+	for _, id := range ids {
+		out = append(out, sortedPreviews(s.previews[id], func(p *models.Preview) bool {
+			return p.RemoveRequested || p.LastPushAt.Before(idleBefore)
+		})...)
+	}
+	return out, nil
+}
+
+func (s *MemStore) DeletePreview(_ context.Context, projectID, branch string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.previews[projectID][branch]; !ok {
+		return ErrNotFound
+	}
+	delete(s.previews[projectID], branch)
+	return nil
+}
+
+func (s *MemStore) SetJobs(_ context.Context, projectID string, jobs []models.Job) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.projects[projectID]; !ok {
+		return ErrNotFound
+	}
+	old := s.jobs[projectID]
+	next := make(map[string]models.Job, len(jobs))
+	for _, j := range jobs {
+		j.ProjectID, j.NextRun = projectID, timestamp(j.NextRun)
+		if prev, ok := old[j.Name]; ok && prev.Schedule == j.Schedule {
+			j.NextRun = prev.NextRun
+		}
+		next[j.Name] = j
+	}
+	s.jobs[projectID] = next
+	return nil
+}
+
+func (s *MemStore) ListJobs(_ context.Context, projectID string) ([]models.Job, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []models.Job
+	for _, j := range s.jobs[projectID] {
+		out = append(out, j)
+	}
+	sort.Slice(out, func(i, k int) bool { return out[i].Name < out[k].Name })
+	return out, nil
+}
+
+func (s *MemStore) ListDueJobs(_ context.Context, now time.Time) ([]models.Job, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []models.Job
+	for _, byName := range s.jobs {
+		for _, j := range byName {
+			if !j.NextRun.After(now) {
+				out = append(out, j)
+			}
+		}
+	}
+	sort.Slice(out, func(i, k int) bool {
+		if !out[i].NextRun.Equal(out[k].NextRun) {
+			return out[i].NextRun.Before(out[k].NextRun)
+		}
+		return out[i].ProjectID+"/"+out[i].Name < out[k].ProjectID+"/"+out[k].Name
+	})
+	return out, nil
+}
+
+func (s *MemStore) ClaimJob(_ context.Context, projectID, name string, due, next time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	j, ok := s.jobs[projectID][name]
+	if !ok || !j.NextRun.Equal(due) {
+		return false, nil
+	}
+	j.NextRun = timestamp(next)
+	s.jobs[projectID][name] = j
+	return true, nil
+}
+
+func (s *MemStore) CreateJobRun(_ context.Context, r *models.JobRun) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.projects[r.ProjectID]; !ok {
+		return ErrNotFound
+	}
+	for _, existing := range s.jobRuns {
+		if existing.ID == r.ID {
+			return ErrAlreadyExists
+		}
+	}
+	c := *r
+	c.StartedAt = timestamp(r.StartedAt)
+	s.jobRuns = append(s.jobRuns, &c)
+	return nil
+}
+
+func (s *MemStore) FinishJobRun(_ context.Context, id string, finished time.Time, status int, errMsg string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.jobRuns {
+		if r.ID == id && r.FinishedAt == nil {
+			f := timestamp(finished)
+			r.FinishedAt, r.HTTPStatus, r.Error = &f, status, errMsg
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (s *MemStore) ListJobRuns(_ context.Context, projectID, job string, limit int) ([]*models.JobRun, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*models.JobRun
+	for _, r := range s.jobRuns {
+		if r.ProjectID == projectID && (job == "" || r.Job == job) {
+			c := *r
+			out = append(out, &c)
+		}
+	}
+	sort.Slice(out, func(i, k int) bool {
+		if !out[i].StartedAt.Equal(out[k].StartedAt) {
+			return out[i].StartedAt.After(out[k].StartedAt)
+		}
+		return out[i].ID > out[k].ID
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }

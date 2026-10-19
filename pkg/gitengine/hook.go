@@ -26,12 +26,17 @@ func (f PushHookFunc) OnPush(ctx context.Context, ev models.PushEvent) (string, 
 	return f(ctx, ev)
 }
 
-// pushEvents builds one event per branch that was successfully created or
-// updated. Tag updates and branch deletions do not trigger deployments.
+// pushEvents builds one event per branch that was successfully created,
+// updated or deleted (deletions remove the branch's preview, D59). Tag updates
+// do not notify the control plane.
 func (m *Manager) pushEvents(slug, pushedBy string, updates []RefUpdate) ([]models.PushEvent, error) {
 	var events []models.PushEvent
 	for _, u := range updates {
-		if u.Err != nil || !u.Name.IsBranch() || u.Action() == packp.Delete {
+		if u.Err != nil || !u.Name.IsBranch() {
+			continue
+		}
+		if u.Action() == packp.Delete {
+			events = append(events, models.PushEvent{ProjectSlug: slug, Branch: u.Name.Short(), PushedBy: pushedBy, Deleted: true})
 			continue
 		}
 		repo, err := m.Open(slug)

@@ -76,6 +76,8 @@ func NewInternalHandler(m *Manager, token string) http.Handler {
 	h := &internalHandler{mgr: m}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /internal/repos/{slug}/archive/{sha}", h.archive)
+	mux.HandleFunc("POST /internal/repos/{slug}/mirror", h.mirror)
+	mux.HandleFunc("GET /internal/repos/{slug}/tree/{sha}", h.tree)
 	mux.HandleFunc("GET /internal/repos/{slug}/commits/{rev...}", func(w http.ResponseWriter, r *http.Request) {
 		commit, err := m.ResolveCommit(r.PathValue("slug"), r.PathValue("rev"))
 		w.Header().Set("Content-Type", "application/json")

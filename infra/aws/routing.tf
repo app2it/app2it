@@ -1,6 +1,7 @@
 provider "aws" {
-  alias  = "edge"
-  region = "us-east-1"
+  alias               = "edge"
+  region              = "us-east-1"
+  allowed_account_ids = [var.account_id]
 }
 
 resource "aws_acm_certificate" "apps" {
@@ -8,6 +9,7 @@ resource "aws_acm_certificate" "apps" {
   provider          = aws.edge
   domain_name       = "*.${var.app_domain}"
   validation_method = "DNS"
+  tags              = local.installation_tags
   lifecycle { create_before_destroy = true }
 }
 resource "aws_route53_record" "certificate" {
@@ -29,11 +31,13 @@ resource "aws_cloudfront_key_value_store" "routes" {
   count   = var.enable_routing ? 1 : 0
   name    = "${local.name}-routes"
   comment = "Appit project slug to WebFunction origin"
+  tags    = local.installation_tags
 }
 resource "aws_cloudformation_stack" "oac" {
   count    = var.enable_routing ? 1 : 0
   provider = aws.edge
   name     = "${local.name}-web-oac"
+  tags     = local.installation_tags
   template_body = jsonencode({
     AWSTemplateFormatVersion = "2010-09-09"
     Resources = { OAC = { Type = "AWS::CloudFront::OriginAccessControl", Properties = {
@@ -49,6 +53,7 @@ resource "aws_cloudfront_function" "route" {
   publish                      = true
   code                         = replace(file("${path.module}/../../pkg/router/edge.js"), "__APPIT_DOMAIN__", jsonencode(var.app_domain))
   key_value_store_associations = [aws_cloudfront_key_value_store.routes[0].arn]
+  tags                         = local.installation_tags
 }
 
 # Default TTL is zero; explicit app caching is capped at one second. Include Authorization and
@@ -88,6 +93,7 @@ resource "aws_cloudfront_distribution" "apps" {
   aliases         = ["*.${var.app_domain}"]
   price_class     = "PriceClass_100"
   comment         = "Appit wildcard application front door"
+  tags            = local.installation_tags
   origin {
     domain_name              = "placeholder.lambda-web.${var.region}.on.aws"
     origin_id                = "web-functions"

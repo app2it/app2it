@@ -1,0 +1,108 @@
+# Single sign-on
+
+appit signs people in through your OpenID Connect identity provider: Okta
+first, and any standards-compliant OIDC provider by configuration (appit's
+tests use Keycloak). Design and decisions: [sso.md](../design/sso.md),
+DECISIONS.md D33–D34.
+
+- **Browser:** `https://api.<domain>/auth/login` sends people to your
+  provider and back.
+- **CLI:** `appit login --sso` shows a link and a code. The person opens it,
+  signs in, checks the code and approves. The CLI then holds a token that
+  **expires after 12 hours** (`SSO_CLI_TOKEN_TTL`). Your provider sees only a
+  normal browser sign-in, so no extra Okta product is needed.
+- **Who can sign in:** only people who already have an appit account
+  (created by an admin, or by SCIM provisioning once available). The first
+  sign-in matches the account by **verified** email address and links the
+  provider's user ID to it; later sign-ins use that ID, so a changed email
+  address keeps working. Disabled and deleted users are refused.
+- Personal API tokens (`appit tokens create`) keep working for CI.
+
+## Set up Okta
+
+1. In the Okta Admin Console: **Applications → Create App Integration →
+   OIDC - OpenID Connect → Web Application**.
+2. **Grant type:** Authorization Code. **Sign-in redirect URI:**
+   `https://api.<domain>/auth/callback`. No sign-out redirect is needed.
+3. Assign the people (or groups) who may use appit.
+4. Note the **client ID** and **client secret**. The issuer is your Okta org
+   URL, for example `https://example.okta.com` (the org authorization server is
+   enough; a custom authorization server works too).
+
+For Keycloak, create a confidential OpenID Connect client with the standard
+flow, the same redirect URI and PKCE method S256. The issuer is
+`https://<keycloak>/realms/<realm>`.
+
+## Turn it on
+
+Write the client secret to a file (not a command-line argument), then rerun
+`host-config` with the settings and restart the daemons with an upgrade:
+
+```bash
+umask 077; printf '%s' "<client secret>" > /tmp/oidc-secret
+scripts/tf.sh prod output -raw control_plane_env |
+  go run ./cmd/host-config --secret-id "$(scripts/tf.sh prod output -raw control_plane_config_secret_arn)" \
+    --public-url "$(scripts/tf.sh prod output -raw control_plane_public_url)" \
+    --log-ingest-secret "$(scripts/tf.sh prod output -raw log_ingest_secret_arn)" \
+    --oidc-issuer https://example.okta.com --oidc-client-id <client id> \
+    --oidc-client-secret-file /tmp/oidc-secret
+rm /tmp/oidc-secret
+APPIT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
+```
+
+Later `host-config` runs keep the settings; `--disable-sso` removes them.
+The load balancer already forwards `/auth/*` to the control plane (Terraform
+`hosting_api` rule; apply it once on installations created before this
+release).
+
+## Provisioning with SCIM
+
+With SCIM 2.0, your identity provider creates, updates and deactivates appit
+accounts itself, so access follows its assignments.
+
+1. Create the provisioning token (shown once; creating another replaces it):
+
+   ```bash
+   appit admin scim-token
+   ```
+
+2. In Okta, open the appit app integration, turn on **SCIM provisioning**
+   (General tab), then on the **Provisioning** tab enter:
+   - **SCIM connector base URL:** the printed base URL,
+     `https://api.<domain>/scim/v2`
+   - **Unique identifier field for users:** `userName`
+   - **Supported provisioning actions:** Import New Users and Profile Updates,
+     Push New Users, Push Profile Updates, Push Groups
+   - **Authentication mode:** HTTP Header, with the token as the bearer token
+3. Under **To App**, enable Create Users, Update User Attributes and
+   Deactivate Users.
+
+What appit does with each request:
+
+| From the provider | In appit |
+|---|---|
+| Create user | Creates the account (never an admin, no tokens). An account that already exists with that email, created by an admin, is **adopted** and keeps its projects. |
+| Update user | Updates the email address and name; the provider's `userName` and IDs are kept alongside. |
+| Deactivate (`active: false`) | **Disables** the account: API and Git access stop. Reactivating enables it again. |
+| Delete (other providers; Okta never deletes) | **Soft-deletes** the account with the reason "deprovisioned by SCIM". |
+| Groups | Stored with their members. They grant access once linked to a team ([Organizations, teams and access](access.md)). |
+
+Every change is in the audit log with the actor `scim`.
+`appit admin scim-token --revoke` turns provisioning off.
+
+## Check it
+
+```bash
+appit login --sso --api-url https://api.<domain>
+appit admin audit        # user.signin and device.approve events
+```
+
+## Limits
+
+- **Okta itself is not yet verified** against a real Okta org. Sign-in is
+  tested end to end against Keycloak, and SCIM against replayed Okta
+  requests; the Okta run is pending an org.
+- Sign-in records (sessions, device codes, sign-ins in progress) expire but
+  are not yet cleaned up from the database.
+- Browser sessions only serve the sign-in pages for now (15 minutes). The
+  user dashboard and admin console (V2 E6) will build on them.

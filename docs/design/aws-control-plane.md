@@ -42,11 +42,16 @@ deployment plan, forwarder integration, and end-to-end verification. Metadata
 credentials and configuration generation are done (DECISIONS.md D20):
 
 ```sh
-terraform -chdir=infra/aws output -raw control_plane_env |
-  go run ./cmd/host-config --secret-id "$(terraform -chdir=infra/aws output -raw control_plane_config_secret_arn)" \
-    --public-url "$(terraform -chdir=infra/aws output -raw control_plane_public_url)" \
+scripts/tf.sh dev output -raw control_plane_env |
+  go run ./cmd/host-config --secret-id "$(scripts/tf.sh dev output -raw control_plane_config_secret_arn)" \
+    --public-url "$(scripts/tf.sh dev output -raw control_plane_public_url)" \
     --admin-email ops@example.com [--log-ingest-secret <forwarder ingest secret ARN>]
 ```
+
+Once the API answers, `host-config --secret-id … --public-url … --retire-bootstrap-admin
+--admin-token-file <file>` gives the first admin a token of their own and
+retires the bootstrap token (D29). `scripts/install.sh` runs all of this; see
+[`docs/operators/install.md`](../operators/install.md).
 
 The installer's control-plane unit runs `control-plane init-metadata` as
 ExecStartPre, which gives `appit_control_plane` to the `appit_metadata` role.
@@ -83,7 +88,8 @@ release never replaces the host or its repository disk.
 First deployment (each apply needs explicit approval):
 
 1. `scripts/upload-control-plane-release.sh`; set `enable_control_plane_host = true`
-   and both digests in `terraform.tfvars`; `terraform plan -out=hosting.tfplan`; review; apply.
+   and both digests in `infra/aws/<env>.tfvars`; `scripts/tf.sh <env> plan`; review;
+   `scripts/tf.sh <env> apply` (no saved plans: the wrapper passes variables).
 2. Write the configuration (D20) with `cmd/host-config` (see above). The waiting
    bootstrap then installs and starts the daemons. `init-metadata` gives
    `appit_control_plane` to `appit_metadata` and migrates it.
@@ -94,10 +100,12 @@ First deployment (each apply needs explicit approval):
    Git push, deploy and `appit logs` work; and after a push the repository
    appears under `s3://<repo backup bucket>/repos/`.
 
-Upgrading a running host: `scripts/upload-control-plane-release.sh`, then
+Upgrading a running host (both scripts act on `APPIT_ENV`, default `dev`, and
+stop unless your credentials are for that environment's account):
+`scripts/upload-control-plane-release.sh`, then
 `scripts/upgrade-control-plane.sh <release sha256> <installer sha256>`, which
 runs the bootstrap's verified download-and-install steps through SSM
-`AWS-RunShellScript`. Record the installed digests in `terraform.tfvars`.
+`AWS-RunShellScript`. Record the installed digests in `infra/aws/<env>.tfvars`.
 Rotate generated credentials with `host-config --rotate`, then upgrade or
 restart the daemons. The installer is idempotent; it restarts both daemons, and
 the git server flushes pending backups on stop.

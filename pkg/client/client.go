@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,8 +29,8 @@ type Client struct {
 
 // Deploy queues a deployment of ref (a branch or full commit SHA) for the
 // project. An empty ref deploys the tip of the project's default branch.
-func (c *Client) Deploy(ctx context.Context, slug, ref string) (*models.Deployment, error) {
-	body, err := json.Marshal(models.DeployRequest{Ref: ref})
+func (c *Client) Deploy(ctx context.Context, slug, ref string, noTraffic bool) (*models.Deployment, error) {
+	body, err := json.Marshal(models.DeployRequest{Ref: ref, NoTraffic: noTraffic})
 	if err != nil {
 		return nil, err
 	}
@@ -39,6 +40,120 @@ func (c *Client) Deploy(ctx context.Context, slug, ref string) (*models.Deployme
 		return nil, err
 	}
 	return &dep, nil
+}
+
+// Rollback queues a release of an earlier deployment's bundle (id, or the
+// previous release when empty) and pauses auto-deploy. With dryRun it only
+// reports the target.
+func (c *Client) Rollback(ctx context.Context, slug, id string, dryRun bool) (*models.RollbackResponse, error) {
+	body, err := json.Marshal(models.RollbackRequest{DeploymentID: id, DryRun: dryRun})
+	if err != nil {
+		return nil, err
+	}
+	var resp models.RollbackResponse
+	if err := c.do(ctx, http.MethodPost, "/api/projects/"+url.PathEscape(slug)+"/rollback", body, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Promote moves live traffic to the release waiting at the next host.
+func (c *Client) Promote(ctx context.Context, slug string) (*models.Deployment, error) {
+	var dep models.Deployment
+	if err := c.do(ctx, http.MethodPost, "/api/projects/"+url.PathEscape(slug)+"/promote", nil, &dep); err != nil {
+		return nil, err
+	}
+	return &dep, nil
+}
+
+// SetVerifyFirst turns verify-before-switch on or off for the project.
+func (c *Client) SetVerifyFirst(ctx context.Context, slug string, on bool) (*models.Project, error) {
+	body, err := json.Marshal(map[string]bool{"verify_first": on})
+	if err != nil {
+		return nil, err
+	}
+	var p models.Project
+	if err := c.do(ctx, http.MethodPatch, "/api/projects/"+url.PathEscape(slug), body, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// ListPreviews returns the project's branch previews.
+func (c *Client) ListPreviews(ctx context.Context, slug string) ([]models.PreviewInfo, error) {
+	var out []models.PreviewInfo
+	if err := c.do(ctx, http.MethodGet, "/api/projects/"+url.PathEscape(slug)+"/previews", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PreviewLink signs a link to a branch preview, or to the next host.
+func (c *Client) PreviewLink(ctx context.Context, slug string, req models.PreviewLinkRequest) (*models.PreviewLink, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	var link models.PreviewLink
+	if err := c.do(ctx, http.MethodPost, "/api/projects/"+url.PathEscape(slug)+"/previews/link", body, &link); err != nil {
+		return nil, err
+	}
+	return &link, nil
+}
+
+// RemovePreview tears a branch's preview down.
+func (c *Client) RemovePreview(ctx context.Context, slug, branch string) error {
+	return c.do(ctx, http.MethodDelete, "/api/projects/"+url.PathEscape(slug)+"/previews?branch="+url.QueryEscape(branch), nil, nil)
+}
+
+// Jobs returns the project's scheduled jobs and recent runs (of job, or all).
+func (c *Client) Jobs(ctx context.Context, slug, job string) (*models.JobsInfo, error) {
+	var out models.JobsInfo
+	if err := c.do(ctx, http.MethodGet, "/api/projects/"+url.PathEscape(slug)+"/jobs?job="+url.QueryEscape(job), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RunJob starts a job now.
+func (c *Client) RunJob(ctx context.Context, slug, name string) (*models.JobRun, error) {
+	var run models.JobRun
+	if err := c.do(ctx, http.MethodPost, "/api/projects/"+url.PathEscape(slug)+"/jobs/"+url.PathEscape(name)+"/run", nil, &run); err != nil {
+		return nil, err
+	}
+	return &run, nil
+}
+
+// SetRootDir sets the repository subdirectory the project builds from
+// ("" for the repository root).
+func (c *Client) SetRootDir(ctx context.Context, slug, dir string) (*models.Project, error) {
+	body, err := json.Marshal(map[string]string{"root_dir": dir})
+	if err != nil {
+		return nil, err
+	}
+	var p models.Project
+	if err := c.do(ctx, http.MethodPatch, "/api/projects/"+url.PathEscape(slug), body, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// ConnectGitHub makes repo ("owner/name") the project's source; empty
+// disconnects it.
+func (c *Client) ConnectGitHub(ctx context.Context, slug, repo string) (*models.Project, error) {
+	method, body := http.MethodDelete, []byte(nil)
+	if repo != "" {
+		method = http.MethodPut
+		var err error
+		if body, err = json.Marshal(map[string]string{"repo": repo}); err != nil {
+			return nil, err
+		}
+	}
+	var p models.Project
+	if err := c.do(ctx, method, "/api/projects/"+url.PathEscape(slug)+"/github", body, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
 }
 
 // CreateProject registers a project owned by the authenticated user.
@@ -66,7 +181,13 @@ func (c *Client) ListTokens(ctx context.Context) ([]models.APIToken, error) {
 // CreateToken issues a new API token for the caller; its plaintext is
 // returned only once.
 func (c *Client) CreateToken(ctx context.Context, name string) (*models.CreateTokenResponse, error) {
-	body, err := json.Marshal(models.CreateTokenRequest{Name: name})
+	return c.CreateScopedToken(ctx, models.CreateTokenRequest{Name: name})
+}
+
+// CreateScopedToken creates a token, optionally limited to projects and a
+// role and expiring (DECISIONS.md D37).
+func (c *Client) CreateScopedToken(ctx context.Context, req models.CreateTokenRequest) (*models.CreateTokenResponse, error) {
+	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +288,8 @@ func (c *Client) GetDatabase(ctx context.Context, slug string, withURL bool) (*m
 	path := "/api/projects/" + url.PathEscape(slug) + "/database"
 	if withURL {
 		path += "?include=connection_url"
+	} else {
+		path += "?stats=true"
 	}
 	var info models.DatabaseInfo
 	if err := c.do(ctx, http.MethodGet, path, nil, &info); err != nil {
@@ -246,4 +369,43 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 		return fmt.Errorf("decode response: %w", err)
 	}
 	return nil
+}
+
+// DeviceStart begins a CLI single sign-on (no token needed).
+func (c *Client) DeviceStart(ctx context.Context, clientName string) (*models.DeviceStartResponse, error) {
+	body, err := json.Marshal(models.DeviceStartRequest{ClientName: clientName})
+	if err != nil {
+		return nil, err
+	}
+	var res models.DeviceStartResponse
+	if err := c.do(ctx, http.MethodPost, "/auth/device", body, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// Device-flow polling errors (RFC 8628), returned by DeviceToken.
+var (
+	ErrAuthorizationPending = errors.New("authorization_pending")
+	ErrAccessDenied         = errors.New("access_denied")
+	ErrExpiredToken         = errors.New("expired_token")
+)
+
+// DeviceToken polls once for the token of an approved device sign-in.
+func (c *Client) DeviceToken(ctx context.Context, deviceCode string) (*models.DeviceTokenResponse, error) {
+	body, err := json.Marshal(models.DeviceTokenRequest{DeviceCode: deviceCode})
+	if err != nil {
+		return nil, err
+	}
+	var res models.DeviceTokenResponse
+	err = c.do(ctx, http.MethodPost, "/auth/device/token", body, &res)
+	if err != nil {
+		for _, known := range []error{ErrAuthorizationPending, ErrAccessDenied, ErrExpiredToken} {
+			if err.Error() == known.Error() {
+				return nil, known
+			}
+		}
+		return nil, err
+	}
+	return &res, nil
 }

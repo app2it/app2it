@@ -75,9 +75,13 @@ func runDeployments(project string) error {
 	}
 
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tSTATUS\tTRIGGER\tCOMMIT\tCREATED\tDETAILS")
+	fmt.Fprintln(tw, "ID\tSTATUS\tTRIGGER\tTARGET\tCOMMIT\tCREATED\tDETAILS")
 	for _, d := range deps {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", d.ID, d.Status, d.Trigger, ref(d), ago(d.CreatedAt), details(d))
+		target := d.Target
+		if target == "" {
+			target = models.TargetLive
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d.ID, d.Status, d.Trigger, target, ref(d), ago(d.CreatedAt), details(d))
 	}
 	tw.Flush()
 	fmt.Printf("\nBuild log: appit logs <id>\n")
@@ -225,7 +229,7 @@ func ref(d *models.Deployment) string {
 func details(d *models.Deployment) string {
 	switch {
 	case d.DeployedURL != "":
-		return d.DeployedURL
+		return d.DeployedURL + timings(d)
 	case d.ErrorMessage != "":
 		msg := d.ErrorMessage
 		if len(msg) > 60 {
@@ -234,6 +238,22 @@ func details(d *models.Deployment) string {
 		return msg
 	}
 	return ""
+}
+
+// timings describes the first requests to a release: cold (its first
+// request anywhere) and warm (the first live request after warming).
+func timings(d *models.Deployment) string {
+	var parts []string
+	if d.ColdResponseMS > 0 {
+		parts = append(parts, fmt.Sprintf("cold %dms", d.ColdResponseMS))
+	}
+	if d.WarmResponseMS > 0 {
+		parts = append(parts, fmt.Sprintf("warm %dms", d.WarmResponseMS))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }
 
 func ago(t time.Time) string {

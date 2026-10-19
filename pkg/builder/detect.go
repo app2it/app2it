@@ -40,6 +40,13 @@ type Plan struct {
 	// runtime imports. It may be produced by the build, so it is checked
 	// after the build with CheckEntry.
 	Entry string `json:"entry"`
+	// Static and Binary describe "static" and "binary" runtimes (D59), served
+	// by appit's own entry file (RuntimeEntry).
+	StaticDir string `json:"static_dir,omitempty"`
+	SPA       bool   `json:"spa,omitempty"`
+	Binary    string `json:"binary,omitempty"`
+	// Jobs are the validated [[jobs]] entries (D60).
+	Jobs []models.Job `json:"jobs,omitempty"`
 	// Database is true when appit.toml enables a database ([database]
 	// enabled = true); the pool provisions it on first build (D19).
 	Database bool `json:"database,omitempty"`
@@ -61,9 +68,29 @@ func Detect(dir string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	jobs, err := PlanJobs(manifest.Jobs)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := detect(dir, manifest)
+	if err != nil {
+		return nil, err
+	}
+	plan.Jobs = jobs
+	return plan, nil
+}
+
+func detect(dir string, manifest *models.AppitManifest) (*Plan, error) {
+	kind, err := runtimeKind(dir, manifest)
+	if err != nil {
+		return nil, err
+	}
+	if kind != "nodejs" {
+		return detectServed(dir, manifest, kind)
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, "package.json"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%w: no package.json found (appit currently deploys Node.js apps)", ErrUnsupported)
+		return nil, fmt.Errorf("%w: no package.json found; appit deploys Node.js apps, static sites (an index.html, or [run] type = \"static\") and binaries ([run] type = \"binary\")", ErrUnsupported)
 	}
 	if err != nil {
 		return nil, err

@@ -14,6 +14,7 @@ import (
 	"github.com/appit-platform/appit/pkg/api"
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 )
 
@@ -304,6 +305,61 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 	out, err = carol.try(carolRepo, "git", "push", "appit", "main")
 	if err == nil || !strings.Contains(out, "not logged in") {
 		t.Fatalf("expected a login hint, err=%v:\n%s", err, out)
+	}
+
+	// Rollback restores the previous release and pauses auto-deploy.
+	for i, id := range []string{"dep_rel1", "dep_rel2"} {
+		done := time.Now().Add(time.Duration(i-2) * time.Hour)
+		if err := st.CreateDeployment(ctx, &models.Deployment{ID: id, ProjectID: project.ID, CommitSHA: head, Branch: "main",
+			Trigger: models.TriggerPush, Status: models.StatusReady, S3ArtifactKey: project.ID + "/" + id + ".zip",
+			Entry: "server.js", CreatedAt: done.Add(-time.Minute), CompletedAt: &done}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := alice.try(repo, "appit", "rollback"); err == nil || !strings.Contains(out, "rerun with --yes") {
+		t.Fatalf("rollback without a terminal must ask for --yes, err=%v:\n%s", err, out)
+	}
+	out = alice.run(repo, "appit", "rollback", "--yes")
+	if !strings.Contains(out, "queued for my-app: restoring dep_rel1 (main@"+head[:7]) || !strings.Contains(out, "Auto-deploy is now off") {
+		t.Fatalf("unexpected rollback output:\n%s", out)
+	}
+	if p, _ := st.GetProjectByID(ctx, project.ID); !p.ManualDeploy {
+		t.Fatal("rollback should pause auto-deploy")
+	}
+	if out, err := alice.try(repo, "appit", "rollback", "--yes", "dep_rel2"); err == nil || !strings.Contains(out, "already live") {
+		t.Fatalf("rolling back to the live release should fail, err=%v:\n%s", err, out)
+	}
+	if out, err := bob.try(bobRepo, "appit", "rollback", "--yes", "--project", "my-app"); err == nil || !strings.Contains(out, "not found") {
+		t.Fatalf("bob must not roll back alice's project, err=%v:\n%s", err, out)
+	}
+
+	// Pushing a branch deploys a private preview (D59).
+	alice.run(repo, "git", "checkout", "-q", "-b", "feature/login")
+	if out := alice.run(repo, "git", "push", "appit", "feature/login"); !strings.Contains(out, "preview dep_") || !strings.Contains(out, "my-app--feature-login") {
+		t.Fatalf("branch push:\n%s", out)
+	}
+	if out := alice.run(repo, "appit", "preview", "list"); !strings.Contains(out, "feature/login") || !strings.Contains(out, "my-app--feature-login") || !strings.Contains(out, "deploying") {
+		t.Fatalf("preview list:\n%s", out)
+	}
+	// This test server has no CloudFront routing, so there are no signed links;
+	// the branch defaults to the checked-out one.
+	if out, err := alice.try(repo, "appit", "preview", "url"); err == nil || !strings.Contains(out, "CloudFront routing") {
+		t.Fatalf("preview url without routing, err=%v:\n%s", err, out)
+	}
+	if out := alice.run(repo, "appit", "verify-first", "on"); !strings.Contains(out, "every deploy waits at my-app--next") {
+		t.Fatalf("verify-first on:\n%s", out)
+	}
+	if out := alice.run(repo, "appit", "deploy", "--no-traffic", "main"); !strings.Contains(out, "wait at my-app--next") || !strings.Contains(out, "production database") {
+		t.Fatalf("no-traffic deploy:\n%s", out)
+	}
+	if out, err := alice.try(repo, "appit", "promote"); err == nil || !strings.Contains(out, "nothing is waiting") {
+		t.Fatalf("promote before the release is ready, err=%v:\n%s", err, out)
+	}
+	if out := alice.run(repo, "appit", "deployments"); !strings.Contains(out, "TARGET") || !strings.Contains(out, "preview") || !strings.Contains(out, "next") {
+		t.Fatalf("deployments with targets:\n%s", out)
+	}
+	if out := alice.run(repo, "appit", "preview", "rm", "feature/login"); !strings.Contains(out, "Removing the preview of feature/login") {
+		t.Fatalf("preview rm:\n%s", out)
 	}
 }
 

@@ -2,15 +2,35 @@
 
 You need git, the `appit` command on your `PATH`, and an API token from the person who runs the platform. Check the CLI with `appit version`. `appit --help` lists every command.
 
+## Install the CLI
+
+Each release has a CLI binary for macOS and Linux (`appit-darwin-arm64`, `appit-darwin-amd64`, `appit-linux-arm64`, `appit-linux-amd64`), with `SHA256SUMS` and its signature `SHA256SUMS.sig`. Your platform team tells you where to download releases and gives you the public key, `cosign.pub`. Check the files before installing (this needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
+
+```bash
+cosign verify-blob --key cosign.pub --signature SHA256SUMS.sig --insecure-ignore-tlog=true SHA256SUMS
+shasum -a 256 --ignore-missing -c SHA256SUMS      # Linux: sha256sum --ignore-missing -c SHA256SUMS
+install -m 0755 appit-darwin-arm64 /usr/local/bin/appit
+```
+
+To upgrade, install the newer binary the same way. To uninstall, delete the binary and `credentials.json` (below). The CLI talks only to the API URL you log in to; it sends no telemetry.
+
 ## Log in
 
-On the hosted platform the API is `https://api.apps.example.com`:
+The API is at `https://api.<platform domain>`; ask your platform team for it. With the example domain `apps.example.com`:
 
 ```bash
 appit login --api-url https://api.apps.example.com
 ```
 
-Paste the token when asked, or pass `--token`. The CLI checks the token and saves it:
+If your organization uses single sign-on, sign in through it instead:
+
+```bash
+appit login --sso --api-url https://api.apps.example.com
+```
+
+The CLI prints a link and a code. Open the link, sign in, check that the code matches, and approve. That login lasts 12 hours; run it again when it expires.
+
+Otherwise, paste the token when asked, or pass `--token`. The CLI checks the token and saves it:
 
 * macOS: `~/Library/Application Support/appit/credentials.json`
 * Linux: `~/.config/appit/credentials.json`
@@ -64,10 +84,25 @@ Any commit you have pushed can be deployed, including a branch that is not `main
 ```bash
 git push appit feature
 appit deploy feature
-appit deploy a1b2c3d    # roll back; a short SHA works inside the git checkout
+appit deploy a1b2c3d    # a short SHA works inside the git checkout
 ```
 
-Pushing a branch other than `main` stores the commits and does not deploy them. Only `main` deploys on push, and only while auto-deploy is on. See [Configuration](configuration.md).
+Pushing a branch other than `main` deploys a private preview of it; see [Previews](previews.md). Only `main` deploys to the live address on push, and only while auto-deploy is on. See [Configuration](configuration.md).
+
+## Roll back
+
+```bash
+appit rollback             # the release before the current one
+appit rollback dep_abc123  # a specific READY deployment (from appit deployments)
+```
+
+Rollback puts an earlier release's bundle back live without rebuilding, usually within a minute. It runs with the project's **current** environment variables and secrets, not the ones it was first deployed with. Running it again keeps going back one release at a time. It asks for confirmation in a terminal; pass `--yes` in scripts.
+
+Rollback turns auto-deploy off, so a push can't put the release you just undid straight back. When the fix is pushed, deploy it with `appit deploy`, or turn auto-deploy back on with `appit auto-deploy on`.
+
+Rollback does not undo database changes. A release that migrated the schema stays migrated, so keep migrations backward compatible: add columns and tables first, and remove old ones only in a later release.
+
+A deployment made before rollback support recorded its entry file is rebuilt from its commit instead, which takes as long as a normal deploy.
 
 ## What you will see while it builds
 
