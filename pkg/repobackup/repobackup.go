@@ -28,6 +28,9 @@ type Store interface {
 	Put(ctx context.Context, key string, r io.Reader) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	List(ctx context.Context, prefix string) ([]string, error)
+	// Delete removes key; a missing key is not an error. Versioned stores keep
+	// the old versions (a delete marker), so it is recoverable.
+	Delete(ctx context.Context, key string) error
 }
 
 const suffix = ".tar.gz"
@@ -66,6 +69,19 @@ func (s *Service) key(slug string) string { return s.prefix() + slug + suffix }
 
 // Notify schedules a backup of slug. It never blocks; repeated pushes
 // before the worker runs coalesce into one upload.
+// Delete forgets slug's snapshot, so a deleted project's repository is not
+// restored at the next start (D62), and drops any pending backup of it.
+func (s *Service) Delete(ctx context.Context, slug string) error {
+	s.init()
+	s.mu.Lock()
+	delete(s.pending, slug)
+	s.mu.Unlock()
+	if err := s.Store.Delete(ctx, s.key(slug)); err != nil {
+		return fmt.Errorf("delete backup of %s: %w", slug, err)
+	}
+	return nil
+}
+
 func (s *Service) Notify(slug string) {
 	s.init()
 	s.mu.Lock()
@@ -224,6 +240,15 @@ func (f FileStore) Put(_ context.Context, key string, r io.Reader) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), p)
+}
+
+// Delete removes the object.
+func (f FileStore) Delete(_ context.Context, key string) error {
+	err := os.Remove(filepath.Join(f.Dir, filepath.FromSlash(key)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // Get opens the object.

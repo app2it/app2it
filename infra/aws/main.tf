@@ -259,6 +259,25 @@ data "aws_iam_policy_document" "operator" {
     resources = [aws_s3_bucket.artifacts.arn]
   }
 
+  # Deleting a project removes its bundles (D62). DeleteObject only adds a
+  # delete marker in this versioned bucket; old versions stay until the
+  # lifecycle rule expires them, and versions can never be purged.
+  statement {
+    sid       = "DeleteProjectBundles"
+    actions   = ["s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.artifacts.arn}/prj_*"]
+  }
+
+  # Deleting a project removes its runtime log groups (D62).
+  statement {
+    sid     = "DeleteProjectLogGroups"
+    actions = ["logs:DeleteLogGroup"]
+    resources = [
+      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/appit-*",
+      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/appit-*:*",
+    ]
+  }
+
   # The opt-in test removes only its own versioned bundles. Production
   # artifacts retain their versions for rollback.
   statement {

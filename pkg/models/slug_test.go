@@ -43,3 +43,16 @@ func TestIsReservedSlug(t *testing.T) {
 		t.Fatal("reserved slug check is wrong")
 	}
 }
+
+func TestTombstoneSlug(t *testing.T) {
+	long := strings.Repeat("a", 63)
+	for _, c := range []struct{ slug, id string }{{"shop", "prj_0123456789abcdef"}, {long, "prj_ab"}, {"x", "noprefix"}} {
+		got := TombstoneSlug(c.slug, c.id)
+		if !ValidSlug(got) || !strings.Contains(got, "--deleted-") || len(got) > 63 {
+			t.Errorf("TombstoneSlug(%q, %q) = %q", c.slug, c.id, got)
+		}
+	}
+	if TombstoneSlug("shop", "prj_0123456789abcdef") != "shop--deleted-89abcdef" {
+		t.Error("unexpected tombstone format")
+	}
+}

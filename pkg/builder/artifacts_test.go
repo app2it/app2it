@@ -35,6 +35,12 @@ func TestLocalArtifacts(t *testing.T) {
 			t.Errorf("Put(%q) should fail", bad)
 		}
 	}
+	if err := store.DeleteProject(context.Background(), "prj_1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(store.Dir, "prj_1")); !os.IsNotExist(err) {
+		t.Fatal("bundles survived project deletion")
+	}
 }
 
 // newFlociS3 returns an S3 client for Floci with a fresh bucket, or skips.
@@ -104,5 +110,25 @@ func TestS3ArtifactsOnFloci(t *testing.T) {
 		if !bytes.Equal(got, body) {
 			t.Fatalf("%s: got %d bytes, want %d", key, len(got), len(body))
 		}
+	}
+
+	// Deleting a project leaves other projects' bundles and keeps old
+	// versions recoverable behind delete markers.
+	if _, err := store.Put(ctx, "prj_2/keep.zip", bytes.NewReader([]byte("keep"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteProject(ctx, "prj_1"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: aws.String(bucket)})
+	if err != nil || len(list.Contents) != 1 || aws.ToString(list.Contents[0].Key) != "prj_2/keep.zip" {
+		t.Fatalf("objects after delete = %+v, %v", list.Contents, err)
+	}
+	versions, err := client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{Bucket: aws.String(bucket), Prefix: aws.String("prj_1/")})
+	if err != nil || len(versions.Versions) != 2 || len(versions.DeleteMarkers) != 2 {
+		t.Fatalf("prj_1 versions = %d, markers = %d, %v", len(versions.Versions), len(versions.DeleteMarkers), err)
+	}
+	if err := store.DeleteProject(ctx, "../prj_2"); err == nil {
+		t.Fatal("invalid project ID accepted")
 	}
 }

@@ -87,6 +87,20 @@ func (m *Manager) EnsureRepo(slug string) (bool, error) {
 	return true, nil
 }
 
+// DeleteRepo removes slug's bare repository; one that does not exist is not
+// an error (D62).
+func (m *Manager) DeleteRepo(slug string) error {
+	if !ValidSlug(slug) {
+		return ErrInvalidSlug
+	}
+	unlock := m.lock(slug)
+	defer unlock()
+	if err := os.RemoveAll(m.RepoPath(slug)); err != nil {
+		return fmt.Errorf("delete repo %q: %w", slug, err)
+	}
+	return nil
+}
+
 // Open opens the existing bare repository for slug.
 func (m *Manager) Open(slug string) (*git.Repository, error) {
 	if !ValidSlug(slug) {

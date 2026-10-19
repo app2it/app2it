@@ -217,6 +217,17 @@ func (f *fakeAPI) DeleteWebFunctionRevision(_ context.Context, in *lambdaweb.Del
 	return &lambdaweb.DeleteWebFunctionRevisionOutput{}, nil
 }
 
+func (f *fakeAPI) DeleteWebFunction(_ context.Context, in *lambdaweb.DeleteWebFunctionInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.DeleteWebFunctionOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.functions[aws.ToString(in.FunctionName)] {
+		return nil, notFound()
+	}
+	delete(f.functions, aws.ToString(in.FunctionName))
+	f.endpoint, f.others, f.revisions = nil, map[string]*fakeEndpoint{}, map[string]*fakeRevision{}
+	return &lambdaweb.DeleteWebFunctionOutput{}, nil
+}
+
 func (f *fakeAPI) DeleteWebFunctionEndpoint(_ context.Context, in *lambdaweb.DeleteWebFunctionEndpointInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.DeleteWebFunctionEndpointOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -780,5 +791,17 @@ func TestOldRevisionsArePruned(t *testing.T) {
 	}
 	if !strings.Contains(log.String(), "old revision(s)") {
 		t.Errorf("pruning not logged:\n%s", log.String())
+	}
+}
+
+func TestDeleteProjectFunction(t *testing.T) {
+	d, api, _ := deployedOnce(t, ok)
+	for i := 0; i < 2; i++ {
+		if err := d.DeleteProject(context.Background(), "prj_abc"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if api.functions["appit-prj-abc"] || len(api.revisions) != 0 {
+		t.Fatal("function survived deletion")
 	}
 }

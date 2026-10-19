@@ -137,6 +137,32 @@ func TestPushBackupAndRestore(t *testing.T) {
 	if local, err := restoreSvc.Local(); err != nil || len(local) != 1 {
 		t.Errorf("local = %v, %v", local, err)
 	}
+
+	// Deleting a project removes its repository and backup through the git
+	// server; a later start must not bring it back (D62).
+	internal := httptest.NewServer(gitengine.NewInternalHandler(fresh, "tok", gitengine.WithRepoDeleted(restoreSvc.Delete)))
+	t.Cleanup(internal.Close)
+	client := &gitengine.Client{BaseURL: internal.URL, Token: "tok"}
+	for i := 0; i < 2; i++ { // deleting twice is fine
+		if err := client.DeleteRepo(context.Background(), "demo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if fresh.Exists("demo") {
+		t.Fatal("repository survived deletion")
+	}
+	if keys, _ := store.Store.List(context.Background(), "repos/"); len(keys) != 0 {
+		t.Fatalf("backup survived deletion: %v", keys)
+	}
+	if again, err := restoreSvc.RestoreMissing(context.Background()); err != nil || len(again) != 0 {
+		t.Fatalf("a deleted repository was restored: %v, %v", again, err)
+	}
+	if err := client.DeleteRepo(context.Background(), "../etc"); err == nil {
+		t.Fatal("invalid slug accepted")
+	}
+	if err := (&gitengine.Client{BaseURL: internal.URL}).DeleteRepo(context.Background(), "demo"); err == nil {
+		t.Fatal("delete without the internal token succeeded")
+	}
 }
 
 func TestRestoreMissingFailsLoudly(t *testing.T) {
@@ -190,5 +216,13 @@ func TestS3StoreOnFloci(t *testing.T) {
 	defer body.Close()
 	if b, _ := io.ReadAll(body); string(b) != "snapshot" {
 		t.Errorf("body = %q", b)
+	}
+	for i := 0; i < 2; i++ { // a missing key is not an error
+		if err := store.Delete(ctx, "repos/demo.tar.gz"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if keys, _ := store.List(ctx, "repos/"); len(keys) != 0 {
+		t.Fatalf("keys after delete = %v", keys)
 	}
 }

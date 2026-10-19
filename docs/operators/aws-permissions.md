@@ -710,6 +710,17 @@ It must permit the union of their necessary actions; each role's own policy
 is narrower. An existing role's effective permissions can be reduced when a
 boundary is attached, so review the upgrade plan and test first.
 
+Project deletion (D62) adds four controller actions the platform boundary
+must allow: `s3:DeleteObject` on the bundle bucket (`prj_*`) and on the
+repository backup bucket (`repos/*`), `logs:DeleteLogGroup` on
+`/aws/lambda/web/appit-*`, and, with project execution roles,
+`iam:DeleteRolePolicy` and `iam:DeleteRole` on roles tagged with this
+installation's `appit:role-prefix`. None of them can purge object versions:
+deleted bundles and repository snapshots stay recoverable until the buckets'
+noncurrent-version lifecycle (30 days) expires them. Without these actions a
+deleted project's tombstone stays pending and the control plane logs which
+step was refused.
+
 The project boundary must enforce the template in
 `infra/aws/project-roles.tf`: only the three CloudWatch Logs write actions for
 `/aws/lambda/web/${aws:PrincipalTag/appit:function}` and its `.local` group,

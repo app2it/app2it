@@ -19,6 +19,7 @@ const (
 
 	AuditProjectCreate       = "project.create"
 	AuditProjectUpdate       = "project.update"
+	AuditProjectDelete       = "project.delete"
 	AuditDeployRequest       = "deploy.request"
 	AuditDeployRollback      = "deploy.rollback"
 	AuditDeployPromote       = "deploy.promote"

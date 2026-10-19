@@ -36,6 +36,7 @@ import (
 	"github.com/appit-platform/appit/pkg/secrets"
 	"github.com/appit-platform/appit/pkg/sso"
 	"github.com/appit-platform/appit/pkg/store"
+	"github.com/appit-platform/appit/pkg/teardown"
 )
 
 func main() {
@@ -158,6 +159,10 @@ func main() {
 	defer stopRouting()
 	var routeRunDone chan struct{}
 	reaper := &previews.Reaper{Store: st}
+	cleaner := &teardown.Cleaner{Store: st, Repos: gitServer}
+	if b, ok := artifacts.(teardown.Bundles); ok {
+		cleaner.Bundles = b
+	}
 	var links api.PreviewLinks
 	if cfg.Deployer == "lambdaweb" {
 		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
@@ -183,7 +188,7 @@ func main() {
 				log.Fatalf("[appit-control-plane] Routing: %v", routeErr)
 			}
 			d.Routes = routes
-			reaper.Routes, links = routes, routes
+			reaper.Routes, links, cleaner.Routes = routes, routes, routes
 			routeRunDone = make(chan struct{})
 			go func() { defer close(routeRunDone); routes.Run(routeRunCtx, st, 30*time.Second) }()
 		}
@@ -196,6 +201,12 @@ func main() {
 		}
 		pool.Releaser = d
 		reaper.Endpoints = d
+		cleaner.Functions = d
+		groups, err := logger.NewLogGroups(context.Background(), cfg.AWSRegion)
+		if err != nil {
+			log.Fatalf("[appit-control-plane] Log groups: %v", err)
+		}
+		cleaner.LogGroups = groups
 		pool.DeployTimeout = cfg.DeployTimeout
 		log.Printf("[appit-control-plane] Deploying to Lambda Web Functions in %s (bucket %s)", cfg.AWSRegion, cfg.AWSArtifactBucket)
 		if !deployer.LaunchRegion(cfg.AWSRegion) {
@@ -230,6 +241,8 @@ func main() {
 	go func() { defer close(jobsDone); scheduler.Run(routeRunCtx) }()
 	previewsDone := make(chan struct{})
 	go func() { defer close(previewsDone); reaper.Run(routeRunCtx) }()
+	teardownDone := make(chan struct{})
+	go func() { defer close(teardownDone); cleaner.Run(routeRunCtx) }()
 	if cfg.Deployer == "lambdaweb" {
 		history, err := logger.NewHistory(context.Background(), cfg.AWSRegion, cfg.LogOwnerAccount)
 		if err != nil {
@@ -323,6 +336,11 @@ func main() {
 		case <-time.After(5 * time.Second):
 			log.Printf("[router] shutdown timed out")
 		}
+	}
+	select {
+	case <-teardownDone:
+	case <-time.After(5 * time.Second):
+		log.Printf("[teardown] shutdown timed out")
 	}
 	select {
 	case <-jobsDone:

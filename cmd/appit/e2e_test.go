@@ -361,6 +361,33 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 	if out := alice.run(repo, "appit", "preview", "rm", "feature/login"); !strings.Contains(out, "Removing the preview of feature/login") {
 		t.Fatalf("preview rm:\n%s", out)
 	}
+
+	// Deleting the project needs confirmation and the owner (D62).
+	if out, err := alice.try(repo, "appit", "projects", "delete", "my-app"); err == nil || !strings.Contains(out, "--confirm my-app") {
+		t.Fatalf("unconfirmed delete, err=%v:\n%s", err, out)
+	}
+	if out, err := bob.try(bobRepo, "appit", "projects", "delete", "my-app", "--confirm", "my-app"); err == nil {
+		t.Fatalf("bob deleted alice's project:\n%s", out)
+	}
+	if out := alice.run(repo, "appit", "projects", "delete", "my-app", "--confirm", "my-app", "--reason", "test over"); !strings.Contains(out, "Deleted my-app") {
+		t.Fatalf("delete:\n%s", out)
+	}
+	if out, err := alice.try(repo, "appit", "deployments"); err == nil || !strings.Contains(out, "not found") {
+		t.Fatalf("deleted project still answers, err=%v:\n%s", err, out)
+	}
+	// The git server caches authorizations for up to 30 seconds, so a push
+	// right after deletion may still be stored, but it never deploys.
+	before, _ := st.ListDeploymentsByProject(ctx, project.ID)
+	alice.run(repo, "git", "commit", "-q", "--allow-empty", "-m", "after delete")
+	if out, err := alice.try(repo, "git", "push", "appit", "HEAD:main"); err == nil && !strings.Contains(out, "is not registered") {
+		t.Fatalf("push to a deleted project:\n%s", out)
+	}
+	if after, _ := st.ListDeploymentsByProject(ctx, project.ID); len(after) != len(before) {
+		t.Fatal("a push to a deleted project queued a deployment")
+	}
+	if tomb, err := st.GetProjectByID(ctx, project.ID); err != nil || tomb.DeletedAt == nil || tomb.DeleteReason != "test over" {
+		t.Fatalf("tombstone = %+v, %v", tomb, err)
+	}
 }
 
 // configureHelperFor installs the appit credential helper the way init does,

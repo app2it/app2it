@@ -36,6 +36,21 @@ type API interface {
 	ListWebFunctionEndpoints(ctx context.Context, in *lambdaweb.ListWebFunctionEndpointsInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.ListWebFunctionEndpointsOutput, error)
 	ListWebFunctionRevisions(ctx context.Context, in *lambdaweb.ListWebFunctionRevisionsInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.ListWebFunctionRevisionsOutput, error)
 	DeleteWebFunctionRevision(ctx context.Context, in *lambdaweb.DeleteWebFunctionRevisionInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.DeleteWebFunctionRevisionOutput, error)
+	DeleteWebFunction(ctx context.Context, in *lambdaweb.DeleteWebFunctionInput, opts ...func(*lambdaweb.Options)) (*lambdaweb.DeleteWebFunctionOutput, error)
+}
+
+// DeleteProject removes a deleted project's Web Function (with its endpoints
+// and revisions) and, when project roles are in use, its execution role. Both
+// tolerate "already gone" (D62).
+func (d *Deployer) DeleteProject(ctx context.Context, projectID string) error {
+	_, err := d.API.DeleteWebFunction(ctx, &lambdaweb.DeleteWebFunctionInput{FunctionName: aws.String(FunctionName(projectID))})
+	if err != nil && !isNotFound(err) {
+		return fmt.Errorf("delete web function: %w", err)
+	}
+	if roles, ok := d.Roles.(*ProjectRoles); ok && roles != nil {
+		return roles.Delete(ctx, projectID)
+	}
+	return nil
 }
 
 // KeepRevisions is how many of a function's newest revisions survive pruning

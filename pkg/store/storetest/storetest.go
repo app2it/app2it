@@ -57,6 +57,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"ClaimSkipPerBranch", testClaimSkipPerBranch},
 		{"Previews", testPreviews},
 		{"Jobs", testJobs},
+		{"SoftDeleteProject", testSoftDeleteProject},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1087,5 +1088,87 @@ func testJobs(t *testing.T, s store.Store) {
 	}
 	if list, _ := s.ListJobs(ctx, "proj_1"); len(list) != 0 {
 		t.Fatal("jobs survived project deletion")
+	}
+}
+
+func testSoftDeleteProject(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "shop")
+	mustCreateProject(t, s, "proj_2", "other")
+	if err := s.SetEnvVar(ctx, &models.EnvVar{ID: "ev_1", ProjectID: "proj_1", Key: "TOKEN", Value: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	queue(t, s, "proj_1", base, "push:ready", "push:waiting")
+	if _, err := s.TouchPreview(ctx, "proj_1", "shop", "feature", base); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetJobs(ctx, "proj_1", []models.Job{{Name: "sync", Schedule: "@daily", Path: "/s", TimeoutSeconds: 60, NextRun: base}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "proj_1", DBName: "appit_proj_1"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "retired", event(models.AuditProjectDelete, "project", "proj_1"))
+	wantErr(t, err, store.ErrHasDatabase, "delete with a database")
+	if err := s.DeleteDatabaseResource(ctx, "proj_1"); err != nil {
+		t.Fatal(err)
+	}
+
+	tomb, err := s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "retired", event(models.AuditProjectDelete, "project", "proj_1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tomb.DeletedAt == nil || tomb.DeletedSlug != "shop" || tomb.Slug != models.TombstoneSlug("shop", "proj_1") || tomb.DeletedBy != "usr_admin" || tomb.DeleteReason != "retired" {
+		t.Fatalf("tombstone = %+v", tomb)
+	}
+	_, err = s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "", event(models.AuditProjectDelete, "project", "proj_1"))
+	wantErr(t, err, store.ErrNotFound, "delete twice")
+	_, err = s.GetProjectBySlug(ctx, "shop")
+	wantErr(t, err, store.ErrNotFound, "old slug")
+	if got, err := s.GetProjectByID(ctx, "proj_1"); err != nil || got.DeletedAt == nil {
+		t.Fatalf("tombstone by ID = %+v, %v", got, err)
+	}
+	if list, _ := s.ListProjects(ctx); len(list) != 1 || list[0].ID != "proj_2" {
+		t.Fatalf("listed projects = %+v", list)
+	}
+	// The slug is free again.
+	mustCreateProject(t, s, "proj_3", "shop")
+	if st := status(t, s, "waiting").Status; st != models.StatusFailed {
+		t.Fatalf("queued deployment = %s, want FAILED", st)
+	}
+	if due, _ := s.ListDueJobs(ctx, base.Add(time.Hour)); len(due) != 0 {
+		t.Fatalf("a deleted project's jobs are still due: %+v", due)
+	}
+	deleted, err := s.ListDeletedProjects(ctx)
+	if err != nil || len(deleted) != 1 || deleted[0].ID != "proj_1" {
+		t.Fatalf("deleted = %+v, %v", deleted, err)
+	}
+	events, _ := s.ListAuditEvents(ctx, 0, 10)
+	if last := events[len(events)-1]; last.Action != models.AuditProjectDelete || last.Detail["slug"] != "shop" {
+		t.Fatalf("audit = %+v", last)
+	}
+
+	if err := s.PurgeProjectData(ctx, "proj_2"); err == nil {
+		t.Fatal("purged a live project")
+	}
+	if err := s.PurgeProjectData(ctx, "proj_1"); err != nil {
+		t.Fatal(err)
+	}
+	if deps, _ := s.ListDeploymentsByProject(ctx, "proj_1"); len(deps) != 0 {
+		t.Fatalf("deployments survived: %d", len(deps))
+	}
+	if vars, _ := s.GetEnvVarsByProject(ctx, "proj_1"); len(vars) != 0 {
+		t.Fatal("environment variables survived the purge")
+	}
+	if list, _ := s.ListPreviews(ctx, "proj_1"); len(list) != 0 {
+		t.Fatal("previews survived the purge")
+	}
+	if list, _ := s.ListJobs(ctx, "proj_1"); len(list) != 0 {
+		t.Fatal("jobs survived the purge")
+	}
+	if deleted, _ := s.ListDeletedProjects(ctx); len(deleted) != 0 {
+		t.Fatalf("cleaned tombstone still pending: %+v", deleted)
+	}
+	if got, _ := s.GetProjectByID(ctx, "proj_1"); got.CleanedAt == nil || got.DeletedSlug != "shop" {
+		t.Fatalf("cleaned tombstone = %+v", got)
 	}
 }

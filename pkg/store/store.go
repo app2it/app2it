@@ -11,6 +11,8 @@ import (
 var (
 	ErrNotFound      = errors.New("record not found")
 	ErrAlreadyExists = errors.New("record already exists")
+	// ErrHasDatabase refuses to delete a project that still has a database.
+	ErrHasDatabase = errors.New("the project still has a database")
 )
 
 // Store defines the persistent storage operations required by the appit control plane.
@@ -135,6 +137,19 @@ type Store interface {
 	ListProjectsByOwner(ctx context.Context, ownerID string) ([]*models.Project, error) // oldest first
 	UpdateProject(ctx context.Context, p *models.Project) error
 	DeleteProject(ctx context.Context, id string) error
+	// SoftDeleteProject turns the project into a tombstone (D62): it renames
+	// the slug (models.TombstoneSlug), records who deleted it and why, fails
+	// its queued deployments, and appends ev, atomically. It returns
+	// ErrHasDatabase while a database exists and ErrNotFound for unknown or
+	// already deleted projects. ListProjects and ListProjectsByOwner omit
+	// deleted projects; GetProjectByID still returns them.
+	SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, ev *models.AuditEvent) (*models.Project, error)
+	// ListDeletedProjects returns tombstones whose resources are not yet
+	// cleaned up, oldest deletion first.
+	ListDeletedProjects(ctx context.Context) ([]*models.Project, error)
+	// PurgeProjectData removes a tombstone's remaining rows (deployments,
+	// environment variables, previews, jobs, runs, grants) and sets CleanedAt.
+	PurgeProjectData(ctx context.Context, id string) error
 
 	// Deployments
 	CreateDeployment(ctx context.Context, d *models.Deployment) error

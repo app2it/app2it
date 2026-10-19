@@ -98,4 +98,5 @@ appit/
 * **Milestones M9–M11**: **DONE**: secret encryption, tenant database provisioner, and database API/CLI/deployment integration, including a binary end-to-end test against real Postgres.
 * **M1–M11 audit**: [`docs/design/milestone-completion.md`](./docs/design/milestone-completion.md) maps requirements to verified tests; first and subsequent real-AWS releases passed.
 * **Phases 5–8 and hosting**: **DONE and live** (V1 complete, merged Oct 14 as PR #1). The platform runs at `https://api.apps.example.com` with apps at `https://<slug>.apps.example.com`. The V1 audit is in `milestone-completion.md`; the security review is in `docs/design/security-review.md`.
-* **NEXT UP**: V2 track E1 in [`docs/design/roadmap.md`](./docs/design/roadmap.md) (parameterize for any account, environments, open-source readiness). Read `SESSION_HANDOFF.md` and DECISIONS.md D20–D26 first.
+* **V2 (D45 scope) and V3**: **DONE and merged** (PR #9, Oct 19); project deletion (D62) is in PR #10. V3 is verified on `example-dev` (D61).
+* **NEXT UP**: see `SESSION_HANDOFF.md` (start there) and the Future section of [`docs/design/roadmap.md`](./docs/design/roadmap.md). Read `DECISIONS.md` D58–D62 for V3.

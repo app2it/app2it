@@ -87,7 +87,11 @@ func main() {
 		fmt.Fprintf(w, `{"status":"ok","service":"git-server"}`+"\n")
 	})
 	mux.Handle("/git/", gitHandler)
-	mux.Handle("/internal/", gitengine.NewInternalHandler(repos, cfg.InternalAPIToken))
+	var internalOpts []gitengine.InternalOption
+	if backups != nil {
+		internalOpts = append(internalOpts, gitengine.WithRepoDeleted(backups.Delete))
+	}
+	mux.Handle("/internal/", gitengine.NewInternalHandler(repos, cfg.InternalAPIToken, internalOpts...))
 
 	// Pushes and clones can stream large packfiles, so only the headers get a
 	// short deadline; MaxPushBytes bounds request bodies.

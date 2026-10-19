@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strconv"
 	"sync"
@@ -246,12 +247,12 @@ func (s *MemStore) GetProjectBySlug(_ context.Context, slug string) (*models.Pro
 
 // ListProjects returns projects oldest first.
 func (s *MemStore) ListProjects(_ context.Context) ([]*models.Project, error) {
-	return s.listProjects(func(*models.Project) bool { return true }), nil
+	return s.listProjects(func(p *models.Project) bool { return p.DeletedAt == nil }), nil
 }
 
 // ListProjectsByOwner returns the owner's projects oldest first.
 func (s *MemStore) ListProjectsByOwner(_ context.Context, ownerID string) ([]*models.Project, error) {
-	return s.listProjects(func(p *models.Project) bool { return p.OwnerID == ownerID }), nil
+	return s.listProjects(func(p *models.Project) bool { return p.OwnerID == ownerID && p.DeletedAt == nil }), nil
 }
 
 func (s *MemStore) listProjects(keep func(*models.Project) bool) []*models.Project {
@@ -891,4 +892,75 @@ func (s *MemStore) ListJobRuns(_ context.Context, projectID, job string, limit i
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+func (s *MemStore) SoftDeleteProject(_ context.Context, id, deletedBy, reason string, ev *models.AuditEvent) (*models.Project, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.projects[id]
+	if !ok || p.DeletedAt != nil {
+		return nil, ErrNotFound
+	}
+	if _, has := s.databases[id]; has {
+		return nil, ErrHasDatabase
+	}
+	if ev != nil && s.auditIDs[ev.ID] {
+		return nil, ErrAlreadyExists
+	}
+	t := now()
+	tomb := models.TombstoneSlug(p.Slug, p.ID)
+	delete(s.slugToID, p.Slug)
+	s.slugToID[tomb] = id
+	p.DeletedSlug, p.Slug, p.DeletedAt, p.DeletedBy, p.DeleteReason, p.GitHubRepo, p.UpdatedAt = p.Slug, tomb, &t, deletedBy, reason, "", t
+	for _, d := range s.deployments {
+		if d.ProjectID == id && d.Status == models.StatusQueued {
+			d.Status, d.ErrorMessage, d.CompletedAt = models.StatusFailed, "project deleted", &t
+		}
+	}
+	delete(s.jobs, id) // its jobs stop at once, not after teardown
+	c := *p
+	if ev == nil {
+		return &c, nil
+	}
+	setDetail(ev, "slug", p.DeletedSlug)
+	return &c, s.appendAudit(ev)
+}
+
+func (s *MemStore) ListDeletedProjects(_ context.Context) ([]*models.Project, error) {
+	list := s.listProjects(func(p *models.Project) bool { return p.DeletedAt != nil && p.CleanedAt == nil })
+	sort.SliceStable(list, func(i, j int) bool { return list[i].DeletedAt.Before(*list[j].DeletedAt) })
+	return list, nil
+}
+
+func (s *MemStore) PurgeProjectData(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.projects[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if p.DeletedAt == nil {
+		return errors.New("refusing to purge a project that is not deleted")
+	}
+	for depID, d := range s.deployments {
+		if d.ProjectID == id {
+			delete(s.deployments, depID)
+		}
+	}
+	delete(s.envVars, id)
+	delete(s.previews, id)
+	delete(s.jobs, id)
+	kept := s.jobRuns[:0]
+	for _, r := range s.jobRuns {
+		if r.ProjectID != id {
+			kept = append(kept, r)
+		}
+	}
+	s.jobRuns = kept
+	if s.orgData != nil {
+		delete(s.orgData.grants, id)
+	}
+	t := now()
+	p.CleanedAt = &t
+	return nil
 }

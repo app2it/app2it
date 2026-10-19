@@ -55,6 +55,28 @@ func (f *fakeIAMRoles) PutRolePolicy(_ context.Context, in *iam.PutRolePolicyInp
 	f.policies[aws.ToString(in.RoleName)] = aws.ToString(in.PolicyDocument)
 	return &iam.PutRolePolicyOutput{}, nil
 }
+func (f *fakeIAMRoles) DeleteRolePolicy(_ context.Context, in *iam.DeleteRolePolicyInput, _ ...func(*iam.Options)) (*iam.DeleteRolePolicyOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.policies[aws.ToString(in.RoleName)]; !ok {
+		return nil, &iamtypes.NoSuchEntityException{}
+	}
+	delete(f.policies, aws.ToString(in.RoleName))
+	return &iam.DeleteRolePolicyOutput{}, nil
+}
+func (f *fakeIAMRoles) DeleteRole(_ context.Context, in *iam.DeleteRoleInput, _ ...func(*iam.Options)) (*iam.DeleteRoleOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	name := aws.ToString(in.RoleName)
+	if f.roles[name] == nil {
+		return nil, &iamtypes.NoSuchEntityException{}
+	}
+	if _, ok := f.policies[name]; ok {
+		return nil, &iamtypes.DeleteConflictException{}
+	}
+	delete(f.roles, name)
+	return &iam.DeleteRoleOutput{}, nil
+}
 func newTestRoles() (*ProjectRoles, *fakeIAMRoles) {
 	api := &fakeIAMRoles{roles: map[string]*iamtypes.Role{}, policies: map[string]string{}}
 	return &ProjectRoles{API: api, Settings: RoleSettings{Prefix: "appit-test-runtime-", BoundaryARN: "arn:aws:iam::123456789012:policy/appit-test-boundary", Region: "us-east-1", PollInterval: time.Millisecond}}, api
@@ -213,5 +235,24 @@ func TestIAMPropagationRetryIsSpecificAndBounded(t *testing.T) {
 	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("propagation ignored deployment deadline")
+	}
+}
+
+func TestProjectRoleDeletion(t *testing.T) {
+	p, api := newTestRoles()
+	ctx := context.Background()
+	if _, err := p.ForProject(ctx, "prj_abc"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ { // a second delete finds nothing and succeeds
+		if err := p.Delete(ctx, "prj_abc"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(api.roles) != 0 || len(api.policies) != 0 {
+		t.Fatalf("role or policy survived: %v %v", api.roles, api.policies)
+	}
+	if err := p.Delete(ctx, "../x"); err == nil {
+		t.Fatal("invalid project ID accepted")
 	}
 }

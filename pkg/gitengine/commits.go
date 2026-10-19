@@ -72,9 +72,13 @@ func (m *Manager) ResolveCommit(slug, rev string) (*models.CommitInfo, error) {
 // NewInternalHandler returns the git server's internal API, used by the
 // control plane to look up commits. When token is non-empty every request
 // must present it in api.InternalTokenHeader.
-func NewInternalHandler(m *Manager, token string) http.Handler {
+func NewInternalHandler(m *Manager, token string, opts ...InternalOption) http.Handler {
 	h := &internalHandler{mgr: m}
+	for _, opt := range opts {
+		opt(h)
+	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("DELETE /internal/repos/{slug}", h.deleteRepo)
 	mux.HandleFunc("GET /internal/repos/{slug}/archive/{sha}", h.archive)
 	mux.HandleFunc("POST /internal/repos/{slug}/mirror", h.mirror)
 	mux.HandleFunc("GET /internal/repos/{slug}/tree/{sha}", h.tree)
@@ -96,7 +100,54 @@ func NewInternalHandler(m *Manager, token string) http.Handler {
 	return api.RequireToken(token, mux)
 }
 
-type internalHandler struct{ mgr *Manager }
+type internalHandler struct {
+	mgr         *Manager
+	repoDeleted func(ctx context.Context, slug string) error
+}
+
+// InternalOption configures NewInternalHandler.
+type InternalOption func(*internalHandler)
+
+// WithRepoDeleted runs f after a repository is deleted, e.g. to delete its
+// backup so it is not restored at the next start.
+func WithRepoDeleted(f func(ctx context.Context, slug string) error) InternalOption {
+	return func(h *internalHandler) { h.repoDeleted = f }
+}
+
+func (h *internalHandler) deleteRepo(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	err := h.mgr.DeleteRepo(slug)
+	if err == nil && h.repoDeleted != nil {
+		err = h.repoDeleted(r.Context(), slug)
+	}
+	switch {
+	case errors.Is(err, ErrInvalidSlug):
+		http.Error(w, `{"error":"invalid repository name"}`, http.StatusBadRequest)
+	case err != nil:
+		log.Printf("[gitengine] delete %s: %v", slug, err)
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+	default:
+		log.Printf("[gitengine] deleted repository %s", slug)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// DeleteRepo asks the git server to delete slug's repository and backup.
+func (c *Client) DeleteRepo(ctx context.Context, slug string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, strings.TrimSuffix(c.BaseURL, "/")+"/internal/repos/"+url.PathEscape(slug), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.do(req)
+	if err != nil {
+		return fmt.Errorf("reach git server: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("git server could not delete %s: %s", slug, resp.Status)
+	}
+	return nil
+}
 
 // Client calls the git server's internal API. It implements api.CommitResolver.
 type Client struct {

@@ -138,6 +138,21 @@ func (c *Client) SetRootDir(ctx context.Context, slug, dir string) (*models.Proj
 	return &p, nil
 }
 
+// DeleteProject deletes a project (confirm must equal slug); its resources
+// are removed in the background.
+func (c *Client) DeleteProject(ctx context.Context, slug, confirm, reason string) (*models.Project, error) {
+	body, err := json.Marshal(map[string]string{"reason": reason})
+	if err != nil {
+		return nil, err
+	}
+	var p models.Project
+	path := "/api/projects/" + url.PathEscape(slug) + "?confirm=" + url.QueryEscape(confirm)
+	if err := c.do(ctx, http.MethodDelete, path, body, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
 // ConnectGitHub makes repo ("owner/name") the project's source; empty
 // disconnects it.
 func (c *Client) ConnectGitHub(ctx context.Context, slug, repo string) (*models.Project, error) {

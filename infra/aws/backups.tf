@@ -80,7 +80,9 @@ resource "aws_s3_bucket_policy" "repo_backups" {
   })
   depends_on = [aws_s3_bucket_public_access_block.repo_backups]
 }
-# Read/write current objects only; the host cannot delete or purge versions.
+# Read/write current objects only; the host cannot purge versions. Deleting a
+# project's repository (D62) adds a delete marker, so its snapshot stays
+# recoverable until the noncurrent-version lifecycle expires it.
 resource "aws_iam_role_policy" "control_plane_repo_backups" {
   count = var.enable_control_plane_host ? 1 : 0
   role  = aws_iam_role.control_plane_host[0].id
@@ -89,7 +91,7 @@ resource "aws_iam_role_policy" "control_plane_repo_backups" {
     Statement = [
       {
         Effect   = "Allow"
-        Action   = ["s3:PutObject", "s3:GetObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
+        Action   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
         Resource = "${aws_s3_bucket.repo_backups[0].arn}/repos/*"
       },
       {

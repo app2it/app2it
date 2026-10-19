@@ -126,9 +126,17 @@ type Project struct {
 	GitHubInstallationID int64  `json:"github_installation_id,omitempty" db:"github_installation_id"`
 	// RootDir is the repository subdirectory the project builds from
 	// ("" = the root), so several projects can share one repository (D59).
-	RootDir   string    `json:"root_dir,omitempty" db:"root_dir"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
+	RootDir string `json:"root_dir,omitempty" db:"root_dir"`
+	// DeletedAt, DeletedBy (a user ID), DeleteReason and DeletedSlug record a
+	// deleted project's tombstone; its Slug is then "<slug>--deleted-<id>",
+	// freeing the original. CleanedAt is set once its resources are gone (D62).
+	DeletedAt    *time.Time `json:"deleted_at,omitempty" db:"deleted_at"`
+	DeletedBy    string     `json:"deleted_by,omitempty" db:"deleted_by"`
+	DeleteReason string     `json:"delete_reason,omitempty" db:"delete_reason"`
+	DeletedSlug  string     `json:"deleted_slug,omitempty" db:"deleted_slug"`
+	CleanedAt    *time.Time `json:"cleaned_at,omitempty" db:"cleaned_at"`
+	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
 }
 
 // DeploymentTrigger records what started a deployment.

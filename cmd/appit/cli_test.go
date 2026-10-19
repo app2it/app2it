@@ -17,6 +17,7 @@ func TestCommandSurface(t *testing.T) {
 		"init":                   {"name", "slug", "org", "root", "force"},
 		"root-dir":               {"project", "clear"},
 		"jobs":                   {"project"},
+		"projects delete":        {"confirm", "reason"},
 		"jobs list":              {"project"},
 		"jobs runs":              {"project"},
 		"jobs run":               {"project"},

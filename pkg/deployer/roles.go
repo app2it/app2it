@@ -27,6 +27,8 @@ type IAMRolesAPI interface {
 	GetRole(context.Context, *iam.GetRoleInput, ...func(*iam.Options)) (*iam.GetRoleOutput, error)
 	CreateRole(context.Context, *iam.CreateRoleInput, ...func(*iam.Options)) (*iam.CreateRoleOutput, error)
 	PutRolePolicy(context.Context, *iam.PutRolePolicyInput, ...func(*iam.Options)) (*iam.PutRolePolicyOutput, error)
+	DeleteRolePolicy(context.Context, *iam.DeleteRolePolicyInput, ...func(*iam.Options)) (*iam.DeleteRolePolicyOutput, error)
+	DeleteRole(context.Context, *iam.DeleteRoleInput, ...func(*iam.Options)) (*iam.DeleteRoleOutput, error)
 }
 
 type RoleSettings struct {
@@ -61,6 +63,23 @@ type ProjectRoles struct {
 
 const executionTrust = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
 const executionPolicyName = "appit-project-logs"
+
+// Delete removes a deleted project's execution role and its inline log
+// policy; a role that is already gone is not an error.
+func (p *ProjectRoles) Delete(ctx context.Context, projectID string) error {
+	if !roleProjectPattern.MatchString(projectID) {
+		return errors.New("invalid project ID for execution role")
+	}
+	name := aws.String(p.Settings.Prefix + FunctionName(projectID))
+	var missing *iamtypes.NoSuchEntityException
+	if _, err := p.API.DeleteRolePolicy(ctx, &iam.DeleteRolePolicyInput{RoleName: name, PolicyName: aws.String(executionPolicyName)}); err != nil && !errors.As(err, &missing) {
+		return fmt.Errorf("delete execution role policy: %w", err)
+	}
+	if _, err := p.API.DeleteRole(ctx, &iam.DeleteRoleInput{RoleName: name}); err != nil && !errors.As(err, &missing) {
+		return fmt.Errorf("delete execution role: %w", err)
+	}
+	return nil
+}
 
 func (p *ProjectRoles) ForProject(ctx context.Context, projectID string) (string, error) {
 	if err := p.Settings.Validate(); err != nil {

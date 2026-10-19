@@ -39,6 +39,15 @@ func (s *S3Store) Put(ctx context.Context, key string, r io.Reader) error {
 	return nil
 }
 
+// Delete removes key. With versioning the bucket keeps the previous
+// versions behind a delete marker until its lifecycle expires them.
+func (s *S3Store) Delete(ctx context.Context, key string) error {
+	if _, err := s.Client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(s.Bucket), Key: aws.String(key)}); err != nil {
+		return fmt.Errorf("delete s3://%s/%s: %w", s.Bucket, key, err)
+	}
+	return nil
+}
+
 // Get downloads key.
 func (s *S3Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	out, err := s.Client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.Bucket), Key: aws.String(key)})

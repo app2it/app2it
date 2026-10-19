@@ -111,3 +111,16 @@ One deploy per project runs at a time. The states are `QUEUED`, `BUILDING`, `DEP
 The platform builds in a Linux arm64 container with Node 24, the same runtime as production. Native addons need a linux-arm64 prebuild. The image has no compiler.
 
 A warning in the build log does not fail the deploy. The line about `process.env.PORT` means the scanner did not find that string in the source you pushed. The app still has to listen on that port. Details are in [Your app](your-app.md).
+
+## Delete a project
+
+```bash
+appit db destroy --project my-app --confirm my-app   # first, if it has a database
+appit projects delete my-app --confirm my-app --reason "replaced by my-app-v2"
+```
+
+Only the project's owner (or an admin) can delete it. The name is free again
+immediately. Within a few minutes appit removes the app, its previews, scheduled
+jobs, environment variables, release bundles and git repository. The deletion,
+with its reason, stays in the audit log. Bundles and the repository's backup
+remain recoverable by your platform team for 30 days.

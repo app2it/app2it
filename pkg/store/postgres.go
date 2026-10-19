@@ -191,16 +191,19 @@ func (s *Postgres) DeleteAPIToken(ctx context.Context, userID, id string) error 
 // Projects
 
 // owner_id is NULL for projects without an owner; the model uses "".
-const projectColumns = `id, COALESCE(owner_id, ''), org_id, slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at, verify_first, github_repo, github_installation_id, root_dir`
+const projectColumns = `id, COALESCE(owner_id, ''), org_id, slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at, verify_first, github_repo, github_installation_id, root_dir,
+	deleted_at, deleted_by, delete_reason, deleted_slug, cleaned_at`
 
 func scanProject(row pgx.Row) (*models.Project, error) {
 	var p models.Project
 	err := row.Scan(&p.ID, &p.OwnerID, &p.OrgID, &p.Slug, &p.Name, &p.GitRepoPath, &p.DefaultBranch,
-		&p.DatabaseEnabled, &p.ManualDeploy, &p.CreatedAt, &p.UpdatedAt, &p.VerifyFirst, &p.GitHubRepo, &p.GitHubInstallationID, &p.RootDir)
+		&p.DatabaseEnabled, &p.ManualDeploy, &p.CreatedAt, &p.UpdatedAt, &p.VerifyFirst, &p.GitHubRepo, &p.GitHubInstallationID, &p.RootDir,
+		&p.DeletedAt, &p.DeletedBy, &p.DeleteReason, &p.DeletedSlug, &p.CleanedAt)
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	p.CreatedAt, p.UpdatedAt = p.CreatedAt.UTC(), p.UpdatedAt.UTC()
+	p.DeletedAt, p.CleanedAt = utcPtr(p.DeletedAt), utcPtr(p.CleanedAt)
 	return &p, nil
 }
 
@@ -223,7 +226,7 @@ func (s *Postgres) GetProjectBySlug(ctx context.Context, slug string) (*models.P
 }
 
 func (s *Postgres) ListProjects(ctx context.Context) ([]*models.Project, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+projectColumns+` FROM projects ORDER BY created_at, id`)
+	rows, err := s.pool.Query(ctx, `SELECT `+projectColumns+` FROM projects WHERE deleted_at IS NULL ORDER BY created_at, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +235,7 @@ func (s *Postgres) ListProjects(ctx context.Context) ([]*models.Project, error) 
 
 func (s *Postgres) ListProjectsByOwner(ctx context.Context, ownerID string) ([]*models.Project, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+projectColumns+` FROM projects
-		WHERE owner_id = $1 ORDER BY created_at, id`, ownerID)
+		WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY created_at, id`, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +252,70 @@ func (s *Postgres) UpdateProject(ctx context.Context, p *models.Project) error {
 
 func (s *Postgres) DeleteProject(ctx context.Context, id string) error {
 	return s.execOne(ctx, `DELETE FROM projects WHERE id = $1`, id)
+}
+
+func (s *Postgres) SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, ev *models.AuditEvent) (*models.Project, error) {
+	var out *models.Project
+	err := s.audited(ctx, ev, func(tx pgx.Tx) error {
+		p, err := scanProject(tx.QueryRow(ctx, `SELECT `+projectColumns+` FROM projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id))
+		if err != nil {
+			return err
+		}
+		var hasDB bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM database_resources WHERE project_id = $1)`, id).Scan(&hasDB); err != nil {
+			return err
+		}
+		if hasDB {
+			return ErrHasDatabase
+		}
+		t := now()
+		tomb := models.TombstoneSlug(p.Slug, p.ID)
+		if _, err := tx.Exec(ctx, `UPDATE projects SET slug = $2, deleted_slug = $3, deleted_at = $4, deleted_by = $5,
+			delete_reason = $6, updated_at = $4, github_repo = '' WHERE id = $1`, id, tomb, p.Slug, t, deletedBy, reason); err != nil {
+			return mapErr(err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE deployments SET status = $2, error_message = $3, completed_at = $4
+			WHERE project_id = $1 AND status = 'QUEUED'`, id, models.StatusFailed, "project deleted", t); err != nil {
+			return err
+		}
+		// Its jobs stop at once, not after teardown.
+		if _, err := tx.Exec(ctx, `DELETE FROM jobs WHERE project_id = $1`, id); err != nil {
+			return err
+		}
+		setDetail(ev, "slug", p.Slug)
+		p.DeletedSlug, p.Slug, p.DeletedAt, p.DeletedBy, p.DeleteReason, p.GitHubRepo = p.Slug, tomb, &t, deletedBy, reason, ""
+		out = p
+		return nil
+	})
+	return out, err
+}
+
+func (s *Postgres) ListDeletedProjects(ctx context.Context) ([]*models.Project, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+projectColumns+` FROM projects
+		WHERE deleted_at IS NOT NULL AND cleaned_at IS NULL ORDER BY deleted_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, scanProject)
+}
+
+func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var deleted bool
+		if err := tx.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM projects WHERE id = $1 FOR UPDATE`, id).Scan(&deleted); err != nil {
+			return mapErr(err)
+		}
+		if !deleted {
+			return errors.New("refusing to purge a project that is not deleted")
+		}
+		for _, table := range []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "project_grants"} {
+			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE project_id = $1`, id); err != nil {
+				return fmt.Errorf("purge %s: %w", table, err)
+			}
+		}
+		_, err := tx.Exec(ctx, `UPDATE projects SET cleaned_at = $2 WHERE id = $1`, id, now())
+		return err
+	})
 }
 
 // Deployments

@@ -28,6 +28,14 @@ type LocalArtifacts struct {
 	Dir string
 }
 
+// DeleteProject removes a deleted project's bundles.
+func (l *LocalArtifacts) DeleteProject(_ context.Context, projectID string) error {
+	if !strings.HasPrefix(projectID, "prj_") || strings.ContainsAny(projectID, "/.") {
+		return fmt.Errorf("invalid project ID %q", projectID)
+	}
+	return os.RemoveAll(filepath.Join(l.Dir, projectID))
+}
+
 // Put writes the stream to Dir/key atomically. Local files are unversioned.
 func (l *LocalArtifacts) Put(_ context.Context, key string, r io.Reader) (string, error) {
 	if key == "" || strings.Contains(key, "..") || filepath.IsAbs(key) {
@@ -57,12 +65,35 @@ func (l *LocalArtifacts) Put(_ context.Context, key string, r io.Reader) (string
 // bundles are never fully buffered in memory.
 type S3Artifacts struct {
 	Bucket   string
+	client   *s3.Client
 	uploader *transfermanager.Client
 }
 
 // NewS3Artifacts returns an S3-backed store for bucket.
 func NewS3Artifacts(client *s3.Client, bucket string) *S3Artifacts {
-	return &S3Artifacts{Bucket: bucket, uploader: transfermanager.New(client)}
+	return &S3Artifacts{Bucket: bucket, client: client, uploader: transfermanager.New(client)}
+}
+
+// DeleteProject removes a deleted project's bundles (<projectID>/...). In a
+// versioned bucket this adds delete markers; the lifecycle rule expires the
+// old versions later, so a mistaken deletion stays recoverable (D62).
+func (a *S3Artifacts) DeleteProject(ctx context.Context, projectID string) error {
+	if !strings.HasPrefix(projectID, "prj_") || strings.ContainsAny(projectID, "/.") {
+		return fmt.Errorf("invalid project ID %q", projectID)
+	}
+	pages := s3.NewListObjectsV2Paginator(a.client, &s3.ListObjectsV2Input{Bucket: aws.String(a.Bucket), Prefix: aws.String(projectID + "/")})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return fmt.Errorf("list bundles of %s: %w", projectID, err)
+		}
+		for _, obj := range page.Contents {
+			if _, err := a.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(a.Bucket), Key: obj.Key}); err != nil {
+				return fmt.Errorf("delete %s: %w", aws.ToString(obj.Key), err)
+			}
+		}
+	}
+	return nil
 }
 
 // Put uploads the stream to s3://Bucket/key and returns the object version

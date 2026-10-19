@@ -37,6 +37,33 @@ func newProjectsCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "platform admins: every project")
+	var confirm, reason string
+	del := &cobra.Command{
+		Use:   "delete <slug> --confirm <slug>",
+		Short: "Delete a project: its app, previews, jobs, environment and code",
+		Long: `Deletes a project. The slug is free again at once; its app, previews, jobs,
+environment variables, release bundles and git repository are removed in the
+background within a few minutes. Only the project's owner (or an admin) can
+delete it. A project with a database must have it removed first with
+"appit db destroy". Deletion is recorded in the audit log with the reason.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			slug := args[0]
+			if confirm != slug {
+				return fmt.Errorf("this permanently deletes %s; rerun with --confirm %s", slug, slug)
+			}
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				if _, err := api.DeleteProject(ctx, slug, confirm, reason); err != nil {
+					return err
+				}
+				fmt.Printf("Deleted %s. Its app, previews and code are being removed; the name %s is free again.\n", slug, slug)
+				return nil
+			})
+		},
+	}
+	del.Flags().StringVar(&confirm, "confirm", "", "the project slug, to confirm deletion")
+	del.Flags().StringVar(&reason, "reason", "", "why it is deleted (kept in the audit log)")
+	cmd.AddCommand(del)
 	return cmd
 }
 

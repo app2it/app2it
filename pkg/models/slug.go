@@ -39,3 +39,20 @@ func DeriveSlug(name string) string {
 	}
 	return s
 }
+
+// TombstoneSlug is the slug a deleted project keeps, freeing the original. It
+// contains "--", which new project slugs may not, so it never collides.
+func TombstoneSlug(slug, projectID string) string {
+	suffix := projectID
+	if i := strings.LastIndexByte(projectID, '_'); i >= 0 {
+		suffix = projectID[i+1:]
+	}
+	if len(suffix) > 8 {
+		suffix = suffix[len(suffix)-8:]
+	}
+	s := slug
+	if max := 63 - len("--deleted-") - len(suffix); len(s) > max {
+		s = strings.TrimRight(s[:max], "-")
+	}
+	return s + "--deleted-" + suffix
+}

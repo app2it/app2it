@@ -47,6 +47,11 @@ resource "aws_iam_role_policy" "project_execution_manager" {
     { Sid = "SetProjectLogPolicy", Effect = "Allow", Action = ["iam:PutRolePolicy"], Resource = local.project_role_arn, Condition = {
       StringEquals = { "aws:ResourceTag/appit:role-prefix" = local.project_role_prefix, "iam:PermissionsBoundary" = local.project_boundary_arn }
     } },
+    # Deleting a project removes its role (D62); only roles carrying this
+    # installation's project-role tag.
+    { Sid = "DeleteProjectRoles", Effect = "Allow", Action = ["iam:DeleteRolePolicy", "iam:DeleteRole"], Resource = local.project_role_arn, Condition = {
+      StringEquals = { "aws:ResourceTag/appit:role-prefix" = local.project_role_prefix }
+    } },
     { Sid = "PassProjectRolesToLambda", Effect = "Allow", Action = ["iam:PassRole"], Resource = local.project_role_arn, Condition = {
       StringEquals = { "iam:PassedToService" = "lambda.amazonaws.com" }
     } }
