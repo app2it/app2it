@@ -24,6 +24,15 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+      # The console is compiled into the control plane. Node matches mise.toml,
+      # and the assets have to exist before vet loads the embed.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: mise.toml
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build console assets
+        run: make web-build
       - name: Vet
         run: go vet ./...
       # Builds use linux/arm64 images (the Web Functions architecture); the
@@ -48,6 +57,13 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: mise.toml
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build console assets
+        run: make web-build
       # Fails when appit's code reaches a known vulnerability.
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...

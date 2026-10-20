@@ -113,8 +113,14 @@ func TestSSOLoginEndToEnd(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || csrf == nil || userCode == nil || !strings.Contains(link, string(userCode[1])) {
 		t.Fatalf("confirmation page (%s):\n%s", resp.Status, pageBody)
 	}
-	resp, err = browser.PostForm(server.URL+"/auth/device/approve", url.Values{
-		"user_code": {string(userCode[1])}, "csrf": {string(csrf[1])}, "decision": {"approve"}})
+	approval, err := http.NewRequest(http.MethodPost, server.URL+"/auth/device/approve", strings.NewReader(url.Values{
+		"user_code": {string(userCode[1])}, "csrf": {string(csrf[1])}, "decision": {"approve"}}.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	approval.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	approval.Header.Set("Origin", server.URL)
+	resp, err = browser.Do(approval)
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("approve: %v %v", resp, err)
 	}

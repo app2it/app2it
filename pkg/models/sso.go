@@ -19,11 +19,12 @@ type LoginRequest struct {
 
 // Session is a signed-in browser.
 type Session struct {
-	ID        string
-	UserID    string
-	TokenHash string
-	CreatedAt time.Time
-	ExpiresAt time.Time
+	LastActivityAt *time.Time
+	ID             string
+	UserID         string
+	TokenHash      string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
 }
 
 // Device authorization states.

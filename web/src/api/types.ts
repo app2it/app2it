@@ -1,0 +1,26 @@
+export interface User { id:string; name:string; email:string; is_admin:boolean; created_at:string }
+export interface Organization {id:string; name:string; slug:string; role?:string}
+export interface Session {user:User;csrf_token:string;idle_expires_at:string;expires_at:string;idle_timeout_seconds:number;max_lifetime_seconds:number;organizations:Organization[];can_administer_platform:boolean}
+export interface Project {id:string;name:string;slug:string;org_id:string;default_branch:string;database_enabled:boolean;git_url:string;role?:string;created_at:string;manual_deploy?:boolean;verify_first?:boolean;root_dir?:string;github_repo?:string}
+export interface Deployment {id:string;project_id:string;commit_sha:string;branch:string;trigger:string;status:string;target?:string;created_at:string;error_message?:string;deployed_url?:string;build_log?:string;revision_id?:string;source_deployment_id?:string}
+export interface Capabilities {databases:boolean;github:boolean;preview_links:boolean;jobs:boolean;runtime_history:boolean}
+export interface Preview {branch:string;commit_sha?:string;url?:string}
+export interface Job {name:string}
+export interface JobsInfo {jobs:Job[];runs:unknown[]}
+export interface AccessEntry {team:string;role:string}
+export interface TeamInfo {id:string;slug:string;name:string;scim_group_id?:string;members?:string[]}
+export interface OrgMember {user_id:string;email?:string;role:string}
+export interface OrgDetail {id:string;name:string;slug:string;role?:string;members?:OrgMember[];teams?:TeamInfo[]}
+export interface TokenRecord {id:string;name:string;prefix:string;created_at:string}
+export interface CreatedToken {token:string;api_token:TokenRecord}
+export interface ServiceAccount {id:string;name:string;email:string;created_at:string}
+export interface AdminProject extends Project {owner_email?:string;owner_status?:string;needs_owner?:boolean}
+export interface UserSummary {id:string;email:string;name:string;status:string;project_count:number}
+export interface AuditEvent {seq:number;action:string;actor_email:string;target_type:string;target_id:string;time:string}
+export interface ActivityItem {id:string;project_slug:string;status:string;commit_sha:string;trigger:string;created_at:string;error_message?:string}
+export interface Activity {queue:ActivityItem[];failures:ActivityItem[]}
+export interface PlatformStatus extends Capabilities {checked_at:string}
+export interface DatabaseInfo {engine:string;host:string;port:number;db_name:string;db_user:string;connection_url?:string}
+export interface EnvVar {key:string;value?:string;secret:boolean}
+export interface LogEvent {id:number;time:string;source:string;message:string}
+export interface LogHistory {events:LogEvent[];next_token?:string}

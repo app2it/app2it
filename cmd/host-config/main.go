@@ -61,6 +61,8 @@ func main() {
 	flag.StringVar(&o.OIDCClientID, "oidc-client-id", "", "single sign-on: appit's client ID at the identity provider")
 	secretFile := flag.String("oidc-client-secret-file", "", "single sign-on: file holding the client secret (never pass it as an argument)")
 	flag.BoolVar(&o.DisableSSO, "disable-sso", false, "remove the single sign-on settings")
+	flag.StringVar(&o.SSOBrowserIdleTimeout, "sso-browser-idle-timeout", "", "browser inactivity timeout (default 1h; kept when omitted)")
+	flag.StringVar(&o.SSOBrowserMaxLifetime, "sso-browser-max-lifetime", "", "browser absolute session lifetime (default 24h; kept when omitted)")
 	flag.StringVar(&o.GitHubAppID, "github-app-id", "", "GitHub App: its numeric App ID (kept when omitted)")
 	githubKeyFile := flag.String("github-app-key-file", "", "GitHub App: file holding its PEM private key")
 	githubSecretFile := flag.String("github-webhook-secret-file", "", "GitHub App: file holding its webhook secret (never pass it as an argument)")

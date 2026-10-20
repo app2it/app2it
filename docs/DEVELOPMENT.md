@@ -100,6 +100,42 @@ appit admin create-user --email dev@example.com        # prints the new user's t
 
 Bootstrap tokens must start with `appit_` and be at least 38 characters long. On macOS the credentials file is `~/Library/Application Support/appit/credentials.json`; on Linux it's `~/.config/appit/credentials.json`.
 
+### Web console
+
+The console is a TypeScript app served by the control plane at `/console/`
+on the same origin as the API. Browser access requires SSO. With SSO off,
+that page tells you to use the CLI. Build the assets before compiling a
+daemon that embeds them (`make build` does this). For local UI work against
+a control plane on port 4000:
+
+```bash
+npm --prefix web ci --ignore-scripts --no-audit --no-fund
+npm --prefix web run dev
+```
+
+The dev server proxies `/api` and `/auth` to `http://127.0.0.1:4000`.
+Production assets are what the acceptance server embeds. Browser journeys
+run against that loopback server and a temporary Keycloak realm:
+
+```bash
+scripts/v4-test-browser.sh
+```
+
+The script installs locked dependencies, Chromium, builds the console and
+runs Playwright. It fails if Keycloak cannot start. An exit code of 2 means
+the harness is not ready. Traces and screenshots from failures go to
+`output/playwright/`.
+
+The suite signs in through SSO and drives the shipped console. It creates
+a project, deploys a known commit, reads the build log and runtime history,
+promotes a no-traffic release, rolls back, grants a team, shows a token
+once, shows a SCIM membership that cannot be edited, and walks platform
+administration plus a non-admin denial. Playwright also measures page-level
+horizontal overflow (`documentElement.scrollWidth - clientWidth` at most 1)
+at 320, 390, 768, and 1440 pixels on `/console/`, a project page, account,
+and organizations. The mobile project includes a keyboard test of the
+navigation drawer at 390×844. A screen reader was not used.
+
 ### Git server and your first project
 
 In another terminal:
@@ -150,6 +186,8 @@ appit env unset KEY
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | *(unset: SSO off)* | control plane — single sign-on ([operators/sso.md](operators/sso.md)) |
 | `APPIT_PUBLIC_URL` | `GIT_PUBLIC_URL` | control plane — public origin for sign-in callbacks and device links |
 | `SSO_CLI_TOKEN_TTL` | `12h` | control plane — lifetime of `appit login --sso` tokens (max `168h`) |
+| `SSO_BROWSER_IDLE_TIMEOUT` | `1h` | control plane — browser inactivity timeout; reads and log streams do not renew it |
+| `SSO_BROWSER_MAX_LIFETIME` | `24h` | control plane — absolute browser session lifetime, at most `168h` |
 | `APPIT_TEST_KEYCLOAK_URL` | *(unset: start a container)* | tests — use a running Keycloak (admin/admin) for SSO tests |
 | `APPIT_API_URL`, `APPIT_TOKEN` | saved by `appit login`, else `http://localhost:4000` | CLI — override the credentials file |
 | `APPIT_PROJECT` | from the `appit` git remote | CLI |

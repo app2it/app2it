@@ -177,3 +177,26 @@ func TestGitHubAppConfiguration(t *testing.T) {
 		t.Fatal("accepted a key without an App ID")
 	}
 }
+
+func TestBrowserPolicyEnvironment(t *testing.T) {
+	for _, tc := range []struct {
+		idle, maximum string
+		valid         bool
+	}{
+		{"", "", true}, {"30m", "12h", true}, {"1s", "1s", true},
+		{"invalid", "24h", false}, {"1h", "invalid", false},
+		{"0s", "24h", false}, {"-1h", "24h", false},
+		{"25h", "24h", false}, {"1h", "169h", false}, {"1ns", "24h", false},
+	} {
+		t.Run(tc.idle+"/"+tc.maximum, func(t *testing.T) {
+			t.Setenv("SSO_BROWSER_IDLE_TIMEOUT", tc.idle)
+			t.Setenv("SSO_BROWSER_MAX_LIFETIME", tc.maximum)
+			loaded := Load()
+			c := dev()
+			c.SSOBrowserIdleTimeout, c.SSOBrowserMaxLifetime = loaded.SSOBrowserIdleTimeout, loaded.SSOBrowserMaxLifetime
+			if err := c.Validate(); (err == nil) != tc.valid {
+				t.Fatalf("valid=%v error=%v", tc.valid, err)
+			}
+		})
+	}
+}

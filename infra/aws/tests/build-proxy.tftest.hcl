@@ -70,6 +70,29 @@ variables {
   enable_managed_build_proxy     = true
   build_proxy_ami_id             = "ami-0123456789abcdef1"
 }
+run "console_has_a_separate_scoped_route" {
+  command = plan
+  assert {
+    condition     = aws_lb_listener_rule.hosting_console[0].priority == 15 && aws_lb_listener_rule.hosting_console[0].action[0].target_group_arn == aws_lb_target_group.hosting["api"].arn
+    error_message = "Console routes must forward to the control plane in their own rule."
+  }
+  assert {
+    condition     = one(aws_lb_listener_rule.hosting_console[0].condition).path_pattern[0].values == toset(["/console", "/console/*"])
+    error_message = "The console rule must allow only /console and /console/*, never internal APIs."
+  }
+  assert {
+    condition     = one(aws_lb_listener_rule.hosting_api[0].condition).path_pattern[0].values == toset(["/api/*", "/healthz", "/auth/*", "/scim/*", "/webhooks/github"])
+    error_message = "The five-pattern API allowlist must remain scoped and separate."
+  }
+  assert {
+    condition     = aws_lb_listener.hosting_https[0].default_action[0].type == "fixed-response" && aws_lb_listener.hosting_https[0].default_action[0].fixed_response[0].status_code == "404"
+    error_message = "Unmatched public paths must retain the default 404."
+  }
+  assert {
+    condition     = toset(flatten([for c in aws_lb_listener_rule.hosting_ingest[0].condition : c.path_pattern[*].values])) == toset(["/internal/logs"])
+    error_message = "Only /internal/logs may reach the control plane; /internal/deploy and /internal/authorize must stay at the default 404."
+  }
+}
 run "managed_proxy_is_isolated" {
   command = plan
   override_resource {

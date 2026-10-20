@@ -7,6 +7,7 @@ If you are changing appit itself, use [Developing appit](../DEVELOPMENT.md) inst
 | Guide | What it covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Install the CLI, log in, create a project, push, and open the app |
+| [Web console](console.md) | Sign in with SSO and manage projects, deploys, access, and administration in the browser |
 | [Your app](your-app.md) | The Node server the platform runs, `package.json`, and `appit.toml` |
 | [Databases](databases.md) | The project Postgres database, TLS, and how to migrate and seed |
 | [Configuration](configuration.md) | Environment variables, tokens, and when a push deploys |

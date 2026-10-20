@@ -38,7 +38,31 @@ type userKey struct{}
 // RequireUser authenticates requests with an "Authorization: Bearer <token>"
 // header and stores the user in the request context.
 func RequireUser(st store.Store, next http.Handler) http.Handler {
+	return requireUser(st, nil, next)
+}
+
+func requireUser(st store.Store, browser *BrowserSessions, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hasBrowserCookie(r) {
+			w.Header().Set("Cache-Control", "no-store")
+			if len(r.Header.Values("Authorization")) > 0 {
+				writeJSON(w, http.StatusBadRequest, apiError{"present only one authentication credential"})
+				return
+			}
+			u, _, secret, err := browser.resolve(r)
+			if err != nil {
+				browserError(w, err)
+				return
+			}
+			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions && !browser.validCSRF(r, secret) {
+				writeJSON(w, http.StatusForbidden, apiError{"browser request origin or CSRF token is invalid"})
+				return
+			}
+			ctx := context.WithValue(r.Context(), userKey{}, u)
+			ctx = context.WithValue(ctx, browserContextKey{}, browserIdentity{sessions: browser, hash: hashSecret(secret)})
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || token == "" {
 			unauthorized(w, "missing bearer token; run `appit login`")

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/appit-platform/appit/pkg/models"
@@ -84,9 +85,9 @@ func (s *MemStore) CreateSession(_ context.Context, sess *models.Session) error 
 	if _, ok := s.sso().sessions[sess.TokenHash]; ok {
 		return ErrAlreadyExists
 	}
-	c := *sess
+	c := copySession(sess)
 	c.CreatedAt, c.ExpiresAt = timestamp(sess.CreatedAt), timestamp(sess.ExpiresAt)
-	s.sso().sessions[sess.TokenHash] = &c
+	s.sso().sessions[sess.TokenHash] = c
 	return nil
 }
 
@@ -100,8 +101,80 @@ func (s *MemStore) GetSessionByHash(_ context.Context, tokenHash string) (*model
 	if !ok || !time.Now().Before(sess.ExpiresAt) {
 		return nil, ErrNotFound
 	}
+	return copySession(sess), nil
+}
+
+// copySession prevents callers from mutating the stored activity timestamp.
+func copySession(sess *models.Session) *models.Session {
 	c := *sess
-	return &c, nil
+	if sess.LastActivityAt != nil {
+		at := sess.LastActivityAt.UTC().Truncate(time.Microsecond)
+		c.LastActivityAt = &at
+	}
+	return &c
+}
+
+func activeSession(sess *models.Session, now time.Time, idle time.Duration) bool {
+	// Match PostgreSQL interval precision, including fractional idle durations.
+	idle = idle.Truncate(time.Microsecond)
+	return sess != nil && sess.LastActivityAt != nil && now.Before(sess.ExpiresAt) && now.Before(sess.LastActivityAt.Add(idle))
+}
+
+func (s *MemStore) GetActiveSession(_ context.Context, tokenHash string, now time.Time, idle time.Duration) (*models.Session, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	now = now.UTC().Truncate(time.Microsecond)
+	if s.ssoData == nil || !activeSession(s.ssoData.sessions[tokenHash], now, idle) {
+		return nil, ErrNotFound
+	}
+	return copySession(s.ssoData.sessions[tokenHash]), nil
+}
+
+func (s *MemStore) TouchActiveSession(_ context.Context, tokenHash string, now time.Time, idle time.Duration) (*models.Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now = now.UTC().Truncate(time.Microsecond)
+	if s.ssoData == nil || !activeSession(s.ssoData.sessions[tokenHash], now, idle) {
+		return nil, ErrNotFound
+	}
+	sess := s.ssoData.sessions[tokenHash]
+	if now.After(*sess.LastActivityAt) {
+		sess.LastActivityAt = &now
+	}
+	return copySession(sess), nil
+}
+
+// ExpireUserSessions forces the caller's browser sessions to fail one
+// deadline. mode "idle" moves last activity before the idle window and
+// leaves the absolute deadline unchanged. mode "absolute" moves the
+// absolute deadline into the past. The loopback console acceptance server
+// uses this so tests can revoke a session without waiting out the policy.
+func (s *MemStore) ExpireUserSessions(userID, mode string, now time.Time, idle time.Duration) (int, error) {
+	if mode != "idle" && mode != "absolute" {
+		return 0, fmt.Errorf("unknown session expiry mode %q", mode)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.users[userID]; !ok {
+		return 0, ErrNotFound
+	}
+	now = now.UTC().Truncate(time.Microsecond)
+	idle = idle.Truncate(time.Microsecond)
+	n := 0
+	for _, sess := range s.sso().sessions {
+		if sess.UserID != userID {
+			continue
+		}
+		switch mode {
+		case "idle":
+			past := now.Add(-idle).Add(-time.Microsecond)
+			sess.LastActivityAt = &past
+		case "absolute":
+			sess.ExpiresAt = now.Add(-time.Microsecond)
+		}
+		n++
+	}
+	return n, nil
 }
 
 func (s *MemStore) DeleteSession(_ context.Context, id string) error {

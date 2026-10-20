@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/buildvm"
@@ -48,10 +49,12 @@ type Options struct {
 	Rotate bool
 	// Single sign-on (DECISIONS.md D33). Empty values keep the current
 	// settings; DisableSSO removes them.
-	OIDCIssuerURL    string
-	OIDCClientID     string
-	OIDCClientSecret string
-	DisableSSO       bool
+	OIDCIssuerURL         string
+	OIDCClientID          string
+	OIDCClientSecret      string
+	DisableSSO            bool
+	SSOBrowserIdleTimeout string
+	SSOBrowserMaxLifetime string
 	// GitHub App (D59). Empty values keep the current settings;
 	// DisableGitHub removes them. The private key is stored base64-encoded
 	// (systemd environment files cannot hold PEM line breaks).
@@ -220,6 +223,9 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 // setSSO writes the single sign-on settings into cp: the options, falling
 // back to the previous configuration old, unless disabled.
 func setSSO(cp, old map[string]string, opts Options) error {
+	if err := setBrowserPolicy(cp, old, opts); err != nil {
+		return err
+	}
 	if opts.DisableSSO {
 		return nil
 	}
@@ -240,6 +246,7 @@ func setSSO(cp, old map[string]string, opts Options) error {
 		return errors.New("single sign-on needs an https issuer URL, a client ID and a client secret")
 	}
 	cp["OIDC_ISSUER_URL"], cp["OIDC_CLIENT_ID"], cp["OIDC_CLIENT_SECRET"] = issuer, id, secret
+
 	return nil
 }
 
@@ -319,4 +326,36 @@ func randomSecret() string {
 		panic(err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// Browser policy survives SSO disable/re-enable and may be prepared before SSO.
+func setBrowserPolicy(cp, old map[string]string, opts Options) error {
+	pick := func(key, value string) string {
+		if value != "" {
+			return value
+		}
+		return old[key]
+	}
+	idleSetting := pick("SSO_BROWSER_IDLE_TIMEOUT", opts.SSOBrowserIdleTimeout)
+	maximumSetting := pick("SSO_BROWSER_MAX_LIFETIME", opts.SSOBrowserMaxLifetime)
+	idle, maximum := time.Hour, 24*time.Hour
+	var err error
+	if idleSetting != "" {
+		idle, err = time.ParseDuration(idleSetting)
+		if err != nil {
+			return fmt.Errorf("browser idle timeout: %w", err)
+		}
+		cp["SSO_BROWSER_IDLE_TIMEOUT"] = idleSetting
+	}
+	if maximumSetting != "" {
+		maximum, err = time.ParseDuration(maximumSetting)
+		if err != nil {
+			return fmt.Errorf("browser maximum lifetime: %w", err)
+		}
+		cp["SSO_BROWSER_MAX_LIFETIME"] = maximumSetting
+	}
+	if idle < time.Second || idle > maximum || maximum > 7*24*time.Hour {
+		return errors.New("browser sessions require 1s <= idle <= maximum <= 168h")
+	}
+	return nil
 }

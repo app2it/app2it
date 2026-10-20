@@ -125,6 +125,29 @@ func KeycloakRealm(ctx context.Context, baseURL, realm, clientID, clientSecret, 
 	return baseURL + "/realms/" + realm, nil
 }
 
+// DeleteKeycloakRealm removes a realm created for one test run.
+func DeleteKeycloakRealm(ctx context.Context, baseURL, realm string) error {
+	token, err := keycloakAdminToken(ctx, baseURL)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, baseURL+"/admin/realms/"+url.PathEscape(realm), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		msg, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("keycloak DELETE realm %s: %s: %s", realm, resp.Status, msg)
+	}
+	return nil
+}
+
 func keycloakAdminToken(ctx context.Context, baseURL string) (string, error) {
 	form := url.Values{"grant_type": {"password"}, "client_id": {"admin-cli"}, "username": {"admin"}, "password": {"admin"}}
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/realms/master/protocol/openid-connect/token", strings.NewReader(form.Encode()))

@@ -55,6 +55,7 @@ func (b *browser) do(method, target string, form url.Values) *httptest.ResponseR
 		if form != nil {
 			req = httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Origin", "https://api.example.test")
 		} else {
 			req = httptest.NewRequest(method, target, nil)
 		}
@@ -155,7 +156,7 @@ func TestDeviceFlow(t *testing.T) {
 		t.Fatalf("approve: %d\n%s", rec.Code, rec.Body)
 	}
 	for _, c := range f.browser.cookies {
-		if c.Name == sessionCookie && (!c.HttpOnly || !c.Secure || c.Path != "/auth" || c.SameSite != http.SameSiteLaxMode) {
+		if c.Name == sessionCookie && (!c.HttpOnly || !c.Secure || c.Path != "/" || c.SameSite != http.SameSiteLaxMode) {
 			t.Errorf("session cookie attributes: %+v", c)
 		}
 	}

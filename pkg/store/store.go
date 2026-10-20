@@ -48,6 +48,9 @@ type Store interface {
 	TakeLoginRequest(ctx context.Context, stateHash string) (*models.LoginRequest, error)
 	CreateSession(ctx context.Context, s *models.Session) error                      // ErrNotFound if the user does not exist
 	GetSessionByHash(ctx context.Context, tokenHash string) (*models.Session, error) // ErrNotFound when expired
+	// Active session methods reject missing activity and either expired deadline. Touch is atomic and monotonic.
+	GetActiveSession(ctx context.Context, tokenHash string, now time.Time, idle time.Duration) (*models.Session, error)
+	TouchActiveSession(ctx context.Context, tokenHash string, now time.Time, idle time.Duration) (*models.Session, error)
 	DeleteSession(ctx context.Context, id string) error
 	CreateDeviceAuthorization(ctx context.Context, d *models.DeviceAuthorization) error                         // ErrAlreadyExists on a used user code
 	GetDeviceAuthorizationByUserCode(ctx context.Context, userCode string) (*models.DeviceAuthorization, error) // unexpired only

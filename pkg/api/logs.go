@@ -1,8 +1,6 @@
 package api
 
 import (
-	"github.com/appit-platform/appit/pkg/models"
-
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +8,7 @@ import (
 	"time"
 
 	"github.com/appit-platform/appit/pkg/logger"
+	"github.com/appit-platform/appit/pkg/models"
 )
 
 func (h *handler) streamLogs(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +42,9 @@ func (h *handler) streamLogs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
 	send := func(event logger.Event) error {
+		if !browserAuthorized(r, project) {
+			return errors.New("browser session or project access ended")
+		}
 		data, err := json.Marshal(event)
 		if err != nil {
 			return err
@@ -75,7 +77,11 @@ func (h *handler) streamLogs(w http.ResponseWriter, r *http.Request) {
 	if controller.Flush() != nil {
 		return
 	}
-	heartbeat := time.NewTicker(15 * time.Second)
+	interval := 15 * time.Second
+	if identity, ok := r.Context().Value(browserContextKey{}).(browserIdentity); ok {
+		interval = identity.sessions.streamInterval
+	}
+	heartbeat := time.NewTicker(interval)
 	defer heartbeat.Stop()
 	for {
 		select {
@@ -89,6 +95,9 @@ func (h *handler) streamLogs(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-heartbeat.C:
+			if !browserAuthorized(r, project) {
+				return
+			}
 			controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
 				return

@@ -51,9 +51,32 @@ APPIT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha2
 ```
 
 Later `host-config` runs keep the settings; `--disable-sso` removes them.
-The load balancer already forwards `/auth/*` to the control plane (Terraform
-`hosting_api` rule; apply it once on installations created before this
-release).
+Browser sessions expire after one hour without explicit activity and always
+after 24 hours. Configure these with `--sso-browser-idle-timeout` and
+`--sso-browser-max-lifetime`; omitted flags preserve existing settings.
+The idle timeout must be at least one second and no longer than the maximum;
+the maximum cannot exceed 168 hours. API reads and log streams never renew
+browser activity. Pointer, key and scroll activity on a visible console page
+can renew the idle deadline, at most once a minute. Signing out revokes the
+browser session and leaves CLI tokens unchanged. Setup and recovery continue
+through the CLI.
+
+The browser session cookie is `appit_browser_session` (host-only, HttpOnly,
+SameSite=Lax, and Secure on HTTPS). The console is served at `/console/` on
+the same origin. When SSO is not configured, that page tells the operator to
+use the CLI and offers no password or token form. Signed in, the console
+follows the caller’s role. Developers deploy, promote, and roll back.
+Maintainers change project settings. Organization owners manage teams,
+grants, and service accounts. Platform administrators list users and
+projects, transfer ownership, and read the audit log, the build queue,
+failed deployments, and which optional features are configured. Secret
+values stay hidden unless an audited reveal returns them. A token secret
+is shown once. Quota screens are absent until numeric defaults and
+inheritance are recorded. See [Using the web console](../users/console.md).
+The load balancer forwards
+`/auth/*` (`hosting_api`) and `/console` plus `/console/*` (`hosting_console`)
+to the control plane. Apply those rules once on installations created before
+this release.
 
 ## Provisioning with SCIM
 
@@ -104,5 +127,3 @@ appit admin audit        # user.signin and device.approve events
   requests; the Okta run is pending an org.
 - Sign-in records (sessions, device codes, sign-ins in progress) expire but
   are not yet cleaned up from the database.
-- Browser sessions only serve the sign-in pages for now (15 minutes). The
-  user dashboard and admin console (V2 E6) will build on them.

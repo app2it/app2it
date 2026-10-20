@@ -6,5 +6,15 @@ data/
 
 __pycache__/
 
+# Local browser review snapshots and screenshots.
+/.playwright-cli/
+/output/playwright/
+
 # Release signing keys: only cosign.pub is committed (docs/operators/releases.md).
 *.key
+
+# Console dependencies and browser test output.
+/web/node_modules/
+/web/coverage/
+/web/test-results/
+/web/playwright-report/

@@ -52,6 +52,9 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("GET /api/admin/projects", h.listAdminProjects)
 	mux.HandleFunc("POST /api/admin/projects/{slug}/transfer", h.transferProject)
 	mux.HandleFunc("GET /api/admin/audit", h.listAudit)
+	mux.HandleFunc("GET /api/admin/activity", h.adminActivity)
+	mux.HandleFunc("GET /api/admin/status", h.adminStatus)
+	mux.HandleFunc("GET /api/capabilities", h.capabilities)
 	mux.HandleFunc("GET /api/orgs", h.listOrgs)
 	mux.HandleFunc("POST /api/orgs", h.createOrg)
 	mux.HandleFunc("GET /api/orgs/{org}", h.showOrg)
@@ -95,7 +98,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("POST /api/projects/{slug}/database", h.createDatabase)
 	mux.HandleFunc("GET /api/projects/{slug}/database", h.getDatabase)
 	mux.HandleFunc("DELETE /api/projects/{slug}/database", h.deleteDatabase)
-	return RequireUser(st, mux)
+	return requireUser(st, h.opts.browser, mux)
 }
 
 type handler struct {

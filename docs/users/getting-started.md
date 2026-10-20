@@ -30,6 +30,8 @@ appit login --sso --api-url https://api.apps.example.com
 
 The CLI prints a link and a code. Open the link, sign in, check that the code matches, and approve. That login lasts 12 hours; run it again when it expires.
 
+With single sign-on configured, the same identity opens the web console at `https://api.<platform domain>/console/`. See [Web console](console.md).
+
 Otherwise, paste the token when asked, or pass `--token`. The CLI checks the token and saves it:
 
 * macOS: `~/Library/Application Support/appit/credentials.json`

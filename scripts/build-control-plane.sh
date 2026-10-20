@@ -3,6 +3,7 @@
 # GO_LDFLAGS (set by scripts/release.sh) stamps the release version.
 set -eu
 cd "$(dirname "$0")/.."
+make web-build
 mkdir -p dist/control-plane
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/control-plane/control-plane ./cmd/control-plane
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/control-plane/git-server ./cmd/git-server

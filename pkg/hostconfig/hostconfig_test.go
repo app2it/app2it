@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/appit-platform/appit/internal/config"
 
@@ -187,6 +188,7 @@ func TestRetiredBootstrapAdminStaysRetired(t *testing.T) {
 func TestSSOSettings(t *testing.T) {
 	sso := opts
 	sso.OIDCIssuerURL, sso.OIDCClientID, sso.OIDCClientSecret = "https://example.okta.com", "appit", "client-secret"
+	sso.SSOBrowserIdleTimeout, sso.SSOBrowserMaxLifetime = "30m", "12h"
 	first, err := Build(parse(t), nil, sso)
 	if err != nil {
 		t.Fatal(err)
@@ -202,11 +204,17 @@ func TestSSOSettings(t *testing.T) {
 	if cfg.OIDCIssuerURL == "" || cfg.PublicURL != "https://api.example.net" {
 		t.Errorf("loaded config = %+v", cfg)
 	}
+	if cfg.SSOBrowserIdleTimeout != 30*time.Minute || cfg.SSOBrowserMaxLifetime != 12*time.Hour {
+		t.Fatal("browser session policy was not loaded")
+	}
 
 	// Regenerating without SSO flags keeps the settings; --disable-sso drops them.
 	again, err := Build(parse(t), first, opts)
 	if err != nil || again[ControlPlane]["OIDC_CLIENT_SECRET"] != "client-secret" {
 		t.Fatalf("regenerated: %v, %v", again[ControlPlane], err)
+	}
+	if again[ControlPlane]["SSO_BROWSER_IDLE_TIMEOUT"] != "30m" || again[ControlPlane]["SSO_BROWSER_MAX_LIFETIME"] != "12h" {
+		t.Fatal("regeneration lost browser session policy")
 	}
 	off := opts
 	off.DisableSSO = true
@@ -328,6 +336,27 @@ func TestGitHubSettings(t *testing.T) {
 		bad.PublicURL, bad.AdminEmail = opts.PublicURL, opts.AdminEmail
 		if _, err := Build(parse(t), nil, bad); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestBrowserPolicyWithoutSSO(t *testing.T) {
+	policy := opts
+	policy.SSOBrowserIdleTimeout, policy.SSOBrowserMaxLifetime = "30m", "12h"
+	first, err := Build(parse(t), nil, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := opts
+	off.DisableSSO = true
+	preserved, err := Build(parse(t), first, off)
+	if err != nil || preserved[ControlPlane]["SSO_BROWSER_IDLE_TIMEOUT"] != "30m" || preserved[ControlPlane]["SSO_BROWSER_MAX_LIFETIME"] != "12h" {
+		t.Fatalf("policy lost: %v %v", preserved, err)
+	}
+	for _, invalid := range []string{"invalid", "0s", "-1h", "25h"} {
+		policy.SSOBrowserIdleTimeout = invalid
+		if _, err := Build(parse(t), nil, policy); err == nil {
+			t.Errorf("invalid idle %q accepted", invalid)
 		}
 	}
 }

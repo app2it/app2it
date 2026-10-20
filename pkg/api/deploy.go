@@ -30,10 +30,17 @@ type Option func(*options)
 
 func WithLogs(b *logger.Broker) Option { return func(o *options) { o.logs = b } }
 
-func WithLogHistory(h *logger.History) Option { return func(o *options) { o.history = h } }
+// LogHistory reads one page of runtime logs for a deployed revision.
+// *logger.History implements it.
+type LogHistory interface {
+	Read(ctx context.Context, revisionARN, token string, start time.Time) (*logger.HistoryPage, error)
+}
+
+func WithLogHistory(h LogHistory) Option { return func(o *options) { o.history = h } }
 
 type options struct {
-	history   *logger.History
+	browser   *BrowserSessions
+	history   LogHistory
 	logs      *logger.Broker
 	onQueued  func()
 	databases dbprov.Manager

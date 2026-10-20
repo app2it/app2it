@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -34,22 +35,48 @@ func (s *Postgres) TakeLoginRequest(ctx context.Context, stateHash string) (*mod
 	return &r, nil
 }
 
+const sessionColumns = "id, user_id, token_hash, created_at, expires_at, last_activity_at"
+
+func sessionActivity(sess *models.Session) *time.Time {
+	if sess.LastActivityAt == nil {
+		return nil
+	}
+	at := sess.LastActivityAt.UTC().Truncate(time.Microsecond)
+	return &at
+}
+
+func scanSession(row pgx.Row) (*models.Session, error) {
+	var sess models.Session
+	if err := row.Scan(&sess.ID, &sess.UserID, &sess.TokenHash, &sess.CreatedAt, &sess.ExpiresAt, &sess.LastActivityAt); err != nil {
+		return nil, mapErr(err)
+	}
+	sess.CreatedAt, sess.ExpiresAt = sess.CreatedAt.UTC(), sess.ExpiresAt.UTC()
+	sess.LastActivityAt = sessionActivity(&sess)
+	return &sess, nil
+}
+
 func (s *Postgres) CreateSession(ctx context.Context, sess *models.Session) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5)`, sess.ID, sess.UserID, sess.TokenHash, timestamp(sess.CreatedAt), timestamp(sess.ExpiresAt))
+	_, err := s.pool.Exec(ctx, `INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at, last_activity_at)
+		VALUES ($1, $2, $3, $4, $5, $6)`, sess.ID, sess.UserID, sess.TokenHash, timestamp(sess.CreatedAt), timestamp(sess.ExpiresAt), sessionActivity(sess))
 	return mapErr(err)
 }
 
 func (s *Postgres) GetSessionByHash(ctx context.Context, tokenHash string) (*models.Session, error) {
-	var sess models.Session
-	err := s.pool.QueryRow(ctx, `SELECT id, user_id, token_hash, created_at, expires_at FROM sessions
-		WHERE token_hash = $1 AND expires_at > now()`, tokenHash).
-		Scan(&sess.ID, &sess.UserID, &sess.TokenHash, &sess.CreatedAt, &sess.ExpiresAt)
-	if err != nil {
-		return nil, mapErr(err)
-	}
-	sess.CreatedAt, sess.ExpiresAt = sess.CreatedAt.UTC(), sess.ExpiresAt.UTC()
-	return &sess, nil
+	return scanSession(s.pool.QueryRow(ctx, `SELECT `+sessionColumns+` FROM sessions
+		WHERE token_hash = $1 AND expires_at > now()`, tokenHash))
+}
+
+func (s *Postgres) GetActiveSession(ctx context.Context, tokenHash string, now time.Time, idle time.Duration) (*models.Session, error) {
+	return scanSession(s.pool.QueryRow(ctx, `SELECT `+sessionColumns+` FROM sessions
+		WHERE token_hash = $1 AND expires_at > $2 AND last_activity_at > $2::timestamptz - $3::bigint * interval '1 microsecond'`,
+		tokenHash, now.UTC().Truncate(time.Microsecond), idle.Microseconds()))
+}
+
+func (s *Postgres) TouchActiveSession(ctx context.Context, tokenHash string, now time.Time, idle time.Duration) (*models.Session, error) {
+	// PostgreSQL rechecks this predicate after locking a concurrently updated row.
+	return scanSession(s.pool.QueryRow(ctx, `UPDATE sessions SET last_activity_at = GREATEST(last_activity_at, $2::timestamptz)
+		WHERE token_hash = $1 AND expires_at > $2 AND last_activity_at > $2::timestamptz - $3::bigint * interval '1 microsecond'
+		RETURNING `+sessionColumns, tokenHash, now.UTC().Truncate(time.Microsecond), idle.Microseconds()))
 }
 
 func (s *Postgres) DeleteSession(ctx context.Context, id string) error {

@@ -37,6 +37,7 @@ import (
 	"github.com/appit-platform/appit/pkg/sso"
 	"github.com/appit-platform/appit/pkg/store"
 	"github.com/appit-platform/appit/pkg/teardown"
+	"github.com/appit-platform/appit/web"
 )
 
 func main() {
@@ -291,6 +292,12 @@ func main() {
 	}()
 
 	mux := http.NewServeMux()
+	console, err := web.NewHandler()
+	if err != nil {
+		log.Fatalf("[appit-control-plane] Console bundle: %v", err)
+	}
+	mux.Handle("/console", console)
+	mux.Handle("/console/", console)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		fmt.Fprintf(w, `{"status":"ok","time":"%s"}`+"\n", time.Now().UTC().Format(time.RFC3339))
@@ -300,7 +307,6 @@ func main() {
 	}
 	mux.Handle("POST /internal/logs", api.NewLogIngestionHandler(st, logs, cfg.LogIngestToken, cfg.LogOwnerAccount, cfg.AWSRegion))
 	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken, apiOpts...))
-	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, apiOpts...))
 	mux.Handle("POST /webhooks/github", api.NewGitHubWebhookHandler(st, apiOpts...))
 	var provider api.SSOProvider // nil: single sign-on is off
 	if cfg.OIDCIssuerURL != "" {
@@ -308,8 +314,17 @@ func main() {
 			ClientSecret: cfg.OIDCClientSecret, RedirectURL: strings.TrimSuffix(cfg.PublicURL, "/") + "/auth/callback"})
 		log.Printf("[appit-control-plane] Single sign-on through %s", cfg.OIDCIssuerURL)
 	}
+	browserSessions, err := api.NewBrowserSessions(st, api.BrowserOptions{
+		Enabled: provider != nil, PublicURL: cfg.PublicURL,
+		IdleTimeout: cfg.SSOBrowserIdleTimeout, MaxLifetime: cfg.SSOBrowserMaxLifetime,
+	})
+	if err != nil {
+		log.Fatalf("[appit-control-plane] Browser session configuration: %v", err)
+	}
+	apiOpts = append(apiOpts, api.WithBrowserSessions(browserSessions))
+	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, apiOpts...))
 	mux.Handle("/scim/v2/", api.NewSCIMHandler(st, cfg.PublicURL))
-	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: cfg.PublicURL, CLITokenTTL: cfg.SSOCLITokenTTL}))
+	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: cfg.PublicURL, CLITokenTTL: cfg.SSOCLITokenTTL, Browser: browserSessions}))
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.HTTPPort),

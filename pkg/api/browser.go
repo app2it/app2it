@@ -1,0 +1,172 @@
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/appit-platform/appit/internal/ids"
+	"github.com/appit-platform/appit/pkg/auth"
+	"github.com/appit-platform/appit/pkg/models"
+	"github.com/appit-platform/appit/pkg/store"
+)
+
+const browserSessionCookie = "appit_browser_session"
+
+// BrowserOptions configure SSO browser sessions independently of CLI tokens.
+type BrowserOptions struct {
+	Enabled     bool
+	PublicURL   string
+	IdleTimeout time.Duration
+	MaxLifetime time.Duration
+}
+
+// BrowserSessions authenticates same-origin browser calls to the public API.
+// It stores opaque session secrets only as hashes and never renews on reads.
+type BrowserSessions struct {
+	store  store.Store
+	opts   BrowserOptions
+	now    func() time.Time
+	secure bool
+	// Recheck quiet streams independently of log traffic.
+	streamInterval time.Duration
+}
+
+// NewBrowserSessions validates policy and the exact public browser origin.
+// Plain HTTP is permitted only for loopback development and tests.
+func NewBrowserSessions(st store.Store, opts BrowserOptions) (*BrowserSessions, error) {
+	if opts.IdleTimeout == 0 {
+		opts.IdleTimeout = time.Hour
+	}
+	if opts.MaxLifetime == 0 {
+		opts.MaxLifetime = 24 * time.Hour
+	}
+	if opts.IdleTimeout <= 0 || opts.MaxLifetime <= 0 || opts.IdleTimeout > opts.MaxLifetime || opts.MaxLifetime > 7*24*time.Hour {
+		return nil, errors.New("browser session policy requires 0 < idle <= maximum <= 168h")
+	}
+	opts.PublicURL = strings.TrimRight(opts.PublicURL, "/")
+	u, err := url.Parse(opts.PublicURL)
+	if opts.Enabled {
+		if err != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			return nil, errors.New("browser sessions require an absolute public origin")
+		}
+		if u.Scheme != "https" {
+			ip := net.ParseIP(u.Hostname())
+			if u.Scheme != "http" || (u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback())) {
+				return nil, errors.New("browser sessions require HTTPS outside loopback development")
+			}
+		}
+	}
+	return &BrowserSessions{store: st, opts: opts, now: time.Now, secure: u != nil && u.Scheme == "https", streamInterval: 15 * time.Second}, nil
+}
+
+// WithBrowserSessions enables cookie authentication alongside bearer-only CLI calls.
+func WithBrowserSessions(b *BrowserSessions) Option { return func(o *options) { o.browser = b } }
+
+func (b *BrowserSessions) issue(w http.ResponseWriter, r *http.Request, u *models.User) error {
+	if !b.opts.Enabled || !u.Active() || u.IsService {
+		return auth.ErrInvalidToken
+	}
+	now := b.now().UTC().Truncate(time.Microsecond)
+	secret := randomToken()
+	s := &models.Session{ID: ids.New("ses"), UserID: u.ID, TokenHash: hashSecret(secret), CreatedAt: now, ExpiresAt: now.Add(b.opts.MaxLifetime), LastActivityAt: &now}
+	if err := b.store.CreateSession(r.Context(), s); err != nil {
+		return fmt.Errorf("create browser session: %w", err)
+	}
+	http.SetCookie(w, &http.Cookie{Name: "appit_session", Path: "/auth", Value: "", MaxAge: -1, HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: browserSessionCookie, Path: "/", Value: secret, MaxAge: int(b.opts.MaxLifetime.Seconds()), HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode})
+	return nil
+}
+
+func hasBrowserCookie(r *http.Request) bool {
+	for _, c := range r.Cookies() {
+		if c.Name == browserSessionCookie {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *BrowserSessions) active(ctx context.Context, hash string) (*models.User, *models.Session, error) {
+	s, err := b.store.GetActiveSession(ctx, hash, b.now(), b.opts.IdleTimeout)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil, auth.ErrInvalidToken
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("read browser session: %w", err)
+	}
+	u, err := b.store.GetUserByID(ctx, s.UserID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil, auth.ErrInvalidToken
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("read browser user: %w", err)
+	}
+	if !u.Active() {
+		return nil, nil, auth.ErrUserDisabled
+	}
+	if u.IsService {
+		return nil, nil, auth.ErrInvalidToken
+	}
+	return u, s, nil
+}
+
+func (b *BrowserSessions) resolve(r *http.Request) (*models.User, *models.Session, string, error) {
+	if b == nil || !b.opts.Enabled || len(r.Header.Values("Authorization")) != 0 {
+		return nil, nil, "", auth.ErrInvalidToken
+	}
+	var secret string
+	count := 0
+	for _, c := range r.Cookies() {
+		if c.Name == browserSessionCookie {
+			secret = c.Value
+			count++
+		}
+	}
+	if count != 1 || secret == "" || len(secret) > 128 {
+		return nil, nil, "", auth.ErrInvalidToken
+	}
+	u, s, err := b.active(r.Context(), hashSecret(secret))
+	return u, s, secret, err
+}
+
+func (b *BrowserSessions) validOrigin(r *http.Request) bool {
+	origins := r.Header.Values("Origin")
+	return len(origins) == 1 && origins[0] == b.opts.PublicURL
+}
+
+func (b *BrowserSessions) validCSRF(r *http.Request, secret string) bool {
+	values := r.Header.Values("X-Appit-CSRF")
+	return b.validOrigin(r) && len(values) == 1 && subtle.ConstantTimeCompare([]byte(values[0]), []byte(csrfToken(secret))) == 1
+}
+
+type browserContextKey struct{}
+type browserIdentity struct {
+	sessions *BrowserSessions
+	hash     string
+}
+
+// browserAuthorized is also used on long-lived streams, where middleware ran
+// before logout, account disablement or a team grant change.
+func browserAuthorized(r *http.Request, project *models.Project) bool {
+	identity, ok := r.Context().Value(browserContextKey{}).(browserIdentity)
+	if !ok {
+		return true
+	}
+	u, _, err := identity.sessions.active(r.Context(), identity.hash)
+	if err != nil {
+		return false
+	}
+	current, err := identity.sessions.store.GetProjectBySlug(r.Context(), project.Slug)
+	if err != nil || current.ID != project.ID {
+		return false
+	}
+	role, err := projectRole(r.Context(), identity.sessions.store, u, current)
+	return err == nil && role >= models.RoleViewer
+}

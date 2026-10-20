@@ -147,6 +147,20 @@ resource "aws_lb_listener_rule" "hosting_api" {
     path_pattern { values = ["/api/*", "/healthz", "/auth/*", "/scim/*", "/webhooks/github"] }
   }
 }
+# Keep the console separate: the API condition already uses five patterns.
+resource "aws_lb_listener_rule" "hosting_console" {
+  count        = var.enable_control_plane_host ? 1 : 0
+  listener_arn = aws_lb_listener.hosting_https[0].arn
+  priority     = 15
+  tags         = local.installation_tags
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.hosting["api"].arn
+  }
+  condition {
+    path_pattern { values = ["/console", "/console/*"] }
+  }
+}
 resource "aws_lb_listener_rule" "hosting_git" {
   count        = var.enable_control_plane_host ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn

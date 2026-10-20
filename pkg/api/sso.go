@@ -13,6 +13,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -42,11 +43,12 @@ type SSOOptions struct {
 	// CLITokenTTL is how long a token from `appit login --sso` lasts
 	// (default 12 hours).
 	CLITokenTTL time.Duration
+	// Browser is shared with the public API; nil constructs the default policy.
+	Browser *BrowserSessions
 }
 
 const (
-	sessionCookie  = "appit_session"
-	sessionTTL     = 15 * time.Minute // sessions only serve the /auth pages for now
+	sessionCookie  = browserSessionCookie
 	loginTTL       = 10 * time.Minute
 	deviceTTL      = 10 * time.Minute
 	devicePoll     = 5 // seconds between CLI polls
@@ -59,6 +61,7 @@ type ssoHandler struct {
 	provider SSOProvider
 	opts     SSOOptions
 	secure   bool
+	browser  *BrowserSessions
 }
 
 // NewSSOHandler serves /auth/. With a nil provider every route answers 404:
@@ -68,8 +71,20 @@ func NewSSOHandler(st store.Store, provider SSOProvider, opts SSOOptions) http.H
 		opts.CLITokenTTL = 12 * time.Hour
 	}
 	opts.PublicURL = strings.TrimSuffix(opts.PublicURL, "/")
-	h := &ssoHandler{store: st, provider: provider, opts: opts, secure: strings.HasPrefix(opts.PublicURL, "https://")}
+	browser := opts.Browser
+	if browser == nil {
+		var err error
+		browser, err = NewBrowserSessions(st, BrowserOptions{Enabled: provider != nil, PublicURL: opts.PublicURL})
+		if err != nil {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				writeJSON(w, http.StatusServiceUnavailable, apiError{"browser sign-in configuration is invalid"})
+			})
+		}
+	}
+	h := &ssoHandler{store: st, provider: provider, opts: opts, secure: strings.HasPrefix(opts.PublicURL, "https://"), browser: browser}
 	mux := http.NewServeMux()
+	mux.Handle("/auth/browser/", browser.Handler())
+	mux.Handle("POST /auth/logout", browser.Handler())
 	mux.HandleFunc("GET /auth/login", h.login)
 	mux.HandleFunc("GET /auth/callback", h.callback)
 	mux.HandleFunc("GET /auth/done", h.done)
@@ -78,6 +93,11 @@ func NewSSOHandler(st store.Store, provider SSOProvider, opts SSOOptions) http.H
 	mux.HandleFunc("POST /auth/device", h.deviceStart)
 	mux.HandleFunc("POST /auth/device/token", h.deviceToken)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/auth/browser/") || r.URL.Path == "/auth/logout" {
+			w.Header().Set("Cache-Control", "no-store")
+			mux.ServeHTTP(w, r)
+			return
+		}
 		if provider == nil {
 			writeJSON(w, http.StatusNotFound, apiError{"single sign-on is not configured on this platform"})
 			return
@@ -104,14 +124,33 @@ func hashSecret(s string) string {
 // cannot be guessed without the httpOnly cookie.
 func csrfToken(sessionToken string) string { return hashSecret("csrf:" + sessionToken) }
 
-// safeReturn accepts only paths under /auth/, so sign-in cannot be used to
-// redirect anywhere else.
+// safeReturn accepts canonical local auth/console paths, never external URLs
+// or encoded traversal. Validate again at the callback before redirecting.
 func safeReturn(p string) string {
 	u, err := url.Parse(p)
-	if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(u.Path, "/auth/") || strings.HasPrefix(p, "//") {
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Fragment != "" {
 		return "/auth/done"
 	}
-	return u.RequestURI()
+	checked := u.EscapedPath()
+	for range 4 {
+		for _, c := range checked {
+			if c < 32 || c == 127 || c == '\\' {
+				return "/auth/done"
+			}
+		}
+		if !(strings.HasPrefix(checked, "/auth/") || strings.HasPrefix(checked, "/console/")) || path.Clean(checked) != strings.TrimSuffix(checked, "/") {
+			return "/auth/done"
+		}
+		next, err := url.PathUnescape(checked)
+		if err != nil {
+			return "/auth/done"
+		}
+		if next == checked {
+			return u.RequestURI()
+		}
+		checked = next
+	}
+	return "/auth/done"
 }
 
 func (h *ssoHandler) login(w http.ResponseWriter, r *http.Request) {
@@ -157,19 +196,14 @@ func (h *ssoHandler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token := randomToken()
-	now := time.Now()
-	sess := &models.Session{ID: ids.New("ses"), UserID: user.ID, TokenHash: hashSecret(token), CreatedAt: now, ExpiresAt: now.Add(sessionTTL)}
-	if err := h.store.CreateSession(r.Context(), sess); err != nil {
+	if err := h.browser.issue(w, r, user); err != nil {
 		log.Printf("[sso] create session: %v", err)
 		page(w, http.StatusInternalServerError, "Sign-in failed", "Something went wrong. Try again.", nil)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/auth", MaxAge: int(sessionTTL.Seconds()),
-		HttpOnly: true, Secure: h.secure, SameSite: http.SameSiteLaxMode})
 	recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: user.ID, ActorEmail: user.Email, Source: clientIP(r),
 		Action: models.AuditSignIn, TargetType: "user", TargetID: user.ID, Detail: map[string]string{"method": "oidc"}})
-	http.Redirect(w, r, req.ReturnTo, http.StatusFound)
+	http.Redirect(w, r, safeReturn(req.ReturnTo), http.StatusFound)
 }
 
 // resolveUser finds the appit user for a verified identity: by subject, or
@@ -217,19 +251,11 @@ func (h *ssoHandler) resolveUser(ctx context.Context, id *sso.Identity) (*models
 
 // session returns the signed-in user and the session token, or nil.
 func (h *ssoHandler) session(r *http.Request) (*models.User, string) {
-	c, err := r.Cookie(sessionCookie)
-	if err != nil || c.Value == "" {
-		return nil, ""
-	}
-	sess, err := h.store.GetSessionByHash(r.Context(), hashSecret(c.Value))
+	user, _, secret, err := h.browser.resolve(r)
 	if err != nil {
 		return nil, ""
 	}
-	user, err := h.store.GetUserByID(r.Context(), sess.UserID)
-	if err != nil || !user.Active() {
-		return nil, ""
-	}
-	return user, c.Value
+	return user, secret
 }
 
 func (h *ssoHandler) done(w http.ResponseWriter, r *http.Request) {
@@ -306,7 +332,7 @@ func (h *ssoHandler) deviceApprove(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusUnauthorized, "Not signed in", "Your sign-in expired. Open the link from your terminal again.", nil)
 		return
 	}
-	if err := r.ParseForm(); err != nil || subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(csrfToken(token))) != 1 {
+	if err := r.ParseForm(); err != nil || !h.browser.validOrigin(r) || subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(csrfToken(token))) != 1 {
 		page(w, http.StatusForbidden, "Request refused", "This form expired. Open the link from your terminal again.", nil)
 		return
 	}

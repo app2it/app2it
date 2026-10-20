@@ -50,8 +50,10 @@ type Config struct {
 	OIDCClientSecret string
 	// PublicURL is the control plane's public origin (sign-in callbacks and
 	// device-flow links); it defaults to GitPublicURL, the same origin.
-	PublicURL      string
-	SSOCLITokenTTL time.Duration
+	PublicURL             string
+	SSOCLITokenTTL        time.Duration
+	SSOBrowserIdleTimeout time.Duration
+	SSOBrowserMaxLifetime time.Duration
 
 	// GitHub App (DECISIONS.md D59): off unless GitHubAppID is set. The key
 	// is the App's PEM private key; GitHubAPIURL and GitHubWebURL default to
@@ -121,40 +123,42 @@ type Config struct {
 // Load loads configuration from environment variables with fallback defaults.
 func Load() *Config {
 	return &Config{
-		LogForwarderARN:     getEnv("LOG_FORWARDER_ARN", ""),
-		LogIngestToken:      getEnv("LOG_INGEST_TOKEN", ""),
-		LogOwnerAccount:     getEnv("LOG_OWNER_ACCOUNT", ""),
-		HTTPPort:            getEnvInt("HTTP_PORT", 4000),
-		AppEnv:              getEnv("APP_ENV", "development"),
-		GitHTTPPort:         getEnvInt("GIT_HTTP_PORT", 8080),
-		GitReposRoot:        getEnv("GIT_REPOS_ROOT", "./data/repos"),
-		GitBackupBucket:     getEnv("GIT_BACKUP_BUCKET", ""),
-		GitBackupDir:        getEnv("GIT_BACKUP_DIR", ""),
-		ControlPlaneURL:     getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
-		GitPublicURL:        getEnv("GIT_PUBLIC_URL", "http://localhost:8080"),
-		GitServerURL:        getEnv("GIT_SERVER_URL", "http://localhost:8080"),
-		SecretsKMSKeyID:     getEnv("SECRETS_KMS_KEY_ID", ""),
-		SecretsKey:          getEnv("SECRETS_KEY", ""),
-		SecretsKeyFile:      getEnv("SECRETS_KEY_FILE", "./data/secrets.key"),
-		BootstrapAdminEmail: getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
-		BootstrapAdminToken: getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),
-		OIDCIssuerURL:       getEnv("OIDC_ISSUER_URL", ""),
-		OIDCClientID:        getEnv("OIDC_CLIENT_ID", ""),
-		OIDCClientSecret:    getEnv("OIDC_CLIENT_SECRET", ""),
-		PublicURL:           getEnv("APPIT_PUBLIC_URL", getEnv("GIT_PUBLIC_URL", "http://localhost:4000")),
-		SSOCLITokenTTL:      getEnvDuration("SSO_CLI_TOKEN_TTL", 12*time.Hour),
-		AuditLogGroup:       getEnv("AUDIT_LOG_GROUP", ""),
-		GitHubAppID:         int64(getEnvInt("GITHUB_APP_ID", 0)),
-		GitHubAppPrivateKey: getEnv("GITHUB_APP_PRIVATE_KEY", ""),
-		GitHubWebhookSecret: getEnv("GITHUB_WEBHOOK_SECRET", ""),
-		GitHubAPIURL:        getEnv("GITHUB_API_URL", "https://api.github.com"),
-		GitHubWebURL:        getEnv("GITHUB_WEB_URL", "https://github.com"),
-		InternalAPIToken:    getEnv("APPIT_INTERNAL_TOKEN", ""),
-		StoreDriver:         getEnv("STORE_DRIVER", "memory"),
-		DatabaseURL:         getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
-		BuildConcurrency:    getEnvInt("BUILD_CONCURRENCY", 2),
-		BuildTimeout:        getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
-		BuildExecutor:       getEnv("BUILD_EXECUTOR", "container"),
+		LogForwarderARN:       getEnv("LOG_FORWARDER_ARN", ""),
+		LogIngestToken:        getEnv("LOG_INGEST_TOKEN", ""),
+		LogOwnerAccount:       getEnv("LOG_OWNER_ACCOUNT", ""),
+		HTTPPort:              getEnvInt("HTTP_PORT", 4000),
+		AppEnv:                getEnv("APP_ENV", "development"),
+		GitHTTPPort:           getEnvInt("GIT_HTTP_PORT", 8080),
+		GitReposRoot:          getEnv("GIT_REPOS_ROOT", "./data/repos"),
+		GitBackupBucket:       getEnv("GIT_BACKUP_BUCKET", ""),
+		GitBackupDir:          getEnv("GIT_BACKUP_DIR", ""),
+		ControlPlaneURL:       getEnv("CONTROL_PLANE_URL", "http://localhost:4000"),
+		GitPublicURL:          getEnv("GIT_PUBLIC_URL", "http://localhost:8080"),
+		GitServerURL:          getEnv("GIT_SERVER_URL", "http://localhost:8080"),
+		SecretsKMSKeyID:       getEnv("SECRETS_KMS_KEY_ID", ""),
+		SecretsKey:            getEnv("SECRETS_KEY", ""),
+		SecretsKeyFile:        getEnv("SECRETS_KEY_FILE", "./data/secrets.key"),
+		BootstrapAdminEmail:   getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
+		BootstrapAdminToken:   getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),
+		OIDCIssuerURL:         getEnv("OIDC_ISSUER_URL", ""),
+		OIDCClientID:          getEnv("OIDC_CLIENT_ID", ""),
+		OIDCClientSecret:      getEnv("OIDC_CLIENT_SECRET", ""),
+		PublicURL:             getEnv("APPIT_PUBLIC_URL", getEnv("GIT_PUBLIC_URL", "http://localhost:4000")),
+		SSOCLITokenTTL:        getEnvDuration("SSO_CLI_TOKEN_TTL", 12*time.Hour),
+		SSOBrowserIdleTimeout: getEnvBrowserDuration("SSO_BROWSER_IDLE_TIMEOUT", time.Hour),
+		SSOBrowserMaxLifetime: getEnvBrowserDuration("SSO_BROWSER_MAX_LIFETIME", 24*time.Hour),
+		AuditLogGroup:         getEnv("AUDIT_LOG_GROUP", ""),
+		GitHubAppID:           int64(getEnvInt("GITHUB_APP_ID", 0)),
+		GitHubAppPrivateKey:   getEnv("GITHUB_APP_PRIVATE_KEY", ""),
+		GitHubWebhookSecret:   getEnv("GITHUB_WEBHOOK_SECRET", ""),
+		GitHubAPIURL:          getEnv("GITHUB_API_URL", "https://api.github.com"),
+		GitHubWebURL:          getEnv("GITHUB_WEB_URL", "https://github.com"),
+		InternalAPIToken:      getEnv("APPIT_INTERNAL_TOKEN", ""),
+		StoreDriver:           getEnv("STORE_DRIVER", "memory"),
+		DatabaseURL:           getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
+		BuildConcurrency:      getEnvInt("BUILD_CONCURRENCY", 2),
+		BuildTimeout:          getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
+		BuildExecutor:         getEnv("BUILD_EXECUTOR", "container"),
 		BuildEC2: buildvm.Config{
 			Installation:    getEnv("BUILD_EC2_INSTALLATION", ""),
 			AMI:             getEnv("BUILD_EC2_AMI", ""),
@@ -201,6 +205,17 @@ func Load() *Config {
 
 // Validate rejects configurations that are unsafe or unusable.
 func (c *Config) Validate() error {
+	idle, maximum := c.SSOBrowserIdleTimeout, c.SSOBrowserMaxLifetime
+	if idle == 0 {
+		idle = time.Hour
+	}
+	if maximum == 0 {
+		maximum = 24 * time.Hour
+	}
+	if idle < time.Second || idle > maximum || maximum > 7*24*time.Hour {
+		return errors.New("SSO_BROWSER_IDLE_TIMEOUT and SSO_BROWSER_MAX_LIFETIME require valid durations with 1s <= idle <= maximum <= 168h")
+	}
+
 	if _, err := c.BuildMaxWorkspaceBytes(); err != nil {
 		return err
 	}
@@ -435,4 +450,17 @@ func getEnvSlice(key string, defaultVal []string) []string {
 		}
 	}
 	return defaultVal
+}
+
+// Invalid explicit browser policy fails validation instead of silently weakening it.
+func getEnvBrowserDuration(key string, defaultVal time.Duration) time.Duration {
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultVal
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil || d <= 0 {
+		return -1
+	}
+	return d
 }

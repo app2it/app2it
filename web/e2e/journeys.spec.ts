@@ -1,0 +1,380 @@
+import { expect, test } from '@playwright/test';
+import { failOnPageError, loadFixtures, signIn, type Fixtures } from './support';
+
+let fixtures: Fixtures;
+
+test.beforeAll(async ({ request }) => {
+  fixtures = await loadFixtures(request);
+});
+
+test.beforeEach(async ({ page }) => {
+  failOnPageError(page);
+});
+
+test('missing hashed asset is not HTML', async ({ request }) => {
+  const response = await request.get('/console/assets/missing-hashed-file.js');
+  expect(response.status()).toBe(404);
+  expect(response.headers()['content-type'] ?? '').not.toContain('text/html');
+  const body = (await response.text()).toLowerCase();
+  expect(body).not.toContain('<!doctype');
+  expect(body).not.toContain('<html');
+});
+
+test('owner signs in, sees one organization, and reloads a project', async ({ page }) => {
+  await signIn(page, fixtures, 'owner');
+  await expect(page.getByRole('combobox', { name: 'Organization' })).toHaveCount(0);
+  await expect(page.getByText('Harbor', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Vault' })).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Search projects' }).fill('vault');
+  await expect(page.getByRole('heading', { name: 'No matching projects' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search projects' }).fill('lantern');
+  await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
+  await page.getByRole('link', { name: 'Account' }).click();
+  await expect(page.getByText('Absolute deadline')).toBeVisible();
+  await expect(page.getByText('Idle deadline')).toBeVisible();
+  await page.goto('/console/projects/lantern');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Lantern' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No deployments yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No environment variables' })).toBeVisible();
+});
+
+test('viewer can open a granted project and cannot see a hidden one or admin data', async ({ page }) => {
+  const adminCalls: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/admin/projects')) adminCalls.push(request.url());
+  });
+  await signIn(page, fixtures, 'viewer');
+  await page.goto('/console/projects/lantern');
+  await expect(page.getByRole('heading', { name: 'Lantern' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /delete|deploy|save|destroy|promote|rollback/i })).toHaveCount(0);
+  await page.goto('/console/projects/vault');
+  await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
+  await page.goto('/console/admin/projects');
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  expect(adminCalls).toEqual([]);
+});
+
+test('developer and maintainer can read Lantern only', async ({ page }) => {
+  for (const user of ['developer', 'maintainer']) {
+    await signIn(page, fixtures, user);
+    await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Vault' })).toHaveCount(0);
+    await page.goto('/console/projects/lantern');
+    await expect(page.getByRole('heading', { name: 'Lantern' })).toBeVisible();
+  }
+});
+
+test('organization owner sees every project in that organization', async ({ page }) => {
+  await signIn(page, fixtures, 'orgowner');
+  await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Vault' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Dock' })).toHaveCount(0);
+});
+
+test('a member of two organizations only sees the selected organization', async ({ page }) => {
+  await signIn(page, fixtures, 'member');
+  await expect(page.getByRole('combobox', { name: 'Organization' })).toBeVisible();
+  await page.getByLabel('Organization').selectOption({ label: 'Harbor' });
+  await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Dock' })).toHaveCount(0);
+  await page.getByLabel('Organization').selectOption({ label: 'Pier' });
+  await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
+});
+
+test('platform admin sees every project and can open another organization', async ({ page }) => {
+  await signIn(page, fixtures, 'admin');
+  await page.goto('/console/admin/projects');
+  await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
+  for (const name of ['Lantern', 'Vault', 'Dock']) {
+    await expect(page.getByRole('link', { name })).toBeVisible();
+  }
+  await expect(page.getByRole('combobox', { name: 'Organization' })).toBeVisible();
+  await page.getByRole('link', { name: 'Dock' }).click();
+  await expect(page.getByRole('heading', { name: 'Dock' })).toBeVisible();
+});
+
+test('an owner creates a project and sees its Git push instructions', async ({ page }) => {
+  await signIn(page, fixtures, 'owner');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  const form = page.getByRole('form', { name: 'Create a project' });
+  await form.getByLabel('Project name').fill('Signal');
+  await form.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByRole('heading', { name: 'Signal' })).toBeVisible();
+  await expect(page.getByText('git push appit main')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No deployments yet' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deploy', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No environment variables' })).toBeVisible();
+});
+
+test('reads do not renew activity and a real interaction does', async ({ page }) => {
+  await signIn(page, fixtures, 'owner');
+  const before = await sessionDeadlines(page);
+  await page.request.get('/api/projects');
+  await page.request.get('/auth/browser/session');
+  const polled = await sessionDeadlines(page);
+  expect(polled.idle).toBe(before.idle);
+  expect(polled.absolute).toBe(before.absolute);
+  const activity = page.waitForResponse(
+    (response) => response.url().includes('/auth/browser/activity') && response.request().method() === 'POST',
+  );
+  await page.getByRole('heading', { name: 'Projects' }).click();
+  const response = await activity;
+  expect(response.ok()).toBeTruthy();
+  const renewed = await response.json();
+  expect(renewed.idle_expires_at).not.toBe(before.idle);
+  expect(renewed.expires_at).toBe(before.absolute);
+});
+
+test('idle and absolute expiry clear private data and keep the return path', async ({ page }) => {
+  await signIn(page, fixtures, 'expire');
+  for (const mode of ['idle', 'absolute']) {
+    await page.goto('/console/projects/buoy');
+    await expect(page.getByRole('heading', { name: 'Buoy' })).toBeVisible();
+    const expired = await page.request.post('/_test/expire', { data: { email: fixtures.users.expire.email, mode } });
+    expect(expired.ok()).toBeTruthy();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Sign in to appit' })).toBeVisible();
+    await expect(page.getByText('Buoy')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Sign in with SSO' })).toHaveAttribute(
+      'href',
+      /return_to=%2Fconsole%2Fprojects%2Fbuoy/,
+    );
+    if (mode === 'idle') await signIn(page, fixtures, 'expire');
+  }
+});
+
+test('logout revokes the browser cookie and leaves the CLI token working', async ({ page }) => {
+  await signIn(page, fixtures, 'owner');
+  await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
+  const cookies = await page.context().cookies();
+  const session = cookies.find((cookie) => cookie.name === 'appit_browser_session');
+  expect(session).toBeTruthy();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in to appit' })).toBeVisible();
+  await expect(page.getByText('Lantern')).toHaveCount(0);
+  await page.context().clearCookies();
+  await page.context().addCookies([session!]);
+  const denied = await page.request.get('/api/projects');
+  expect(denied.status()).toBe(401);
+  await page.context().clearCookies();
+  const cli = await page.request.get('/api/projects', {
+    headers: { Authorization: `Bearer ${fixtures.cli_token}` },
+  });
+  expect(cli.ok()).toBeTruthy();
+  const body = await cli.json();
+  expect(JSON.stringify(body)).toContain('lantern');
+});
+
+test('a signed-in browser cannot mutate without the CSRF token and its own origin', async ({ page }) => {
+  await signIn(page, fixtures, 'owner');
+  const origin = new URL(page.url()).origin;
+  const session = await page.request.get('/auth/browser/session');
+  expect(session.ok()).toBeTruthy();
+  const { csrf_token: csrf } = (await session.json()) as { csrf_token: string };
+  const create = (headers: Record<string, string>) =>
+    page.request.post('/api/projects', { headers, data: { name: 'Forged', org: 'harbor' } });
+
+  expect((await create({ Origin: origin })).status()).toBe(403);
+  expect((await create({ Origin: origin, 'X-Appit-CSRF': 'wrong' })).status()).toBe(403);
+  expect((await create({ Origin: 'https://attacker.example', 'X-Appit-CSRF': csrf })).status()).toBe(403);
+  expect((await create({ 'X-Appit-CSRF': csrf })).status()).toBe(403);
+  const both = await create({ Origin: origin, 'X-Appit-CSRF': csrf, Authorization: `Bearer ${fixtures.cli_token}` });
+  expect(both.status()).toBe(400);
+
+  const projects = await page.request.get('/api/projects');
+  expect(JSON.stringify(await projects.json())).not.toContain('Forged');
+  const renewed = await page.request.post('/auth/browser/activity', { headers: { Origin: origin, 'X-Appit-CSRF': csrf } });
+  expect(renewed.ok()).toBeTruthy();
+});
+
+test('disabling the signed-in user shows the disabled state', async ({ page }) => {
+  await signIn(page, fixtures, 'retire');
+  await expect(page.getByRole('link', { name: 'Skiff' })).toBeVisible();
+  const disabled = await page.request.post('/_test/disable', { data: { email: fixtures.users.retire.email } });
+  expect(disabled.status()).toBe(204);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Account disabled' })).toBeVisible();
+  await expect(page.getByText('Skiff')).toHaveCount(0);
+});
+
+test('owner creates a project, deploys a commit, reads logs, promotes a no-traffic release, and rolls back', async ({ page }) => {
+  test.setTimeout(120_000);
+  const live = 'a'.repeat(40);
+  const waiting = 'b'.repeat(40);
+  await signIn(page, fixtures, 'owner');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  const created = page.getByRole('form', { name: 'Create a project' });
+  await created.getByLabel('Project name').fill('Voyage');
+  await created.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByRole('heading', { name: 'Voyage' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No deployments yet' })).toBeVisible();
+  await expect(page.getByText('This installation does not provision databases.')).toBeVisible();
+  await expect(page.getByText('This installation has no GitHub App configured.')).toBeVisible();
+  await expect(page.getByText('Private links are not available on this installation.')).toBeVisible();
+  await expect(page.getByText('This installation does not run jobs.')).toBeVisible();
+  for (const name of ['Create database', 'Destroy database', 'Connect GitHub', 'Create preview link']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByRole('button', { name: /run job/i })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Quotas' })).toHaveCount(0);
+
+  const deploy = page.getByRole('form', { name: 'Deploy a commit' });
+  await deploy.getByLabel('Commit').fill(live);
+  await deploy.getByRole('button', { name: 'Deploy', exact: true }).click();
+  await page.getByRole('link', { name: 'aaaaaaa' }).click();
+  await expect(page.getByRole('heading', { name: 'Build log' })).toBeVisible();
+  await expect(page.getByText('build ok', { exact: true })).toBeVisible();
+  await expect(page.getByText('listening on 8080')).toBeVisible();
+  await page.getByRole('link', { name: 'Voyage' }).click();
+
+  await deploy.getByLabel('Commit').fill(waiting);
+  await deploy.getByRole('checkbox', { name: 'No traffic' }).check();
+  await deploy.getByRole('button', { name: 'Deploy', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'bbbbbbb' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'No traffic', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Promote', exact: true }).click();
+  const promote = page.getByRole('dialog', { name: 'Promote voyage' });
+  await expect(promote).toContainText('bbbbbbb');
+  await promote.getByRole('button', { name: 'Promote voyage', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'promote' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Roll back', exact: true }).click();
+  const rollback = page.getByRole('dialog', { name: 'Roll back voyage' });
+  await rollback.getByRole('button', { name: 'Roll back voyage', exact: true }).click();
+  await expect(page.getByText('Automatic deploys are paused.')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'rollback' })).toBeVisible();
+
+  const env = page.getByRole('form', { name: 'Environment variable' });
+  await env.getByLabel('Key').fill('PUBLIC_URL');
+  await env.getByLabel('Value').fill('https://voyage.example');
+  await env.getByRole('button', { name: 'Save variable', exact: true }).click();
+  await expect(page.getByText('https://voyage.example')).toBeVisible();
+  await env.getByLabel('Key').fill('SECRET_TOKEN');
+  await env.getByLabel('Value').fill('super-secret-value');
+  await env.getByRole('checkbox', { name: 'Secret' }).check();
+  await env.getByRole('button', { name: 'Save variable', exact: true }).click();
+  await expect(page.getByText('SECRET_TOKEN')).toBeVisible();
+  await expect(page.getByText('super-secret-value')).toHaveCount(0);
+  await expect(page.getByText('Hidden', { exact: true })).toBeVisible();
+
+  const settings = page.getByRole('form', { name: 'Project settings' });
+  await expect(settings.getByRole('checkbox', { name: 'Pause automatic deploys' })).toBeChecked();
+  await settings.getByRole('checkbox', { name: 'Verify first' }).check();
+  await settings.getByRole('button', { name: 'Save settings', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Verify first' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Pause automatic deploys' })).toBeChecked();
+});
+
+test('organization owner grants a team and a SCIM membership is read-only', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, fixtures, 'orgowner');
+  await page.goto('/console/organizations/harbor');
+  await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
+  const directory = page.getByRole('region', { name: 'Directory' });
+  await expect(directory).toContainText('Managed by your identity provider');
+  await expect(directory).toContainText('viewer@appit.test');
+  await expect(directory.getByRole('button')).toHaveCount(0);
+  await page.getByLabel('Team name').fill('Pilots');
+  await page.getByLabel('Team slug').fill('pilots');
+  await page.getByRole('button', { name: 'Create team', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Pilots' })).toBeVisible();
+  await page.goto('/console/projects/lantern');
+  const grant = page.getByRole('form', { name: 'Grant project access' });
+  await grant.getByLabel('Team').selectOption({ label: 'Pilots' });
+  await grant.getByLabel('Role').selectOption('developer');
+  await grant.getByRole('button', { name: 'Grant access', exact: true }).click();
+  await expect(page.getByText('pilots · developer')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('pilots · developer')).toBeVisible();
+});
+
+test('a personal token and a service-account token are shown once', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, fixtures, 'owner');
+  await page.getByRole('link', { name: 'Account' }).click();
+  await page.getByLabel('Token name').fill('laptop');
+  await page.getByRole('button', { name: 'Create token', exact: true }).click();
+  const personal = page.getByRole('region', { name: 'New token secret' });
+  await expect(personal).toContainText('This token secret is shown once.');
+  const personalSecret = (await personal.locator('pre').innerText()).trim();
+  expect(personalSecret.length).toBeGreaterThan(16);
+  await page.reload();
+  await expect(page.getByRole('listitem').filter({ hasText: 'laptop' })).toBeVisible();
+  await expect(page.getByText(personalSecret)).toHaveCount(0);
+  const tokens = await page.request.get('/api/tokens');
+  expect(tokens.ok()).toBeTruthy();
+  expect(await tokens.text()).not.toContain(personalSecret);
+
+  await signIn(page, fixtures, 'orgowner');
+  await page.goto('/console/organizations/harbor');
+  await page.getByLabel('Service account name').fill('ci-harbor');
+  await page.getByRole('button', { name: 'Create service account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'ci-harbor' })).toBeVisible();
+  await page.getByRole('button', { name: 'Issue token', exact: true }).click();
+  const service = page.getByRole('region', { name: 'New token secret' });
+  const serviceSecret = (await service.locator('pre').innerText()).trim();
+  expect(serviceSecret.length).toBeGreaterThan(16);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'ci-harbor' })).toBeVisible();
+  await expect(page.getByText(serviceSecret)).toHaveCount(0);
+  const accounts = await page.request.get('/api/orgs/harbor/service-accounts');
+  expect(accounts.ok()).toBeTruthy();
+  expect(await accounts.text()).not.toContain(serviceSecret);
+});
+
+test('platform admin reviews operations and transfers a project', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, fixtures, 'admin');
+  await page.goto('/console/admin/users');
+  await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'owner@appit.test', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Quotas' })).toHaveCount(0);
+  await page.goto('/console/admin/projects');
+  await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
+  await page.getByRole('button', { name: 'Transfer Skiff', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Transfer Skiff' });
+  await expect(dialog.getByRole('button', { name: 'Transfer Skiff', exact: true })).toBeDisabled();
+  await dialog.getByLabel('New owner email').fill(fixtures.users.owner.email);
+  await dialog.getByRole('button', { name: 'Transfer Skiff', exact: true }).click();
+  await expect(page.getByRole('row', { name: /Skiff/ })).toContainText(fixtures.users.owner.email);
+  await page.goto('/console/admin/audit');
+  await expect(page.getByRole('heading', { name: 'Audit' })).toBeVisible();
+  await expect(page.getByText('project.transfer')).toBeVisible();
+  await page.goto('/console/admin/activity');
+  await expect(page.getByText('No builds are waiting.')).toBeVisible();
+  await expect(page.getByText('No failed deployments.')).toBeVisible();
+  await page.goto('/console/admin/status');
+  await expect(page.getByRole('heading', { name: 'Status' })).toBeVisible();
+  await expect(page.getByText('not configured').first()).toBeVisible();
+  await expect(page.getByText('available', { exact: true })).toBeVisible();
+  expect((await page.request.get('/api/admin/quotas')).status()).toBe(404);
+  await page.goto('/console/admin/quotas');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+});
+
+test('a non-admin is denied platform administration', async ({ page }) => {
+  const adminCalls: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/admin/')) adminCalls.push(request.url());
+  });
+  await signIn(page, fixtures, 'viewer');
+  for (const path of ['users', 'audit', 'activity', 'status', 'projects']) {
+    await page.goto(`/console/admin/${path}`);
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  }
+  await page.goto('/console/admin/quotas');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Quotas' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);
+  expect(adminCalls).toEqual([]);
+});
+
+async function sessionDeadlines(page: import('@playwright/test').Page): Promise<{ idle: string; absolute: string }> {
+  const response = await page.request.get('/auth/browser/session');
+  expect(response.ok()).toBeTruthy();
+  const body = await response.json();
+  return { idle: body.idle_expires_at, absolute: body.expires_at };
+}
