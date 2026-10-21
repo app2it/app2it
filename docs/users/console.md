@@ -24,6 +24,21 @@ The page shows an action only when this installation can perform it and your rol
 
 A new personal token or service-account token is shown once. Reloading the page, and any later list, does not include the secret.
 
+## Teams and identity provider groups
+
+Open **Organizations**, select the organization, and find **Teams**. Organization
+owners and platform administrators can create a team, then choose **Link identity
+provider group**. Select a group already pushed through SCIM and confirm **Link
+group**. If the list is empty, push a group from your identity provider first.
+
+A linked team shows its group name and **Managed by your identity provider**.
+Group membership controls the team's project access; manual member editing is
+unavailable. Project grants are managed on the project's **Access** tab.
+
+**Unlink group** restores the team's manually maintained membership from before
+linking. Group members may lose access and earlier manual members may regain it;
+review the confirmation before proceeding. The team's project grants stay in place.
+
 ## Features an installation may not have
 
 If this installation does not provision databases, connect GitHub, mint private preview links, or run jobs, those actions are not on the page. The page says the feature is unavailable. It does not offer a control that would fail because the feature was never configured.

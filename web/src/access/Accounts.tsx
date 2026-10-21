@@ -4,6 +4,7 @@ import {APIError, request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
 import {QuotaCard} from './Quota';
+import {TeamGroupLink} from './TeamGroupLink';
 
 function failure(error: unknown) {
   return error instanceof APIError ? error.message : 'The request did not finish. Check the page before trying again.';
@@ -124,7 +125,8 @@ function TeamCard({orgSlug, team, canManage}: {orgSlug: string; team: TeamInfo; 
   }
   return <section className="card card-body" aria-label={team.name}>
     <h3>{team.name}</h3>
-    {managed ? <p>Managed by your identity provider</p> : null}
+    {managed ? <p>Managed by your identity provider · {team.scim_group_name || team.scim_group_id}</p> : null}
+    {canManage ? <TeamGroupLink orgSlug={orgSlug} team={team}/> : null}
     {message ? <p role="alert">{message}</p> : null}
     <ul>{members.map(member => <li key={member}>{member}{canManage && !managed ? <button type="button" disabled={lock.pending} onClick={() => { void change(member, false); }}>Remove {member}</button> : null}</li>)}</ul>
     {canManage && !managed ? <form className="form" aria-label={'Add a member to ' + team.name} onSubmit={event => { event.preventDefault(); void change(email.trim(), true); }}>

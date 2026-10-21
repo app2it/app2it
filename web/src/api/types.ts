@@ -9,7 +9,8 @@ export interface Preview {branch:string;commit_sha?:string;url?:string}
 export interface Job {name:string}
 export interface JobsInfo {jobs:Job[];runs:unknown[]}
 export interface AccessEntry {team:string;role:string}
-export interface TeamInfo {id:string;slug:string;name:string;scim_group_id?:string;members?:string[]}
+export interface TeamInfo {id:string;slug:string;name:string;scim_group_id?:string;scim_group_name?:string;members?:string[]}
+export interface SCIMGroupSummary {id:string;display_name:string}
 export interface OrgMember {user_id:string;email?:string;role:string}
 export interface OrgDetail {id:string;name:string;slug:string;role?:string;members?:OrgMember[];teams?:TeamInfo[]}
 export interface TokenRecord {id:string;name:string;prefix:string;created_at:string}

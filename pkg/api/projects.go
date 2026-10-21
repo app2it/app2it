@@ -68,6 +68,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("GET /api/admin/quotas", h.adminQuotas)
 	mux.HandleFunc("PUT /api/admin/quotas/defaults", h.setQuotaDefaults)
 	mux.HandleFunc("GET /api/orgs/{org}/teams", h.listTeams)
+	mux.HandleFunc("GET /api/orgs/{org}/scim-groups", h.listOrgSCIMGroups)
 	mux.HandleFunc("POST /api/orgs/{org}/teams", h.createTeam)
 	mux.HandleFunc("DELETE /api/orgs/{org}/teams/{team}", h.deleteTeam)
 	mux.HandleFunc("PUT /api/orgs/{org}/teams/{team}/members/{user}", h.setTeamMember(true))

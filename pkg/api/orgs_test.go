@@ -10,6 +10,43 @@ import (
 	"github.com/appit-platform/appit/pkg/models"
 )
 
+func TestOrganizationSCIMGroupDirectory(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	admin := withToken(f.h, f.adminToken)
+	path := "/api/orgs/default/scim-groups"
+	if groups := decode[[]map[string]any](t, do(admin, http.MethodGet, path, ""), http.StatusOK); groups == nil || len(groups) != 0 {
+		t.Fatalf("empty directory = %#v", groups)
+	}
+	ctx := context.Background()
+	user, err := f.st.GetUserByEmail(ctx, "owner@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.CreateSCIMGroup(ctx, &models.SCIMGroup{ID: "grp_directory", DisplayName: "Okta Viewers", ExternalID: "private-external-id", MemberIDs: []string{user.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	groups := decode[[]map[string]any](t, do(admin, http.MethodGet, path, ""), http.StatusOK)
+	if len(groups) != 1 || len(groups[0]) != 2 || groups[0]["id"] != "grp_directory" || groups[0]["display_name"] != "Okta Viewers" {
+		t.Fatalf("directory must contain IDs and names only: %#v", groups)
+	}
+	member := withToken(f.h, f.owner)
+	if rec := do(member, http.MethodGet, path, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("ordinary member directory: %d %s", rec.Code, rec.Body)
+	}
+	decode[OrgInfo](t, do(admin, http.MethodPost, "/api/orgs", `{"slug":"private-org"}`), http.StatusCreated)
+	if rec := do(member, http.MethodGet, "/api/orgs/private-org/scim-groups", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("outsider directory: %d %s", rec.Code, rec.Body)
+	}
+	decode[models.OrgMembership](t, do(admin, http.MethodPut, "/api/orgs/default/members/owner@example.com", `{"role":"owner"}`), http.StatusOK)
+	decode[[]map[string]any](t, do(member, http.MethodGet, path, ""), http.StatusOK)
+	decode[TeamInfo](t, do(admin, http.MethodPost, "/api/orgs/default/teams", `{"slug":"viewers"}`), http.StatusCreated)
+	linked := do(member, http.MethodPut, "/api/orgs/default/teams/viewers/scim-group", `{"group":"grp_directory"}`)
+	info := decode[map[string]any](t, linked, http.StatusOK)
+	if info["scim_group_name"] != "Okta Viewers" {
+		t.Fatalf("linked group name: %#v", info)
+	}
+}
+
 // TestOrganizationRoles walks the role matrix of docs/design/organizations.md:
 // "other" owns the payments organization and its project; "owner" (the
 // fixture's demo owner) reaches it only through a team grant.

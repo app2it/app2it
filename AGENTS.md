@@ -89,7 +89,28 @@ appit/
 
 ---
 
-## 5. Roadmap Status & Where to Resume
+## 5. Git workflow preference (D83)
+
+* **Keep squash history.** The user prefers squash-merging PRs into `main`.
+* **Use explicit stacked PRs for dependent changes.** Manage them with GitHub's
+  official `gh stack` extension (`gh extension install github/gh-stack`).
+  Use `gh stack init --base main <bottom-branch> ... <top-branch>` to register
+  a stack, `gh stack add <branch>` for a dependent layer, and `gh stack submit`
+  when publication is authorized. Do not create worktrees.
+* After a lower PR is squash-merged, use `gh stack sync` to fetch, restack and
+  update the remaining PRs. GitHub can automatically rebase the next PR when
+  merging a registered stack through its stack UI; sync updates the local clone.
+  Ordinary PRs merely targeting one another do not establish that stack.
+* Preserve local edits before restacking, review the resulting diff, and run the
+  required verification before publishing rewritten code. When verification
+  must precede a push, use `gh stack rebase`, verify, then `gh stack push`.
+  Stack pushes use leases; never use an unguarded force push.
+* Resolve genuine conflicts explicitly. Do not replace this workflow with merge
+  commits or GitHub's Rebase and merge strategy to avoid restacking.
+* A stack operation does not authorize merging PRs. The user reviews and merges;
+  existing push, PR, deployment and AWS approval requirements still apply.
+
+## 6. Roadmap Status & Where to Resume
 
 * **Phase 1 (Scaffolding & Store)**: **DONE** (Models, Config, Store interface, MemStore, CLI/Daemon mains).
 * **Phase 2 (Git Server & Hook Engine)**: **Smart HTTP DONE**. SSH dropped for V1 (DECISIONS.md D23).

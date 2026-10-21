@@ -317,7 +317,8 @@ test('organization owner grants a team and a SCIM membership is read-only', asyn
   const directory = page.getByRole('region', { name: 'Directory' });
   await expect(directory).toContainText('Managed by your identity provider');
   await expect(directory).toContainText('viewer@appit.test');
-  await expect(directory.getByRole('button')).toHaveCount(0);
+  await expect(directory.getByRole('button', {name: /^Remove /})).toHaveCount(0);
+  await expect(directory.getByRole('textbox')).toHaveCount(0);
   await page.getByLabel('Team name').fill('Pilots');
   await page.getByLabel('Team slug').fill('pilots');
   await page.getByRole('button', { name: 'Create team', exact: true }).click();

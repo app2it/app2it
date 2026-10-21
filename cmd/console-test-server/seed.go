@@ -144,6 +144,9 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 	if err := st.CreateSCIMGroup(ctx, group); err != nil {
 		return fixtureCatalog{}, nil, fmt.Errorf("create scim group: %w", err)
 	}
+	if err := st.CreateSCIMGroup(ctx, &models.SCIMGroup{ID: "scim_console_viewers", DisplayName: "Console Viewers", MemberIDs: []string{users["viewer"].ID}}); err != nil {
+		return fixtureCatalog{}, nil, fmt.Errorf("create console viewers group: %w", err)
+	}
 	if err := st.CreateTeam(ctx, &models.Team{ID: "team_directory", OrgID: "org_harbor", Slug: "directory", Name: "Directory"}, audit("team.create")); err != nil {
 		return fixtureCatalog{}, nil, fmt.Errorf("create directory team: %w", err)
 	}

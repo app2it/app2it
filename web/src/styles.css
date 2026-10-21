@@ -57,6 +57,9 @@ td small {display:block;font-size:.75rem;color:var(--muted);margin-top:2px}
 .checks, label.check {display:flex;align-items:center;gap:.5rem;font-weight:600}
 dialog.confirm {border:1px solid var(--line);border-radius:12px;padding:1.3rem;max-width:min(36rem,calc(100vw - 2rem));color:var(--ink);background:white;overscroll-behavior:contain}
 dialog.confirm::backdrop {background:#0c193666}
+.team-group-dialog {width:36rem}
+.team-group-dialog .form,.team-group-dialog select {min-width:0}
+.team-group-dialog select {width:100%}
 .shell, main.content {min-width:0;max-width:100%}
 .badge {display:inline-flex;border-radius:5px;padding:3px 7px;background:#edf1f6;color:#52627a;font-size:.75rem;font-weight:550;white-space:nowrap}
 .badge.blue {background:#eef2ff;color:#3f60be}

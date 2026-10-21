@@ -27,7 +27,8 @@ type OrgInfo struct {
 // TeamInfo is a team with its members' emails.
 type TeamInfo struct {
 	models.Team
-	Members []string `json:"members"` // emails
+	Members       []string `json:"members"` // emails
+	SCIMGroupName string   `json:"scim_group_name,omitempty"`
 }
 
 // AccessEntry is one team's grant on a project.
@@ -175,6 +176,11 @@ func (h *handler) showOrg(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) teamInfo(ctx context.Context, t *models.Team) TeamInfo {
 	info := TeamInfo{Team: *t, Members: []string{}}
+	if t.SCIMGroupID != "" {
+		if group, err := h.store.GetSCIMGroup(ctx, t.SCIMGroupID); err == nil {
+			info.SCIMGroupName = group.DisplayName
+		}
+	}
 	for _, id := range t.MemberIDs {
 		if u, err := h.store.GetUserByID(ctx, id); err == nil {
 			info.Members = append(info.Members, u.Email)
@@ -257,6 +263,28 @@ func (h *handler) listTeams(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, teams)
+}
+
+// listOrgSCIMGroups exposes directory names to callers who can already link
+// teams to installation-wide SCIM groups. Membership and provider IDs stay private.
+func (h *handler) listOrgSCIMGroups(w http.ResponseWriter, r *http.Request) {
+	if org, _ := h.orgAs(w, r, true); org == nil {
+		return
+	}
+	groups, err := h.store.ListSCIMGroups(r.Context())
+	if err != nil {
+		internalError(w, "list identity provider groups", err)
+		return
+	}
+	type groupInfo struct {
+		ID          string `json:"id"`
+		DisplayName string `json:"display_name"`
+	}
+	out := make([]groupInfo, 0, len(groups))
+	for _, group := range groups {
+		out = append(out, groupInfo{ID: group.ID, DisplayName: group.DisplayName})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *handler) createTeam(w http.ResponseWriter, r *http.Request) {

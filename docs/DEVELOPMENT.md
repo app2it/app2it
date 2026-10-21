@@ -337,3 +337,56 @@ go test -race ./cmd/appit -run TestDatabase -v
 
 It uses `APPIT_TEST_DATABASE_URL` or starts a throwaway Postgres container, and
 skips when neither is available.
+
+## Squash merges and stacked pull requests
+
+The user's preferred workflow is **squash history with automated restacking**
+(D83). Dependent work goes into explicit stacked PRs managed by GitHub's
+official extension:
+
+```sh
+gh extension install github/gh-stack
+
+# Register existing dependent branches, bottom to top.
+gh stack init --base main feature-foundation feature-console
+
+# Inspect the stack; add another dependent branch when needed.
+gh stack view
+gh stack add feature-followup
+
+# Publish only when authorized. Creates or updates PRs and registers the stack.
+gh stack submit
+```
+
+The user reviews and squash-merges the bottom PR first. When merged as a
+registered GitHub stack, GitHub automatically rebases the next open PR onto
+the stack base. Merely choosing another feature branch as a PR base is not
+the same as registering a stack. After a merge, synchronize the local clone:
+
+```sh
+gh stack sync
+```
+
+Sync fetches, updates the trunk, restacks remaining branches and pushes with
+`--force-with-lease`. It does not merge PRs. It may also update PR metadata.
+Commit or otherwise preserve local edits before starting; the tool does not
+automatically stash them. Keep build output out of commits. Do not create
+worktrees or use `--prune` unless deleting the merged local branches is intended.
+
+When rewritten code needs verification before publication, split the steps:
+
+```sh
+gh stack rebase
+make test
+make build
+gh stack push
+```
+
+Review the resulting changes as well as the test results. On a genuine
+conflict, resolve and stage the affected files, then use `gh stack rebase
+--continue`; use `gh stack rebase --abort` to abandon the operation. Do not
+use an unguarded force push or switch merge strategies to conceal a conflict.
+Existing approval rules for pushes, PRs, merges and deployments still apply.
+
+References: [GitHub stack management](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/managing-stacked-pull-requests)
+and [merging stacks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-stacked-pull-requests).

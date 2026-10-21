@@ -81,6 +81,13 @@ group: adding someone to the group in Okta gives them the team's access,
 and removing them takes it away. A linked team's members cannot be edited
 in appit.
 
+In the console, open **Organizations → your organization → Teams**, then
+**Link identity provider group** on the team. Select a pushed group and confirm.
+Organization owners and platform admins can link and unlink teams. A group can
+be linked to only one team. Unlinking restores the team's earlier manual
+membership; project grants remain in place. The confirmation explains the access
+change before it is applied.
+
 ```bash
 appit team link payments checkout "Checkout Engineers"   # the group's name in Okta
 appit team unlink payments checkout
