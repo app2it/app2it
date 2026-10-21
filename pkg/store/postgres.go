@@ -209,12 +209,25 @@ func scanProject(row pgx.Row) (*models.Project, error) {
 
 func (s *Postgres) CreateProject(ctx context.Context, p *models.Project) error {
 	created := timestamp(p.CreatedAt)
-	_, err := s.pool.Exec(ctx, `INSERT INTO projects (id, owner_id, slug, name, git_repo_path,
-		default_branch, database_enabled, manual_deploy, created_at, updated_at, org_id, verify_first, github_repo, github_installation_id, root_dir)
-		VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8, $9, $9, COALESCE(NULLIF($10, ''), 'org_default'), $11, $12, $13, $14)`,
-		p.ID, p.OwnerID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, created, p.OrgID, p.VerifyFirst,
-		p.GitHubRepo, p.GitHubInstallationID, p.RootDir)
-	return mapErr(err)
+	orgID := p.OrgID
+	if orgID == "" {
+		orgID = models.DefaultOrgID
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		slug, err := lockOrg(ctx, tx, orgID)
+		if err != nil {
+			return err
+		}
+		if err := admitProject(ctx, tx, orgID, slug, p.OwnerID, "", true); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO projects (id, owner_id, slug, name, git_repo_path,
+			default_branch, database_enabled, manual_deploy, created_at, updated_at, org_id, verify_first, github_repo, github_installation_id, root_dir)
+			VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13, $14)`,
+			p.ID, p.OwnerID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, created, orgID, p.VerifyFirst,
+			p.GitHubRepo, p.GitHubInstallationID, p.RootDir)
+		return mapErr(err)
+	})
 }
 
 func (s *Postgres) GetProjectByID(ctx context.Context, id string) (*models.Project, error) {
@@ -414,9 +427,11 @@ func (s *Postgres) UpdateDeploymentSuccess(ctx context.Context, id, functionARN,
 const claimCandidates = 16
 
 func (s *Postgres) ClaimNextDeployment(ctx context.Context) (*models.Deployment, error) {
+	// Projects with a queued deployment in a lane that is not building.
 	rows, err := s.pool.Query(ctx, `SELECT project_id FROM deployments d
 		WHERE status = 'QUEUED' AND NOT EXISTS (
-			SELECT 1 FROM deployments b WHERE b.project_id = d.project_id AND b.status IN ('BUILDING', 'DEPLOYING'))
+			SELECT 1 FROM deployments b WHERE b.project_id = d.project_id AND b.status IN ('BUILDING', 'DEPLOYING')
+				AND `+laneSQL("b")+` = `+laneSQL("d")+`)
 		GROUP BY project_id ORDER BY min(created_at), min(id) LIMIT $1`, claimCandidates)
 	if err != nil {
 		return nil, err
@@ -429,34 +444,72 @@ func (s *Postgres) ClaimNextDeployment(ctx context.Context) (*models.Deployment,
 	for _, pid := range projects {
 		dep, err := s.claimForProject(ctx, pid)
 		if errors.Is(err, ErrNotFound) {
-			continue // another worker holds or just claimed this project
+			continue // at capacity, or another worker holds or just claimed this project
 		}
 		return dep, err
 	}
 	return nil, ErrNotFound
 }
 
+// laneSQL is models.DeploymentLane for the deployments row alias a.
+func laneSQL(a string) string {
+	return `(CASE WHEN ` + a + `.target = 'preview' THEN 'preview:' || ` + a + `.branch ELSE 'production' END)`
+}
+
 // claimForProject applies the skip rule and claims one deployment for a
-// project while holding its row lock, so concurrent workers can never start
-// two builds for the same project.
+// project while holding its organization's and its own row locks, so
+// concurrent workers never exceed a build limit or start two builds in one
+// lane (D81).
 func (s *Postgres) claimForProject(ctx context.Context, projectID string) (*models.Deployment, error) {
 	var claimed *models.Deployment
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var orgID string
+		if err := tx.QueryRow(ctx, `SELECT org_id FROM projects WHERE id = $1`, projectID).Scan(&orgID); err != nil {
+			return mapErr(err)
+		}
+		if _, err := lockOrg(ctx, tx, orgID); err != nil {
+			return err
+		}
 		var locked string
 		err := tx.QueryRow(ctx, `SELECT id FROM projects WHERE id = $1 FOR UPDATE SKIP LOCKED`, projectID).Scan(&locked)
 		if err != nil {
 			return mapErr(err)
 		}
-		var busy bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployments
-			WHERE project_id = $1 AND status IN ('BUILDING', 'DEPLOYING'))`, projectID).Scan(&busy); err != nil {
+
+		defaults, err := quotaDefaults(ctx, tx)
+		if err != nil {
 			return err
 		}
-		if busy {
-			return ErrNotFound
+		q, err := orgQuota(ctx, tx, orgID)
+		if err != nil {
+			return err
+		}
+		var inProject, inOrg int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE d.project_id = $1), count(*)
+			FROM deployments d JOIN projects p ON p.id = d.project_id
+			WHERE p.org_id = $2 AND d.status IN ('BUILDING', 'DEPLOYING')`, projectID, orgID).Scan(&inProject, &inOrg); err != nil {
+			return err
+		}
+		if !models.AtMost(inProject, q.Effective(defaults, models.QuotaProjectBuilds)) ||
+			!models.AtMost(inOrg, q.Effective(defaults, models.QuotaOrgBuilds)) {
+			return ErrNotFound // waits for capacity (D68)
 		}
 
-		rows, err := tx.Query(ctx, `SELECT `+deploymentColumns+` FROM deployments
+		rows, err := tx.Query(ctx, `SELECT DISTINCT `+laneSQL("d")+` FROM deployments d
+			WHERE d.project_id = $1 AND d.status IN ('BUILDING', 'DEPLOYING')`, projectID)
+		if err != nil {
+			return err
+		}
+		lanes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		busy := make(map[string]bool, len(lanes))
+		for _, l := range lanes {
+			busy[l] = true
+		}
+
+		rows, err = tx.Query(ctx, `SELECT `+deploymentColumns+` FROM deployments
 			WHERE project_id = $1 AND status = 'QUEUED' ORDER BY created_at, id`, projectID)
 		if err != nil {
 			return err
@@ -464,9 +517,6 @@ func (s *Postgres) claimForProject(ctx context.Context, projectID string) (*mode
 		queued, err := collect(rows, scanDeployment)
 		if err != nil {
 			return err
-		}
-		if len(queued) == 0 {
-			return ErrNotFound
 		}
 
 		t := now()
@@ -478,6 +528,9 @@ func (s *Postgres) claimForProject(ctx context.Context, projectID string) (*mode
 				}
 				continue
 			}
+			if busy[models.DeploymentLane(d)] {
+				continue
+			}
 			if _, err := tx.Exec(ctx, `UPDATE deployments SET status = $2, started_at = $3 WHERE id = $1`,
 				d.ID, models.StatusBuilding, t); err != nil {
 				return err
@@ -486,7 +539,7 @@ func (s *Postgres) claimForProject(ctx context.Context, projectID string) (*mode
 			claimed = d
 			return nil
 		}
-		return errors.New("unreachable: the newest queued deployment is never skipped")
+		return ErrNotFound
 	})
 	return claimed, err
 }

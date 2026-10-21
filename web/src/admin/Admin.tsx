@@ -46,7 +46,7 @@ export function AdminActivity() {
 }
 
 function ActivityTable({rows}: {rows: Activity['queue']}) {
-  return <div className="table-wrap"><table><thead><tr><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Commit</th><th scope="col">Trigger</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td>{row.project_slug}</td><td>{row.status}{row.error_message ? <small>{row.error_message}</small> : null}</td><td>{shortCommit(row.commit_sha)}</td><td>{row.trigger}</td></tr>)}</tbody></table></div>;
+  return <div className="table-wrap"><table><thead><tr><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Commit</th><th scope="col">Trigger</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td>{row.project_slug}</td><td>{row.status}{row.error_message ? <small>{row.error_message}</small> : null}{row.wait_reason ? <small>{row.wait_reason}</small> : null}</td><td>{shortCommit(row.commit_sha)}</td><td>{row.trigger}</td></tr>)}</tbody></table></div>;
 }
 
 export function AdminStatus() {

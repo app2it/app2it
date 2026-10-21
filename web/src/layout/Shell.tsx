@@ -2,6 +2,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {Session} from '../api/types';
 import {useSession} from '../auth/session';
 import {AccountPage, OrganizationPage, OrgList} from '../access/Accounts';
+import {AdminQuotaPage} from '../access/Quota';
 import {AccessDenied, AdminActivity, AdminAudit, AdminStatus, AdminUsers} from '../admin/Admin';
 import {DeploymentDetail, ProjectOverview, Projects} from '../projects/Projects';
 import {consoleLink, navigation as router, useRoute} from '../shared/navigation';
@@ -17,6 +18,7 @@ export function navigation(admin: boolean) {
       {label: 'Audit', href: '/console/admin/audit'},
       {label: 'Activity', href: '/console/admin/activity'},
       {label: 'Status', href: '/console/admin/status'},
+      {label: 'Quota ceilings', href: '/console/admin/quotas'},
     ] : []),
   ];
 }
@@ -35,10 +37,10 @@ export function organizationPath(path: string): string | undefined {
   try { return decodeURIComponent(match[1]); } catch { return; }
 }
 
-export function adminPath(path: string): 'projects' | 'users' | 'audit' | 'activity' | 'status' | undefined {
-  const match = path.match(/^\/console\/admin\/(projects|users|audit|activity|status)$/);
+export function adminPath(path: string): 'projects' | 'users' | 'audit' | 'activity' | 'status' | 'quotas' | undefined {
+  const match = path.match(/^\/console\/admin\/(projects|users|audit|activity|status|quotas)$/);
   if (!match) return;
-  return match[1] as 'projects' | 'users' | 'audit' | 'activity' | 'status';
+  return match[1] as 'projects' | 'users' | 'audit' | 'activity' | 'status' | 'quotas';
 }
 
 function adminScreen(kind: NonNullable<ReturnType<typeof adminPath>>) {
@@ -48,6 +50,7 @@ function adminScreen(kind: NonNullable<ReturnType<typeof adminPath>>) {
     case 'audit': return <AdminAudit/>;
     case 'activity': return <AdminActivity/>;
     case 'status': return <AdminStatus/>;
+    case 'quotas': return <AdminQuotaPage/>;
   }
 }
 

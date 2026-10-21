@@ -3,6 +3,7 @@ import type {CreatedToken, Organization, OrgDetail, ServiceAccount, Session, Tea
 import {APIError, request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
+import {QuotaCard} from './Quota';
 
 function failure(error: unknown) {
   return error instanceof APIError ? error.message : 'The request did not finish. Check the page before trying again.';
@@ -96,6 +97,7 @@ export function OrganizationPage({slug, canAdminister}: {slug: string; canAdmini
     <a href="/console/organizations">Organizations</a>
     <div className="pagehead"><div><h1>{org.name}</h1><p>{org.slug} · {org.role || 'Member'}</p></div></div>
     <section className="card card-body"><h2>Members</h2><ul>{members.map(member => <li key={member.user_id}>{member.email || member.user_id} · {member.role}</li>)}</ul></section>
+    {canManage ? <QuotaCard slug={org.slug}/> : null}
     <h2>Teams</h2>
     {teams.map(team => <TeamCard key={team.id} orgSlug={org.slug} team={team} canManage={canManage}/>)}
     {canManage ? <CreateTeam slug={org.slug}/> : null}

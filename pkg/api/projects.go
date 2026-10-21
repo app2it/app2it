@@ -60,6 +60,12 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("GET /api/orgs/{org}", h.showOrg)
 	mux.HandleFunc("PUT /api/orgs/{org}/members/{user}", h.setOrgMember)
 	mux.HandleFunc("DELETE /api/orgs/{org}/members/{user}", h.removeOrgMember)
+	mux.HandleFunc("GET /api/orgs/{org}/quota", h.getOrgQuota)
+	mux.HandleFunc("PUT /api/orgs/{org}/quota", h.setOrgQuota)
+	mux.HandleFunc("PUT /api/orgs/{org}/quota/members/{user}", h.setMemberQuota(false))
+	mux.HandleFunc("DELETE /api/orgs/{org}/quota/members/{user}", h.setMemberQuota(true))
+	mux.HandleFunc("GET /api/admin/quotas", h.adminQuotas)
+	mux.HandleFunc("PUT /api/admin/quotas/defaults", h.setQuotaDefaults)
 	mux.HandleFunc("GET /api/orgs/{org}/teams", h.listTeams)
 	mux.HandleFunc("POST /api/orgs/{org}/teams", h.createTeam)
 	mux.HandleFunc("DELETE /api/orgs/{org}/teams/{team}", h.deleteTeam)
@@ -191,6 +197,9 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 		RootDir:       rootDir,
 	}
 	err = h.store.CreateProject(r.Context(), p)
+	if writeQuotaError(w, err) {
+		return
+	}
 	if errors.Is(err, store.ErrAlreadyExists) {
 		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("slug %q is already taken; choose another with --slug", slug)})
 		return
@@ -401,6 +410,7 @@ func (h *handler) listDeployments(w http.ResponseWriter, r *http.Request) {
 		d.BuildLog = ""
 		out = append(out, d)
 	}
+	h.waitReasons(r.Context(), out)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -423,5 +433,6 @@ func (h *handler) getDeployment(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
 		return
 	}
+	h.waitReasons(r.Context(), []*models.Deployment{d})
 	writeJSON(w, http.StatusOK, d)
 }

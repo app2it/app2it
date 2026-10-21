@@ -360,6 +360,9 @@ func (h *handler) transferProject(w http.ResponseWriter, r *http.Request) {
 	ev := auditEvent(r, models.AuditProjectTransfer, "project", p.ID,
 		map[string]string{"slug": p.Slug, "from": p.OwnerID, "to": owner.ID, "to_email": owner.Email})
 	err = h.store.TransferProject(r.Context(), p.ID, owner.ID, ev)
+	if writeQuotaError(w, err) {
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusBadRequest, apiError{"the project or new owner changed; try again"})
 		return

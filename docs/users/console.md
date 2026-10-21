@@ -21,4 +21,20 @@ A new personal token or service-account token is shown once. Reloading the page,
 
 If this installation does not provision databases, connect GitHub, mint private preview links, or run jobs, those actions are not on the page. The page says the feature is unavailable. It does not offer a control that would fail because the feature was never configured.
 
-The console does not offer quota controls. Project-count and concurrent-build limits are not advertised as enforced until their numeric defaults and inheritance are recorded.
+## Usage and limits
+
+Organization owners and platform administrators see **Usage & limits** on the organization page. Four limits apply:
+
+| Limit | Default | Counts |
+|---|---|---|
+| Projects in the organization | 100 (can be unlimited) | Projects in the organization that aren't deleted |
+| Projects each member may own | 10 | Projects a member owns in this organization. Projects shared with them don't count. |
+| Builds running at once | 5 (can be unlimited) | Builds and releases running in the organization |
+| Builds at once per project | 2 | Builds running in one project |
+
+- **Who sets limits:** a platform administrator sets the installation defaults (**Quota ceilings** in the admin navigation) and each organization's ceilings. Owners set lower limits within those ceilings, and can give one member their own project limit, up to the per-member ceiling. Leave a field blank to use the ceiling. Every change is recorded in the audit log.
+- **When a limit is reached:** creating a project, or transferring one to an owner who is already at their limit, is refused with a message that names the limit.
+- **Builds:** a build that would exceed a build limit waits in the queue, and the deployment says it is waiting for build capacity. Each project builds production and each preview branch separately, so a preview can build while production does. Releases still go out one at a time per project.
+- **Lowering a limit** keeps existing projects and running builds; it only holds back new ones.
+
+The CLI equivalents are `appit org quota <org>` and `appit admin quota`.

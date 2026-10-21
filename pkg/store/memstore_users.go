@@ -177,6 +177,11 @@ func (s *MemStore) TransferProject(_ context.Context, projectID, newOwnerID stri
 	if s.auditIDs[ev.ID] {
 		return ErrAlreadyExists
 	}
+	if p.OwnerID != newOwnerID {
+		if err := s.admitProject(projectOrg(p), newOwnerID, projectID, false); err != nil {
+			return err
+		}
+	}
 	p.OwnerID = newOwnerID
 	p.UpdatedAt = now()
 	return s.appendAudit(ev)

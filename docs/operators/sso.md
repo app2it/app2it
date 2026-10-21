@@ -71,8 +71,9 @@ grants, and service accounts. Platform administrators list users and
 projects, transfer ownership, and read the audit log, the build queue,
 failed deployments, and which optional features are configured. Secret
 values stay hidden unless an audited reveal returns them. A token secret
-is shown once. Quota screens are absent until numeric defaults and
-inheritance are recorded. See [Using the web console](../users/console.md).
+is shown once. Project and build limits are on each organization's page
+and on the admin **Quota ceilings** page (D78–D81). See
+[Using the web console](../users/console.md).
 The load balancer forwards
 `/auth/*` (`hosting_api`) and `/console` plus `/console/*` (`hosting_console`)
 to the control plane. Apply those rules once on installations created before

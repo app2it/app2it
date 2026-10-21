@@ -96,7 +96,7 @@ func newOrgsCmd() *cobra.Command {
 func newOrgCmd() *cobra.Command {
 	org := &cobra.Command{
 		Use:   "org",
-		Short: "Manage an organization: create | show | add | remove",
+		Short: "Manage an organization: create | show | add | remove | quota",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -179,7 +179,7 @@ func newOrgCmd() *cobra.Command {
 			})
 		},
 	}
-	org.AddCommand(create, show, add, remove)
+	org.AddCommand(create, show, add, remove, newOrgQuotaCmd())
 	return org
 }
 

@@ -38,6 +38,8 @@ type Store interface {
 	// that count in ev.Detail["revoked"].
 	ReplaceUserTokens(ctx context.Context, userID string, replacement *models.APIToken, ev *models.AuditEvent) (int, error)
 	// TransferProject makes newOwnerID (an existing, undeleted user) the owner.
+	// It returns a *models.QuotaError when the recipient is at their
+	// owned-project limit in the project's organization (D72).
 	TransferProject(ctx context.Context, projectID, newOwnerID string, ev *models.AuditEvent) error
 
 	// Single sign-on (DECISIONS.md D33).
@@ -87,6 +89,17 @@ type Store interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 	SetSetting(ctx context.Context, key, value string, ev *models.AuditEvent) error
 
+	// Quotas (DECISIONS.md D67-D72, D78, D80, D81). GetOrgQuota returns empty
+	// settings for an organization without any; ErrNotFound for an unknown
+	// organization. SetMemberQuota with nil projects removes the member's limit.
+	GetQuotaDefaults(ctx context.Context) (models.QuotaValues, error)
+	SetQuotaDefaults(ctx context.Context, v models.QuotaValues, ev *models.AuditEvent) error
+	GetOrgQuota(ctx context.Context, orgID string) (*models.OrgQuota, error)
+	SetOrgQuota(ctx context.Context, q *models.OrgQuota, ev *models.AuditEvent) error
+	ListMemberQuotas(ctx context.Context, orgID string) ([]*models.MemberQuota, error)
+	SetMemberQuota(ctx context.Context, orgID, userID string, projects *int, ev *models.AuditEvent) error
+	GetQuotaUsage(ctx context.Context, orgID string) (*models.QuotaUsage, error)
+
 	// Organizations, teams and project grants (DECISIONS.md D36). Every
 	// change is written with its audit event. New users join the default
 	// organization as members (CreateUser).
@@ -133,6 +146,8 @@ type Store interface {
 	DeleteAPIToken(ctx context.Context, userID, id string) error // ErrNotFound unless the token belongs to userID
 
 	// Projects
+	// CreateProject returns a *models.QuotaError when the organization or the
+	// owner is at its project limit (D71, D72).
 	CreateProject(ctx context.Context, p *models.Project) error
 	GetProjectByID(ctx context.Context, id string) (*models.Project, error)
 	GetProjectBySlug(ctx context.Context, slug string) (*models.Project, error)
@@ -169,13 +184,19 @@ type Store interface {
 	ReconcileDeploymentURLs(ctx context.Context, projectID, url string) error
 
 	// ClaimNextDeployment atomically picks the next deployment to build and
-	// marks it BUILDING with StartedAt set. Projects with a deployment
-	// BUILDING or DEPLOYING are passed over. A project's QUEUED deployments are considered oldest
-	// first; a push-triggered one with a newer QUEUED deployment of the same
-	// branch behind it is marked SKIPPED instead (other triggers are never
-	// skipped).
+	// marks it BUILDING with StartedAt set. A lane (models.DeploymentLane)
+	// with a deployment BUILDING or DEPLOYING is passed over, as is a project
+	// or organization at its build limit (D68, D81): those deployments stay
+	// QUEUED. A project's QUEUED deployments are considered oldest first; a
+	// push-triggered one with a newer QUEUED deployment of the same branch
+	// behind it is marked SKIPPED instead (other triggers are never skipped).
 	// Returns ErrNotFound when nothing is claimable.
 	ClaimNextDeployment(ctx context.Context) (*models.Deployment, error)
+	// AcquireRelease gives a DEPLOYING deployment its project's release lease
+	// (D81) and reports whether it holds it: one release per project at a
+	// time. A lease held by a deployment no longer DEPLOYING is free.
+	// ErrNotFound unless the deployment is DEPLOYING.
+	AcquireRelease(ctx context.Context, deploymentID string) (bool, error)
 	// FinishBuild records a build's outcome. It returns ErrNotFound unless
 	// the deployment is still BUILDING.
 	FinishBuild(ctx context.Context, id string, r models.BuildResult) error

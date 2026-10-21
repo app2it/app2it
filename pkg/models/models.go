@@ -184,7 +184,10 @@ type Deployment struct {
 	// revision before traffic moved, and the first one after (0 = unknown).
 	// Jobs are the scheduled jobs the build found in appit.toml; they take
 	// effect when the deployment goes live.
-	Jobs           []Job      `json:"jobs,omitempty" db:"jobs"`
+	Jobs []Job `json:"jobs,omitempty" db:"jobs"`
+	// WaitReason says why a QUEUED deployment has not started, when a build
+	// limit holds it back (D68). Filled by the API; not stored.
+	WaitReason     string     `json:"wait_reason,omitempty" db:"-"`
 	ColdResponseMS int64      `json:"cold_response_ms,omitempty" db:"cold_response_ms"`
 	WarmResponseMS int64      `json:"warm_response_ms,omitempty" db:"warm_response_ms"`
 	FunctionARN    string     `json:"function_arn,omitempty" db:"function_arn"`

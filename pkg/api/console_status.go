@@ -78,6 +78,7 @@ func (h *handler) adminActivity(w http.ResponseWriter, r *http.Request) {
 			internalError(w, "list deployments", err)
 			return
 		}
+		h.waitReasons(r.Context(), deps)
 		for _, d := range deps {
 			d.BuildLog = ""
 			item := activityDeployment{Deployment: *d, ProjectSlug: p.Slug}

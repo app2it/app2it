@@ -171,8 +171,11 @@ For a manually managed controller, configure:
 VM CPU and memory are bounded by the selected instance type; `BUILD_CPUS`
 and `BUILD_MEMORY` apply to the container executor. The guest volume bounds
 actual disk growth; archive limits bound imported/exported file content and
-file count. Shared `BUILD_CACHE_DIR` is refused. `BUILD_CONCURRENCY` remains
-per controller until E4/E5 global quotas are implemented.
+file count. Shared `BUILD_CACHE_DIR` is refused. `BUILD_CONCURRENCY` is the
+controller's worker count. Within it, quotas limit builds per organization
+(default 5) and per project (default 2). Production and each preview branch
+are separate build lanes, and releases run one at a time per project (D80,
+D81). Set the limits with `appit admin quota` and `appit org quota`.
 
 ## Credentials, failure and recovery
 

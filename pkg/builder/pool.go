@@ -254,12 +254,44 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	}
 }
 
+// releasePoll is how often a built deployment checks whether its project's
+// other release has finished.
+var releasePoll = 2 * time.Second
+
+// awaitRelease waits for the project's release lease (D81): builds of
+// different lanes run in parallel, but only one release per project talks to
+// the deployer at a time.
+func (p *Pool) awaitRelease(ctx context.Context, id string, logBuf *tailBuffer) error {
+	waited := false
+	for {
+		ok, err := p.Store.AcquireRelease(ctx, id)
+		if err != nil {
+			return fmt.Errorf("take the release lease: %w", err)
+		}
+		if ok {
+			return nil
+		}
+		if !waited {
+			waited = true
+			fmt.Fprintf(logBuf, "# waiting for another release of this project to finish\n")
+		}
+		select {
+		case <-ctx.Done():
+			return errors.New("timed out waiting for another release of this project to finish")
+		case <-time.After(releasePoll):
+		}
+	}
+}
+
 // release deploys a built artifact and records the outcome.
 func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifact, logBuf *tailBuffer) {
 	deployCtx, cancel := context.WithTimeout(ctx, p.DeployTimeout)
 	defer cancel()
 	started := time.Now()
 	res, err := func() (*deployer.Result, error) {
+		if err := p.awaitRelease(deployCtx, dep.ID, logBuf); err != nil {
+			return nil, err
+		}
 		project, err := p.Store.GetProjectByID(deployCtx, dep.ProjectID)
 		if err != nil {
 			return nil, fmt.Errorf("load project for release: %w", err)

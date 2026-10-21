@@ -21,6 +21,8 @@ const pairs: { name: string; user: string; console: string; mockup: string }[] =
   { name: 'admin-users', user: 'admin', console: '/console/admin/users', mockup: mockup('admin.html', 'users') },
   { name: 'admin-audit', user: 'admin', console: '/console/admin/audit', mockup: mockup('admin.html', 'audit') },
   { name: 'admin-status', user: 'admin', console: '/console/admin/status', mockup: mockup('admin.html', 'health') },
+  { name: 'admin-quotas', user: 'admin', console: '/console/admin/quotas', mockup: mockup('admin.html', 'quotas') },
+  { name: 'orgowner-usage', user: 'orgowner', console: '/console/organizations/harbor', mockup: mockup('owner.html', 'usage') },
 ];
 
 let fixtures: Fixtures;

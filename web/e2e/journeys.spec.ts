@@ -357,7 +357,6 @@ test('platform admin reviews operations and transfers a project', async ({ page 
   await page.goto('/console/admin/users');
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'owner@appit.test', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Quotas' })).toHaveCount(0);
   await page.goto('/console/admin/projects');
   await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
@@ -377,9 +376,9 @@ test('platform admin reviews operations and transfers a project', async ({ page 
   await expect(page.getByRole('heading', { name: 'Status' })).toBeVisible();
   await expect(page.getByText('not configured').first()).toBeVisible();
   await expect(page.getByText('available', { exact: true })).toBeVisible();
-  expect((await page.request.get('/api/admin/quotas')).status()).toBe(404);
+  expect((await page.request.get('/api/admin/quotas')).status()).toBe(200);
   await page.goto('/console/admin/quotas');
-  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quota ceilings', level: 1 })).toBeVisible();
 });
 
 test('a non-admin is denied platform administration', async ({ page }) => {
@@ -388,13 +387,12 @@ test('a non-admin is denied platform administration', async ({ page }) => {
     if (request.url().includes('/api/admin/')) adminCalls.push(request.url());
   });
   await signIn(page, fixtures, 'viewer');
-  for (const path of ['users', 'audit', 'activity', 'status', 'projects']) {
+  for (const path of ['users', 'audit', 'activity', 'status', 'projects', 'quotas']) {
     await page.goto(`/console/admin/${path}`);
     await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
   }
-  await page.goto('/console/admin/quotas');
-  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Quotas' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Quota ceilings' })).toHaveCount(0);
+  expect((await page.request.get('/api/admin/quotas')).status()).toBe(403);
   await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);
   expect(adminCalls).toEqual([]);
 });

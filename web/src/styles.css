@@ -95,3 +95,10 @@ dd {margin:0 0 1rem;overflow-wrap:anywhere}
   .auth-card {margin:2rem 1rem}.details {grid-template-columns:1fr}
   .pagehead h1 {font-size:1.6rem}
 }
+.quota-field {display:grid;gap:.25rem;margin-top:.45rem}
+.quota-field label {font-size:.875rem;font-weight:600}
+.quota-field small, .form small {color:var(--muted);font-size:.75rem}
+.quota-field input {max-width:12rem}
+.inline-form {display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+.inline-form input {width:5rem}
+th[scope="row"] {font-weight:600;text-align:left;padding:.95rem 1.25rem;border-bottom:1px solid #eef0f4;font-size:.8125rem;background:transparent;color:var(--ink)}

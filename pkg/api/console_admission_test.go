@@ -15,10 +15,10 @@ type stubJobs struct{}
 
 func (stubJobs) RunNow(context.Context, string, string) (*models.JobRun, error) { return nil, nil }
 
-// TestConsoleAdmissionRefusesViewerAndDoesNotAdvertiseQuotas calls the real
-// handlers. Quota policy is unrecorded, so no quota route may describe itself
-// as enforced. Activity and status come from the store and the process options.
-func TestConsoleAdmissionRefusesViewerAndDoesNotAdvertiseQuotas(t *testing.T) {
+// TestConsoleAdmissionRefusesViewerAndKeepsQuotasAdminOnly calls the real
+// handlers. Platform quotas (D78-D81) are visible to platform admins only.
+// Activity and status come from the store and the process options.
+func TestConsoleAdmissionRefusesViewerAndKeepsQuotasAdminOnly(t *testing.T) {
 	f := newFixture(t, &fakeResolver{})
 	ctx := context.Background()
 	other, err := f.st.GetUserByEmail(ctx, "other@example.com")
@@ -58,12 +58,11 @@ func TestConsoleAdmissionRefusesViewerAndDoesNotAdvertiseQuotas(t *testing.T) {
 
 	adminH := withToken(f.h, f.adminToken)
 	ownerH := withToken(f.h, f.owner)
-	rec = do(adminH, http.MethodGet, "/api/admin/quotas", "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("quotas status = %d, want 404: %s", rec.Code, rec.Body)
+	if rec = do(adminH, http.MethodGet, "/api/admin/quotas", ""); rec.Code != http.StatusOK {
+		t.Fatalf("admin quotas status = %d: %s", rec.Code, rec.Body)
 	}
-	if strings.Contains(strings.ToLower(rec.Body.String()), "enforced") {
-		t.Fatalf("quota response advertises enforcement: %s", rec.Body)
+	if rec = do(ownerH, http.MethodGet, "/api/admin/quotas", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin quotas status = %d, want 403: %s", rec.Code, rec.Body)
 	}
 
 	rec = do(ownerH, http.MethodGet, "/api/admin/activity", "")

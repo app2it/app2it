@@ -828,3 +828,52 @@ func TestPoolRegistersJobsOfLiveReleasesOnly(t *testing.T) {
 		}
 	}
 }
+
+// slowReleaser records how many releases of one project overlap.
+type slowReleaser struct {
+	mu            sync.Mutex
+	running, most int
+}
+
+func (f *slowReleaser) Deploy(_ context.Context, req deployer.Request, _ io.Writer) (*deployer.Result, error) {
+	f.mu.Lock()
+	f.running++
+	f.most = max(f.most, f.running)
+	f.mu.Unlock()
+	time.Sleep(300 * time.Millisecond)
+	f.mu.Lock()
+	f.running--
+	f.mu.Unlock()
+	return &deployer.Result{RevisionARN: "arn:rev:" + req.DeploymentID, RevisionID: "rev-" + req.DeploymentID, URL: "https://demo.on.aws"}, nil
+}
+
+func TestPoolBuildsLanesInParallelButReleasesOneAtATime(t *testing.T) {
+	defer func(old time.Duration) { releasePoll = old }(releasePoll)
+	releasePoll = 20 * time.Millisecond
+	f := newPool(t, nodeApp)
+	rel := &slowReleaser{}
+	f.pool.Releaser = rel
+	ctx := context.Background()
+	if _, err := f.st.TouchPreview(ctx, "prj_1", "demo", "feature-a", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.queue(t, "live", models.TriggerManual, time.Now())
+	preview := &models.Deployment{ID: "pa", ProjectID: "prj_1", CommitSHA: strings.Repeat("b", 40), Branch: "feature-a",
+		Trigger: models.TriggerPush, Target: models.TargetPreview, Status: models.StatusQueued, CreatedAt: time.Now()}
+	if err := f.st.CreateDeployment(ctx, preview); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.pool.Notify()
+	for _, id := range []string{"live", "pa"} {
+		if d := f.waitFor(t, id); d.Status != models.StatusReady {
+			t.Fatalf("%s = %s (%s), want READY", id, d.Status, d.ErrorMessage)
+		}
+	}
+	if len(f.exe.Builds()) != 2 {
+		t.Fatalf("builds = %d, want both lanes built", len(f.exe.Builds()))
+	}
+	if rel.most != 1 {
+		t.Fatalf("%d releases of one project overlapped, want 1 at a time (D81)", rel.most)
+	}
+}

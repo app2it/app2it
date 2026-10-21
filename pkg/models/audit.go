@@ -36,6 +36,9 @@ const (
 	AuditDatabaseCredentials = "database.credentials.read"
 	AuditTokenCreate         = "token.create"
 	AuditTokenRevoke         = "token.revoke"
+	AuditQuotaDefaults       = "quota.defaults"
+	AuditQuotaOrg            = "quota.org"
+	AuditQuotaMember         = "quota.member"
 )
 
 // AuditEvent records one action in the append-only audit log: who did what,

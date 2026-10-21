@@ -28,6 +28,7 @@ type MemStore struct {
 	ssoData     *ssoState
 	scimData    *scimState
 	orgData     *orgState
+	quotaData   *quotaState
 	auditIDs    map[string]bool
 	previews    map[string]map[string]*models.Preview // projectID -> branch -> Preview
 	jobs        map[string]map[string]models.Job      // projectID -> name -> Job
@@ -212,6 +213,9 @@ func (s *MemStore) CreateProject(_ context.Context, p *models.Project) error {
 	pCopy.OrgID = projectOrg(p)
 	if _, ok := s.org().orgs[pCopy.OrgID]; !ok {
 		return ErrNotFound
+	}
+	if err := s.admitProject(pCopy.OrgID, p.OwnerID, "", true); err != nil {
+		return err
 	}
 	pCopy.CreatedAt = timestamp(p.CreatedAt)
 	pCopy.UpdatedAt = pCopy.CreatedAt
@@ -447,14 +451,23 @@ func (s *MemStore) ClaimNextDeployment(_ context.Context) (*models.Deployment, e
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Group active deployments by project.
-	building := make(map[string]bool)
+	// Active builds per project, lane and organization (D81).
+	perProject := map[string]int{}
+	perOrg := map[string]int{}
+	busyLanes := map[string]map[string]bool{}
 	queued := make(map[string][]*models.Deployment)
 	for _, d := range s.deployments {
-		switch d.Status {
-		case models.StatusBuilding, models.StatusDeploying:
-			building[d.ProjectID] = true
-		case models.StatusQueued:
+		switch {
+		case active(d):
+			perProject[d.ProjectID]++
+			if p, ok := s.projects[d.ProjectID]; ok {
+				perOrg[projectOrg(p)]++
+			}
+			if busyLanes[d.ProjectID] == nil {
+				busyLanes[d.ProjectID] = map[string]bool{}
+			}
+			busyLanes[d.ProjectID][models.DeploymentLane(d)] = true
+		case d.Status == models.StatusQueued:
 			queued[d.ProjectID] = append(queued[d.ProjectID], d)
 		}
 	}
@@ -462,34 +475,43 @@ func (s *MemStore) ClaimNextDeployment(_ context.Context) (*models.Deployment, e
 	// Serve projects in order of their oldest waiting deployment.
 	var projects []string
 	for pid, ds := range queued {
-		if building[pid] {
-			continue
-		}
 		sort.Slice(ds, func(i, j int) bool { return deploymentBefore(ds[i], ds[j]) })
 		projects = append(projects, pid)
 	}
 	sort.Slice(projects, func(i, j int) bool {
 		return deploymentBefore(queued[projects[i]][0], queued[projects[j]][0])
 	})
-	if len(projects) == 0 {
-		return nil, ErrNotFound
-	}
 
-	ds := queued[projects[0]]
+	defaults := s.quota().defaults
 	t := now()
-	for i, d := range ds {
-		if newer := supersededBy(ds, i); newer != "" {
-			d.Status = models.StatusSkipped
-			d.ErrorMessage = "superseded by " + newer
-			d.CompletedAt = &t
-			continue
+	for _, pid := range projects {
+		orgID := models.DefaultOrgID
+		if p, ok := s.projects[pid]; ok {
+			orgID = projectOrg(p)
 		}
-		d.Status = models.StatusBuilding
-		d.StartedAt = &t
-		dCopy := *d
-		return &dCopy, nil
+		q := s.orgQuota(orgID)
+		if !models.AtMost(perProject[pid], q.Effective(defaults, models.QuotaProjectBuilds)) ||
+			!models.AtMost(perOrg[orgID], q.Effective(defaults, models.QuotaOrgBuilds)) {
+			continue // waits for capacity; other projects and organizations may run (D68)
+		}
+		ds := queued[pid]
+		for i, d := range ds {
+			if newer := supersededBy(ds, i); newer != "" {
+				d.Status = models.StatusSkipped
+				d.ErrorMessage = "superseded by " + newer
+				d.CompletedAt = &t
+				continue
+			}
+			if busyLanes[pid][models.DeploymentLane(d)] {
+				continue
+			}
+			d.Status = models.StatusBuilding
+			d.StartedAt = &t
+			dCopy := *d
+			return &dCopy, nil
+		}
 	}
-	panic("unreachable: the newest queued deployment is never skipped")
+	return nil, ErrNotFound
 }
 
 // supersededBy returns the newest queued deployment of the same branch that
