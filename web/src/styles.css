@@ -143,3 +143,9 @@ th[scope="row"] {font-weight:600;text-align:left;padding:.95rem 1.25rem;border-b
   .topbar .avatar {display:none}
 }
 .stat-value.text {font-size:1.125rem;letter-spacing:0;overflow-wrap:break-word}
+.notice {display:flex;gap:.7rem;padding:.9rem 1.05rem;background:var(--soft);border:1px solid #dbe5ff;border-radius:8px;color:#36518f;font-size:.8125rem;margin:0 0 1.25rem}
+.notice.warn {background:#fff9ee;border-color:#f3e4c8;color:#6e4b10}
+.notice.good {background:#edf8f2;border-color:#cfe9db;color:#1d5a42}
+.notice p {margin:.2rem 0}
+code {font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.85em;overflow-wrap:anywhere}
+dd .button, dd button {margin-left:.4rem;padding:.25rem .55rem;font-size:.75rem}

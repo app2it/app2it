@@ -4,6 +4,7 @@ import {useSession} from '../auth/session';
 import {AccountPage, OrganizationPage, OrgList} from '../access/Accounts';
 import {AdminQuotaPage} from '../access/Quota';
 import {AccessDenied, AdminActivity, AdminAudit, AdminStatus, AdminUsers} from '../admin/Admin';
+import {AdminIdentityPage} from '../admin/Identity';
 import {DeploymentDetail, ProjectPage, Projects} from '../projects/Projects';
 import {projectHref, projectTabs, type ProjectTab} from '../projects/tabs';
 import {consoleLink, navigation as router, useRoute} from '../shared/navigation';
@@ -21,8 +22,9 @@ export function navigation(admin: boolean): NavItem[] {
       {label: 'Users', href: '/console/admin/users', icon: 'users', section: 'Administration'},
       {label: 'Build queue', href: '/console/admin/activity', icon: 'activity', section: 'Administration'},
       {label: 'Audit log', href: '/console/admin/audit', icon: 'file', section: 'Administration'},
-      {label: 'Platform status', href: '/console/admin/status', icon: 'shield', section: 'Administration'},
-      {label: 'Quota ceilings', href: '/console/admin/quotas', icon: 'key', section: 'Administration'},
+      {label: 'Platform status', href: '/console/admin/status', icon: 'activity', section: 'Administration'},
+      {label: 'Quota ceilings', href: '/console/admin/quotas', icon: 'shield', section: 'Administration'},
+      {label: 'Identity & provisioning', href: '/console/admin/identity', icon: 'key', section: 'Administration'},
     ] as NavItem[] : []),
   ];
 }
@@ -54,10 +56,10 @@ export function organizationPath(path: string): string | undefined {
   try { return decodeURIComponent(match[1]); } catch { return; }
 }
 
-type AdminKind = 'projects' | 'users' | 'audit' | 'activity' | 'status' | 'quotas';
+type AdminKind = 'projects' | 'users' | 'audit' | 'activity' | 'status' | 'quotas' | 'identity';
 
 export function adminPath(path: string): AdminKind | undefined {
-  const match = path.match(/^\/console\/admin\/(projects|users|audit|activity|status|quotas)$/);
+  const match = path.match(/^\/console\/admin\/(projects|users|audit|activity|status|quotas|identity)$/);
   if (!match) return;
   return match[1] as AdminKind;
 }
@@ -70,6 +72,7 @@ function adminScreen(kind: AdminKind) {
     case 'activity': return <AdminActivity/>;
     case 'status': return <AdminStatus/>;
     case 'quotas': return <AdminQuotaPage/>;
+    case 'identity': return <AdminIdentityPage/>;
   }
 }
 

@@ -110,9 +110,10 @@ func (c *Client) ListAuditEvents(ctx context.Context, after int64, limit int) ([
 }
 
 // RotateSCIMToken creates the identity provider's SCIM token (shown once).
-func (c *Client) RotateSCIMToken(ctx context.Context) (*models.SCIMTokenResponse, error) {
+// RotateSCIMToken creates a SCIM token lasting days (0 never expires).
+func (c *Client) RotateSCIMToken(ctx context.Context, days int) (*models.SCIMTokenResponse, error) {
 	var res models.SCIMTokenResponse
-	if err := c.post(ctx, "/api/admin/scim/token", nil, &res); err != nil {
+	if err := c.post(ctx, "/api/admin/scim/token", map[string]int{"expires_in_days": days}, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil

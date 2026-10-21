@@ -33,3 +33,6 @@ export interface MemberQuota {email:string;owned:number;limit:number;member_limi
 export interface OrgQuota {org:Organization;ceilings:QuotaValues;limits:QuotaOverrides;effective:QuotaValues;ceiling_overrides?:QuotaOverrides;usage:{projects:number;active_builds:number};members:MemberQuota[];can_set_ceilings:boolean}
 export interface AdminQuotas {defaults:QuotaValues;orgs:OrgQuota[]}
 export interface Allowance {owned:number;owned_limit:number;projects:number;projects_limit:number;builds:number;builds_limit:number}
+export interface SCIMToken {id:string;prefix:string;created_at:string;created_by:string;expires_at:string|null;revoked_at:string|null;last_used_at:string|null}
+export interface AdminIdentity {sso:{enabled:boolean;issuer?:string;client_id?:string;callback_url?:string;idle_timeout_seconds?:number;max_lifetime_seconds?:number};scim:{base_url:string;state:'off'|'active'|'expiring'|'overlap';expires_at:string|null;tokens:SCIMToken[];lifetimes:number[]}}
+export interface CreatedSCIMToken {token:string;base_url:string;expires_at:string|null}

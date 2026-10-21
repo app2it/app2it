@@ -83,6 +83,16 @@ type Store interface {
 	ListSCIMGroups(ctx context.Context) ([]*models.SCIMGroup, error)
 	UpdateSCIMGroup(ctx context.Context, g *models.SCIMGroup) error // name, external ID and the full member set
 	DeleteSCIMGroup(ctx context.Context, id string) error
+	// SCIM provisioning tokens (D82). CreateSCIMToken stores t and limits
+	// every other active token to expire no later than overlapUntil.
+	// RevokeSCIMTokens revokes every active token. AuthenticateSCIM returns
+	// the active token with this hash at now (ErrNotFound otherwise) and
+	// records its use. ListSCIMTokens returns tokens newest first.
+	CreateSCIMToken(ctx context.Context, t *models.SCIMToken, overlapUntil time.Time, ev *models.AuditEvent) error
+	RevokeSCIMTokens(ctx context.Context, ev *models.AuditEvent) error
+	AuthenticateSCIM(ctx context.Context, hash string, now time.Time) (*models.SCIMToken, error)
+	ListSCIMTokens(ctx context.Context) ([]*models.SCIMToken, error)
+
 	// Settings: GetSetting returns ErrNotFound for unset keys; SetSetting
 	// writes the value with its audit event (nil for internal bookkeeping,
 	// such as the audit export cursor), and an empty value unsets it.

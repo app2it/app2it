@@ -81,6 +81,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("GET /api/projects/{slug}/access", h.listAccess)
 	mux.HandleFunc("PUT /api/projects/{slug}/access/{team}", h.setAccess(true))
 	mux.HandleFunc("DELETE /api/projects/{slug}/access/{team}", h.setAccess(false))
+	mux.HandleFunc("GET /api/admin/identity", h.adminIdentity)
 	mux.HandleFunc("POST /api/admin/scim/token", h.rotateSCIMToken)
 	mux.HandleFunc("DELETE /api/admin/scim/token", h.revokeSCIMToken)
 	mux.HandleFunc("PATCH /api/projects/{slug}", h.updateProject)

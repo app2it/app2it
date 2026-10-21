@@ -52,6 +52,7 @@ func serve(addr string, ssoOn bool) error {
 	defer stop()
 
 	st := store.NewMemStore()
+	var identity api.IdentityInfo
 	var provider api.SSOProvider
 	var fixtures fixtureCatalog
 	if ssoOn {
@@ -79,8 +80,9 @@ func serve(addr string, ssoOn bool) error {
 				log.Printf("delete keycloak realm %s: %v", realm, err)
 			}
 		}()
+		identity = api.IdentityInfo{Issuer: kc + "/realms/" + realm, ClientID: "appit"}
 		provider = sso.NewLazy(sso.Config{
-			IssuerURL: kc + "/realms/" + realm, ClientID: "appit", ClientSecret: "console-test-secret",
+			IssuerURL: identity.Issuer, ClientID: identity.ClientID, ClientSecret: "console-test-secret",
 			RedirectURL: publicURL + "/auth/callback",
 		})
 	}
@@ -108,9 +110,11 @@ func serve(addr string, ssoOn bool) error {
 	mux.Handle("/console/", console)
 	mux.Handle("/api/", api.NewHandler(st, fixtureResolver{}, publicURL,
 		api.WithBrowserSessions(browser),
+		api.WithIdentity(identity),
 		api.WithLogHistory(fixtureHistory{}),
 		api.WithOnQueued(func() { settleDeployments(st) }),
 	))
+	mux.Handle("/scim/v2/", api.NewSCIMHandler(st, publicURL))
 	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: publicURL, Browser: browser}))
 
 	srv := &http.Server{

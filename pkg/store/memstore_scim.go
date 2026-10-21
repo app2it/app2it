@@ -13,6 +13,7 @@ type scimState struct {
 	profiles map[string]*models.SCIMProfile // user ID ->
 	groups   map[string]*models.SCIMGroup   // ID ->
 	settings map[string]string
+	tokens   []*models.SCIMToken // oldest first
 }
 
 func (s *MemStore) scim() *scimState {

@@ -416,32 +416,3 @@ func (h *handler) listAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, events)
 }
-
-// rotateSCIMToken creates the identity provider's SCIM token, replacing any
-// previous one, and returns it once with the SCIM base URL.
-func (h *handler) rotateSCIMToken(w http.ResponseWriter, r *http.Request) {
-	if requireAdmin(w, r) == nil {
-		return
-	}
-	token := SCIMTokenPrefix + randomToken()
-	ev := auditEvent(r, models.AuditSCIMTokenRotate, "setting", "scim", nil)
-	if err := h.store.SetSetting(r.Context(), models.SettingSCIMTokenHash, hashSecret(token), ev); err != nil {
-		internalError(w, "rotate SCIM token", err)
-		return
-	}
-	log.Printf("[api] %s rotated the SCIM token", ev.ActorEmail)
-	writeJSON(w, http.StatusCreated, models.SCIMTokenResponse{Token: token, BaseURL: h.gitURL + "/scim/v2"})
-}
-
-// revokeSCIMToken turns provisioning off until a new token is created.
-func (h *handler) revokeSCIMToken(w http.ResponseWriter, r *http.Request) {
-	if requireAdmin(w, r) == nil {
-		return
-	}
-	ev := auditEvent(r, models.AuditSCIMTokenRevoke, "setting", "scim", nil)
-	if err := h.store.SetSetting(r.Context(), models.SettingSCIMTokenHash, "", ev); err != nil {
-		internalError(w, "revoke SCIM token", err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}

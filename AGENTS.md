@@ -23,7 +23,7 @@ Welcome, AI Agent! This document outlines the architecture, toolchains, operatio
 
 ## 2. Environment & Toolchains
 
-* **Language**: Go `v1.27.2+`
+* **Language**: Go `v1.27.3+`
 * **Version Manager**: [`mise`](https://mise.jdx.dev/). Go is configured in `.mise.toml`.
   * If running commands via shell, `go` is available directly. If invoking within restricted environments, prepend `mise exec --`.
 * **Testing & Local Cloud Emulation**: **[Floci](https://floci.io/)** (emulates AWS on `http://localhost:4566` with real containerized PostgreSQL instances).

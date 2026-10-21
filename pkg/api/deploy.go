@@ -39,6 +39,7 @@ type LogHistory interface {
 func WithLogHistory(h LogHistory) Option { return func(o *options) { o.history = h } }
 
 type options struct {
+	identity  IdentityInfo
 	browser   *BrowserSessions
 	history   LogHistory
 	logs      *logger.Broker

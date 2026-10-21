@@ -84,22 +84,34 @@ this release.
 With SCIM 2.0, your identity provider creates, updates and deactivates appit
 accounts itself, so access follows its assignments.
 
-1. Create the provisioning token (shown once; creating another replaces it):
+1. Create the provisioning token on the console's **Identity & provisioning**
+   page (Administration), or with `appit admin scim-token --expires <days>`.
+   - **Lifetime:** 30, 90 (the default), 180 or 365 days, or never (D82).
+     An expired token stops working, and the page warns 14 days ahead.
+   - **Rotating:** issues a new token, and earlier tokens keep working for
+     24 hours, so provisioning continues while you update Okta.
+   - **Revoking:** stops every token at once.
+   - The token is shown once. The page lists each token's prefix, creator,
+     expiry and last use.
 
-   ```bash
-   appit admin scim-token
-   ```
-
-2. In Okta, open the appit app integration, turn on **SCIM provisioning**
-   (General tab), then on the **Provisioning** tab enter:
-   - **SCIM connector base URL:** the printed base URL,
-     `https://api.<domain>/scim/v2`
-   - **Unique identifier field for users:** `userName`
-   - **Supported provisioning actions:** Import New Users and Profile Updates,
-     Push New Users, Push Profile Updates, Push Groups
-   - **Authentication mode:** HTTP Header, with the token as the bearer token
+2. **Okta:** an OIDC app integration has no **Provisioning** option. Add the
+   catalog app **SCIM 2.0 Test App (OAuth Bearer Token)**, named for example
+   "appit provisioning" and hidden from users. On its **Provisioning** tab,
+   choose **Configure API Integration** and enter:
+   - **Base URL:** the URL shown on the page, `https://api.<domain>/scim/v2`
+   - **Token:** the SCIM token. The Header Auth variant also works: appit
+     accepts the token with or without `Bearer`.
+   - Then **Test API Credentials**.
 3. Under **To App**, enable Create Users, Update User Attributes and
-   Deactivate Users.
+   Deactivate Users. Assign people and groups to this app to provision them,
+   and to the OIDC app so they can sign in. For example, assign an
+   `example-access` group to both apps and wait for its users to be provisioned.
+4. Use separate groups for **Push Groups**, such as `example-developers` and
+   `appit-viewers`. Add the provisioned users to these groups, then push them
+   from the provisioning app. Do not assign these groups to that app: Okta
+   [does not support using one group for both app assignment and Group Push](https://help.okta.com/en-us/Content/topics/users-groups-profiles/app-assignments-group-push.htm).
+   Link the pushed groups to appit teams and grant project roles as described
+   in [Access control](access.md).
 
 What appit does with each request:
 
@@ -112,7 +124,8 @@ What appit does with each request:
 | Groups | Stored with their members. They grant access once linked to a team ([Organizations, teams and access](access.md)). |
 
 Every change is in the audit log with the actor `scim`.
-`appit admin scim-token --revoke` turns provisioning off.
+**Revoke all tokens** on the page (or `appit admin scim-token --revoke`)
+turns provisioning off.
 
 ## Check it
 

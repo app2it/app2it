@@ -346,12 +346,16 @@ func verifyAudit(ctx context.Context, api *client.Client) error {
 
 func newAdminSCIMTokenCmd() *cobra.Command {
 	var revoke bool
+	var days int
 	cmd := &cobra.Command{
 		Use:   "scim-token",
 		Short: "Create the identity provider's SCIM provisioning token (--revoke turns provisioning off)",
 		Long: `Create the bearer token your identity provider (Okta) uses for SCIM
-provisioning, replacing any previous one. It is shown once; paste it with the
-printed base URL into the provider's provisioning settings.`,
+provisioning. It is shown once; paste it with the printed base URL into the
+provider's provisioning settings. Earlier tokens keep working for 24 hours,
+so provisioning continues while you update the provider. --expires sets the
+lifetime in days (30, 90, 180 or 365; 0 never expires). The console's
+Identity & provisioning page does the same and shows each token's state.`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			return adminCall(func(ctx context.Context, api *client.Client) error {
@@ -362,12 +366,17 @@ printed base URL into the provider's provisioning settings.`,
 					fmt.Println("SCIM provisioning is off: the token was revoked.")
 					return nil
 				}
-				res, err := api.RotateSCIMToken(ctx)
+				res, err := api.RotateSCIMToken(ctx, days)
 				if err != nil {
 					return err
 				}
 				fmt.Println("SCIM base URL: " + res.BaseURL)
-				fmt.Println("SCIM token, shown only once (any previous token stops working):")
+				if res.ExpiresAt != nil {
+					fmt.Println("Expires: " + res.ExpiresAt.Format("2006-01-02 15:04 MST"))
+				} else {
+					fmt.Println("Expires: never")
+				}
+				fmt.Println("SCIM token, shown only once (earlier tokens keep working for 24 hours):")
 				fmt.Println()
 				fmt.Println("  " + res.Token)
 				fmt.Println()
@@ -375,6 +384,7 @@ printed base URL into the provider's provisioning settings.`,
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&revoke, "revoke", false, "revoke the token and turn provisioning off")
+	cmd.Flags().BoolVar(&revoke, "revoke", false, "revoke every token and turn provisioning off")
+	cmd.Flags().IntVar(&days, "expires", 90, "token lifetime in days: 30, 90, 180 or 365; 0 never expires")
 	return cmd
 }

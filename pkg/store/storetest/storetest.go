@@ -59,6 +59,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"Jobs", testJobs},
 		{"SoftDeleteProject", testSoftDeleteProject},
 		{"QuotaSettings", testQuotaSettings},
+		{"SCIMTokens", testSCIMTokens},
 		{"ProjectQuotas", testProjectQuotas},
 		{"ConcurrentProjectQuota", testConcurrentProjectQuota},
 		{"ClaimLanesAndBuildLimits", testClaimLanesAndBuildLimits},

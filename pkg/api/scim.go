@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,15 +75,16 @@ func NewSCIMHandler(st store.Store, publicURL string) http.Handler {
 const SCIMTokenPrefix = "appit_scim_"
 
 func (h *scimHandler) authorized(r *http.Request) bool {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || !strings.HasPrefix(token, SCIMTokenPrefix) {
+	// Okta's catalog SCIM apps send the token either as a bearer token or as
+	// the bare header value ("Header Auth"); accept both.
+	header := strings.TrimSpace(r.Header.Get("Authorization"))
+	token, _ := strings.CutPrefix(header, "Bearer ")
+	if !strings.HasPrefix(token, SCIMTokenPrefix) {
 		return false
 	}
-	want, err := h.store.GetSetting(r.Context(), models.SettingSCIMTokenHash)
-	if err != nil {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(hashSecret(strings.TrimSpace(token))), []byte(want)) == 1
+	// The hash lookup is exact; stored hashes are of high-entropy tokens.
+	_, err := h.store.AuthenticateSCIM(r.Context(), hashSecret(strings.TrimSpace(token)), time.Now())
+	return err == nil
 }
 
 func scimJSON(w http.ResponseWriter, status int, v any) {

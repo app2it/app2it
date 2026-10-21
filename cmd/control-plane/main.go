@@ -216,7 +216,8 @@ func main() {
 	} else {
 		log.Printf("[appit-control-plane] No deployer configured (DEPLOYER=none): successful builds end as BUILT")
 	}
-	apiOpts := []api.Option{api.WithOnQueued(pool.Notify), api.WithLogs(logs), api.WithTrees(gitServer)}
+	apiOpts := []api.Option{api.WithOnQueued(pool.Notify), api.WithLogs(logs), api.WithTrees(gitServer),
+		api.WithIdentity(api.IdentityInfo{Issuer: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID})}
 	if links != nil {
 		apiOpts = append(apiOpts, api.WithPreviewLinks(links))
 	}

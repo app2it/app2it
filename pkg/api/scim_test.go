@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/models"
@@ -88,7 +89,8 @@ func TestSCIMRequiresToken(t *testing.T) {
 			t.Errorf("token %q: %d %s", token, rec.Code, rec.Body)
 		}
 	}
-	// A rotated token replaces the old one; revoking turns SCIM off.
+	// A rotated token replaces the old one after a 24-hour overlap (D82);
+	// revoking turns SCIM off at once.
 	old := f.token
 	current := decode[models.SCIMTokenResponse](t, do(f.admin, http.MethodPost, "/api/admin/scim/token", ""), http.StatusCreated).Token
 	f.token = current
@@ -96,8 +98,8 @@ func TestSCIMRequiresToken(t *testing.T) {
 		t.Fatalf("new token: %d", rec.Code)
 	}
 	f.token = old
-	if rec := f.call(http.MethodGet, "/scim/v2/Users", ""); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("old token after rotation: %d", rec.Code)
+	if rec := f.call(http.MethodGet, "/scim/v2/Users", ""); rec.Code != http.StatusOK {
+		t.Fatalf("old token during the rotation overlap: %d", rec.Code)
 	}
 	// User tokens never work for SCIM, even an admin's.
 	if rec := do(withToken(f.scim, f.adminT), http.MethodGet, "/scim/v2/Users", ""); rec.Code != http.StatusUnauthorized {
@@ -106,9 +108,67 @@ func TestSCIMRequiresToken(t *testing.T) {
 	if rec := do(f.admin, http.MethodDelete, "/api/admin/scim/token", ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("revoke: %d", rec.Code)
 	}
-	f.token = current
-	if rec := f.call(http.MethodGet, "/scim/v2/Users", ""); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("current token after revoke: %d", rec.Code)
+	for _, token := range []string{current, old} {
+		f.token = token
+		if rec := f.call(http.MethodGet, "/scim/v2/Users", ""); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("token after revoke: %d", rec.Code)
+		}
+	}
+}
+
+func TestSCIMTokenAdministration(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	admin, other := withToken(f.h, f.adminToken), withToken(f.h, f.other)
+	if c := do(other, http.MethodGet, "/api/admin/identity", "").Code; c != http.StatusForbidden {
+		t.Fatalf("non-admin identity page: %d", c)
+	}
+	id := decode[AdminIdentity](t, do(admin, http.MethodGet, "/api/admin/identity", ""), http.StatusOK)
+	if id.SCIM.State != "off" || len(id.SCIM.Tokens) != 0 || !strings.HasSuffix(id.SCIM.BaseURL, "/scim/v2") {
+		t.Fatalf("identity before any token = %+v", id.SCIM)
+	}
+	if c := do(admin, http.MethodPost, "/api/admin/scim/token", `{"expires_in_days":45}`).Code; c != http.StatusBadRequest {
+		t.Fatalf("unsupported lifetime: %d", c)
+	}
+	short := decode[models.SCIMTokenResponse](t, do(admin, http.MethodPost, "/api/admin/scim/token", `{"expires_in_days":30}`), http.StatusCreated)
+	if short.ExpiresAt == nil || time.Until(*short.ExpiresAt) < 29*24*time.Hour {
+		t.Fatalf("30-day token expires %v", short.ExpiresAt)
+	}
+	id = decode[AdminIdentity](t, do(admin, http.MethodGet, "/api/admin/identity", ""), http.StatusOK)
+	if id.SCIM.State != "active" || len(id.SCIM.Tokens) != 1 || id.SCIM.Tokens[0].CreatedBy != "admin@example.com" || strings.Contains(id.SCIM.Tokens[0].Prefix, short.Token[20:]) {
+		t.Fatalf("identity with one token = %+v", id.SCIM)
+	}
+	never := decode[models.SCIMTokenResponse](t, do(admin, http.MethodPost, "/api/admin/scim/token", `{"expires_in_days":0}`), http.StatusCreated)
+	if never.ExpiresAt != nil {
+		t.Fatalf("never-expiring token expires %v", never.ExpiresAt)
+	}
+	id = decode[AdminIdentity](t, do(admin, http.MethodGet, "/api/admin/identity", ""), http.StatusOK)
+	if id.SCIM.State != "active" || id.SCIM.ExpiresAt != nil || len(id.SCIM.Tokens) != 2 {
+		t.Fatalf("after rotating to a never-expiring token = %+v", id.SCIM)
+	}
+	if body := do(admin, http.MethodGet, "/api/admin/identity", "").Body.String(); strings.Contains(body, never.Token) || strings.Contains(body, "hash") {
+		t.Fatalf("identity page leaks a token or hash: %s", body)
+	}
+}
+
+func TestSCIMInfoStates(t *testing.T) {
+	now := time.Now()
+	at := func(d time.Duration) *time.Time { t := now.Add(d); return &t }
+	day := 24 * time.Hour
+	for _, c := range []struct {
+		name   string
+		tokens []*models.SCIMToken
+		want   string
+	}{
+		{"none", nil, "off"},
+		{"revoked", []*models.SCIMToken{{RevokedAt: at(-time.Hour), CreatedAt: now}}, "off"},
+		{"long", []*models.SCIMToken{{ExpiresAt: at(60 * day), CreatedAt: now}}, "active"},
+		{"soon", []*models.SCIMToken{{ExpiresAt: at(10 * day), CreatedAt: now}}, "expiring"},
+		{"never", []*models.SCIMToken{{CreatedAt: now}}, "active"},
+		{"grace only", []*models.SCIMToken{{ExpiresAt: at(20 * time.Hour), CreatedAt: now.Add(-day)}, {RevokedAt: at(-time.Minute), CreatedAt: now}}, "expiring"},
+	} {
+		if got := scimInfo("u", c.tokens, now).State; got != c.want {
+			t.Errorf("%s: state = %s, want %s", c.name, got, c.want)
+		}
 	}
 }
 
@@ -298,5 +358,16 @@ func TestSCIMOktaGroups(t *testing.T) {
 	}
 	if got := auditActions(t, f.admin); !strings.Contains(strings.Join(got, ","), "group.create,group.create,group.update,group.update,group.update,user.delete,group.delete") {
 		t.Errorf("audit = %v", got)
+	}
+}
+
+func TestSCIMAcceptsABareHeaderToken(t *testing.T) {
+	f := newSCIMFixture(t)
+	req := httptest.NewRequest(http.MethodGet, "/scim/v2/Users", nil)
+	req.Header.Set("Authorization", f.token)
+	rec := httptest.NewRecorder()
+	f.scim.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("bare header token: %d %s", rec.Code, rec.Body)
 	}
 }
