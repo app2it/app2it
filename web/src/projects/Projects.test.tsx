@@ -207,7 +207,7 @@ it('keeps deploy and settings controls off a developer and a viewer',async()=>{
  vi.stubGlobal('fetch',vi.fn(async(path:string)=>ownerPage(String(path),{...ownerProject,role:'developer'})));
  render(<ProjectOverview slug="lantern" organization="org_harbor"/>);
  expect(await screen.findByRole('button',{name:'Deploy'})).toBeTruthy();
- expect(screen.getByRole('button',{name:'Save variable'})).toBeTruthy();
+ expect(await screen.findByRole('button',{name:'Save variable'})).toBeTruthy();
  expect(screen.queryByRole('button',{name:'Save settings'})).toBeNull();
  expect(screen.queryByRole('button',{name:'Grant access'})).toBeNull();
  cleanup();

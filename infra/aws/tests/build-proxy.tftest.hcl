@@ -224,6 +224,34 @@ run "database_resources_match_installer_scope" {
   }
 }
 
+run "database_writer_defaults_to_serverless" {
+  command = plan
+  assert {
+    condition     = aws_rds_cluster_instance.database[0].instance_class == "db.serverless" && !aws_rds_cluster_instance.database[0].apply_immediately
+    error_message = "Installations default to a Serverless v2 writer changed only in the maintenance window."
+  }
+}
+
+run "database_writer_can_be_a_fixed_class" {
+  command = plan
+  variables {
+    database_instance_class    = "db.t4g.medium"
+    database_apply_immediately = true
+  }
+  assert {
+    condition     = aws_rds_cluster_instance.database[0].instance_class == "db.t4g.medium" && aws_rds_cluster_instance.database[0].apply_immediately
+    error_message = "A dev installation can use a smaller fixed writer class."
+  }
+}
+
+run "database_writer_class_is_validated" {
+  command = plan
+  variables {
+    database_instance_class = "t4g.medium"
+  }
+  expect_failures = [var.database_instance_class]
+}
+
 run "keys_and_secrets_have_installation_ownership" {
   command = plan
   assert {

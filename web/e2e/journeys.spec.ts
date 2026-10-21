@@ -40,6 +40,33 @@ test('owner signs in, sees one organization, and reloads a project', async ({ pa
   await expect(page.getByRole('heading', { name: 'No environment variables' })).toBeVisible();
 });
 
+test('console links and Back change pages without reloading or rechecking the session', async ({ page }) => {
+  await signIn(page, fixtures, 'owner');
+  const sessionChecks: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/auth/browser/session')) sessionChecks.push(request.url());
+  });
+  await page.evaluate(() => { (window as unknown as { appitMarker: number }).appitMarker = 1; });
+  const marker = () => page.evaluate(() => (window as unknown as { appitMarker?: number }).appitMarker);
+
+  await page.getByRole('link', { name: 'Organizations' }).click();
+  await expect(page).toHaveURL(/\/console\/organizations$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Account' }).click();
+  await expect(page.getByText('Absolute deadline')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: 'Projects', exact: true }).click();
+  await page.getByRole('link', { name: 'Lantern' }).click();
+  await expect(page.getByRole('heading', { name: 'Lantern' })).toBeVisible();
+  await expect(page.locator('main')).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
+
+  expect(await marker()).toBe(1);
+  expect(sessionChecks).toEqual([]);
+  await expect(page.getByText('Checking your session')).toHaveCount(0);
+});
+
 test('viewer can open a granted project and cannot see a hidden one or admin data', async ({ page }) => {
   const adminCalls: string[] = [];
   page.on('request', (request) => {

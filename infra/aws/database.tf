@@ -215,7 +215,8 @@ resource "aws_rds_cluster_instance" "database" {
   cluster_identifier         = aws_rds_cluster.database[0].id
   engine                     = aws_rds_cluster.database[0].engine
   engine_version             = aws_rds_cluster.database[0].engine_version
-  instance_class             = "db.serverless"
+  instance_class             = var.database_instance_class
+  apply_immediately          = var.database_apply_immediately
   publicly_accessible        = false
   auto_minor_version_upgrade = true
   db_subnet_group_name       = aws_db_subnet_group.database[0].name

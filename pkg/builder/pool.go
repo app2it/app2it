@@ -66,7 +66,10 @@ type Pool struct {
 	Concurrency int
 	// Timeout bounds one build, including packaging and upload. Default 15m.
 	Timeout time.Duration
-	// PollInterval is how often idle workers check for work. Default 2s.
+	// PollInterval is how often idle workers check for work when no queue
+	// notification arrives. Default 30s: the API calls Notify for every
+	// deployment it queues, so this is only a fallback, and a short poll
+	// keeps Aurora Serverless from scaling down while idle.
 	PollInterval time.Duration
 	// WorkDir holds temporary build directories. Default os.TempDir().
 	WorkDir string
@@ -112,7 +115,7 @@ func (p *Pool) defaults() {
 		p.Timeout = 15 * time.Minute
 	}
 	if p.PollInterval <= 0 {
-		p.PollInterval = 2 * time.Second
+		p.PollInterval = 30 * time.Second
 	}
 	if p.DeployTimeout <= 0 {
 		p.DeployTimeout = 10 * time.Minute

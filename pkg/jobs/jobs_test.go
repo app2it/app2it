@@ -179,3 +179,24 @@ func TestBusyJobsAndNothingLive(t *testing.T) {
 		t.Fatalf("run without a live release = %+v", runs[0])
 	}
 }
+
+func TestSweepsJustAfterEachMinute(t *testing.T) {
+	s := &Scheduler{}
+	at := func(sec, nsec int) time.Time { return time.Date(2026, 10, 20, 12, 4, sec, nsec, time.UTC) }
+	for _, c := range []struct {
+		now  time.Time
+		want time.Duration
+	}{
+		{at(0, 0), 61 * time.Second},
+		{at(1, 0), 60 * time.Second},
+		{at(30, 0), 31 * time.Second},
+		{at(59, 500_000_000), 1500 * time.Millisecond},
+	} {
+		if got := s.untilNextSweep(c.now); got != c.want {
+			t.Errorf("untilNextSweep(%s) = %s, want %s", c.now.Format("15:04:05.000"), got, c.want)
+		}
+	}
+	if got := (&Scheduler{Interval: 5 * time.Second}).untilNextSweep(at(30, 0)); got != 5*time.Second {
+		t.Errorf("an explicit Interval must win, got %s", got)
+	}
+}

@@ -80,6 +80,20 @@ variable "database_max_capacity" {
   type    = number
   default = 16
 }
+variable "database_instance_class" {
+  type        = string
+  default     = "db.serverless"
+  description = "Aurora writer class. db.serverless scales between the capacity limits; a fixed class such as db.t4g.medium costs less for a small, steady installation (dev)."
+  validation {
+    condition     = can(regex("^db\\.[a-z0-9]+\\.[a-z0-9]+$", var.database_instance_class)) || var.database_instance_class == "db.serverless"
+    error_message = "Use db.serverless or an instance class such as db.t4g.medium."
+  }
+}
+variable "database_apply_immediately" {
+  type        = bool
+  default     = false
+  description = "Apply writer changes such as the instance class now (a short outage) instead of in the next maintenance window."
+}
 variable "database_deletion_protection" {
   type    = bool
   default = true

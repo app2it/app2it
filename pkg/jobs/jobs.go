@@ -117,7 +117,7 @@ type Scheduler struct {
 	Store    store.Store
 	Keys     *Keys
 	HTTP     *http.Client
-	Interval time.Duration // default 15s
+	Interval time.Duration // default: once a minute, just after it starts
 	Now      func() time.Time
 
 	mu      sync.Mutex
@@ -283,21 +283,26 @@ func liveURL(ctx context.Context, st store.Store, projectID string) (string, err
 }
 
 // Run sweeps every Interval until ctx ends, then waits for running jobs.
+// Schedules have minute resolution, so by default it sweeps once a minute,
+// just after the minute starts, instead of polling the store more often.
 func (s *Scheduler) Run(ctx context.Context) {
-	interval := s.Interval
-	if interval <= 0 {
-		interval = 15 * time.Second
-	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
 	for {
 		if err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("[jobs] %v", err)
 		}
+		timer := time.NewTimer(s.untilNextSweep(time.Now()))
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return
-		case <-ticker.C:
+		case <-timer.C:
 		}
 	}
+}
+
+func (s *Scheduler) untilNextSweep(now time.Time) time.Duration {
+	if s.Interval > 0 {
+		return s.Interval
+	}
+	return now.Truncate(time.Minute).Add(time.Minute + time.Second).Sub(now)
 }
