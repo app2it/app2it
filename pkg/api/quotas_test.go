@@ -139,3 +139,30 @@ func TestQueuedDeploymentsExplainCapacityWaits(t *testing.T) {
 		}
 	}
 }
+
+func TestAllowanceAndProjectActivity(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	ctx := context.Background()
+	owner := withToken(f.h, f.owner)
+	p := decode[models.ProjectInfo](t, do(owner, http.MethodPost, "/api/projects", `{"name":"Web","slug":"web"}`), http.StatusCreated)
+	a := decode[Allowance](t, do(owner, http.MethodGet, "/api/orgs/default/allowance", ""), http.StatusOK)
+	if a.OwnedLimit != 10 || a.Owned < 1 || a.ProjectsLimit != 100 || a.BuildsLimit != 5 {
+		t.Fatalf("allowance = %+v", a)
+	}
+	if c := do(owner, http.MethodGet, "/api/orgs/nowhere/allowance", "").Code; c != http.StatusNotFound {
+		t.Fatalf("allowance for an unknown org: %d", c)
+	}
+
+	now := time.Now()
+	live := &models.Deployment{ID: "d1", ProjectID: p.ID, Branch: "main", Status: models.StatusReady, DeployedURL: "https://web.example.test", CreatedAt: now}
+	pv := &models.Deployment{ID: "d2", ProjectID: p.ID, Branch: "feature", Target: models.TargetPreview, Status: models.StatusReady, DeployedURL: "https://web--feature.example.test", CreatedAt: now.Add(time.Second)}
+	for _, d := range []*models.Deployment{live, pv} {
+		if err := f.st.CreateDeployment(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := decode[models.ProjectInfo](t, do(owner, http.MethodGet, "/api/projects/web", ""), http.StatusOK)
+	if got.Latest == nil || got.Latest.ID != "d2" || got.LiveURL != "https://web.example.test" {
+		t.Fatalf("activity = %+v, %q; want the newest deployment and the live (not preview) URL", got.Latest, got.LiveURL)
+	}
+}

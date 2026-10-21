@@ -229,17 +229,7 @@ function GrantForm({slug, orgSlug}: {slug: string; orgSlug: string}) {
   </form>;
 }
 
-export function InstallationSections({project, capabilities}: {project: Project; capabilities?: Capabilities}) {
-  if (!capabilities) return null;
-  return <>
-    <Previews slug={project.slug} canLink={capabilities.preview_links && roleAtLeast(project.role, 'viewer')}/>
-    <DatabasePanel slug={project.slug} role={project.role} enabled={capabilities.databases}/>
-    <GitHubPanel project={project} enabled={capabilities.github}/>
-    <JobsPanel slug={project.slug} role={project.role} canRun={capabilities.jobs}/>
-  </>;
-}
-
-function Previews({slug, canLink}: {slug: string; canLink: boolean}) {
+export function Previews({slug, canLink}: {slug: string; canLink: boolean}) {
   const {data, error} = useResource<unknown>('/api/projects/' + encodeURIComponent(slug) + '/previews');
   const [branch, setBranch] = useState('');
   const [message, setMessage] = useState('');
@@ -274,7 +264,7 @@ function Previews({slug, canLink}: {slug: string; canLink: boolean}) {
   </section>;
 }
 
-function DatabasePanel({slug, role, enabled}: {slug: string; role?: string; enabled: boolean}) {
+export function DatabasePanel({slug, role, enabled}: {slug: string; role?: string; enabled: boolean}) {
   if (!enabled) return <section className="card card-body"><h2>Database</h2><p>This installation does not provision databases.</p></section>;
   return <ConfiguredDatabase slug={slug} role={role}/>;
 }
@@ -339,7 +329,7 @@ function ConfiguredDatabase({slug, role}: {slug: string; role?: string}) {
   </section>;
 }
 
-function GitHubPanel({project, enabled}: {project: Project; enabled: boolean}) {
+export function GitHubPanel({project, enabled}: {project: Project; enabled: boolean}) {
   const [repo, setRepo] = useState('');
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -385,7 +375,7 @@ function GitHubPanel({project, enabled}: {project: Project; enabled: boolean}) {
   </section>;
 }
 
-function JobsPanel({slug, role, canRun}: {slug: string; role?: string; canRun: boolean}) {
+export function JobsPanel({slug, role, canRun}: {slug: string; role?: string; canRun: boolean}) {
   const result = useResource<JobsInfo>('/api/projects/' + encodeURIComponent(slug) + '/jobs');
   const [pending, setPending] = useState('');
   const [message, setMessage] = useState('');

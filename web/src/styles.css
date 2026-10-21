@@ -102,3 +102,44 @@ dd {margin:0 0 1rem;overflow-wrap:anywhere}
 .inline-form {display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
 .inline-form input {width:5rem}
 th[scope="row"] {font-weight:600;text-align:left;padding:.95rem 1.25rem;border-bottom:1px solid #eef0f4;font-size:.8125rem;background:transparent;color:var(--ink)}
+/* Approved mockup patterns (mockup/styles.css): sidebar workspace card,
+   section labels and icons, breadcrumbs, page eyebrow and actions, stat
+   cards, status badges and project tabs. */
+.icon {width:1.125rem;height:1.125rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.nav-group a {display:flex;align-items:center;gap:.6rem}
+.workspace {border:1px solid #344157;border-radius:8px;padding:.75rem;display:flex;gap:.6rem;align-items:center;font-size:.875rem;min-width:0}
+.workspace div {min-width:0;overflow-wrap:anywhere}
+.workspace strong {color:#e7ecf5;display:block}
+.workspace small {display:block;font-size:.75rem;color:#91a1ba}
+.avatar {background:#e8edf9;color:#405481;border-radius:7px;display:inline-grid;place-items:center;width:1.875rem;height:1.875rem;font-size:.75rem;font-weight:700;flex:none}
+.nav-title {font-size:.6875rem;text-transform:uppercase;letter-spacing:.14em;color:#8fa0bb;padding:0 .75rem;margin:0 0 .45rem;overflow-wrap:anywhere}
+.user {display:flex;gap:.6rem;align-items:center}
+.user small {display:block;color:#91a1ba;font-size:.75rem}
+.breadcrumbs {display:flex;gap:.6rem;align-items:center;min-width:0}
+.breadcrumbs ol {display:flex;flex-wrap:wrap;gap:.6rem;list-style:none;margin:0;padding:0}
+.breadcrumbs li + li::before {content:"/";margin-right:.6rem;color:var(--muted)}
+.breadcrumbs strong {color:var(--ink);font-weight:500}
+.top-actions {display:flex;align-items:center;gap:.9rem;min-width:0}
+.top-identity {font-size:.8125rem}
+.eyebrow {font-size:.75rem;font-weight:650;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
+.actions {display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.badge {align-items:center;gap:5px}
+.badge.warn {background:#fff3dd;color:#81520b}
+.badge.bad {background:#fdecee;color:#b13c47}
+.dot {width:5px;height:5px;border-radius:50%;display:inline-block;background:currentColor}
+.stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr));gap:.95rem;margin-bottom:1.4rem}
+.stat {background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:1.1rem 1.25rem;min-width:0}
+.stat-label {color:var(--muted);font-size:.75rem}
+.stat-value {font-size:1.6875rem;letter-spacing:-1px;font-weight:600;margin:.45rem 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stat small {font-size:.75rem;color:var(--muted)}
+.tabs {display:flex;gap:1.4rem;border-bottom:1px solid var(--line);margin:-.4rem 0 1.4rem;overflow-x:auto;overscroll-behavior-x:contain}
+.tabs a {padding:.7rem 0;font-size:.8125rem;color:var(--muted);white-space:nowrap;flex-shrink:0}
+.tabs a.selected {color:var(--blue);border-bottom:2px solid var(--blue);font-weight:600}
+.card-head a {font-size:.8125rem;display:inline-flex;align-items:center;gap:.3rem}
+.card-head a .icon {width:.875rem;height:.875rem}
+.mobile .icon {margin-right:.35rem}
+@media(max-width:760px) {
+  .top-identity {display:none}
+  .topbar .avatar {display:none}
+}
+.stat-value.text {font-size:1.125rem;letter-spacing:0;overflow-wrap:break-word}

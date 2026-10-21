@@ -37,7 +37,7 @@ export async function signIn(page: Page, fixtures: Fixtures, user: string): Prom
   // The visible word is not a label Playwright can target with getByLabel.
   await page.getByRole('textbox', { name: /^password$/i }).fill(fixtures.password);
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true, level: 1 })).toBeVisible();
 }
 
 export function failOnPageError(page: Page): void {

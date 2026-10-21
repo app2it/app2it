@@ -322,7 +322,9 @@ func (h *handler) listAdminProjects(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("needs_owner") == "1" && !adminProject(p, users).NeedsOwner {
 			continue
 		}
-		out = append(out, adminProject(p, users))
+		ap := adminProject(p, users)
+		ap.ProjectActivity = h.activity(r.Context(), p.ID)
+		out = append(out, ap)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

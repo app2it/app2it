@@ -1,8 +1,9 @@
 export interface User { id:string; name:string; email:string; is_admin:boolean; created_at:string }
 export interface Organization {id:string; name:string; slug:string; role?:string}
 export interface Session {user:User;csrf_token:string;idle_expires_at:string;expires_at:string;idle_timeout_seconds:number;max_lifetime_seconds:number;organizations:Organization[];can_administer_platform:boolean}
-export interface Project {id:string;name:string;slug:string;org_id:string;default_branch:string;database_enabled:boolean;git_url:string;role?:string;created_at:string;manual_deploy?:boolean;verify_first?:boolean;root_dir?:string;github_repo?:string}
-export interface Deployment {id:string;project_id:string;commit_sha:string;branch:string;trigger:string;status:string;target?:string;wait_reason?:string;created_at:string;error_message?:string;deployed_url?:string;build_log?:string;revision_id?:string;source_deployment_id?:string}
+export interface DeploymentSummary {id:string;status:string;commit_sha:string;branch:string;target?:string;created_at:string}
+export interface Project {id:string;name:string;slug:string;org_id:string;default_branch:string;database_enabled:boolean;git_url:string;role?:string;created_at:string;manual_deploy?:boolean;verify_first?:boolean;root_dir?:string;github_repo?:string;latest?:DeploymentSummary;live_url?:string;owner_id?:string}
+export interface Deployment {id:string;project_id:string;commit_sha:string;branch:string;trigger:string;status:string;target?:string;wait_reason?:string;created_at:string;started_at?:string;completed_at?:string;cold_response_ms?:number;warm_response_ms?:number;error_message?:string;deployed_url?:string;build_log?:string;revision_id?:string;source_deployment_id?:string}
 export interface Capabilities {databases:boolean;github:boolean;preview_links:boolean;jobs:boolean;runtime_history:boolean}
 export interface Preview {branch:string;commit_sha?:string;url?:string}
 export interface Job {name:string}
@@ -31,3 +32,4 @@ export type QuotaOverrides = Record<QuotaKind, number|null>;
 export interface MemberQuota {email:string;owned:number;limit:number;member_limit:number|null}
 export interface OrgQuota {org:Organization;ceilings:QuotaValues;limits:QuotaOverrides;effective:QuotaValues;ceiling_overrides?:QuotaOverrides;usage:{projects:number;active_builds:number};members:MemberQuota[];can_set_ceilings:boolean}
 export interface AdminQuotas {defaults:QuotaValues;orgs:OrgQuota[]}
+export interface Allowance {owned:number;owned_limit:number;projects:number;projects_limit:number;builds:number;builds_limit:number}

@@ -19,7 +19,7 @@ export function AdminUsers() {
   if (result.error) return <Problem error={result.error}/>;
   if (!Array.isArray(result.data)) return <Loading/>;
   return <>
-    <h1>Users</h1>
+    <div className="pagehead"><div><div className="eyebrow">Platform administration</div><h1>Users</h1><p>Every account on this installation and how many projects each owns.</p></div></div>
     <section className="card"><div className="table-wrap"><table><caption className="sr-only">Users</caption><thead><tr><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Projects</th></tr></thead><tbody>{result.data.map(user => <tr key={user.id}><td>{user.email}</td><td>{user.status}</td><td>{user.project_count}</td></tr>)}</tbody></table></div></section>
   </>;
 }
@@ -29,7 +29,7 @@ export function AdminAudit() {
   if (result.error) return <Problem error={result.error}/>;
   if (!Array.isArray(result.data)) return <Loading/>;
   return <>
-    <h1>Audit</h1>
+    <div className="pagehead"><div><div className="eyebrow">Platform administration</div><h1>Audit log</h1><p>Append-only record of who changed what, newest last.</p></div></div>
     {result.data.length === 0 ? <p>No audit events.</p> : <section className="card"><div className="table-wrap"><table><caption className="sr-only">Audit events</caption><thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Target</th></tr></thead><tbody>{result.data.map(event => <tr key={event.seq}><td><time dateTime={event.time}>{createdLabel(event.time)}</time></td><td>{event.action}</td><td>{event.actor_email}</td><td>{event.target_type} {event.target_id}</td></tr>)}</tbody></table></div></section>}
   </>;
 }
@@ -39,7 +39,7 @@ export function AdminActivity() {
   if (result.error) return <Problem error={result.error}/>;
   if (!result.data || !Array.isArray(result.data.queue) || !Array.isArray(result.data.failures)) return <Loading/>;
   return <>
-    <h1>Activity</h1>
+    <div className="pagehead"><div><div className="eyebrow">Platform administration</div><h1>Build queue</h1><p>Builds waiting or running, and recent failed deployments.</p></div></div>
     <section className="card card-body"><h2>Build queue</h2>{result.data.queue.length === 0 ? <p>No builds are waiting.</p> : <ActivityTable rows={result.data.queue}/>}</section>
     <section className="card card-body"><h2>Failed deployments</h2>{result.data.failures.length === 0 ? <p>No failed deployments.</p> : <ActivityTable rows={result.data.failures}/>}</section>
   </>;
@@ -55,7 +55,7 @@ export function AdminStatus() {
   if (!result.data || typeof result.data.checked_at !== 'string') return <Loading/>;
   const status = result.data;
   return <>
-    <h1>Status</h1>
+    <div className="pagehead"><div><div className="eyebrow">Platform administration</div><h1>Platform status</h1><p>Which optional features this installation has configured. Live health checks come in a later version.</p></div></div>
     <section className="card card-body"><dl className="details">
       <div><dt>Checked at</dt><dd><time dateTime={status.checked_at}>{createdLabel(status.checked_at)}</time></dd></div>
       <div><dt>Databases</dt><dd>{status.databases ? 'configured' : 'not configured'}</dd></div>

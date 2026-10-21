@@ -61,6 +61,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("PUT /api/orgs/{org}/members/{user}", h.setOrgMember)
 	mux.HandleFunc("DELETE /api/orgs/{org}/members/{user}", h.removeOrgMember)
 	mux.HandleFunc("GET /api/orgs/{org}/quota", h.getOrgQuota)
+	mux.HandleFunc("GET /api/orgs/{org}/allowance", h.getAllowance)
 	mux.HandleFunc("PUT /api/orgs/{org}/quota", h.setOrgQuota)
 	mux.HandleFunc("PUT /api/orgs/{org}/quota/members/{user}", h.setMemberQuota(false))
 	mux.HandleFunc("DELETE /api/orgs/{org}/quota/members/{user}", h.setMemberQuota(true))
@@ -249,7 +250,9 @@ func (h *handler) listProjects(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if role = capRole(role, CurrentToken(r.Context()), p); role > models.RoleNone {
-			out = append(out, h.info(p, role))
+			info := h.info(p, role)
+			info.ProjectActivity = h.activity(r.Context(), p.ID)
+			out = append(out, info)
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -262,7 +265,9 @@ func (h *handler) getProject(w http.ResponseWriter, r *http.Request) {
 			internalError(w, "resolve project role", err)
 			return
 		}
-		writeJSON(w, http.StatusOK, h.info(p, role))
+		info := h.info(p, role)
+		info.ProjectActivity = h.activity(r.Context(), p.ID)
+		writeJSON(w, http.StatusOK, info)
 	}
 }
 

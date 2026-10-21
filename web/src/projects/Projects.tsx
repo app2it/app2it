@@ -1,11 +1,13 @@
-import {useEffect, useRef, useState, type FormEvent} from 'react';
-import type {AdminProject, Deployment, LogHistory, Organization, Project} from '../api/types';
+import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import type {AdminProject, Allowance, Deployment, LogHistory, Organization, Project} from '../api/types';
 import {APIError, request} from '../api/client';
 import {navigation} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
+import {Icon} from '../shared/Icon';
 import {TransferDialog} from '../admin/Admin';
-import {createdLabel, deploymentTarget, loadedCapabilities, roleAtLeast, shortCommit} from './format';
-import {AccessGrants, DeployForm, EnvironmentSection, InstallationSections, ReleaseActions, SettingsForm} from './Operations';
+import {ago, createdLabel, deploymentTarget, duration, loadedCapabilities, roleAtLeast, shortCommit, statusLabel, statusTone} from './format';
+import {AccessGrants, DatabasePanel, DeployForm, EnvironmentSection, GitHubPanel, JobsPanel, Previews, ReleaseActions, SettingsForm} from './Operations';
+import {projectHref, projectTabs, type ProjectTab} from './tabs';
 
 export {navigation};
 export {deploymentTarget, loadedCapabilities, roleAtLeast, shortCommit};
@@ -32,7 +34,7 @@ function CreateProject({organizations, organization, onClose}: {organizations: O
     if (rootDir.trim()) body.root_dir = rootDir.trim();
     try {
       const created = await request<Project>('/api/projects', {method: 'POST', body});
-      navigation.assign('/console/projects/' + encodeURIComponent(created.slug));
+      navigation.assign(projectHref(created.slug));
     } catch (error) {
       setMessage(error instanceof APIError ? error.message : 'The request did not finish. Check the project list before trying again.');
       setPending(false);
@@ -45,17 +47,49 @@ function CreateProject({organizations, organization, onClose}: {organizations: O
     <label htmlFor="project-name">Project name</label>
     <input id="project-name" ref={nameField} value={name} required autoComplete="off" onChange={event => setName(event.target.value)}/>
     <label htmlFor="project-slug">Project slug</label>
-    <input id="project-slug" value={slug} autoComplete="off" aria-describedby="project-slug-hint" onChange={event => setSlug(event.target.value)}/>
+    <input id="project-slug" value={slug} autoComplete="off" spellCheck={false} aria-describedby="project-slug-hint" onChange={event => setSlug(event.target.value)}/>
     <p id="project-slug-hint">Leave blank to derive a slug from the name. Use lowercase letters, digits, and dashes.</p>
     {selected ? <p>Organization: {selected.name}</p> : <><label htmlFor="project-org">Project organization</label><select id="project-org" required value={orgSlug} onChange={event => setOrgSlug(event.target.value)}><option value="">Choose an organization</option>{organizations.map(item => <option key={item.id} value={item.slug}>{item.name}</option>)}</select></>}
     <label htmlFor="project-root">Root directory</label>
-    <input id="project-root" value={rootDir} autoComplete="off" aria-describedby="project-root-hint" onChange={event => setRootDir(event.target.value)}/>
+    <input id="project-root" value={rootDir} autoComplete="off" spellCheck={false} aria-describedby="project-root-hint" onChange={event => setRootDir(event.target.value)}/>
     <p id="project-root-hint">Leave blank to build the repository root.</p>
     <div className="form-actions"><button type="submit" className="button primary" disabled={pending}>{pending ? 'Creating project…' : 'Create project'}</button><button type="button" onClick={onClose} disabled={pending}>Cancel</button></div>
   </form>;
 }
 
-export function Projects({organization, organizations = [], admin = false}: {organization: string; organizations?: Organization[]; admin?: boolean}) {
+export function Stat({label, value, note, text}: {label: string; value: ReactNode; note?: ReactNode; text?: boolean}) {
+  return <div className="stat"><div className="stat-label">{label}</div><div className={text ? 'stat-value text' : 'stat-value'}>{value}</div>{note ? <small>{note}</small> : null}</div>;
+}
+
+function limitText(n: number) { return n === -1 ? 'unlimited' : String(n); }
+
+function StatusBadge({status}: {status?: string}) {
+  return <span className={'badge ' + statusTone(status)}><span className="dot" aria-hidden="true"/>{statusLabel(status)}</span>;
+}
+
+function ProjectStats({projects, organization, userID}: {projects: AdminProject[]; organization?: Organization; userID?: string}) {
+  const owned = projects.filter(project => project.role === 'owner' && (!userID || project.owner_id === userID)).length;
+  const live = projects.filter(project => project.live_url).length;
+  return <div className="stats">
+    <Stat label="Accessible projects" value={projects.length} note={owned + ' owned by you · ' + (projects.length - owned) + ' shared'}/>
+    {organization ? <AllowanceStats organization={organization}/> : <>
+      <Stat label="Your ownership allowance" value="—" note="Select an organization"/>
+      <Stat label="Organization builds" value="—" note="Select an organization"/>
+    </>}
+    <Stat label="Projects live" value={live} note={(projects.length - live) + ' not live yet'}/>
+  </div>;
+}
+
+function AllowanceStats({organization}: {organization: Organization}) {
+  const {data} = useResource<Allowance>('/api/orgs/' + encodeURIComponent(organization.slug) + '/allowance');
+  const allowed = data && typeof data.owned_limit === 'number' ? data : undefined;
+  return <>
+    <Stat label="Your ownership allowance" value={allowed ? allowed.owned + ' / ' + limitText(allowed.owned_limit) : '—'} note={'Within ' + organization.name + ' only'}/>
+    <Stat label="Organization builds" value={allowed ? allowed.builds + ' / ' + limitText(allowed.builds_limit) : '—'} note="Running now"/>
+  </>;
+}
+
+export function Projects({organization, organizations = [], admin = false, userID}: {organization: string; organizations?: Organization[]; admin?: boolean; userID?: string}) {
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [transfer, setTransfer] = useState<AdminProject | null>(null);
@@ -69,20 +103,30 @@ export function Projects({organization, organizations = [], admin = false}: {org
   const authorized = organization ? data.filter(project => project.org_id === organization) : data;
   const query = search.trim().toLocaleLowerCase();
   const projects = authorized.filter(project => (project.name + ' ' + project.slug).toLocaleLowerCase().includes(query));
+  const selected = organizations.find(item => item.id === organization);
   return <>
-    <div className="pagehead"><div><h1>{admin ? 'All projects' : 'Projects'}</h1><p>{admin ? 'Platform project inventory.' : 'Your applications and deployment configuration.'}</p></div>{canCreate ? <button type="button" className="button primary" ref={createButton} hidden={creating} onClick={() => setCreating(true)}>Create project</button> : null}</div>
+    <div className="pagehead"><div><div className="eyebrow">{admin ? 'Platform administration' : (selected?.name ?? 'All organizations') + ' / Workspace'}</div><h1>{admin ? 'All projects' : 'Projects'}</h1><p>{admin ? 'Every project on this installation, with its owner.' : 'Your applications and deployment configuration.'}</p></div>{canCreate ? <button type="button" className="button primary" ref={createButton} hidden={creating} onClick={() => setCreating(true)}><Icon name="plus"/>Create project</button> : null}</div>
+    {!admin ? <ProjectStats projects={authorized} organization={selected} userID={userID}/> : null}
     {creating ? <CreateProject organizations={organizations} organization={organization} onClose={() => setCreating(false)}/> : null}
     <div className="toolbar"><label htmlFor="project-search">Search projects</label><input id="project-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or slug"/></div>
-    {projects.length === 0 ? <section className="card empty"><h2>{query ? 'No matching projects' : 'No projects yet'}</h2>{query ? <p>Try another name or slug.</p> : <><p>{canCreate ? 'Create a project, then push your code with the CLI.' : 'Create a project from your local application using the appit CLI.'}</p><pre className="codebox">appit init<br/>git push appit main</pre></>}</section> : <section className="card"><div className="table-wrap"><table><caption className="sr-only">Projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Branch</th><th scope="col">Your role</th><th scope="col">Database</th>{admin ? <th scope="col">Owner</th> : null}{admin ? <th scope="col">Transfer</th> : null}</tr></thead><tbody>{projects.map(project => <tr key={project.id}><td><a className="table-link" href={'/console/projects/' + encodeURIComponent(project.slug)}>{project.name}</a><small>{project.slug}</small></td><td>{project.default_branch}</td><td>{project.role || 'Platform admin'}</td><td>{project.database_enabled ? 'Enabled' : 'Not enabled'}</td>{admin ? <td>{project.owner_email || '—'}</td> : null}{admin ? <td><button type="button" onClick={() => setTransfer(project)}>Transfer {project.name}</button></td> : null}</tr>)}</tbody></table></div></section>}
+    {projects.length === 0 ? <section className="card empty"><h2>{query ? 'No matching projects' : 'No projects yet'}</h2>{query ? <p>Try another name or slug.</p> : <><p>{canCreate ? 'Create a project, then push your code with the CLI.' : 'Create a project from your local application using the appit CLI.'}</p><pre className="codebox">appit init<br/>git push appit main</pre></>}</section> : <section className="card"><div className="card-head"><h2>Projects</h2></div><div className="table-wrap"><table><caption className="sr-only">Projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Latest deployment</th><th scope="col">{admin ? 'Owner' : 'Your role'}</th>{admin ? <th scope="col">Transfer</th> : null}</tr></thead><tbody>{projects.map(project => <tr key={project.id}>
+      <td><a className="table-link" href={projectHref(project.slug)}>{project.name}</a><small>{project.slug}</small></td>
+      <td>{project.github_repo ? 'GitHub · ' : 'Git · '}{project.default_branch}</td>
+      <td><StatusBadge status={project.latest?.status}/></td>
+      <td>{project.latest ? <>{shortCommit(project.latest.commit_sha)} · <time dateTime={project.latest.created_at}>{ago(project.latest.created_at)}</time></> : '—'}</td>
+      <td>{admin ? project.owner_email || '—' : project.role || 'Platform admin'}</td>
+      {admin ? <td><button type="button" onClick={() => setTransfer(project)}>Transfer {project.name}</button></td> : null}
+    </tr>)}</tbody></table></div></section>}
     {transfer ? <TransferDialog slug={transfer.slug} name={transfer.name} onClose={() => setTransfer(null)}/> : null}
   </>;
 }
 
-export function Deployments({slug, data, error}: {slug: string; data?: Deployment[]; error?: Error}) {
+export function Deployments({slug, data, error, limit}: {slug: string; data?: Deployment[]; error?: Error; limit?: number}) {
   if (error) return <Problem error={error}/>;
   if (!data) return <Loading/>;
   if (data.length === 0) return <section className="card empty"><h2>No deployments yet</h2><p>A push to the default branch, or a deployment from this page, appears here.</p></section>;
-  return <section className="card"><div className="card-head"><h2>Deployments</h2></div><div className="table-wrap"><table><caption className="sr-only">Deployments</caption><thead><tr><th scope="col">Status</th><th scope="col">Commit</th><th scope="col">Branch</th><th scope="col">Trigger</th><th scope="col">Traffic</th><th scope="col">Created</th></tr></thead><tbody>{data.map(deployment => <tr key={deployment.id}><td><span className={deployment.status === 'READY' ? 'badge good' : 'badge'}>{deployment.status}</span>{deployment.error_message ? <small>{deployment.error_message}</small> : null}{deployment.wait_reason ? <small>{deployment.wait_reason}</small> : null}</td><td><a className="table-link" href={'/console/projects/' + encodeURIComponent(slug) + '/deployments/' + encodeURIComponent(deployment.id)}>{shortCommit(deployment.commit_sha)}</a></td><td>{deployment.branch || '—'}</td><td>{deployment.trigger}</td><td>{deploymentTarget(deployment.target)}</td><td><time dateTime={deployment.created_at}>{createdLabel(deployment.created_at)}</time></td></tr>)}</tbody></table></div></section>;
+  const rows = limit ? data.slice(0, limit) : data;
+  return <section className="card"><div className="card-head"><h2>{limit ? 'Recent deployments' : 'Deployments'}</h2>{limit && data.length > limit ? <a href={projectHref(slug, 'deployments')}>View all <Icon name="arrow"/></a> : null}</div><div className="table-wrap"><table><caption className="sr-only">Deployments</caption><thead><tr><th scope="col">Status</th><th scope="col">Commit</th><th scope="col">Branch</th><th scope="col">Trigger</th><th scope="col">Traffic</th><th scope="col">Created</th></tr></thead><tbody>{rows.map(deployment => <tr key={deployment.id}><td><span className={deployment.status === 'READY' ? 'badge good' : 'badge'}>{deployment.status}</span>{deployment.error_message ? <small>{deployment.error_message}</small> : null}{deployment.wait_reason ? <small>{deployment.wait_reason}</small> : null}</td><td><a className="table-link" href={'/console/projects/' + encodeURIComponent(slug) + '/deployments/' + encodeURIComponent(deployment.id)}>{shortCommit(deployment.commit_sha)}</a></td><td>{deployment.branch || '—'}</td><td>{deployment.trigger}</td><td>{deploymentTarget(deployment.target)}</td><td><time dateTime={deployment.created_at}>{createdLabel(deployment.created_at)}</time></td></tr>)}</tbody></table></div></section>;
 }
 
 function RuntimeLogs({path}: {path: string}) {
@@ -90,7 +134,28 @@ function RuntimeLogs({path}: {path: string}) {
   return <section className="card"><div className="card-head"><h2>Runtime logs</h2></div><div className="card-body">{error ? <Problem error={error}/> : !data ? <Loading/> : data.events.length === 0 ? <p>No runtime log lines.</p> : <pre className="codebox">{data.events.map(event => event.message).join('\n')}</pre>}{data?.next_token ? <p>More lines are available on the next page.</p> : null}</div></section>;
 }
 
-export function ProjectOverview({slug, organization}: {slug: string; organization: string}) {
+// ProjectHeader is the shared head of every project page: name, live state,
+// actions and the section tabs (approved mockup).
+function ProjectHeader({project, tab}: {project: Project; tab: ProjectTab}) {
+  const developer = roleAtLeast(project.role, 'developer');
+  return <>
+    <header className="pagehead">
+      <div><div className="eyebrow">{project.slug} / {project.role || 'Platform admin'}</div><h1>{project.name}</h1><p>{project.slug}</p></div>
+      <div className="actions">
+        {project.live_url ? <span className="badge good"><span className="dot" aria-hidden="true"/>Live</span> : <span className="badge"><span className="dot" aria-hidden="true"/>Not live</span>}
+        {project.live_url ? <a className="button" href={project.live_url} target="_blank" rel="noreferrer">Visit app <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a> : null}
+        {developer && tab !== 'deployments' ? <a className="button primary" href={projectHref(project.slug, 'deployments') + '#deploy'}>Deploy</a> : null}
+      </div>
+    </header>
+    <nav className="tabs" aria-label="Project sections">{projectTabs.map(item => <a key={item.id} href={projectHref(project.slug, item.id)} aria-current={item.id === tab ? 'page' : undefined} className={item.id === tab ? 'selected' : ''}>{item.label}</a>)}</nav>
+  </>;
+}
+
+function OtherOrganization({what}: {what: string}) {
+  return <section className="card card-body"><h1>Project belongs to another organization</h1><p>Select its organization to view this {what}.</p></section>;
+}
+
+export function ProjectPage({slug, tab, organization}: {slug: string; tab: ProjectTab; organization: string}) {
   const base = '/api/projects/' + encodeURIComponent(slug);
   const project = useResource<Project>(base);
   const deployments = useResource<Deployment[]>(base + '/deployments');
@@ -98,22 +163,71 @@ export function ProjectOverview({slug, organization}: {slug: string; organizatio
   if (project.error) return <Problem error={project.error}/>;
   if (!project.data) return <Loading/>;
   const current = project.data;
-  if (organization && current.org_id !== organization) return <section className="card card-body"><h1>Project belongs to another organization</h1><p>Select its organization to view this project.</p></section>;
-  const developer = roleAtLeast(current.role, 'developer');
-  const maintainer = roleAtLeast(current.role, 'maintainer');
-  const owner = roleAtLeast(current.role, 'owner');
+  if (organization && current.org_id !== organization) return <OtherOrganization what="project"/>;
+  const caps = loadedCapabilities(capabilities.data);
+  const role = current.role;
+  let body: ReactNode;
+  switch (tab) {
+    case 'overview': body = <Overview project={current} deployments={deployments.data} error={deployments.error}/>; break;
+    case 'deployments': body = <>
+      {roleAtLeast(role, 'developer') ? <div id="deploy"><DeployForm slug={current.slug}/></div> : null}
+      {roleAtLeast(role, 'developer') ? <section className="card card-body" aria-labelledby="release-title"><h2 id="release-title">Release</h2><p>Promote a no-traffic release to live, or roll back to an earlier live release.</p><ReleaseActions slug={current.slug} deployments={deployments.data}/></section> : null}
+      <Deployments slug={slug} data={deployments.data} error={deployments.error}/>
+    </>; break;
+    case 'logs': body = <LatestLogs slug={slug} deployments={deployments.data} error={deployments.error}/>; break;
+    case 'previews': body = caps ? <Previews slug={current.slug} canLink={caps.preview_links && roleAtLeast(role, 'viewer')}/> : <Loading/>; break;
+    case 'environment': body = <EnvironmentSection slug={slug} role={role}/>; break;
+    case 'database': body = caps ? <DatabasePanel slug={current.slug} role={role} enabled={caps.databases}/> : <Loading/>; break;
+    case 'jobs': body = caps ? <JobsPanel slug={current.slug} role={role} canRun={caps.jobs}/> : <Loading/>; break;
+    case 'access': body = roleAtLeast(role, 'owner') ? <AccessGrants slug={current.slug} orgID={current.org_id}/> : <section className="card card-body"><h2>Access</h2><p>Only the project's owner and organization owners manage access.</p></section>; break;
+    case 'settings': body = <>
+      {roleAtLeast(role, 'maintainer') ? <SettingsForm project={current}/> : <section className="card card-body"><h2>Settings</h2><p>Maintainers and owners change project settings.</p></section>}
+      {caps ? <GitHubPanel project={current} enabled={caps.github}/> : null}
+    </>; break;
+  }
+  return <><ProjectHeader project={current} tab={tab}/>{body}</>;
+}
+
+function Overview({project, deployments, error}: {project: Project; deployments?: Deployment[]; error?: Error}) {
+  const latest = deployments?.[0];
+  const built = deployments?.find(d => d.started_at && d.completed_at && d.status !== 'FAILED');
+  const timed = deployments?.find(d => d.cold_response_ms);
   return <>
-    <a href="/console/">Projects</a>
-    <div className="pagehead"><div><h1>{current.name}</h1><p>{current.slug} <span className="badge blue">{current.role || 'Platform admin'}</span></p></div></div>
-    <section className="card"><div className="card-head"><h2>Overview</h2></div><dl className="card-body details"><div><dt>Default branch</dt><dd>{current.default_branch}</dd></div><div><dt>Database</dt><dd>{current.database_enabled ? 'Enabled' : 'Not enabled'}</dd></div>{current.manual_deploy ? <div><dt>Automatic deploys</dt><dd>Automatic deploys are paused.</dd></div> : null}</dl></section>
-    {developer ? <DeployForm slug={current.slug}/> : null}
-    {developer ? <ReleaseActions slug={current.slug} deployments={deployments.data}/> : null}
-    <Deployments slug={slug} data={deployments.data} error={deployments.error}/>
-    <EnvironmentSection slug={slug} role={current.role}/>
-    {maintainer ? <SettingsForm project={current}/> : null}
-    {owner ? <AccessGrants slug={current.slug} orgID={current.org_id}/> : null}
-    <InstallationSections project={current} capabilities={loadedCapabilities(capabilities.data)}/>
-    <section className="card card-body"><h2>Deploy with Git</h2><p>From your local application, authenticate with the CLI and push your default branch.</p><pre className="codebox">appit login<br/>git remote add appit {current.git_url}<br/>git push appit {current.default_branch}</pre></section>
+    <div className="stats">
+      <Stat label="Latest deployment" value={latest ? shortCommit(latest.commit_sha) : '—'} note={latest ? (latest.branch || 'manual') + ' · ' + ago(latest.created_at) : 'Nothing deployed yet'}/>
+      <Stat label="Build duration" value={duration(built?.started_at, built?.completed_at) || '—'} note="Latest successful deployment"/>
+      <Stat label="Cold / warm response" value={timed?.cold_response_ms ? timed.cold_response_ms + (timed.warm_response_ms ? ' / ' + timed.warm_response_ms : '') + ' ms' : '—'} note="First requests to the latest release"/>
+      <Stat label="Status" text value={statusLabel(latest?.status)} note={latest ? deploymentTarget(latest.target) : 'No deployments'}/>
+    </div>
+    <section className="card"><div className="card-head"><h2>Production</h2><a href={projectHref(project.slug, 'settings')}>Project settings <Icon name="arrow"/></a></div><dl className="card-body details">
+      <div><dt>Live URL</dt><dd>{project.live_url ? <a href={project.live_url} target="_blank" rel="noreferrer">{project.live_url.replace(/^https:\/\//, '')}</a> : 'Not live yet'}</dd></div>
+      <div><dt>Source</dt><dd>{project.github_repo ? project.github_repo + ' · ' : ''}{project.default_branch}</dd></div>
+      <div><dt>Deployment mode</dt><dd>{project.manual_deploy ? 'Automatic deploys are paused.' : 'Automatic'}{project.verify_first ? ' · Verify first' : ''}</dd></div>
+      <div><dt>Database</dt><dd>{project.database_enabled ? 'Enabled' : 'Not enabled'}</dd></div>
+    </dl></section>
+    <Deployments slug={project.slug} data={deployments} error={error} limit={5}/>
+    <section className="card card-body"><h2>Deploy with Git</h2><p>From your local application, authenticate with the CLI and push your default branch.</p><pre className="codebox">appit login<br/>git remote add appit {project.git_url}<br/>git push appit {project.default_branch}</pre></section>
+  </>;
+}
+
+function LatestLogs({slug, deployments, error}: {slug: string; deployments?: Deployment[]; error?: Error}) {
+  if (error) return <Problem error={error}/>;
+  if (!deployments) return <Loading/>;
+  const latest = deployments[0];
+  if (!latest) return <section className="card empty"><h2>No logs yet</h2><p>Build and runtime logs appear after the first deployment.</p></section>;
+  return <LogsFor slug={slug} id={latest.id}/>;
+}
+
+function LogsFor({slug, id}: {slug: string; id: string}) {
+  const base = '/api/projects/' + encodeURIComponent(slug) + '/deployments/' + encodeURIComponent(id);
+  const deployment = useResource<Deployment>(base);
+  if (deployment.error) return <Problem error={deployment.error}/>;
+  if (!deployment.data) return <Loading/>;
+  const item = deployment.data;
+  return <>
+    <p>Latest deployment <a href={base.replace('/api/', '/console/')}>{shortCommit(item.commit_sha)}</a> · <StatusBadge status={item.status}/></p>
+    <section className="card"><div className="card-head"><h2>Build log</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{item.build_log}</pre> : <p>This deployment has no build log.</p>}</div></section>
+    <RuntimeLogs path={base + '/logs/history'}/>
   </>;
 }
 
@@ -126,10 +240,10 @@ export function DeploymentDetail({slug, id, organization}: {slug: string; id: st
   if (!project.data || !deployment.data) return <Loading/>;
   const current = project.data;
   const item = deployment.data;
-  if (organization && current.org_id !== organization) return <section className="card card-body"><h1>Project belongs to another organization</h1><p>Select its organization to view this deployment.</p></section>;
+  if (organization && current.org_id !== organization) return <OtherOrganization what="deployment"/>;
   return <>
-    <a href={'/console/projects/' + encodeURIComponent(slug)}>{current.name}</a>
-    <div className="pagehead"><div><h1>{shortCommit(item.commit_sha)}</h1><p><span className={item.status === 'READY' ? 'badge good' : 'badge'}>{item.status}</span> {item.trigger} · {deploymentTarget(item.target)}</p></div></div>
+    <ProjectHeader project={current} tab="deployments"/>
+    <div className="pagehead"><div><h2>Deployment {shortCommit(item.commit_sha)}</h2><p><span className={item.status === 'READY' ? 'badge good' : 'badge'}>{item.status}</span> {item.trigger} · {deploymentTarget(item.target)}{item.wait_reason ? ' · ' + item.wait_reason : ''}</p></div></div>
     {item.error_message ? <section className="card card-body" role="alert"><h2>Failure</h2><p>{item.error_message}</p></section> : null}
     <section className="card"><div className="card-head"><h2>Build log</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{item.build_log}</pre> : <p>This deployment has no build log.</p>}</div></section>
     <RuntimeLogs path={base + '/deployments/' + encodeURIComponent(id) + '/logs/history'}/>

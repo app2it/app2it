@@ -1,7 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {setCSRF} from '../api/client';
-import {DeploymentDetail,ProjectOverview,Projects,deploymentTarget,navigation,shortCommit} from './Projects';
+import {DeploymentDetail,ProjectPage,Projects,deploymentTarget,navigation,shortCommit} from './Projects';
 
 afterEach(()=>{cleanup();setCSRF();vi.unstubAllGlobals();vi.restoreAllMocks();});
 
@@ -23,13 +23,17 @@ it('shows deployments from the API and hides build logs',async()=>{
   if(url.endsWith('/env'))return new Response(JSON.stringify(variables));
   return new Response(JSON.stringify(project));
  }));
- render(<ProjectOverview slug="lantern" organization="org"/>);
+ render(<ProjectPage slug="lantern" tab="deployments" organization="org"/>);
  expect(await screen.findByRole('heading',{name:'Deployments'})).toBeTruthy();
  expect(screen.getByRole('link',{name:'abcdef1'}).getAttribute('href')).toBe('/console/projects/lantern/deployments/dep_1');
  expect(screen.getByText('FAILED')).toBeTruthy();
  expect(screen.getByText('build failed')).toBeTruthy();
  expect(screen.getByText('No traffic')).toBeTruthy();
  expect(screen.queryByText('secret compiler output')).toBeNull();
+ expect(screen.queryByRole('button',{name:/deploy|promote|rollback|save/i})).toBeNull();
+ expect(screen.queryByRole('link',{name:'Deploy'})).toBeNull();
+ cleanup();
+ render(<ProjectPage slug="lantern" tab="environment" organization="org"/>);
  expect(await screen.findByText('PUBLIC_URL')).toBeTruthy();
  expect(screen.getByText('https://lantern.example')).toBeTruthy();
  expect(screen.getByText('Hidden')).toBeTruthy();
@@ -131,19 +135,25 @@ it('deploys one no-traffic commit and keeps a refused deploy on the page',async(
   }
   return ownerPage(url);
  }));
- render(<ProjectOverview slug="lantern" organization="org_harbor"/>);
- expect(await screen.findByText('This installation does not provision databases.')).toBeTruthy();
- expect(screen.getByText('This installation has no GitHub App configured.')).toBeTruthy();
- expect(await screen.findByText('Private links are not available on this installation.')).toBeTruthy();
- expect(await screen.findByText('This installation does not run jobs.')).toBeTruthy();
- expect(await screen.findByText('Hidden')).toBeTruthy();
- expect(screen.queryByText('super-secret-value')).toBeNull();
+ const tab=async(name:'database'|'settings'|'previews'|'jobs'|'environment'|'access',text:string)=>{
+  cleanup();
+  render(<ProjectPage slug="lantern" tab={name} organization="org_harbor"/>);
+  expect(await screen.findByText(text)).toBeTruthy();
+ };
+ await tab('database','This installation does not provision databases.');
  expect(screen.queryByRole('button',{name:'Create database'})).toBeNull();
+ await tab('settings','This installation has no GitHub App configured.');
  expect(screen.queryByRole('button',{name:'Connect GitHub'})).toBeNull();
+ await tab('previews','Private links are not available on this installation.');
  expect(screen.queryByRole('button',{name:'Create preview link'})).toBeNull();
+ await tab('jobs','This installation does not run jobs.');
  expect(screen.queryByRole('button',{name:'Run job'})).toBeNull();
- expect(screen.getByText('viewers · viewer')).toBeTruthy();
- const form=screen.getByRole('form',{name:'Deploy a commit'});
+ await tab('environment','Hidden');
+ expect(screen.queryByText('super-secret-value')).toBeNull();
+ await tab('access','viewers · viewer');
+ cleanup();
+ render(<ProjectPage slug="lantern" tab="deployments" organization="org_harbor"/>);
+ const form=await screen.findByRole('form',{name:'Deploy a commit'});
  fireEvent.change(screen.getByLabelText('Commit'),{target:{value:'a'.repeat(40)}});
  fireEvent.click(screen.getByRole('checkbox',{name:'No traffic'}));
  fireEvent.submit(form);
@@ -164,7 +174,7 @@ it('promotes and rolls back through the server and shows a refusal',async()=>{
   if(init?.method==='POST'){calls.push({url,body:JSON.parse(String(init.body))});return json({error:'nothing is waiting to be promoted'},409);}
   return ownerPage(url,ownerProject,[next]);
  }));
- render(<ProjectOverview slug="lantern" organization="org_harbor"/>);
+ render(<ProjectPage slug="lantern" tab="deployments" organization="org_harbor"/>);
  fireEvent.click(await screen.findByRole('button',{name:'Promote'}));
  expect(screen.getByRole('heading',{name:'Promote lantern'}).textContent).toContain('Promote lantern');
  expect(screen.getByText('Promote bbbbbbb of lantern from no traffic to live.')).toBeTruthy();
@@ -192,29 +202,38 @@ it('saves settings without clearing the root directory and withholds a database 
   if(url.endsWith('/capabilities'))return json({databases:true,github:false,preview_links:false,jobs:false,runtime_history:true});
   return ownerPage(url);
  }));
- render(<ProjectOverview slug="lantern" organization="org_harbor"/>);
+ render(<ProjectPage slug="lantern" tab="database" organization="org_harbor"/>);
  expect(await screen.findByText('db.internal')).toBeTruthy();
  expect(screen.queryByText('postgres://lantern:s3cret@db.internal/lantern')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Show connection URL'}));
  expect(await screen.findByText('postgres://lantern:s3cret@db.internal/lantern')).toBeTruthy();
- fireEvent.click(screen.getByRole('checkbox',{name:'Verify first'}));
+ cleanup();
+ render(<ProjectPage slug="lantern" tab="settings" organization="org_harbor"/>);
+ fireEvent.click(await screen.findByRole('checkbox',{name:'Verify first'}));
  fireEvent.submit(screen.getByRole('form',{name:'Project settings'}));
  await waitFor(()=>expect(bodies).toEqual([{manual_deploy:false,verify_first:true}]));
  expect(assign).toHaveBeenCalled();
 });
 
 it('keeps deploy and settings controls off a developer and a viewer',async()=>{
- vi.stubGlobal('fetch',vi.fn(async(path:string)=>ownerPage(String(path),{...ownerProject,role:'developer'})));
- render(<ProjectOverview slug="lantern" organization="org_harbor"/>);
+ const page=async(role:string,tab:'deployments'|'environment'|'settings'|'access')=>{
+  cleanup();
+  vi.stubGlobal('fetch',vi.fn(async(path:string)=>ownerPage(String(path),{...ownerProject,role})));
+  render(<ProjectPage slug="lantern" tab={tab} organization="org_harbor"/>);
+  await screen.findByRole('heading',{name:'Lantern'});
+ };
+ await page('developer','deployments');
  expect(await screen.findByRole('button',{name:'Deploy'})).toBeTruthy();
+ await page('developer','environment');
  expect(await screen.findByRole('button',{name:'Save variable'})).toBeTruthy();
+ await page('developer','settings');
  expect(screen.queryByRole('button',{name:'Save settings'})).toBeNull();
+ await page('developer','access');
  expect(screen.queryByRole('button',{name:'Grant access'})).toBeNull();
- cleanup();
- vi.stubGlobal('fetch',vi.fn(async(path:string)=>ownerPage(String(path),{...ownerProject,role:'viewer'})));
- render(<ProjectOverview slug="lantern" organization="org_harbor"/>);
- await screen.findByRole('heading',{name:'Lantern'});
+ await page('viewer','deployments');
  expect(screen.queryByRole('button',{name:'Deploy'})).toBeNull();
+ expect(screen.queryByRole('link',{name:'Deploy'})).toBeNull();
+ await page('viewer','environment');
  expect(screen.queryByRole('button',{name:'Save variable'})).toBeNull();
 });
 

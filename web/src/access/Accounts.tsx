@@ -29,7 +29,7 @@ function useLock() {
 
 export function OrgList({organizations}: {organizations: Organization[]}) {
   return <>
-    <h1>Organizations</h1>
+    <div className="pagehead"><div><div className="eyebrow">Workspace</div><h1>Organizations</h1><p>The organizations you belong to.</p></div></div>
     <section className="card card-body">
       {organizations.length ? organizations.map(org => <article key={org.id}><h2><a href={'/console/organizations/' + encodeURIComponent(org.slug)}>{org.name}</a></h2><p>{org.slug} · {org.role || 'Member'}</p></article>) : <p>You do not belong to an organization. Ask a platform administrator for access.</p>}
     </section>
@@ -38,7 +38,7 @@ export function OrgList({organizations}: {organizations: Organization[]}) {
 
 export function AccountPage({session}: {session: Session}) {
   return <>
-    <h1>Account</h1>
+    <div className="pagehead"><div><div className="eyebrow">Workspace</div><h1>Account</h1><p>Your identity, browser session and personal tokens.</p></div></div>
     <section className="card card-body"><dl>
       <dt>Name</dt><dd>{session.user.name || 'Not provided'}</dd>
       <dt>Email</dt><dd>{session.user.email}</dd>
@@ -95,7 +95,7 @@ export function OrganizationPage({slug, canAdminister}: {slug: string; canAdmini
   const members = Array.isArray(org.members) ? org.members : [];
   return <>
     <a href="/console/organizations">Organizations</a>
-    <div className="pagehead"><div><h1>{org.name}</h1><p>{org.slug} · {org.role || 'Member'}</p></div></div>
+    <div className="pagehead"><div><div className="eyebrow">{org.slug} / Organization</div><h1>{org.name}</h1><p>{org.role === 'owner' ? 'You own this organization.' : org.role ? 'You are a member.' : 'Viewed as a platform administrator.'}</p></div></div>
     <section className="card card-body"><h2>Members</h2><ul>{members.map(member => <li key={member.user_id}>{member.email || member.user_id} · {member.role}</li>)}</ul></section>
     {canManage ? <QuotaCard slug={org.slug}/> : null}
     <h2>Teams</h2>

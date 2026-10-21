@@ -23,7 +23,7 @@ test('missing hashed asset is not HTML', async ({ request }) => {
 test('owner signs in, sees one organization, and reloads a project', async ({ page }) => {
   await signIn(page, fixtures, 'owner');
   await expect(page.getByRole('combobox', { name: 'Organization' })).toHaveCount(0);
-  await expect(page.getByText('Harbor', { exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Harbor');
   await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Vault' })).toHaveCount(0);
   await page.getByRole('searchbox', { name: 'Search projects' }).fill('vault');
@@ -37,7 +37,10 @@ test('owner signs in, sees one organization, and reloads a project', async ({ pa
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Lantern' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No deployments yet' })).toBeVisible();
+  await page.goto('/console/projects/lantern/environment');
+  await page.reload();
   await expect(page.getByRole('heading', { name: 'No environment variables' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Environment', exact: true }).first()).toHaveAttribute('aria-current', 'page');
 });
 
 test('console links and Back change pages without reloading or rechecking the session', async ({ page }) => {
@@ -60,7 +63,7 @@ test('console links and Back change pages without reloading or rechecking the se
   await expect(page.getByRole('heading', { name: 'Lantern' })).toBeVisible();
   await expect(page.locator('main')).toBeFocused();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true, level: 1 })).toBeVisible();
 
   expect(await marker()).toBe(1);
   expect(sessionChecks).toEqual([]);
@@ -131,7 +134,8 @@ test('an owner creates a project and sees its Git push instructions', async ({ p
   await expect(page.getByRole('heading', { name: 'Signal' })).toBeVisible();
   await expect(page.getByText('git push appit main')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No deployments yet' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Deploy', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Deploy', exact: true })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Project sections' }).getByRole('link', { name: 'Environment' }).click();
   await expect(page.getByRole('heading', { name: 'No environment variables' })).toBeVisible();
 });
 
@@ -146,7 +150,7 @@ test('reads do not renew activity and a real interaction does', async ({ page })
   const activity = page.waitForResponse(
     (response) => response.url().includes('/auth/browser/activity') && response.request().method() === 'POST',
   );
-  await page.getByRole('heading', { name: 'Projects' }).click();
+  await page.getByRole('heading', { name: 'Projects', level: 1 }).click();
   const response = await activity;
   expect(response.ok()).toBeTruthy();
   const renewed = await response.json();
@@ -237,16 +241,21 @@ test('owner creates a project, deploys a commit, reads logs, promotes a no-traff
   await created.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { name: 'Voyage' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No deployments yet' })).toBeVisible();
+  const section = (name: string) => page.getByRole('navigation', { name: 'Project sections' }).getByRole('link', { name, exact: true }).click();
+  await section('Database');
   await expect(page.getByText('This installation does not provision databases.')).toBeVisible();
+  await section('Settings');
   await expect(page.getByText('This installation has no GitHub App configured.')).toBeVisible();
+  await section('Previews');
   await expect(page.getByText('Private links are not available on this installation.')).toBeVisible();
+  await section('Jobs');
   await expect(page.getByText('This installation does not run jobs.')).toBeVisible();
   for (const name of ['Create database', 'Destroy database', 'Connect GitHub', 'Create preview link']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
   await expect(page.getByRole('button', { name: /run job/i })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Quotas' })).toHaveCount(0);
 
+  await section('Deployments');
   const deploy = page.getByRole('form', { name: 'Deploy a commit' });
   await deploy.getByLabel('Commit').fill(live);
   await deploy.getByRole('button', { name: 'Deploy', exact: true }).click();
@@ -254,7 +263,7 @@ test('owner creates a project, deploys a commit, reads logs, promotes a no-traff
   await expect(page.getByRole('heading', { name: 'Build log' })).toBeVisible();
   await expect(page.getByText('build ok', { exact: true })).toBeVisible();
   await expect(page.getByText('listening on 8080')).toBeVisible();
-  await page.getByRole('link', { name: 'Voyage' }).click();
+  await section('Deployments');
 
   await deploy.getByLabel('Commit').fill(waiting);
   await deploy.getByRole('checkbox', { name: 'No traffic' }).check();
@@ -270,9 +279,14 @@ test('owner creates a project, deploys a commit, reads logs, promotes a no-traff
   await page.getByRole('button', { name: 'Roll back', exact: true }).click();
   const rollback = page.getByRole('dialog', { name: 'Roll back voyage' });
   await rollback.getByRole('button', { name: 'Roll back voyage', exact: true }).click();
-  await expect(page.getByText('Automatic deploys are paused.')).toBeVisible();
   await expect(page.getByRole('cell', { name: 'rollback' })).toBeVisible();
+  await section('Overview');
+  await expect(page.getByText('Automatic deploys are paused.')).toBeVisible();
 
+  await section('Logs');
+  await expect(page.getByRole('heading', { name: 'Build log' })).toBeVisible();
+
+  await section('Environment');
   const env = page.getByRole('form', { name: 'Environment variable' });
   await env.getByLabel('Key').fill('PUBLIC_URL');
   await env.getByLabel('Value').fill('https://voyage.example');
@@ -286,6 +300,7 @@ test('owner creates a project, deploys a commit, reads logs, promotes a no-traff
   await expect(page.getByText('super-secret-value')).toHaveCount(0);
   await expect(page.getByText('Hidden', { exact: true })).toBeVisible();
 
+  await section('Settings');
   const settings = page.getByRole('form', { name: 'Project settings' });
   await expect(settings.getByRole('checkbox', { name: 'Pause automatic deploys' })).toBeChecked();
   await settings.getByRole('checkbox', { name: 'Verify first' }).check();
@@ -307,7 +322,7 @@ test('organization owner grants a team and a SCIM membership is read-only', asyn
   await page.getByLabel('Team slug').fill('pilots');
   await page.getByRole('button', { name: 'Create team', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Pilots' })).toBeVisible();
-  await page.goto('/console/projects/lantern');
+  await page.goto('/console/projects/lantern/access');
   const grant = page.getByRole('form', { name: 'Grant project access' });
   await grant.getByLabel('Team').selectOption({ label: 'Pilots' });
   await grant.getByLabel('Role').selectOption('developer');

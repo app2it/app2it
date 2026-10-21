@@ -412,3 +412,73 @@ func (h *handler) waitReasons(ctx context.Context, deps []*models.Deployment) {
 		}
 	}
 }
+
+// Allowance is what a member sees of the organization's limits: their own
+// owned projects and the organization's totals.
+type Allowance struct {
+	Owned         int `json:"owned"`
+	OwnedLimit    int `json:"owned_limit"`
+	Projects      int `json:"projects"`
+	ProjectsLimit int `json:"projects_limit"`
+	Builds        int `json:"builds"`
+	BuildsLimit   int `json:"builds_limit"`
+}
+
+// getAllowance shows any member their own allowance in the organization.
+func (h *handler) getAllowance(w http.ResponseWriter, r *http.Request) {
+	org, _ := h.orgAs(w, r, false)
+	if org == nil {
+		return
+	}
+	ctx := r.Context()
+	u := CurrentUser(ctx)
+	defaults, err := h.store.GetQuotaDefaults(ctx)
+	if err != nil {
+		internalError(w, "read quota defaults", err)
+		return
+	}
+	q, err := h.store.GetOrgQuota(ctx, org.ID)
+	if err != nil {
+		internalError(w, "read quota", err)
+		return
+	}
+	usage, err := h.store.GetQuotaUsage(ctx, org.ID)
+	if err != nil {
+		internalError(w, "read usage", err)
+		return
+	}
+	members, err := h.store.ListMemberQuotas(ctx, org.ID)
+	if err != nil {
+		internalError(w, "read member quotas", err)
+		return
+	}
+	var mine *models.MemberQuota
+	for _, m := range members {
+		if m.UserID == u.ID {
+			mine = m
+		}
+	}
+	writeJSON(w, http.StatusOK, Allowance{
+		Owned: usage.OwnedByUser[u.ID], OwnedLimit: q.UserEffective(defaults, mine),
+		Projects: usage.Projects, ProjectsLimit: q.Effective(defaults, models.QuotaOrgProjects),
+		Builds: usage.ActiveBuilds, BuildsLimit: q.Effective(defaults, models.QuotaOrgBuilds),
+	})
+}
+
+// activity summarizes a project's newest deployment and live URL.
+func (h *handler) activity(ctx context.Context, projectID string) models.ProjectActivity {
+	deps, err := h.store.ListDeploymentsByProject(ctx, projectID) // newest first
+	if err != nil || len(deps) == 0 {
+		return models.ProjectActivity{}
+	}
+	d := deps[0]
+	out := models.ProjectActivity{Latest: &models.DeploymentSummary{ID: d.ID, Status: d.Status, CommitSHA: d.CommitSHA,
+		Branch: d.Branch, Target: d.Target, CreatedAt: d.CreatedAt}}
+	for _, d := range deps {
+		if d.Status == models.StatusReady && d.Live() && d.DeployedURL != "" {
+			out.LiveURL = d.DeployedURL
+			break
+		}
+	}
+	return out
+}

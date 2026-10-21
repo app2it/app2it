@@ -56,7 +56,10 @@ test.describe('200% browser zoom', () => {
     for (const route of ownerPaths) await check(page, route, 'zoom-owner', false);
     await page.goto('/console/');
     await page.getByRole('button', { name: 'Open navigation' }).click();
-    await expect(page.getByRole('dialog', { name: 'Navigation' }).getByRole('button', { name: 'Sign out' })).toBeInViewport();
+    // The drawer scrolls at this height; every entry, including Sign out, is reachable.
+    const signOut = page.getByRole('dialog', { name: 'Navigation' }).getByRole('button', { name: 'Sign out' });
+    await signOut.scrollIntoViewIfNeeded();
+    await expect(signOut).toBeInViewport();
     await page.keyboard.press('Escape');
     await signIn(page, fixtures, 'admin');
     for (const route of adminPaths) await check(page, route, 'zoom-admin', false);

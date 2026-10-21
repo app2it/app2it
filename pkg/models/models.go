@@ -395,6 +395,25 @@ type ProjectInfo struct {
 	GitURL string `json:"git_url"`
 	// Role is the caller's role on the project (viewer to owner).
 	Role string `json:"role,omitempty"`
+	ProjectActivity
+}
+
+// ProjectActivity summarizes a project's deployments for lists and headers.
+type ProjectActivity struct {
+	// Latest is the newest deployment, without its log.
+	Latest *DeploymentSummary `json:"latest,omitempty"`
+	// LiveURL is the public URL of the release serving live traffic.
+	LiveURL string `json:"live_url,omitempty"`
+}
+
+// DeploymentSummary is a deployment without its log and timings.
+type DeploymentSummary struct {
+	ID        string           `json:"id"`
+	Status    DeploymentStatus `json:"status"`
+	CommitSHA string           `json:"commit_sha"`
+	Branch    string           `json:"branch"`
+	Target    string           `json:"target,omitempty"`
+	CreatedAt time.Time        `json:"created_at"`
 }
 
 // Git access levels checked by POST /internal/authorize.
@@ -523,6 +542,7 @@ type AdminProject struct {
 	OwnerEmail  string `json:"owner_email,omitempty"`
 	OwnerStatus string `json:"owner_status,omitempty"`
 	NeedsOwner  bool   `json:"needs_owner"`
+	ProjectActivity
 }
 
 // JobsInfo is GET /api/projects/{slug}/jobs: the live release's jobs and the

@@ -4,6 +4,13 @@ The console is at `https://api.<platform domain>/console/`, on the same origin a
 
 The CLI is still how you set up the platform, recover access, push Git, and delete a project (`appit projects delete <slug> --confirm <slug>`). Creating a project in the console does not upload source. Push that project the same way as in [Getting started](getting-started.md).
 
+## Finding your way
+
+- **Sidebar:** shows the current organization, your workspace pages (Projects, Organizations, Account) and, for platform administrators, the administration pages.
+- **Project sections:** inside a project, the sidebar and the tabs under its name lead to its sections: Overview, Deployments, Logs, Previews, Environment, Database, Jobs, Access and Settings. Each section has its own address, so you can bookmark or share it.
+- **Project header:** shows whether the project is live. It links to the live app and, for developers, to the Deployments tab to deploy.
+- **Projects page:** shows each project's latest deployment and status, how many projects you own against your allowance, and how many builds are running in the organization.
+
 ## What you can do
 
 The page shows an action only when this installation can perform it and your role allows it.
