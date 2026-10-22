@@ -147,6 +147,9 @@ type Store interface {
 	AppendAuditEvent(ctx context.Context, ev *models.AuditEvent) error // seals ev; ErrAlreadyExists on a duplicate ID
 	// ListAuditEvents returns up to limit events with Seq > afterSeq, ascending.
 	ListAuditEvents(ctx context.Context, afterSeq int64, limit int) ([]*models.AuditEvent, error)
+	// ListTargetAuditEvents returns the latest limit events about one target
+	// (such as "project", id), newest first.
+	ListTargetAuditEvents(ctx context.Context, targetType, targetID string, limit int) ([]*models.AuditEvent, error)
 
 	// API tokens
 	CreateAPIToken(ctx context.Context, t *models.APIToken) error // ErrNotFound if the user does not exist or is deleted

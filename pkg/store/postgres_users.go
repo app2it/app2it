@@ -157,10 +157,21 @@ func appendAudit(ctx context.Context, tx pgx.Tx, ev *models.AuditEvent) error {
 	return mapErr(err)
 }
 
+const auditColumns = `seq, id, at, actor_id, actor_email, source, action,
+		target_type, target_id, detail, prev_hash, hash`
+
 func (s *Postgres) ListAuditEvents(ctx context.Context, afterSeq int64, limit int) ([]*models.AuditEvent, error) {
-	rows, err := s.pool.Query(ctx, `SELECT seq, id, at, actor_id, actor_email, source, action,
-		target_type, target_id, detail, prev_hash, hash FROM audit_events
+	return s.queryAudit(ctx, `SELECT `+auditColumns+` FROM audit_events
 		WHERE seq > $1 ORDER BY seq LIMIT $2`, afterSeq, limit)
+}
+
+func (s *Postgres) ListTargetAuditEvents(ctx context.Context, targetType, targetID string, limit int) ([]*models.AuditEvent, error) {
+	return s.queryAudit(ctx, `SELECT `+auditColumns+` FROM audit_events
+		WHERE target_type = $1 AND target_id = $2 ORDER BY seq DESC LIMIT $3`, targetType, targetID, limit)
+}
+
+func (s *Postgres) queryAudit(ctx context.Context, query string, args ...any) ([]*models.AuditEvent, error) {
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

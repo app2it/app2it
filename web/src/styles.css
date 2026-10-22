@@ -146,6 +146,16 @@ th[scope="row"] {font-weight:600;text-align:left;padding:.95rem 1.25rem;border-b
   .topbar .avatar {display:none}
 }
 .stat-value.text {font-size:1.125rem;letter-spacing:0;overflow-wrap:break-word}
+.grid {display:flex;flex-wrap:wrap;gap:0 1.25rem;align-items:flex-start}
+.grid > .card {flex:1.6 1 24rem;min-width:0}
+.grid > .card + .card {flex:1 1 16rem}
+.activity-list {list-style:none;margin:0;padding:0}
+.activity {display:flex;gap:.8rem;padding-bottom:1.1rem}
+.activity:last-child {padding-bottom:0}
+.activity-mark {width:1.625rem;height:1.625rem;background:#edf7f2;color:var(--green);border-radius:50%;display:grid;place-items:center;flex:none}
+.activity-mark .icon {width:.8125rem;height:.8125rem}
+.activity strong {font-size:.8125rem;font-weight:600}
+.card .activity p {font-size:.75rem;margin:.2rem 0 0;overflow-wrap:anywhere}
 .notice {display:flex;gap:.7rem;padding:.9rem 1.05rem;background:var(--soft);border:1px solid #dbe5ff;border-radius:8px;color:#36518f;font-size:.8125rem;margin:0 0 1.25rem}
 .notice.warn {background:#fff9ee;border-color:#f3e4c8;color:#6e4b10}
 .notice.good {background:#edf8f2;border-color:#cfe9db;color:#1d5a42}

@@ -307,6 +307,16 @@ test('owner creates a project, deploys a commit, reads logs, promotes a no-traff
   await settings.getByRole('button', { name: 'Save settings', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: 'Verify first' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Pause automatic deploys' })).toBeChecked();
+
+  // The overview lists these actions newest first, without secret values.
+  await section('Overview');
+  const activity = page.getByRole('region', { name: 'Recent activity' }).getByRole('listitem');
+  await expect(activity.first()).toContainText('Settings changed');
+  await expect(activity.nth(1)).toContainText('Environment changed');
+  await expect(activity.nth(1)).toContainText('SECRET_TOKEN');
+  await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText('Rolled back');
+  await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText('owner@appit.test');
+  await expect(page.getByText('super-secret-value')).toHaveCount(0);
 });
 
 test('organization owner grants a team and a SCIM membership is read-only', async ({ page }) => {
@@ -373,6 +383,7 @@ test('platform admin reviews operations and transfers a project', async ({ page 
   await page.goto('/console/admin/users');
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'owner@appit.test', exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: /owner@appit\.test/ }).getByRole('cell').first()).toHaveText('Owner');
   await page.goto('/console/admin/projects');
   await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();

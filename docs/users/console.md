@@ -10,6 +10,7 @@ The CLI is still how you set up the platform, recover access, push Git, and dele
 - **Project sections:** inside a project, the sidebar and the tabs under its name lead to its sections: Overview, Deployments, Logs, Previews, Environment, Database, Jobs, Access and Settings. Each section has its own address, so you can bookmark or share it.
 - **Project header:** shows whether the project is live. It links to the live app and, for developers, to the Deployments tab to deploy.
 - **Projects page:** shows each project's latest deployment and status, how many projects you own against your allowance, and how many builds are running in the organization.
+- **Recent activity:** a project's Overview lists its last 10 recorded actions, newest first: deployments, promotions and rollbacks, pushes, settings and environment changes, access grants, preview links, job runs and database credential reveals. Each entry shows who acted and when. Anyone who can view the project sees it. Environment values, client addresses and preview hosts are never shown.
 
 ## What you can do
 
@@ -45,7 +46,7 @@ If this installation does not provision databases, connect GitHub, mint private 
 
 ## Usage and limits
 
-Organization owners and platform administrators see **Usage & limits** on the organization page. Four limits apply:
+Organization owners and platform administrators see a **Usage & limits** summary on the organization page. Choose **View limits** to open the full page. To change a limit, choose **Edit** on its row; to give one member their own project limit, choose **Edit** on that member's row, and **Use per-member limit** removes it again. Four limits apply:
 
 | Limit | Default | Counts |
 |---|---|---|

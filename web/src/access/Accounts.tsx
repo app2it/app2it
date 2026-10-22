@@ -3,7 +3,7 @@ import type {CreatedToken, Organization, OrgDetail, ServiceAccount, Session, Tea
 import {APIError, request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
-import {QuotaCard} from './Quota';
+import {QuotaSummary} from './Quota';
 import {TeamGroupLink} from './TeamGroupLink';
 
 function failure(error: unknown) {
@@ -98,7 +98,7 @@ export function OrganizationPage({slug, canAdminister}: {slug: string; canAdmini
     <a href="/console/organizations">Organizations</a>
     <div className="pagehead"><div><div className="eyebrow">{org.slug} / Organization</div><h1>{org.name}</h1><p>{org.role === 'owner' ? 'You own this organization.' : org.role ? 'You are a member.' : 'Viewed as a platform administrator.'}</p></div></div>
     <section className="card card-body"><h2>Members</h2><ul>{members.map(member => <li key={member.user_id}>{member.email || member.user_id} · {member.role}</li>)}</ul></section>
-    {canManage ? <QuotaCard slug={org.slug}/> : null}
+    {canManage ? <QuotaSummary slug={org.slug}/> : null}
     <h2>Teams</h2>
     {teams.map(team => <TeamCard key={team.id} orgSlug={org.slug} team={team} canManage={canManage}/>)}
     {canManage ? <CreateTeam slug={org.slug}/> : null}

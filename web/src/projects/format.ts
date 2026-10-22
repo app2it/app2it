@@ -70,3 +70,40 @@ export function statusLabel(status?: string) {
   if (!status) return 'No deployment';
   return status.charAt(0) + status.slice(1).toLowerCase();
 }
+
+const activityTitles: Record<string, string> = {
+  'project.create': 'Project created',
+  'project.update': 'Settings changed',
+  'project.transfer': 'Ownership transferred',
+  'deploy.request': 'Deployment requested',
+  'deploy.promote': 'Release promoted',
+  'deploy.rollback': 'Rolled back',
+  'git.push': 'Code pushed',
+  'preview.link': 'Preview link created',
+  'preview.remove': 'Preview removed',
+  'github.connect': 'GitHub repository connected',
+  'github.disconnect': 'GitHub repository disconnected',
+  'job.run': 'Job run started',
+  'env.set': 'Environment changed',
+  'env.unset': 'Environment variable removed',
+  'database.create': 'Database created',
+  'database.delete': 'Database deleted',
+  'database.credentials.read': 'Database credentials accessed',
+  'access.grant': 'Access granted',
+  'access.revoke': 'Access removed',
+};
+
+// activityTitle names a project audit action for people, falling back to
+// the action itself for one this console does not know yet.
+export function activityTitle(action: string) {
+  return activityTitles[action] ?? action;
+}
+
+// activitySubject is the most useful detail of an activity entry, such as
+// a commit, branch, job, repository, team or variable names.
+export function activitySubject(detail?: Record<string, string>) {
+  if (!detail) return '';
+  if (detail.commit) return shortCommit(detail.commit) + (detail.branch ? ' · ' + detail.branch : '');
+  if (detail.team) return detail.team + (detail.role ? ' · ' + detail.role : '');
+  return detail.branch || detail.job || detail.repo || detail.keys?.split(',').join(', ') || detail.ref || '';
+}

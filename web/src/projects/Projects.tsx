@@ -1,11 +1,11 @@
 import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
-import type {AdminProject, Allowance, Deployment, LogHistory, Organization, Project} from '../api/types';
+import type {AdminProject, Allowance, Deployment, LogHistory, Organization, Project, ProjectActivity} from '../api/types';
 import {APIError, request} from '../api/client';
 import {navigation} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
 import {Icon} from '../shared/Icon';
 import {TransferDialog} from '../admin/Admin';
-import {ago, createdLabel, deploymentTarget, duration, loadedCapabilities, roleAtLeast, shortCommit, statusLabel, statusTone} from './format';
+import {activitySubject, activityTitle, ago, createdLabel, deploymentTarget, duration, loadedCapabilities, roleAtLeast, shortCommit, statusLabel, statusTone} from './format';
 import {AccessGrants, DatabasePanel, DeployForm, EnvironmentSection, GitHubPanel, JobsPanel, Previews, ReleaseActions, SettingsForm} from './Operations';
 import {projectHref, projectTabs, type ProjectTab} from './tabs';
 
@@ -199,15 +199,27 @@ function Overview({project, deployments, error}: {project: Project; deployments?
       <Stat label="Cold / warm response" value={timed?.cold_response_ms ? timed.cold_response_ms + (timed.warm_response_ms ? ' / ' + timed.warm_response_ms : '') + ' ms' : '—'} note="First requests to the latest release"/>
       <Stat label="Status" text value={statusLabel(latest?.status)} note={latest ? deploymentTarget(latest.target) : 'No deployments'}/>
     </div>
-    <section className="card"><div className="card-head"><h2>Production</h2><a href={projectHref(project.slug, 'settings')}>Project settings <Icon name="arrow"/></a></div><dl className="card-body details">
+    <div className="grid"><section className="card"><div className="card-head"><h2>Production</h2><a href={projectHref(project.slug, 'settings')}>Project settings <Icon name="arrow"/></a></div><dl className="card-body details">
       <div><dt>Live URL</dt><dd>{project.live_url ? <a href={project.live_url} target="_blank" rel="noreferrer">{project.live_url.replace(/^https:\/\//, '')}</a> : 'Not live yet'}</dd></div>
       <div><dt>Source</dt><dd>{project.github_repo ? project.github_repo + ' · ' : ''}{project.default_branch}</dd></div>
       <div><dt>Deployment mode</dt><dd>{project.manual_deploy ? 'Automatic deploys are paused.' : 'Automatic'}{project.verify_first ? ' · Verify first' : ''}</dd></div>
       <div><dt>Database</dt><dd>{project.database_enabled ? 'Enabled' : 'Not enabled'}</dd></div>
-    </dl></section>
+    </dl></section><RecentActivity slug={project.slug}/></div>
     <Deployments slug={project.slug} data={deployments} error={error} limit={5}/>
     <section className="card card-body"><h2>Deploy with Git</h2><p>From your local application, authenticate with the CLI and push your default branch.</p><pre className="codebox">appit login<br/>git remote add appit {project.git_url}<br/>git push appit {project.default_branch}</pre></section>
   </>;
+}
+
+// RecentActivity lists the project's latest audited actions (deploys,
+// settings, access, credentials), newest first.
+function RecentActivity({slug}: {slug: string}) {
+  const {data, error} = useResource<ProjectActivity[]>('/api/projects/' + encodeURIComponent(slug) + '/activity');
+  return <section className="card" aria-labelledby="activity-title"><div className="card-head"><h2 id="activity-title">Recent activity</h2></div><div className="card-body">
+    {error ? <Problem error={error}/> : !Array.isArray(data) ? <Loading/> : data.length === 0 ? <p>No activity yet.</p> : <ol className="activity-list">{data.map((item, i) => {
+      const subject = activitySubject(item.detail);
+      return <li key={i} className="activity"><span className="activity-mark" aria-hidden="true"><Icon name="check"/></span><div><strong>{activityTitle(item.action)}</strong><p>{subject ? subject + ' · ' : ''}{item.actor_email} · <time dateTime={item.time} title={createdLabel(item.time)}>{ago(item.time)}</time></p></div></li>;
+    })}</ol>}
+  </div></section>;
 }
 
 function LatestLogs({slug, deployments, error}: {slug: string; deployments?: Deployment[]; error?: Error}) {

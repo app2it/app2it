@@ -20,7 +20,7 @@ export function AdminUsers() {
   if (!Array.isArray(result.data)) return <Loading/>;
   return <>
     <div className="pagehead"><div><div className="eyebrow">Platform administration</div><h1>Users</h1><p>Every account on this installation and how many projects each owns.</p></div></div>
-    <section className="card"><div className="table-wrap"><table><caption className="sr-only">Users</caption><thead><tr><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Projects</th></tr></thead><tbody>{result.data.map(user => <tr key={user.id}><td>{user.email}</td><td>{user.status}</td><td>{user.project_count}</td></tr>)}</tbody></table></div></section>
+    <section className="card"><div className="table-wrap"><table><caption className="sr-only">Users</caption><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Projects</th></tr></thead><tbody>{result.data.map(user => <tr key={user.id}><td>{user.name || '—'}</td><td>{user.email}</td><td>{user.status}</td><td>{user.project_count}</td></tr>)}</tbody></table></div></section>
   </>;
 }
 

@@ -97,6 +97,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("DELETE /api/projects/{slug}/github", h.disconnectGitHub)
 	mux.HandleFunc("GET /api/projects/{slug}/jobs", h.listJobs)
 	mux.HandleFunc("POST /api/projects/{slug}/jobs/{name}/run", h.runJob)
+	mux.HandleFunc("GET /api/projects/{slug}/activity", h.projectActivity)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments", h.listDeployments)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments/{id}", h.getDeployment)
 	mux.HandleFunc("GET /api/projects/{slug}/deployments/{id}/logs", h.streamLogs)

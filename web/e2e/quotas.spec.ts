@@ -18,21 +18,34 @@ test('an organization owner gives a member their own project limit and creation 
   const owner = fixtures.users.owner.email;
   await signIn(page, fixtures, 'orgowner');
   await page.goto('/console/organizations/harbor');
-  const card = page.getByRole('region', { name: 'Usage & limits' });
-  await expect(card).toBeVisible();
-  await expect(card.getByRole('row', { name: /Projects in the organization/ })).toContainText('100');
-  await expect(card.getByRole('heading', { name: 'Ceilings (platform admins)' })).toHaveCount(0);
+  const summary = page.getByRole('region', { name: 'Usage & limits' });
+  await expect(summary).toContainText('of 100');
+  await summary.getByRole('link', { name: 'View limits' }).click();
+  await expect(page.getByRole('heading', { name: 'Usage & limits', level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/console\/organizations\/harbor\/usage$/);
+  const limits = page.getByRole('region', { name: 'Organization limits' });
+  await expect(limits.getByRole('row', { name: /Projects in the organization/ })).toContainText('100');
 
-  // A per-member limit cannot be unlimited; the form says so before sending.
-  await card.getByLabel('Projects each member may own').fill('unlimited');
-  await card.getByRole('button', { name: 'Save limits' }).click();
-  await expect(card.getByRole('alert')).toContainText('cannot be unlimited');
-  await card.getByLabel('Projects each member may own').fill('');
+  // A per-member limit cannot be unlimited; the dialog says so before sending,
+  // offers no ceiling to an owner, and returns focus to its Edit button.
+  const edit = limits.getByRole('button', { name: 'Edit Projects each member may own' });
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: 'Projects each member may own' });
+  await expect(dialog.getByLabel('Ceiling (platform admins)')).toHaveCount(0);
+  await dialog.getByLabel('Organization limit').fill('unlimited');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('cannot be unlimited');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
 
-  const ownLimit = card.getByRole('form', { name: `Own limit for ${owner}` });
-  await ownLimit.getByRole('textbox').fill('0');
-  await ownLimit.getByRole('button', { name: 'Set' }).click();
-  await expect(card.getByRole('row', { name: new RegExp('^' + owner.replace(/[.]/g, '\\.')) })).toContainText('0');
+  const members = page.getByRole('region', { name: 'Member limits' });
+  const ownerRow = members.getByRole('row', { name: new RegExp('^' + owner.replace(/[.]/g, '\\.')) });
+  await ownerRow.getByRole('button', { name: `Edit limit for ${owner}` }).click();
+  const own = page.getByRole('dialog', { name: `Limit for ${owner}` });
+  await own.getByLabel('Own limit').fill('0');
+  await own.getByRole('button', { name: 'Save' }).click();
+  await expect(ownerRow).toContainText('0Own limit');
 
   try {
     await signIn(page, fixtures, 'owner');
@@ -44,9 +57,10 @@ test('an organization owner gives a member their own project limit and creation 
     await expect(page.getByRole('link', { name: 'Over Limit' })).toHaveCount(0);
   } finally {
     await signIn(page, fixtures, 'orgowner');
-    await page.goto('/console/organizations/harbor');
-    await page.getByRole('form', { name: `Own limit for ${owner}` }).getByRole('button', { name: 'Clear' }).click();
-    await expect(page.getByRole('form', { name: `Own limit for ${owner}` }).getByRole('button', { name: 'Clear' })).toHaveCount(0);
+    await page.goto('/console/organizations/harbor/usage');
+    await page.getByRole('button', { name: `Edit limit for ${owner}` }).click();
+    await page.getByRole('dialog', { name: `Limit for ${owner}` }).getByRole('button', { name: 'Use per-member limit' }).click();
+    await expect(page.getByRole('row', { name: new RegExp('^' + owner.replace(/[.]/g, '\\.')) })).toContainText('Per-member limit');
   }
 });
 
@@ -56,6 +70,8 @@ test('a plain member does not see organization quotas', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Harbor', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Usage & limits' })).toHaveCount(0);
+  await page.goto('/console/organizations/harbor/usage');
+  await expect(page.getByText('Only organization owners and platform administrators see usage and limits.')).toBeVisible();
 });
 
 test('a platform admin reviews the installation defaults and an organization ceiling', async ({ page }) => {
@@ -71,12 +87,17 @@ test('a platform admin reviews the installation defaults and an organization cei
 
   // A ceiling below an owner limit is what the organization gets.
   await page.getByRole('link', { name: 'Harbor' }).click();
-  const card = page.getByRole('region', { name: 'Usage & limits' });
-  const ceilings = card.getByRole('form', { name: 'Change limits' });
-  await ceilings.locator('#ceiling-org_builds').fill('3');
-  await ceilings.getByRole('button', { name: 'Save limits' }).click();
-  await expect(card.getByRole('row', { name: /Builds running at once/ })).toContainText('3');
-  await ceilings.locator('#ceiling-org_builds').fill('');
-  await ceilings.getByRole('button', { name: 'Save limits' }).click();
-  await expect(card.getByRole('row', { name: /Builds running at once/ })).toContainText('5');
+  await page.getByRole('region', { name: 'Usage & limits' }).getByRole('link', { name: 'View limits' }).click();
+  const row = page.getByRole('region', { name: 'Organization limits' }).getByRole('row', { name: /Builds running at once/ });
+  await row.getByRole('button', { name: 'Edit Builds running at once' }).click();
+  let dialog = page.getByRole('dialog', { name: 'Builds running at once' });
+  await dialog.getByLabel('Ceiling (platform admins)').fill('3');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(row).toContainText('3');
+  await expect(row).not.toContainText('5');
+  await row.getByRole('button', { name: 'Edit Builds running at once' }).click();
+  dialog = page.getByRole('dialog', { name: 'Builds running at once' });
+  await dialog.getByLabel('Ceiling (platform admins)').fill('');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(row).toContainText('5');
 });

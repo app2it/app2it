@@ -215,4 +215,21 @@ func testAuditLog(t *testing.T, s store.Store) {
 	if _, err := models.VerifyAuditChain(page, 5, events[4].Hash); err != nil {
 		t.Errorf("page chain: %v", err)
 	}
+
+	// A target's events come newest first, limited, without other targets.
+	for _, action := range []string{models.AuditDeployRequest, models.AuditEnvSet, models.AuditDeployPromote} {
+		if err := s.AppendAuditEvent(ctx, event(action, "project", "prj_1")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.AppendAuditEvent(ctx, event(models.AuditDeployRequest, "project", "prj_2")); err != nil {
+		t.Fatal(err)
+	}
+	latest, err := s.ListTargetAuditEvents(ctx, "project", "prj_1", 2)
+	if err != nil || len(latest) != 2 || latest[0].Action != models.AuditDeployPromote || latest[1].Action != models.AuditEnvSet || latest[0].Seq <= latest[1].Seq {
+		t.Fatalf("latest project events: %+v, %v", latest, err)
+	}
+	if none, err := s.ListTargetAuditEvents(ctx, "user", "prj_1", 10); err != nil || len(none) != 0 {
+		t.Fatalf("other target type: %+v, %v", none, err)
+	}
 }

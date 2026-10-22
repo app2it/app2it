@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {Session} from '../api/types';
 import {useSession} from '../auth/session';
 import {AccountPage, OrganizationPage, OrgList} from '../access/Accounts';
-import {AdminQuotaPage} from '../access/Quota';
+import {AdminQuotaPage, UsagePage} from '../access/Quota';
 import {AccessDenied, AdminActivity, AdminAudit, AdminStatus, AdminUsers} from '../admin/Admin';
 import {AdminIdentityPage} from '../admin/Identity';
 import {DeploymentDetail, ProjectPage, Projects} from '../projects/Projects';
@@ -56,6 +56,12 @@ export function organizationPath(path: string): string | undefined {
   try { return decodeURIComponent(match[1]); } catch { return; }
 }
 
+export function usagePath(path: string): string | undefined {
+  const match = path.match(/^\/console\/organizations\/([^/]+)\/usage$/);
+  if (!match) return;
+  try { return decodeURIComponent(match[1]); } catch { return; }
+}
+
 type AdminKind = 'projects' | 'users' | 'audit' | 'activity' | 'status' | 'quotas' | 'identity';
 
 export function adminPath(path: string): AdminKind | undefined {
@@ -80,6 +86,7 @@ function pageTitle(path: string): string {
   const project = projectPath(path);
   if (project) return project.deploymentID ? 'Deployment' : projectTabs.find(item => item.id === project.tab)?.label ?? 'Project';
   if (organizationPath(path)) return 'Organization';
+  if (usagePath(path)) return 'Usage & limits';
   const item = navigation(true).find(entry => entry.href === path || (entry.href === '/console/' && (path === '/console' || path === '/console/projects')));
   return item?.label ?? 'Console';
 }
@@ -146,10 +153,12 @@ export function Shell({session}: {session: Session}) {
 
   let page: ReactNode;
   const orgSlug = organizationPath(path);
+  const usageSlug = usagePath(path);
   if (path === '/console/' || path === '/console' || path === '/console/projects') page = <Projects organization={org} organizations={session.organizations} userID={session.user.id}/>;
   else if (path === '/console/account') page = <AccountPage session={session}/>;
   else if (path === '/console/organizations') page = <OrgList organizations={session.organizations}/>;
   else if (orgSlug) page = <OrganizationPage slug={orgSlug} canAdminister={admin}/>;
+  else if (usageSlug) page = <UsagePage slug={usageSlug}/>;
   else if (adminKind) page = admin ? adminScreen(adminKind) : <AccessDenied/>;
   else if (route?.deploymentID) page = <DeploymentDetail key={org + route.slug + route.deploymentID} slug={route.slug} id={route.deploymentID} organization={org}/>;
   else if (route) page = <ProjectPage key={org + route.slug} slug={route.slug} tab={route.tab} organization={org}/>;

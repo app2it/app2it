@@ -18,6 +18,7 @@ export interface CreatedToken {token:string;api_token:TokenRecord}
 export interface ServiceAccount {id:string;name:string;email:string;created_at:string}
 export interface AdminProject extends Project {owner_email?:string;owner_status?:string;needs_owner?:boolean}
 export interface UserSummary {id:string;email:string;name:string;status:string;project_count:number}
+export interface ProjectActivity {action:string;actor_email:string;time:string;detail?:Record<string,string>}
 export interface AuditEvent {seq:number;action:string;actor_email:string;target_type:string;target_id:string;time:string}
 export interface ActivityItem {id:string;project_slug:string;status:string;commit_sha:string;trigger:string;created_at:string;error_message?:string;wait_reason?:string}
 export interface Activity {queue:ActivityItem[];failures:ActivityItem[]}

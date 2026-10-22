@@ -193,6 +193,18 @@ func (s *MemStore) AppendAuditEvent(_ context.Context, ev *models.AuditEvent) er
 	return s.appendAudit(ev)
 }
 
+func (s *MemStore) ListTargetAuditEvents(_ context.Context, targetType, targetID string, limit int) ([]*models.AuditEvent, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var list []*models.AuditEvent
+	for i := len(s.audit) - 1; i >= 0 && len(list) < limit; i-- {
+		if e := s.audit[i]; e.TargetType == targetType && e.TargetID == targetID {
+			list = append(list, copyEvent(e))
+		}
+	}
+	return list, nil
+}
+
 func (s *MemStore) ListAuditEvents(_ context.Context, afterSeq int64, limit int) ([]*models.AuditEvent, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
