@@ -367,15 +367,53 @@ fetch per cold start.
 | Browser end-to-end (local Keycloak, one public and one protected fixture app) | Sign-in, silent renewal, refusal, app logout, appit logout within the bound, disabled user, cross-app cookie rejection, open-redirect and replay attempts |
 | Live dev acceptance (needs the user's approval) | A disposable protected reference app beside public apps; direct-origin and forged-header attempts; real Okta sign-in |
 
-### Prerequisite before MA3
+### Prerequisite before MA3: routing probe (passed October 22, 2026)
 
-MA2 does not depend on edge routing, so it was built first; this check now
-gates MA3. A short live prototype on dev, which needs the user's approval: show that the
-viewer-request function can send `/_appit/*` on an app host to the control
-plane's load balancer, and that a `Set-Cookie` in that response lands on the
-app host. The routing checkpoint found that only changing the origin's domain
-name worked in the live setup, so this is not assumed. If it fails, a
-Lambda@Edge limited to `/_appit/*` does the same job with unchanged contracts.
+MA2 does not depend on edge routing, so it was built first; this check gated
+MA3. The question was whether `/_appit/*` on an app host can reach the control
+plane's load balancer, and whether a `Set-Cookie` in that response lands on
+the app host. The routing checkpoint had found that only changing the origin's
+domain name worked in the live setup, so neither was assumed.
+
+**Method (user-approved, on `example-dev`, removed afterwards).** Instead of
+switching origins inside the route function, the probe used ordinary
+CloudFront configuration:
+- a second origin, `api.apps.example.com`, with HTTPS only and no origin access control;
+- a `/_appit/probe*` cache behavior using the existing cache and
+  origin-request policies;
+- a small viewer-request function on that behavior that overwrote
+  `X-Forwarded-Host` and a test edge header.
+
+A temporary load-balancer rule sent `/_appit/probe*` to a Lambda that echoed
+the headers it received and set a `__Host-` cookie. The default behavior and
+the route function were unchanged.
+
+**Results.**
+- GET and POST to `https://lantern.apps.example.com/_appit/probe` reached the load
+  balancer.
+- Forged `X-Forwarded-Host` and edge headers arrived as the edge's own values.
+- Viewer cookies and the query string were forwarded.
+- `Host` at the origin was `api.apps.example.com`.
+- The `__Host-` cookie was stored for `lantern.apps.example.com` only: it was sent back
+  there and not to `kite-loft.apps.example.com`.
+- The app root still returned its page, and the preview-link path
+  `/_appit/auth` on a private host still got the route function's 401.
+- A request sent straight to the load balancer was accepted with any
+  `X-Forwarded-Host` and no edge header. This confirms the need for the signed
+  `X-Appit-Edge`.
+
+**Consequences for MA3.**
+- Use a dedicated cache behavior, origin and viewer-request function for the
+  sign-in paths; no Lambda@Edge or in-function origin switching is needed.
+- Keep the preview-link path `/_appit/auth` on the default behavior: use
+  narrower patterns (`/_appit/start`, `/_appit/callback`, `/_appit/logout`) or
+  move preview-link handling into the new function.
+- The route function must refuse, not forward, any other `/_appit/*` request,
+  so a missing or misordered behavior can never send sign-in URLs (with their
+  one-time code) to the app.
+- The control plane takes the app host only from the edge-set
+  `X-Forwarded-Host` and its signed `X-Appit-Edge`, as MA2 already does. It
+  needs a load-balancer rule for `/_appit/*` and `/.well-known/appit/*`.
 
 ## Future acceptance scenarios
 
