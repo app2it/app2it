@@ -1,8 +1,9 @@
 # appit-managed authentication
 
 Status: **future roadmap feature; opt-in direction approved** (October 21,
-2026, D84). No implementation, release number or delivery date is assigned.
-This brief records the intended behavior and the decisions needed before a build.
+2026, D84). **MA1 design written** (October 22, 2026, D86): the policy choices
+and the contracts and threat model are in [MA1 design](#ma1-design-contracts-and-threat-model),
+pending the user's review. No implementation, release number or delivery date is assigned.
 
 ## Purpose and approved direction
 
@@ -115,28 +116,261 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 | MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. |
 
 These are planning milestones, not implementation authorization or a version
-commitment. Write task-level implementation plans after MA1 settles the contracts.
+commitment. MA1's design is below (D86); write task-level implementation plans
+after the user approves it and the prerequisite prototype succeeds.
 
-## Decisions still needed before implementation
+## Decisions (D86)
 
-1. **Who may visit a protected app?** Choose explicit app-access grants or a
-   documented reuse of selected project/team grants. Deployment/log access and
-   hosted-app roles must not become equivalent implicitly. Decide how users who
-   only consume an app are represented and what console access they receive.
-2. **Policy administration:** who may enable/disable protection, grant access,
-   set claim/role mappings and choose session lifetimes; audit each operation.
-3. **Sessions and revocation:** application idle/absolute/token lifetimes,
-   single-app versus global logout, refresh behavior, revocation latency and
-   what happens when upstream SSO expires. Do not assume console defaults apply.
-4. **Architecture:** gateway, app middleware or both; supported app types,
-   static assets, API clients, SDK languages, failure behavior and operating cost.
-5. **Token and callback contracts:** claims, audiences, signing algorithms,
-   verification-key distribution, rotation overlap, callback registration and
-   one-time exchange/replay protection.
-6. **Scope and release order:** preview environments, service accounts and
-   non-browser consumers; select a release and reference-app rollout only when
-   the feature is scheduled. Basic server-to-server end-user identity is not
-   silently assumed to cover those consumers.
+The user chose these on October 22, 2026, while designing MA1. They answer the
+six questions this brief left open.
+
+1. **Who may visit:** explicit per-project **app-access grants** to teams
+   (including SCIM-linked teams) or individual users. They are separate from
+   management roles. Anyone with a management role (viewer and up) may also
+   visit. People who only use the app get no console project access.
+2. **Application roles:** each grant carries an app-defined role name (default
+   `user`). The token lists the distinct role names of all grants that match
+   the user; when access comes only from a management role, it lists `user`. The app decides what each role means.
+3. **Revocation bound:** an already-open app stops serving a user **within
+   15 minutes** of disabling, deletion, grant or membership removal, appit
+   logout or root-session expiry.
+4. **Session lifetimes:** app sessions ride on the appit browser session (the
+   console's, D66: 1 hour idle, 24 hours maximum, operator-configurable).
+   Using an app is activity for the idle timer. There are no per-app lifetime
+   settings.
+5. **Administration:** the project owner, organization owners and platform
+   administrators turn protection on or off and manage grants, matching who
+   manages project access today. Every change is audited.
+6. **Scope of the first version:** on a protected project, preview and next
+   hosts also require sign-in and app access; share links are not used there.
+   Browsers only: scripts, mobile apps and server-to-server callers get 401.
+7. **Architecture:** the edge gate with an appit-signed identity token
+   (option A below), with `/_appit/*` on app hosts served by the control
+   plane.
+
+## MA1 design: contracts and threat model
+
+### Approaches considered
+
+- **A. Edge gate and signed identity token (chosen).** The existing CloudFront
+  viewer-request function enforces protection; the control plane issues tokens.
+  Protection needs no app changes; reading the identity is optional.
+- **B. SDK or middleware only.** Rejected: enforcement would depend on every
+  app protecting every route correctly.
+- **C. Lambda@Edge gateway with online checks.** Rejected: latency and cost on
+  every request, multi-region deployment, and an outage dependency on every
+  request. That is more than a 15-minute bound needs. A Lambda@Edge limited
+  to `/_appit/*` remains the fallback if the prototype below fails.
+
+### Components
+
+1. **Protection setting and grants** (control plane). A project has
+   `protected` (off by default) and a list of app-access grants:
+   team or user → role name. Only the administrators in decision 5 change them.
+2. **Route marking.** When protection is on, the route-store values for the
+   project's live, next and preview hosts carry a protection marker, as `p:`
+   marks private hosts today. Turning protection off removes the marker. The
+   value also carries the project ID, so the edge knows the audience.
+3. **Edge function** (the existing viewer-request function), new branch for
+   marked hosts. It checks the session cookie, redirects browsers to sign in,
+   answers other requests 401, removes appit cookies and incoming identity
+   headers, forwards the identity token, and sends `/_appit/*` to the control
+   plane. Unmarked hosts keep today's exact code path.
+4. **Control-plane endpoints.** `/_appit/start`, `/_appit/callback` and
+   `/_appit/logout` on app hosts (reached through the edge),
+   `/auth/app/authorize` on the API host, and the JWKS at
+   `/.well-known/appit/jwks.json`. These live in their own package with their own
+   tables and keys, so the identity service could later be split out
+   without changing the token contract.
+5. **SDK** (optional for apps). Verifies the token and returns the current
+   user. Any standard JWT library can do the same against the JWKS.
+
+### Trust boundaries
+
+| Party | Trusted with | Never holds |
+|---|---|---|
+| Browser | Nothing | Usable credentials for other hosts |
+| Edge | Gating; the HMAC seal key (in the route store) | The token-signing key; user data beyond the token |
+| Control plane | Issuing tokens; evaluating access; the ES256 private key | Okta passwords |
+| App (tenant code) | Its own users' identity for its own host | appit cookies, codes, state, keys, Okta tokens |
+| Okta (or another OIDC provider) | Upstream sign-in only | Anything hosted apps receive |
+
+The app depends only on a versioned token format and the JWKS URL. Requests
+never wait on the control plane. Sign-in and renewal do, so control-plane
+availability is part of protected-app availability; people already signed in
+keep working for up to 15 minutes during an outage. Control-plane HA remains
+in the enterprise backlog.
+
+### Identity token (version 1)
+
+An ES256 JWT. Header: `alg: ES256`, `kid`, `typ: appit-id+jwt`.
+
+| Claim | Value |
+|---|---|
+| `iss` | `https://api.<platform domain>` |
+| `aud` | `appit:project:<project ID>` |
+| `host` | The exact hostname it was issued for (live, next or a preview) |
+| `sub` | The appit user ID (stable; email is profile data only) |
+| `email`, `name` | Profile data |
+| `roles` | The distinct role names of every grant that matches the user (directly or through a team); `["user"]` when access comes only from a management role |
+| `iat`, `exp` | At most 15 minutes apart, never past the root session's absolute expiry |
+| `jti`, `sid` | Token ID; the appit session it rides on |
+| `v` | `1` |
+
+No Okta claims and nothing about other projects. Verifiers check the signature,
+`iss`, `aud`, `exp` (60 seconds of clock skew) and `v`; the SDK also checks
+`host` against the request. The SDK fetches and caches the JWKS and refetches on
+an unknown `kid` at most once a minute. Deploy-time keys are only an optional
+warm start, not part of the contract.
+
+**Signing-key rotation:** a new key is published at least 24 hours before it
+signs anything; an old key stays published until 15 minutes after its last use.
+
+### Session cookie
+
+`__Host-appit-auth=<jwt>.<seal>` with
+`seal = base64url(HMAC-SHA256(sealKey, "v1|" + host + "|" + jwt))`, set with
+`Secure; HttpOnly; SameSite=Lax; Path=/` and expiring with the token. One
+cookie per host, never on a parent domain. The seal key is 32 random bytes in
+the route store, separate from the preview-link key. The current and previous
+seal keys are accepted during a rotation. The edge checks the seal, `exp` and
+`host` (CloudFront Functions can compute HMACs but not verify ECDSA).
+
+### Sign-in flow
+
+1. **Edge:** with no valid cookie, a page navigation (`GET` with
+   `Sec-Fetch-Mode: navigate`, or `Accept` including `text/html` when that
+   header is absent) gets `302 /_appit/start?next=<path>`. Any other request
+   gets `401` with `{"error":"appit_auth_required"}`.
+2. **`/_appit/start`** (control plane, app host): validates `next`, stores a
+   transaction (host, `next`, SHA-256 of a random state value, 10-minute
+   expiry), sets `__Host-appit-state` (same attributes, 10 minutes) and
+   redirects to `https://api.<domain>/auth/app/authorize?txn=<id>`.
+3. **`/auth/app/authorize`** (API host): requires the appit browser session;
+   without one it runs the existing SSO sign-in and returns. It checks that
+   the user is active and has app access. Without access it shows a refusal
+   page that names the app and says to ask its owner, with no details of who
+   does have access. Otherwise it binds the transaction to the user and
+   session and issues a code (32 random bytes, single use, 60 seconds, stored
+   hashed), then redirects to `https://<host>/_appit/callback?code=<code>`.
+4. **`/_appit/callback`** (control plane, app host): consumes the code
+   atomically, checks the state cookie against the transaction's hash and the
+   host against the transaction, re-checks access, mints the token and seal,
+   sets `__Host-appit-auth`, clears the state cookie and redirects to `next`.
+
+Only the transaction ID and the one-time code ever appear in a URL.
+
+### Requests, renewal and logout
+
+- **Forwarding:** the edge removes all `__Host-appit-*` cookies and any incoming
+  `Appit-Identity` header, then sets `Appit-Identity: <jwt>`.
+- **Edge-to-control-plane trust:** for `/_appit/*`, the edge adds
+  `X-Appit-Edge: <unix time>.<HMAC(sealKey, host + "|" + time)>`. The control
+  plane refuses `/_appit/*` without a valid value less than 60 seconds old, so
+  a direct call to its load balancer cannot claim an app host.
+- **Renewal:** on a page navigation with less than 5 minutes left, the edge
+  restarts the flow; with a live root session it is silent. Background requests
+  never redirect; the SDK's browser helper treats `appit_auth_required` as
+  "reload to renew".
+- **Logout:** `POST /_appit/logout` (Origin must equal the host) clears that
+  host's cookie and offers to sign out of appit too. Signing out of appit ends
+  every app at its next renewal, within 15 minutes.
+- **Redirect safety:** `next` must be a path starting with `/` and not with `//` or
+  `/\`. `authorize` redirects only to protected hosts of this installation.
+- **Caching:** protected hosts are not cached; the identity is not in the
+  cache key because nothing protected is cached.
+
+### Revocation and lifecycle
+
+| Event | Effect on an already-open app |
+|---|---|
+| User disabled or deleted (including SCIM), grant or membership removed, appit logout, root session expired | Within 15 minutes, at the next renewal |
+| App logout | Immediate on that host |
+| Protection turned on | Within seconds; visitors must sign in |
+| Protection turned off | Within seconds; requests are public and carry no identity |
+| Project deleted | Within seconds; the host returns 404 |
+| Seal key rotated (emergency) | Immediate for every app session in the installation; users with a live root session re-sign-in silently |
+| Signing key compromised (emergency) | Rotate both keys and remove the old key from the JWKS; apps reject old tokens after their next refresh |
+
+There is no immediate per-user kill switch; the 15-minute bound is the contract.
+
+### Failure behavior
+
+Protected hosts fail closed; public hosts are unaffected.
+
+- **Control plane down:** existing cookies work until they expire; `/_appit/*`
+  shows "Sign-in is temporarily unavailable" instead of a CloudFront 502.
+- **Upstream provider down:** users with a live appit session are unaffected;
+  new sign-ins fail.
+- **Seal key missing at the edge:** protected hosts answer 503.
+- **SDK results:** `user`, `anonymous` (no identity header), `invalid` (bad signature,
+  audience or host), `expired`, and `unavailable` (no keys and the JWKS fetch
+  failed). It never treats an unverified token as a user.
+
+### Previews and next
+
+On a protected project, preview and next hosts use the same sign-in, and
+minting a share link is refused. Existing share links stop working when
+protection is turned on. The deployer's warm-up probe keeps its own
+short-lived internal token.
+
+### Audit
+
+Recorded: protection turned on or off; grant added or removed (with role);
+the first sign-in per root session per host; every refusal; app logout; key
+rotations. A 15-minute renewal is a log metric, not an audit event. Tokens,
+codes, state values and keys never appear in audit records or logs.
+
+### Performance
+
+The edge adds an HMAC and a small JSON decode per protected request
+(microseconds) and one route-store read for the seal key. Requests never call
+the control plane. Sign-in and renewal add two or three redirects, a few hundred
+milliseconds, at most once per user every 15 minutes; 100 active users mean about
+7 renewals a minute. SDK verification is under a millisecond, plus one JWKS
+fetch per cold start.
+
+### Threat model
+
+| # | Threat | Mitigation |
+|---|---|---|
+| T1 | Forged `Appit-Identity` header | Edge removes and overwrites it; SDK verifies the signature |
+| T2 | Direct request to the Lambda | Function URLs accept only CloudFront (OAC) |
+| T3 | Direct request to the control plane's `/_appit/*` with a forged host | `X-Appit-Edge` HMAC, 60 seconds |
+| T4 | Cookie or token replayed on another app or installation | Seal binds the host; `aud`, `host`, `iss` checks; host-only cookie |
+| T5 | Forged or altered cookie | Edge checks the seal; SDK checks the ES256 signature |
+| T6 | Code replay or theft | Single use, 60 seconds, stored hashed, bound to host, transaction and state |
+| T7 | Login CSRF | State cookie must match the transaction at the callback |
+| T8 | Open redirect | Relative `next` only; redirects only to this installation's protected hosts |
+| T9 | Access after revocation | Re-checked at every renewal; 15-minute bound; seal-key rotation |
+| T10 | Cache serving one user's response to another | Protected hosts are not cached |
+| T11 | Tenant code stealing appit credentials | The app never sees appit cookies, codes, keys or Okta tokens |
+| T12 | Share link bypassing protection | Share links are refused on protected projects |
+| T13 | A failure leaves the app open | Fail closed (503, error page) |
+| T14 | Logout CSRF | `POST` only with an exact Origin check |
+| T15 | Secrets in logs or audit | Redaction, and tests that search the outputs |
+| T16 | Silent enabling by an upgrade or SSO setup | Off by default; only an explicit audited call turns it on; upgrade test |
+
+### Test matrix
+
+| Layer | Covers |
+|---|---|
+| Go unit tests | Token minting and verification, seal, `next` validation, code single use and expiry, key rotation overlap |
+| Store conformance (memory and Postgres) | Grants, transactions, codes (atomic consume), the protection flag, audit |
+| API handlers | Who may change protection and grants; refusal for disabled users and missing access; `X-Appit-Edge` required |
+| Edge function (Node unit tests against the deployed source) | T1, T4, T5, T12, T13, renewal timing, cookie removal, 401 for background requests |
+| SDK | Each result type, unknown-`kid` refetch, clock skew, wrong audience or host |
+| Browser end-to-end (local Keycloak, one public and one protected fixture app) | Sign-in, silent renewal, refusal, app logout, appit logout within the bound, disabled user, cross-app cookie rejection, open-redirect and replay attempts |
+| Live dev acceptance (needs the user's approval) | A disposable protected reference app beside public apps; direct-origin and forged-header attempts; real Okta sign-in |
+
+### Prerequisite before MA2
+
+A short live prototype on dev, which needs the user's approval: show that the
+viewer-request function can send `/_appit/*` on an app host to the control
+plane's load balancer, and that a `Set-Cookie` in that response lands on the
+app host. The routing checkpoint found that only changing the origin's domain
+name worked in the live setup, so this is not assumed. If it fails, a
+Lambda@Edge limited to `/_appit/*` does the same job with unchanged contracts.
 
 ## Future acceptance scenarios
 
