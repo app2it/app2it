@@ -112,3 +112,28 @@ func (e *Encrypted) ReencryptPlaintext(ctx context.Context) (int, error) {
 	}
 	return n, nil
 }
+
+func appKeyAAD(id string) string { return "appauthkey:" + id }
+
+func (e *Encrypted) CreateAppAuthKey(ctx context.Context, k *models.AppAuthKey) error {
+	enc, err := e.cipher.Encrypt(ctx, k.PrivateKey, appKeyAAD(k.ID))
+	if err != nil {
+		return fmt.Errorf("encrypt app auth key: %w", err)
+	}
+	cp := *k
+	cp.PrivateKey = enc
+	return e.Store.CreateAppAuthKey(ctx, &cp)
+}
+
+func (e *Encrypted) ListAppAuthKeys(ctx context.Context) ([]*models.AppAuthKey, error) {
+	keys, err := e.Store.ListAppAuthKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range keys {
+		if k.PrivateKey, err = e.cipher.Decrypt(ctx, k.PrivateKey, appKeyAAD(k.ID)); err != nil {
+			return nil, fmt.Errorf("decrypt app auth key %s: %w", k.ID, err)
+		}
+	}
+	return keys, nil
+}

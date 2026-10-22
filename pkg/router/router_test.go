@@ -428,3 +428,29 @@ func TestPruneRetriesWhenSlugIsReclaimedDuringDeletion(t *testing.T) {
 		t.Fatal("concurrent reclamation lost its route")
 	}
 }
+
+func TestAppAuthSealKeys(t *testing.T) {
+	r, keys, _ := fixture()
+	ctx := context.Background()
+	first, err := r.AppAuthSealKeys(ctx)
+	if err != nil || len(first.Current) != 64 || first.Previous != "" || keys.values[sealKeyName] != first.Current {
+		t.Fatalf("first keys = %+v, %v", first, err)
+	}
+	if first.Current == keys.values[signingKeyName] {
+		t.Fatal("the seal key reuses the preview-link key")
+	}
+	other := &Router{Keys: keys, KVSARN: "arn:kvs", Domain: "example.test"}
+	if again, err := other.AppAuthSealKeys(ctx); err != nil || again != first {
+		t.Fatalf("a second router read %+v, %v", again, err)
+	}
+	rotated, err := r.RotateAppAuthSealKey(ctx)
+	if err != nil || rotated.Previous != first.Current || rotated.Current == first.Current || len(rotated.Current) != 64 {
+		t.Fatalf("rotated = %+v, %v", rotated, err)
+	}
+	if keys.values[sealKeyName] != rotated.Current || keys.values[previousSealKeyName] != first.Current {
+		t.Fatalf("stored after rotation: %v", keys.values)
+	}
+	if now, _ := r.AppAuthSealKeys(ctx); now != rotated {
+		t.Fatalf("cached keys after rotation = %+v", now)
+	}
+}

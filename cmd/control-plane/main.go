@@ -21,6 +21,7 @@ import (
 	"github.com/appit-platform/appit/internal/container"
 	"github.com/appit-platform/appit/internal/version"
 	"github.com/appit-platform/appit/pkg/api"
+	"github.com/appit-platform/appit/pkg/appauth"
 	"github.com/appit-platform/appit/pkg/auditexport"
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/builder"
@@ -165,6 +166,7 @@ func main() {
 		cleaner.Bundles = b
 	}
 	var links api.PreviewLinks
+	var seals appauth.SealKeySource // nil: managed authentication answers 503 on app hosts
 	if cfg.Deployer == "lambdaweb" {
 		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
 			Bucket:                 cfg.AWSArtifactBucket,
@@ -190,6 +192,7 @@ func main() {
 			}
 			d.Routes = routes
 			reaper.Routes, links, cleaner.Routes = routes, routes, routes
+			seals = routes
 			routeRunDone = make(chan struct{})
 			go func() { defer close(routeRunDone); routes.Run(routeRunCtx, st, 30*time.Second) }()
 		}
@@ -326,6 +329,24 @@ func main() {
 	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, apiOpts...))
 	mux.Handle("/scim/v2/", api.NewSCIMHandler(st, cfg.PublicURL))
 	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: cfg.PublicURL, CLITokenTTL: cfg.SSOCLITokenTTL, Browser: browserSessions}))
+	appKeys := appauth.NewKeyRing(st)
+	if err := appKeys.Ensure(context.Background()); err != nil {
+		log.Printf("[appit-control-plane] WARNING: app auth signing key: %v", err)
+	}
+	appAuth := api.NewAppAuthHandler(st, api.AppAuthOptions{Domain: cfg.CloudFrontWildcardDomain, PublicURL: cfg.PublicURL,
+		Seals: seals, Keys: appKeys, Browser: browserSessions, SSO: provider != nil})
+	mux.Handle("/_appit/", appAuth)
+	mux.Handle("/auth/app/", appAuth)
+	mux.Handle("GET /.well-known/appit/jwks.json", appAuth)
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			if err := appKeys.Prune(context.Background()); err != nil {
+				log.Printf("[appit-control-plane] app auth key prune: %v", err)
+			}
+		}
+	}()
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.HTTPPort),

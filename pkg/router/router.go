@@ -43,6 +43,7 @@ type Router struct {
 	Domain          string
 	PollInterval    time.Duration
 	keys            keyCache
+	sealKeys        sealKeyCache
 }
 
 // Backfill protects and publishes existing endpoints before workers start.

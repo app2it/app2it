@@ -29,6 +29,7 @@ type MemStore struct {
 	scimData    *scimState
 	orgData     *orgState
 	quotaData   *quotaState
+	appAuthData *appAuthState
 	auditIDs    map[string]bool
 	previews    map[string]map[string]*models.Preview // projectID -> branch -> Preview
 	jobs        map[string]map[string]models.Job      // projectID -> name -> Job

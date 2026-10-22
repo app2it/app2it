@@ -142,6 +142,34 @@ type Store interface {
 	// there was none).
 	SetProjectGrant(ctx context.Context, projectID, teamID, role string, ev *models.AuditEvent) error
 	ListProjectGrants(ctx context.Context, projectID string) ([]*models.ProjectGrant, error)
+	// Appit-managed authentication (DECISIONS.md D86). GetAppAuthPolicy
+	// returns an unprotected policy without grants for a project that has
+	// none; ErrNotFound for an unknown project. SetAppProtection and
+	// SetAppGrant refuse unknown or deleted projects (ErrNotFound) and are
+	// written with their audit event (ev may be nil). SetAppGrant adds (add
+	// true) or removes a grant: adding needs a team of the project's
+	// organization or an undeleted user (ErrNotFound) and refuses a
+	// duplicate (ErrAlreadyExists); removing an absent grant is ErrNotFound.
+	GetAppAuthPolicy(ctx context.Context, projectID string) (*models.AppAuthPolicy, error)
+	SetAppProtection(ctx context.Context, projectID string, protected bool, ev *models.AuditEvent) error
+	SetAppGrant(ctx context.Context, g *models.AppGrant, add bool, ev *models.AuditEvent) error
+	// Sign-in transactions. CreateAppAuthRequest also removes expired ones.
+	// GetAppAuthRequest returns an unexpired request not yet authorized.
+	// AuthorizeAppAuthRequest sets r's user, session and code fields on that
+	// request. TakeAppAuthCode returns and removes the request with this
+	// code hash while the code is unexpired (single use). Each returns
+	// ErrNotFound otherwise.
+	CreateAppAuthRequest(ctx context.Context, r *models.AppAuthRequest) error
+	GetAppAuthRequest(ctx context.Context, id string) (*models.AppAuthRequest, error)
+	AuthorizeAppAuthRequest(ctx context.Context, r *models.AppAuthRequest) error
+	TakeAppAuthCode(ctx context.Context, codeHash string) (*models.AppAuthRequest, error)
+	// MarkAppSignIn records that a browser session signed in to host and
+	// reports whether it is the first time; ErrNotFound for an unknown session.
+	MarkAppSignIn(ctx context.Context, sessionID, host string) (first bool, err error)
+	// Token-signing keys, oldest first. DeleteAppAuthKey: ErrNotFound if absent.
+	CreateAppAuthKey(ctx context.Context, k *models.AppAuthKey) error
+	ListAppAuthKeys(ctx context.Context) ([]*models.AppAuthKey, error)
+	DeleteAppAuthKey(ctx context.Context, id string) error
 
 	// Audit log: append-only, hash-chained (models.VerifyAuditChain).
 	AppendAuditEvent(ctx context.Context, ev *models.AuditEvent) error // seals ev; ErrAlreadyExists on a duplicate ID

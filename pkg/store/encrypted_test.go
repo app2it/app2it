@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/secrets"
@@ -97,5 +98,23 @@ func TestReencryptPlaintext(t *testing.T) {
 	}
 	if db, _ := s.GetDatabaseResourceByProject(ctx, "prj_2"); db.ConnectionURL != "postgres://plain" {
 		t.Fatalf("migrated URL = %q", db.ConnectionURL)
+	}
+}
+
+func TestEncryptedAppAuthKeys(t *testing.T) {
+	inner := store.NewMemStore()
+	e := store.NewEncrypted(inner, testCipher(t))
+	ctx := context.Background()
+	at := time.Now()
+	if err := e.CreateAppAuthKey(ctx, &models.AppAuthKey{ID: "ak_1", PrivateKey: "-----BEGIN PRIVATE KEY-----x", CreatedAt: at, ActiveFrom: at}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := inner.ListAppAuthKeys(ctx)
+	if len(raw) != 1 || strings.Contains(raw[0].PrivateKey, "PRIVATE KEY") {
+		t.Fatalf("stored key is not encrypted: %+v", raw)
+	}
+	keys, err := e.ListAppAuthKeys(ctx)
+	if err != nil || len(keys) != 1 || keys[0].PrivateKey != "-----BEGIN PRIVATE KEY-----x" {
+		t.Fatalf("decrypted keys: %+v, %v", keys, err)
 	}
 }

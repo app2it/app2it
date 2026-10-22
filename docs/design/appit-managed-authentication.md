@@ -3,7 +3,11 @@
 Status: **future roadmap feature; opt-in direction approved** (October 21,
 2026, D84). **MA1 design written** (October 22, 2026, D86): the policy choices
 and the contracts and threat model are in [MA1 design](#ma1-design-contracts-and-threat-model),
-pending the user's review. No implementation, release number or delivery date is assigned.
+pending the user's review. **MA2 implemented** (October 22, 2026): the identity
+service is in the control plane: the store, `pkg/appauth`, the `/_appit/*` and
+`/auth/app/authorize` endpoints and the JWKS. It is inert until the edge routes
+`/_appit/*` (MA3) and protection can be turned on (MA4). No release number or
+delivery date is assigned.
 
 ## Purpose and approved direction
 
@@ -110,7 +114,7 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 | Milestone | Deliverable | Acceptance gate |
 |---|---|---|
 | MA1: contracts and threat model | Choose app-access policy, sessions, revocation bounds, token/exchange protocol and gateway/middleware placement; document trust boundaries. | Reviewed design and test matrix covering forgery, replay, cross-app access, disabling and upstream outages. |
-| MA2: appit identity service | Implement app sessions, token issuance and verification keys, access evaluation, logout/revocation and audit events. | Backend tests prove appit is authoritative, with explicit lifetimes, key rotation and isolation. |
+| MA2: appit identity service | Implement app sessions, token issuance and verification keys, access evaluation, logout/revocation and audit events. | Backend tests prove appit is authoritative, with explicit lifetimes, key rotation and isolation. **Implemented (backend tests).** |
 | MA3: hosted-app integration | Integrate protected routing and the first supported SDK/middleware with current-user access. | A reference Lambda app recognizes the correct appit user; direct-origin and spoofed-header attempts fail. |
 | MA4: project controls | API/CLI/console opt-in and access management, clear public/protected status and operator docs. | Authorized users can enable/disable the feature; existing projects stay unchanged by upgrade. |
 | MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. |
@@ -289,7 +293,7 @@ Only the transaction ID and the one-time code ever appear in a URL.
 | Protection turned on | Within seconds; visitors must sign in |
 | Protection turned off | Within seconds; requests are public and carry no identity |
 | Project deleted | Within seconds; the host returns 404 |
-| Seal key rotated (emergency) | Immediate for every app session in the installation; users with a live root session re-sign-in silently |
+| Seal key rotated (emergency) | Rotate twice: the first rotation keeps the old key as previous (for a normal rollover); a second rotation drops it, which ends every app session in the installation at once. Users with a live root session re-sign-in silently |
 | Signing key compromised (emergency) | Rotate both keys and remove the old key from the JWKS; apps reject old tokens after their next refresh |
 
 There is no immediate per-user kill switch; the 15-minute bound is the contract.
@@ -363,9 +367,10 @@ fetch per cold start.
 | Browser end-to-end (local Keycloak, one public and one protected fixture app) | Sign-in, silent renewal, refusal, app logout, appit logout within the bound, disabled user, cross-app cookie rejection, open-redirect and replay attempts |
 | Live dev acceptance (needs the user's approval) | A disposable protected reference app beside public apps; direct-origin and forged-header attempts; real Okta sign-in |
 
-### Prerequisite before MA2
+### Prerequisite before MA3
 
-A short live prototype on dev, which needs the user's approval: show that the
+MA2 does not depend on edge routing, so it was built first; this check now
+gates MA3. A short live prototype on dev, which needs the user's approval: show that the
 viewer-request function can send `/_appit/*` on an app host to the control
 plane's load balancer, and that a `Set-Cookie` in that response lands on the
 app host. The routing checkpoint found that only changing the origin's domain
