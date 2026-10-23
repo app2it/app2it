@@ -195,7 +195,7 @@ func TestEdgeRouting(t *testing.T) {
 	program := `const vm=require('vm');const assert=require('assert');let source='';process.stdin.on('data',chunk=>source+=chunk);process.stdin.on('end',async()=>{
 const routes={demo:'id.shard.lambda-web.us-east-1.on.aws','shop--feat':'p:pv.shard.lambda-web.us-east-1.on.aws',bad:'p:evil.example.org',_key:process.env.KEY};
 let origin=null;const cf={kvs:()=>({get:async key=>{if(!(key in routes))throw Error('missing');return routes[key]}}),updateRequestOrigin:value=>origin=value};
-const sandbox={cf,crypto:require('crypto'),Date};vm.createContext(sandbox);vm.runInContext(source.replace("import cf from 'cloudfront';",'').replace("import crypto from 'crypto';",'').replace('__APPIT_DOMAIN__',JSON.stringify('example.test')),sandbox);
+const sandbox={cf,crypto:require('crypto'),Buffer,Date};vm.createContext(sandbox);vm.runInContext(source.replace("import cf from 'cloudfront';",'').replace("import crypto from 'crypto';",'').replace('__APPIT_DOMAIN__',JSON.stringify('example.test')),sandbox);
 const req=(host,extra)=>Object.assign({uri:'/',querystring:{},cookies:{},headers:{host:{value:host}}},extra||{});
 for(const host of ['other.test','evil.demo.example.test','unknown.example.test','demo.example.test:443','_key.example.test','bad.example.test']){const out=await sandbox.handler({request:req(host)});assert.equal(out.statusCode,404,host);assert.equal(origin,null)}
 const request=req('DEMO.EXAMPLE.TEST',{headers:{host:{value:'DEMO.EXAMPLE.TEST'},authorization:{value:'Bearer user-token'}}});

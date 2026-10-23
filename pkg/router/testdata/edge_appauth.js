@@ -17,7 +17,7 @@ const routes = {
 let origin = null;
 const cf = { kvs: () => ({ get: async key => { if (!(key in routes)) throw Error('missing'); return routes[key]; } }),
     updateRequestOrigin: value => { origin = value; } };
-const sandbox = { cf, crypto: require('crypto'), Date };
+const sandbox = { cf, crypto: require('crypto'), Buffer, Date };
 vm.createContext(sandbox);
 const source = fs.readFileSync(process.argv[2], 'utf8');
 vm.runInContext(source.replace("import cf from 'cloudfront';", '').replace("import crypto from 'crypto';", '')

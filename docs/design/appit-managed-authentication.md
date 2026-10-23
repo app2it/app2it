@@ -1,20 +1,45 @@
 # appit-managed authentication
 
-Status: **future roadmap feature; opt-in direction approved** (October 21,
-2026, D84). **MA1 design written** (October 22, 2026, D86): the policy choices
-and the contracts and threat model are in [MA1 design](#ma1-design-contracts-and-threat-model),
-pending the user's review. **MA2 implemented** (October 22, 2026): the identity
-service is in the control plane: the store, `pkg/appauth`, the `/_appit/*` and
-`/auth/app/authorize` endpoints and the JWKS. It is inert until the edge routes
-`/_appit/*` (MA3) and protection can be turned on (MA4). **MA3a implemented**
-(October 22, 2026; [spec](../superpowers/specs/2026-10-22-managed-auth-ma3-design.md)):
-protected route values, the edge gate, the sign-in cache behaviors and
-load-balancer rule, and the owners' admin API. It is inert until the rollout in
-the spec's section 2, which needs approval at each step. **MA3b implemented**
-(October 22, 2026): the Node SDK (`sdk/node`), the `APPIT_*` variables, the
-`auth-demo` reference app and the browser end-to-end tests
-(`scripts/ma3b-e2e.sh`). Live acceptance on `example-dev` is pending approval.
-No release number or delivery date is assigned.
+Status (October 22 PDT / October 23 UTC, 2026): **MA1–MA3 implemented; MA3
+rolled out on example-dev** (D84/D86, PRs #21, #23 and #30). This is opt-in.
+The platform supplies app-scoped sessions, ES256 identities, protected edge
+routing, owner APIs, Node SDK and browser helpers. The API already enables
+protection; MA4 console/CLI controls and MA5 broader acceptance remain separate
+milestones. No general-availability version or delivery date is assigned.
+
+### MA3 dev rollout evidence
+
+The previous session installed control-plane release `863c2228…` and the user
+applied the reviewed Terraform plan (1 add, 3 changes, 0 destroys). This session
+verified that rollout, deployed auth-demo, enabled protection and granted the
+explicit app role `admin` to developer@apps.example.com and the original CLI account.
+Full identifiers and inherited versus fresh evidence are in
+[the session handoff](../handoffs/2026-10-22-managed-auth-live-acceptance.md).
+
+Initial deployment: HTTP 200 in 461 ms. Protected redeployment passed its signed
+private-next probe (200 in 484 ms) and live check (200 in 860 ms). Protection
+propagated by 03:23:00Z after briefly serving the public demo; policy PUT success
+alone does not establish that edge propagation has finished.
+
+Real sign-in exposed a CloudFront instruction-limit failure in the manual JWT
+decoder. A native-decoder fix passed isolated and LIVE AWS runtime checks, and
+an approved Terraform apply changed only the route function (0 added, 1 changed,
+0 destroyed). Published source matches the tested fix. See
+[runtime failure and fix evidence](../research/cloudfront-auth-instruction-limit.md).
+No new control-plane release was needed.
+
+Automated post-fix checks: health and four public apps 200; anonymous and forged
+identity 401; navigation/start 302; existing private next 401. Earlier fresh
+checks confirmed JWKS 200 with one ES256 key, internal endpoints 404 and a forged
+forwarded host at the control-plane origin refused with 403. The previous
+session's explicit direct-ALB check returned 403. `make test` and `make build`
+passed, with only the two opt-in real-AWS tests skipped.
+
+User-reported real-Okta browser checks pass: viewer signed in and was denied app
+access; after the hotfix, sign-in worked following app sign-out; the Admin page
+and background `/api/me` action both worked. Exact rendered identity JSON was
+not separately reported. These results do not imply the full future MA5 matrix
+has been rerun or that a fresh automated real-provider browser suite ran here.
 
 ## Purpose and approved direction
 
@@ -56,10 +81,11 @@ expired-session and temporarily unavailable authentication clear to developers.
 
 ## Current platform behavior
 
-Project roles currently authorize the console, API, Git and deployment actions.
-They do not protect a live website's URL. Live sites are public at the platform
-layer unless the application supplies its own authentication. Private previews
-and releases awaiting promotion use signed links, not user identity.
+Project roles authorize console, API, Git and deployment actions. Hosted sites
+remain public unless protection is explicitly enabled. Protected projects use
+appit sign-in on live, next and preview hosts; explicit app grants carry app
+roles, while management access also grants the default app role. Unprotected
+private previews and releases awaiting promotion continue to use signed links.
 
 See [organizations and roles](organizations.md), [SSO](sso.md),
 [console sessions](v4-foundation.md), [routing](phase6-routing.md) and

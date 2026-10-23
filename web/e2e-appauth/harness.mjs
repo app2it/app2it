@@ -31,7 +31,7 @@ const cf = {
   kvs: () => ({ get: async (key) => { if (!(key in routes)) throw new Error('missing'); return routes[key]; } }),
   updateRequestOrigin: (value) => { origin = value; },
 };
-const sandbox = { cf, crypto, Date };
+const sandbox = { cf, crypto, Buffer, Date };
 vm.createContext(sandbox);
 vm.runInContext(source, sandbox);
 

@@ -112,7 +112,8 @@ function unseal(keys, host, value) {
     var parts = jwt.split('.');
     if (!sealed || parts.length !== 3) return null;
     var claims;
-    try { claims = JSON.parse(decode(parts[1])); } catch (error) { return null; }
+    // Use the runtime's native decoder: a JS byte loop exceeds its instruction limit.
+    try { claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')); } catch (error) { return null; }
     if (!claims || typeof claims !== 'object') return null;
     return { jwt: jwt, host: claims.host, aud: claims.aud, exp: claims.exp, iat: claims.iat };
 }
@@ -155,19 +156,6 @@ function same(a, b) {
     var diff = 0;
     for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
     return diff === 0;
-}
-var alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-// decode reads unpadded base64url as bytes; the claims read are ASCII.
-function decode(text) {
-    var bits = 0, count = 0, out = '';
-    for (var i = 0; i < text.length; i++) {
-        var v = alphabet.indexOf(text.charAt(i));
-        if (v < 0) return null;
-        bits = ((bits << 6) | v) & 0xffffff;
-        count += 6;
-        if (count >= 8) { count -= 8; out += String.fromCharCode((bits >> count) & 255); }
-    }
-    return out;
 }
 // A token is "<expiry>.<hex HMAC-SHA256(key, '<host label>.<expiry>')>".
 function validToken(key, label, token, now) {

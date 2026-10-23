@@ -26,7 +26,14 @@ func TestEdgeAppAuth(t *testing.T) {
 			issued = iat[0]
 		}
 		head := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"k1","typ":"appit-id+jwt"}`))
-		body, _ := json.Marshal(map[string]any{"host": host, "aud": appauth.Audience(project), "iat": issued.Unix(), "exp": exp.Unix(), "name": name, "v": 1})
+		// Exercise the full identity contract. Short toy payloads missed the
+		// CloudFront instruction limit in the former byte-by-byte decoder.
+		body, _ := json.Marshal(appauth.Claims{
+			Issuer: "https://api.example.test", Audience: appauth.Audience(project),
+			Host: host, Subject: "usr_267c0624fbfc9f05", Email: "developer@example.test",
+			Name: name, Roles: []string{"admin"}, IssuedAt: issued.Unix(), Expiry: exp.Unix(),
+			ID: "ati_0123456789abcdef", SessionID: "asi_0123456789abcdef", Version: 1,
+		})
 		return head + "." + base64.RawURLEncoding.EncodeToString(body) + ".c2lnbmF0dXJl"
 	}
 	valid := jwt(host, "prj_1", now.Add(10*time.Minute), "Zoë") // non-ASCII profile data
