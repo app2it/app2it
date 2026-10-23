@@ -147,3 +147,17 @@ func TestNoTrafficDeployAndPromote(t *testing.T) {
 		t.Fatalf("rollback to the promoted next release: %v", err)
 	}
 }
+
+func TestPreviewLinkRefusedWhenProtected(t *testing.T) {
+	ctx := context.Background()
+	links := &fakeLinks{}
+	f := newFixture(t, &fakeResolver{})
+	f.h = NewHandler(f.st, &fakeResolver{}, "http://git.test", WithPreviewLinks(links))
+	if err := f.st.SetAppProtection(ctx, "prj_1", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(withToken(f.h, f.owner), http.MethodPost, "/api/projects/demo/previews/link", `{"next":true}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "appit sign-in") || len(links.labels) != 0 {
+		t.Fatalf("link on a protected project: %d %s (signed %v)", rec.Code, rec.Body, links.labels)
+	}
+}

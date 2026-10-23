@@ -1,4 +1,4 @@
-.PHONY: all build test web-build web-test clean run-control-plane run-git-server
+.PHONY: all build test web-build web-test sdk-test clean run-control-plane run-git-server
 
 all: build test
 
@@ -8,6 +8,10 @@ web-build:
 
 web-test: web-build
 	npm --prefix web run test -- --run
+
+sdk-test:
+	npm --prefix sdk/node ci --ignore-scripts --no-audit --no-fund
+	npm --prefix sdk/node test
 
 build: web-build
 	@mkdir -p bin
@@ -19,7 +23,7 @@ build: web-build
 	go build -o bin/build-proxy ./cmd/build-proxy
 	go build -o bin/console-test-server ./cmd/console-test-server
 
-test: web-test
+test: web-test sdk-test
 	python3 -m unittest discover -s scripts -p 'test_*.py'
 	go test -v -race ./...
 

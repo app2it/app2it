@@ -159,3 +159,29 @@ func testAppAuthKeys(t *testing.T, s store.Store) {
 		t.Fatalf("after delete: %+v", keys)
 	}
 }
+
+func testAppProtectedProjects(t *testing.T, s store.Store) {
+	mustCreateUser(t, s, "usr_admin", "admin@example.com")
+	mustCreateProject(t, s, "prj_1", "lantern")
+	mustCreateProject(t, s, "prj_2", "kite")
+	mustCreateProject(t, s, "prj_3", "dock")
+	ids, err := s.ListAppProtectedProjects(ctx)
+	if err != nil || len(ids) != 0 {
+		t.Fatalf("none protected: %v, %v", ids, err)
+	}
+	for _, id := range []string{"prj_3", "prj_1", "prj_2"} {
+		if err := s.SetAppProtection(ctx, id, true, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetAppProtection(ctx, "prj_2", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SoftDeleteProject(ctx, "prj_3", "usr_admin", "test", event(models.AuditProjectDelete, "project", "prj_3")); err != nil {
+		t.Fatal(err)
+	}
+	ids, err = s.ListAppProtectedProjects(ctx)
+	if err != nil || len(ids) != 1 || ids[0] != "prj_1" {
+		t.Fatalf("protected = %v, %v; want [prj_1] (deleted and unprotected projects excluded)", ids, err)
+	}
+}

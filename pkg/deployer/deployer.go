@@ -162,14 +162,27 @@ type Config struct {
 	PollInterval           time.Duration
 	// ProbeClient times the first request after a deploy (D14). Optional.
 	ProbeClient *http.Client
+	// AppAuthIssuer is the control plane's public origin, the appit sign-in
+	// token issuer (D86). When set, every function gets APPIT_ISSUER and
+	// APPIT_JWKS_URL; APPIT_PROJECT_ID is always set.
+	AppAuthIssuer string
+}
+
+// RouteAccess says who may reach a published host. The router reads the
+// project's appit sign-in setting (D86) itself, when it writes the route,
+// so a release and a protection change can never leave a host open.
+type RouteAccess struct {
+	ProjectID string
+	Private   bool // a next or preview host: needs a share link (D59) unless protected
 }
 
 type RoutePublisher interface {
-	// Publish(ctx, label, functionARN, functionName, endpoint, domain, private)
+	// Publish(ctx, label, functionARN, functionName, endpoint, domain, access)
 	// makes label.<domain> serve the endpoint and returns its URL.
-	Publish(context.Context, string, string, string, string, string, bool) (string, error)
-	// ProbeCookie returns a Cookie header value granting access to a private label.
-	ProbeCookie(context.Context, string) (string, error)
+	Publish(context.Context, string, string, string, string, string, RouteAccess) (string, error)
+	// ProbeCookie returns a Cookie header value for the first-request probe
+	// of label, or "" for a public host.
+	ProbeCookie(context.Context, string, RouteAccess) (string, error)
 }
 
 type LogSubscriptions interface {
@@ -426,8 +439,9 @@ func (d *Deployer) serve(ctx context.Context, req Request, name string, res *Res
 		previous = nil
 	}
 	url := "https://" + domain
+	access := RouteAccess{ProjectID: req.ProjectID, Private: private}
 	if d.Routes != nil {
-		url, err = d.Routes.Publish(ctx, label, res.FunctionARN, name, endpoint, domain, private)
+		url, err = d.Routes.Publish(ctx, label, res.FunctionARN, name, endpoint, domain, access)
 		if err != nil {
 			return "", 0, fmt.Errorf("publish route %s: %w", label, err)
 		}
@@ -435,8 +449,9 @@ func (d *Deployer) serve(ctx context.Context, req Request, name string, res *Res
 	fmt.Fprintf(log, "# %s endpoint now serves revision %s at %s\n", endpoint, res.RevisionID, url)
 
 	cookie := ""
-	if private && d.Routes != nil {
-		if cookie, err = d.Routes.ProbeCookie(ctx, label); err != nil {
+	if d.Routes != nil {
+		// Live hosts need one too when the project uses appit sign-in.
+		if cookie, err = d.Routes.ProbeCookie(ctx, label, access); err != nil {
 			return "", 0, fmt.Errorf("sign probe for %s: %w", label, err)
 		}
 	}
@@ -470,7 +485,7 @@ func unhealthy(status int) bool {
 }
 
 func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.CreateWebFunctionRevisionInput {
-	env := make(map[string]string, len(req.Env)+3)
+	env := make(map[string]string, len(req.Env)+6)
 	for k, v := range req.Env {
 		env[k] = v
 	}
@@ -481,6 +496,15 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 	// runtime must import the detected entry file.
 	env["PORT"] = AppPort
 	env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = req.Entry
+	// What the appit sign-in SDK needs to verify Appit-Identity (D86). Not
+	// secret, and set on every function, so apps need no configuration.
+	env["APPIT_PROJECT_ID"] = req.ProjectID
+	delete(env, "APPIT_ISSUER")
+	delete(env, "APPIT_JWKS_URL")
+	if d.Config.AppAuthIssuer != "" {
+		env["APPIT_ISSUER"] = d.Config.AppAuthIssuer
+		env["APPIT_JWKS_URL"] = d.Config.AppAuthIssuer + "/.well-known/appit/jwks.json"
+	}
 
 	svc := &types.ServiceConfig{
 		ExecutionRoleArn:     aws.String(roleARN),

@@ -1,0 +1,13 @@
+{
+  "name": "@appit/auth",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read the signed-in appit user in Node apps hosted on appit.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "exports": { ".": "./dist/index.js", "./browser": "./dist/browser.js" },
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": { "build": "tsc -p tsconfig.json", "test": "npm run build && node --test 'test/*.test.mjs'" },
+  "devDependencies": { "@types/node": "24.10.0", "typescript": "7.0.2" }
+}

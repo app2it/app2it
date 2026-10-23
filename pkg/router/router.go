@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/appit-platform/appit/pkg/deployer"
@@ -42,12 +44,22 @@ type Router struct {
 	DistributionARN string
 	Domain          string
 	PollInterval    time.Duration
-	keys            keyCache
-	sealKeys        sealKeyCache
+	// Protections enables "a:" routes for projects using appit sign-in
+	// (D86). Nil: no host is protected.
+	Protections Protections
+	keys        keyCache
+	sealKeys    sealKeyCache
+
+	// pending holds the IDs of projects whose last ApplyProtection failed;
+	// Run retries them every tick.
+	pendingMu sync.Mutex
+	pending   map[string]bool
 }
 
 // Backfill protects and publishes existing endpoints before workers start.
 // Projects without an endpoint acquire their route on their first deployment.
+// A project whose protection update fails is logged and left pending for
+// Run to retry, so one project's routes cannot stop the others.
 func (r *Router) Backfill(ctx context.Context, st store.Store) error {
 	projects, err := st.ListProjects(ctx)
 	if err != nil {
@@ -55,6 +67,10 @@ func (r *Router) Backfill(ctx context.Context, st store.Store) error {
 	}
 	desired := make(map[string]string, len(projects))
 	for _, project := range projects {
+		// Next and preview hosts may exist without a live endpoint.
+		if err := r.ApplyProtection(ctx, project); err != nil {
+			log.Printf("[router] apply protection to %s: %v", project.Slug, err)
+		}
 		name := deployer.FunctionName(project.ID)
 		ep, err := r.Functions.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{FunctionName: aws.String(name), EndpointName: aws.String(deployer.DefaultEndpointName)})
 		var missing *types.ResourceNotFoundException
@@ -64,7 +80,7 @@ func (r *Router) Backfill(ctx context.Context, st store.Store) error {
 		if err != nil {
 			return fmt.Errorf("read endpoint for %s: %w", project.Slug, err)
 		}
-		url, err := r.Publish(ctx, project.Slug, aws.ToString(ep.FunctionArn), name, deployer.DefaultEndpointName, aws.ToString(ep.DomainName), false)
+		url, err := r.Publish(ctx, project.Slug, aws.ToString(ep.FunctionArn), name, deployer.DefaultEndpointName, aws.ToString(ep.DomainName), deployer.RouteAccess{ProjectID: project.ID})
 		if err != nil {
 			return fmt.Errorf("backfill %s: %w", project.Slug, err)
 		}
@@ -90,15 +106,12 @@ func New(ctx context.Context, region, kvsARN, distributionARN, domain string) (*
 var originPattern = regexp.MustCompile(`^[a-z0-9.-]+\.lambda-web\.[a-z0-9-]+\.on\.aws$`)
 
 // Publish protects the endpoint before making the host label reachable. A
-// private route needs a signed token at the edge (D59). Route mutation is
-// atomic and uses ETag retries, allowing concurrent projects.
-func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, endpoint, domain string, private bool) (string, error) {
+// private route needs a signed token at the edge (D59), and a project using
+// appit sign-in needs a sealed cookie (D86). Route mutation is atomic and
+// uses ETag retries, allowing concurrent projects.
+func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, endpoint, domain string, access deployer.RouteAccess) (string, error) {
 	if !models.ValidSlug(slug) || !originPattern.MatchString(domain) {
 		return "", errors.New("invalid project slug or WebFunction origin")
-	}
-	value := domain
-	if private {
-		value = "p:" + domain
 	}
 	policy, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
 		"Sid": "AppitCloudFront", "Effect": "Allow", "Principal": map[string]string{"Service": "cloudfront.amazonaws.com"},
@@ -137,13 +150,33 @@ func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, e
 			return "", err
 		}
 	}
-	if err := r.mutate(ctx, func(tag *string) error {
-		_, err := r.Keys.PutKey(ctx, &cloudfrontkeyvaluestore.PutKeyInput{KvsARN: aws.String(r.KVSARN), IfMatch: tag, Key: aws.String(slug), Value: aws.String(value)})
-		return err
-	}); err != nil {
-		return "", fmt.Errorf("publish route: %w", err)
+	// The setting can change after the value is chosen but before it is
+	// written; ApplyProtection then finds no host to rewrite. Recheck the
+	// setting after writing and rewrite until the two agree.
+	for attempt := 1; ; attempt++ {
+		var written bool
+		if err := r.mutate(ctx, func(tag *string) error {
+			value, protected, err := r.routeValue(ctx, access, domain)
+			if err != nil {
+				return err
+			}
+			written = protected
+			_, err = r.Keys.PutKey(ctx, &cloudfrontkeyvaluestore.PutKeyInput{KvsARN: aws.String(r.KVSARN), IfMatch: tag, Key: aws.String(slug), Value: aws.String(value)})
+			return err
+		}); err != nil {
+			return "", fmt.Errorf("publish route: %w", err)
+		}
+		now, err := r.protected(ctx, access.ProjectID)
+		if err != nil {
+			return "", fmt.Errorf("publish route: %w", err)
+		}
+		if now == written {
+			return "https://" + slug + "." + r.Domain, nil
+		}
+		if attempt == 3 {
+			return "", errors.New("publish route: the protection setting kept changing")
+		}
 	}
-	return "https://" + slug + "." + r.Domain, nil
 }
 
 // Remove forgets a route; absent keys are already removed.

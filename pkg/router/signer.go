@@ -17,6 +17,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore"
 	kvstypes "github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore/types"
 
+	"github.com/appit-platform/appit/pkg/appauth"
+	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/models"
 )
 
@@ -101,8 +103,26 @@ func (r *Router) SignedURL(ctx context.Context, label, path string, ttl time.Dur
 }
 
 // ProbeCookie returns a short-lived Cookie header value for the deployer's
-// first-request probe of a private host.
-func (r *Router) ProbeCookie(ctx context.Context, label string) (string, error) {
+// first-request probe of label: an appit probe token when the project uses
+// appit sign-in (D86), a preview token for a private host, otherwise "".
+func (r *Router) ProbeCookie(ctx context.Context, label string, access deployer.RouteAccess) (string, error) {
+	// This reads protection separately from Publish; a change in between only
+	// affects the probe's timing (a 401 or 302 is not treated as unhealthy).
+	protected, err := r.protected(ctx, access.ProjectID)
+	if err != nil {
+		return "", err
+	}
+	if protected {
+		keys, err := r.AppAuthSealKeys(ctx)
+		if err != nil {
+			return "", err
+		}
+		host := label + "." + r.Domain
+		return appauth.ProbeCookieName + "=" + appauth.ProbeToken(keys, host, time.Now().Add(appauth.ProbeTokenTTL)), nil
+	}
+	if !access.Private {
+		return "", nil
+	}
 	token, err := r.Token(ctx, label, 5*time.Minute)
 	if err != nil {
 		return "", err

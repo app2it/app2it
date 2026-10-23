@@ -36,7 +36,9 @@ type appAuthFixture struct {
 const appDomain = "example.test"
 const appAPI = "https://api.example.test"
 
-func newAppAuthFixture(t *testing.T) *appAuthFixture {
+func newAppAuthFixture(t *testing.T) *appAuthFixture { return newAppAuthFixtureWith(t, nil) }
+
+func newAppAuthFixtureWith(t *testing.T, configure func(*AppAuthOptions)) *appAuthFixture {
 	t.Helper()
 	ctx := context.Background()
 	st := store.NewMemStore()
@@ -75,7 +77,11 @@ func newAppAuthFixture(t *testing.T) *appAuthFixture {
 		t.Fatal(err)
 	}
 	seals := appauth.SealKeys{Current: strings.Repeat("e", 64)}
-	h := NewAppAuthHandler(st, AppAuthOptions{Domain: appDomain, PublicURL: appAPI, Seals: fixedSeals{seals}, Keys: ring, Browser: browser, SSO: true})
+	opts := AppAuthOptions{Domain: appDomain, PublicURL: appAPI, Seals: fixedSeals{seals}, Keys: ring, Browser: browser, SSO: true}
+	if configure != nil {
+		configure(&opts)
+	}
+	h := NewAppAuthHandler(st, opts)
 	return &appAuthFixture{t: t, st: st, h: h, seals: seals, ring: ring, browser: browser, ada: ada, cookie: cookie}
 }
 
@@ -83,11 +89,16 @@ func newAppAuthFixture(t *testing.T) *appAuthFixture {
 // a fresh X-Appit-Edge.
 func (f *appAuthFixture) edge(method, host, target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, target, nil)
-	r.Header.Set("X-Forwarded-Host", host)
-	r.Header.Set(appauth.EdgeHeader, appauth.EdgeAssertion(f.seals, host, time.Now()))
 	for _, c := range cookies {
 		r.AddCookie(c)
 	}
+	return f.edgeRequest(r, host)
+}
+
+// edgeRequest serves a prepared request as the edge would for host.
+func (f *appAuthFixture) edgeRequest(r *http.Request, host string) *httptest.ResponseRecorder {
+	r.Header.Set("X-Forwarded-Host", host)
+	r.Header.Set(appauth.EdgeHeader, appauth.EdgeAssertion(f.seals, host, time.Now()))
 	w := httptest.NewRecorder()
 	f.h.ServeHTTP(w, r)
 	return w
@@ -406,5 +417,66 @@ func TestAppAuthLogout(t *testing.T) {
 	}
 	if w := f.edge("GET", "lantern.example.test", "/_appit/logout"); w.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET logout: %d", w.Code)
+	}
+}
+
+func TestAppAuthTestHooks(t *testing.T) {
+	f := newAppAuthFixtureWith(t, func(o *AppAuthOptions) {
+		o.AppOrigin = func(host string) string { return "http://" + host + ":4191" }
+		o.TokenLifetime = time.Minute
+	})
+	host := "lantern." + appDomain
+	txn, state := f.startTxn(host, "/")
+	w := f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
+	loc := w.Header().Get("Location")
+	if w.Code != http.StatusFound || !strings.HasPrefix(loc, "http://"+host+":4191/_appit/callback?code=") {
+		t.Fatalf("authorize: %d %s", w.Code, loc)
+	}
+	cb := f.edge("GET", host, strings.TrimPrefix(loc, "http://"+host+":4191"), state)
+	auth := cookieNamed(cb, appauth.CookieName)
+	if auth == nil {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	jwt, ok := appauth.Unseal(f.seals, host, auth.Value)
+	if !ok {
+		t.Fatal("cookie not sealed for host")
+	}
+	set, _ := f.ring.JWKS(context.Background())
+	claims, err := appauth.Verify(jwt, set, appauth.Expect{Issuer: appAPI, Audience: appauth.Audience("prj_1"), Host: host}, time.Now())
+	if err != nil || claims.Expiry-claims.IssuedAt != 60 {
+		t.Fatalf("lifetime: %+v, %v", claims, err)
+	}
+	// Logout accepts the configured origin and refuses https://<host>.
+	for origin, want := range map[string]int{"http://" + host + ":4191": http.StatusOK, "https://" + host: http.StatusForbidden} {
+		req := httptest.NewRequest("POST", "/_appit/logout", nil)
+		req.Header.Set("Origin", origin)
+		req.AddCookie(auth)
+		if code := f.edgeRequest(req, host).Code; code != want {
+			t.Errorf("logout with Origin %s: %d, want %d", origin, code, want)
+		}
+	}
+}
+
+// TestAppAuthTokenLifetimeCap: a TokenLifetime above appauth.TokenLifetime is
+// clamped to it; the option may only shorten tokens.
+func TestAppAuthTokenLifetimeCap(t *testing.T) {
+	f := newAppAuthFixtureWith(t, func(o *AppAuthOptions) { o.TokenLifetime = 2 * time.Hour })
+	host := "lantern." + appDomain
+	txn, state := f.startTxn(host, "/")
+	w := f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
+	loc := w.Header().Get("Location")
+	prefix := "https://" + host
+	if w.Code != http.StatusFound || !strings.HasPrefix(loc, prefix+"/_appit/callback?code=") {
+		t.Fatalf("authorize: %d %s", w.Code, loc)
+	}
+	auth := cookieNamed(f.edge("GET", host, strings.TrimPrefix(loc, prefix), state), appauth.CookieName)
+	if auth == nil {
+		t.Fatal("callback set no cookie")
+	}
+	jwt, _ := appauth.Unseal(f.seals, host, auth.Value)
+	set, _ := f.ring.JWKS(context.Background())
+	claims, err := appauth.Verify(jwt, set, appauth.Expect{Issuer: appAPI, Audience: appauth.Audience("prj_1"), Host: host}, time.Now())
+	if err != nil || claims.Expiry-claims.IssuedAt != int64(appauth.TokenLifetime/time.Second) {
+		t.Fatalf("lifetime: %+v, %v", claims, err)
 	}
 }

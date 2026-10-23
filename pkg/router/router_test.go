@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -26,6 +27,7 @@ type fakeKeys struct {
 	mu           sync.Mutex
 	tag          int
 	conflicts    int
+	putErrors    int // PutKey calls that fail outright
 	beforeDelete func(*fakeKeys)
 	values       map[string]string
 }
@@ -38,6 +40,10 @@ func (f *fakeKeys) DescribeKeyValueStore(context.Context, *cloudfrontkeyvaluesto
 func (f *fakeKeys) PutKey(_ context.Context, in *cloudfrontkeyvaluestore.PutKeyInput, _ ...func(*cloudfrontkeyvaluestore.Options)) (*cloudfrontkeyvaluestore.PutKeyOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.putErrors > 0 {
+		f.putErrors--
+		return nil, errors.New("route store unavailable")
+	}
 	if f.conflicts > 0 {
 		f.conflicts--
 		f.tag++
@@ -110,7 +116,7 @@ func fixture() (*Router, *fakeKeys, *fakeFunctions) {
 func TestPublishProtectsOriginAndRetriesConflicts(t *testing.T) {
 	r, keys, functions := fixture()
 	keys.conflicts = 2
-	url, err := r.Publish(context.Background(), "demo", "arn:fn", "appit-demo", "production", "id.shard.lambda-web.us-east-1.on.aws", false)
+	url, err := r.Publish(context.Background(), "demo", "arn:fn", "appit-demo", "production", "id.shard.lambda-web.us-east-1.on.aws", deployer.RouteAccess{})
 	if err != nil || url != "https://demo.example.test" {
 		t.Fatalf("url=%s,err=%v", url, err)
 	}
@@ -136,14 +142,14 @@ func TestPublishProtectsOriginAndRetriesConflicts(t *testing.T) {
 func TestPolicyFailureNeverPublishes(t *testing.T) {
 	r, keys, functions := fixture()
 	functions.fail = true
-	if _, err := r.Publish(context.Background(), "demo", "arn:fn", "fn", "production", "id.shard.lambda-web.us-east-1.on.aws", false); err == nil || len(keys.values) != 0 {
+	if _, err := r.Publish(context.Background(), "demo", "arn:fn", "fn", "production", "id.shard.lambda-web.us-east-1.on.aws", deployer.RouteAccess{}); err == nil || len(keys.values) != 0 {
 		t.Fatal("failed protection published a route")
 	}
 }
 func TestPublishRejectsUnsafeRoutes(t *testing.T) {
 	r, keys, _ := fixture()
 	for _, input := range []struct{ slug, domain string }{{"../bad", "id.shard.lambda-web.us-east-1.on.aws"}, {"demo", "169.254.169.254"}, {"demo", "host.example.org"}, {"demo", "id.lambda-web.us-east-1.on.aws:443"}} {
-		if _, err := r.Publish(context.Background(), input.slug, "arn:fn", "fn", "production", input.domain, false); err == nil {
+		if _, err := r.Publish(context.Background(), input.slug, "arn:fn", "fn", "production", input.domain, deployer.RouteAccess{}); err == nil {
 			t.Errorf("accepted %+v", input)
 		}
 	}
@@ -159,7 +165,7 @@ func TestConcurrentProjects(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := r.Publish(context.Background(), fmt.Sprintf("project-%d", i), "arn:fn", "fn", "production", "id.shard.lambda-web.us-east-1.on.aws", false); err != nil {
+			if _, err := r.Publish(context.Background(), fmt.Sprintf("project-%d", i), "arn:fn", "fn", "production", "id.shard.lambda-web.us-east-1.on.aws", deployer.RouteAccess{}); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -243,7 +249,7 @@ func TestSigningKeyAndLinks(t *testing.T) {
 	if k, err := other.signingKey(ctx); err != nil || k != key {
 		t.Fatalf("second router key = %q, %v", k, err)
 	}
-	if cookie, err := r.ProbeCookie(ctx, "shop--next"); err != nil || !strings.HasPrefix(cookie, PreviewCookie+"=") {
+	if cookie, err := r.ProbeCookie(ctx, "shop--next", deployer.RouteAccess{Private: true}); err != nil || !strings.HasPrefix(cookie, PreviewCookie+"=") {
 		t.Fatalf("probe cookie = %q, %v", cookie, err)
 	}
 	for _, bad := range []struct {
@@ -259,7 +265,7 @@ func TestSigningKeyAndLinks(t *testing.T) {
 func TestPrivateRoutesSurviveReconciliation(t *testing.T) {
 	r, keys, _ := fixture()
 	ctx := context.Background()
-	if _, err := r.Publish(ctx, "shop--feat", "arn:fn", "fn", "pv-1", "pv.shard.lambda-web.us-east-1.on.aws", true); err != nil {
+	if _, err := r.Publish(ctx, "shop--feat", "arn:fn", "fn", "pv-1", "pv.shard.lambda-web.us-east-1.on.aws", deployer.RouteAccess{Private: true}); err != nil {
 		t.Fatal(err)
 	}
 	if keys.values["shop--feat"] != "p:pv.shard.lambda-web.us-east-1.on.aws" {

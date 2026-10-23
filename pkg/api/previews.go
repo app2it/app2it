@@ -44,6 +44,16 @@ func (h *handler) previewLink(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotImplemented, apiError{"private links need CloudFront routing, which this installation does not use"})
 		return
 	}
+	policy, err := h.store.GetAppAuthPolicy(r.Context(), p.ID)
+	if err != nil {
+		internalError(w, "get app auth policy", err)
+		return
+	}
+	if policy.Protected {
+		// The edge no longer accepts share links on these hosts (D86).
+		writeJSON(w, http.StatusConflict, apiError{p.Slug + " uses appit sign-in: its next and preview hosts admit the people granted access, so share links are not available"})
+		return
+	}
 	ttl := time.Duration(req.TTLSeconds) * time.Second
 	if req.TTLSeconds == 0 {
 		ttl = 24 * time.Hour

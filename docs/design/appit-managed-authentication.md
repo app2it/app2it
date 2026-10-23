@@ -6,8 +6,15 @@ and the contracts and threat model are in [MA1 design](#ma1-design-contracts-and
 pending the user's review. **MA2 implemented** (October 22, 2026): the identity
 service is in the control plane: the store, `pkg/appauth`, the `/_appit/*` and
 `/auth/app/authorize` endpoints and the JWKS. It is inert until the edge routes
-`/_appit/*` (MA3) and protection can be turned on (MA4). No release number or
-delivery date is assigned.
+`/_appit/*` (MA3) and protection can be turned on (MA4). **MA3a implemented**
+(October 22, 2026; [spec](../superpowers/specs/2026-10-22-managed-auth-ma3-design.md)):
+protected route values, the edge gate, the sign-in cache behaviors and
+load-balancer rule, and the owners' admin API. It is inert until the rollout in
+the spec's section 2, which needs approval at each step. **MA3b implemented**
+(October 22, 2026): the Node SDK (`sdk/node`), the `APPIT_*` variables, the
+`auth-demo` reference app and the browser end-to-end tests
+(`scripts/ma3b-e2e.sh`). Live acceptance on `example-dev` is pending approval.
+No release number or delivery date is assigned.
 
 ## Purpose and approved direction
 
@@ -223,8 +230,8 @@ An ES256 JWT. Header: `alg: ES256`, `kid`, `typ: appit-id+jwt`.
 
 No Okta claims and nothing about other projects. Verifiers check the signature,
 `iss`, `aud`, `exp` (60 seconds of clock skew) and `v`; the SDK also checks
-`host` against the request. The SDK fetches and caches the JWKS and refetches on
-an unknown `kid` at most once a minute. Deploy-time keys are only an optional
+`host` against the request. The SDK fetches and caches the JWKS, refreshes it
+every 10 minutes, and refetches on an unknown `kid` at most once a minute. Deploy-time keys are only an optional
 warm start, not part of the contract.
 
 **Signing-key rotation:** a new key is published at least 24 hours before it
@@ -281,8 +288,14 @@ Only the transaction ID and the one-time code ever appear in a URL.
   every app at its next renewal, within 15 minutes.
 - **Redirect safety:** `next` must be a path starting with `/` and not with `//` or
   `/\`. `authorize` redirects only to protected hosts of this installation.
-- **Caching:** protected hosts are not cached; the identity is not in the
-  cache key because nothing protected is cached.
+- **Caching:** appit doesn't cache protected hosts, and `Appit-Identity` is
+  part of the cache key. The app cache policy allows up to one second of
+  app-requested caching, and the edge removes the sign-in cookie before the
+  cache key is computed, so without the header one user's response could be
+  served to another.
+- **Platform paths:** every `/_appit/` path other than the three sign-in paths
+  and the preview-link path answers 404 on every host; the namespace belongs to
+  the platform. The preview-link path works only on private hosts.
 
 ### Revocation and lifecycle
 
@@ -294,7 +307,7 @@ Only the transaction ID and the one-time code ever appear in a URL.
 | Protection turned off | Within seconds; requests are public and carry no identity |
 | Project deleted | Within seconds; the host returns 404 |
 | Seal key rotated (emergency) | Rotate twice: the first rotation keeps the old key as previous (for a normal rollover); a second rotation drops it, which ends every app session in the installation at once. Users with a live root session re-sign-in silently |
-| Signing key compromised (emergency) | Rotate both keys and remove the old key from the JWKS; apps reject old tokens after their next refresh |
+| Signing key compromised (emergency) | Rotate both keys and remove the old key from the JWKS; apps reject old tokens within 10 minutes, at their next key refresh |
 
 There is no immediate per-user kill switch; the 15-minute bound is the contract.
 
@@ -347,7 +360,7 @@ fetch per cold start.
 | T7 | Login CSRF | State cookie must match the transaction at the callback |
 | T8 | Open redirect | Relative `next` only; redirects only to this installation's protected hosts |
 | T9 | Access after revocation | Re-checked at every renewal; 15-minute bound; seal-key rotation |
-| T10 | Cache serving one user's response to another | Protected hosts are not cached |
+| T10 | Cache serving one user's response to another | `Appit-Identity` in the cache key; gate responses are `no-store` |
 | T11 | Tenant code stealing appit credentials | The app never sees appit cookies, codes, keys or Okta tokens |
 | T12 | Share link bypassing protection | Share links are refused on protected projects |
 | T13 | A failure leaves the app open | Fail closed (503, error page) |
@@ -364,7 +377,7 @@ fetch per cold start.
 | API handlers | Who may change protection and grants; refusal for disabled users and missing access; `X-Appit-Edge` required |
 | Edge function (Node unit tests against the deployed source) | T1, T4, T5, T12, T13, renewal timing, cookie removal, 401 for background requests |
 | SDK | Each result type, unknown-`kid` refetch, clock skew, wrong audience or host |
-| Browser end-to-end (local Keycloak, one public and one protected fixture app) | Sign-in, silent renewal, refusal, app logout, appit logout within the bound, disabled user, cross-app cookie rejection, open-redirect and replay attempts |
+| Browser end-to-end (`scripts/ma3b-e2e.sh`: local Keycloak, the real edge function in a harness, public and protected fixture apps) | Sign-in, silent renewal, refusal, app logout, appit logout within the bound, disabled user, cross-app cookie rejection, open-redirect and replay attempts |
 | Live dev acceptance (needs the user's approval) | A disposable protected reference app beside public apps; direct-origin and forged-header attempts; real Okta sign-in |
 
 ### Prerequisite before MA3: routing probe (passed October 22, 2026)
@@ -414,6 +427,26 @@ the route function were unchanged.
 - The control plane takes the app host only from the edge-set
   `X-Forwarded-Host` and its signed `X-Appit-Edge`, as MA2 already does. It
   needs a load-balancer rule for `/_appit/*` and `/.well-known/appit/*`.
+
+**Route-store capacity (checked October 22, 2026).** The CloudFront quotas page
+([source](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html))
+gives 5 MB per key value store, 512-byte keys and 1 KB values, and a 10 KB
+function size that can't be raised. Today's entries average about 59 bytes; a
+protected entry (`a:prj_<16 hex>:<domain>`) is about 80. With live, next and a
+few previews per app, 10,000 apps use about 2.5 MB, and the ceiling is around
+15,000 to 20,000 apps. The edge function is 10,096 bytes after MA3a (about 120 bytes of room), so further
+edge logic needs room made first. The sync loop lists the whole store 50
+entries per call; at tens of thousands of entries it should write only the
+drift it finds. That isn't needed yet.
+
+**Edge function size guard.** CloudFront rejects a function over 10 KB only at
+apply time, so two checks catch it earlier. `TestEdgeFunctionFitsCloudFront`
+(`pkg/router/edge_size_test.go`, run by `make test` in CI) renders `edge.js`
+as Terraform does, with the longest `app_domain` allowed, and fails above
+10,240 bytes. Terraform caps `app_domain` at 62 characters (ACM's 64-character
+limit on `*.<app_domain>`), and a precondition on `aws_cloudfront_function.route`
+stops a plan whose rendered code is too large. With the longest domain the
+function is 10,144 bytes, which leaves 96.
 
 ## Future acceptance scenarios
 

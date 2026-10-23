@@ -17,7 +17,11 @@ A secret is write-only. After `set --secret`, the platform will show the name an
 
 Names are letters, digits, and underscores, and cannot start with a digit. Limits are 128 characters for a name, 32 KiB for a value, 200 variables, and 64 KiB across all values. A batch is checked as a whole. One bad entry writes nothing.
 
-`PORT` is reserved. The platform sets it to `3000`. Names that start with `AWS_` are reserved for Lambda. `NODE_ENV` is set to `production` for you. Set it yourself only when you want a different value. That value replaces the default.
+`PORT` is reserved. The platform sets it to `3000`. Names that start with `AWS_` are reserved for Lambda.
+
+Names that start with `APPIT_` are reserved too. appit sets `APPIT_PROJECT_ID`, `APPIT_ISSUER` and `APPIT_JWKS_URL` on every deployment, so an app using [appit sign-in](app-sign-in.md) needs no configuration.
+
+`NODE_ENV` is set to `production` for you. Set it yourself only when you want a different value. That value replaces the default.
 
 On the hosted platform, a managed database also sets `NODE_EXTRA_CA_CERTS` and `PGSSLROOTCERT`. Leave them unset unless you are supplying your own trust bundle. See [Databases](databases.md).
 

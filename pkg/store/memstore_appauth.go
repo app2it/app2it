@@ -80,6 +80,19 @@ func (s *MemStore) SetAppProtection(_ context.Context, projectID string, protect
 	return nil
 }
 
+func (s *MemStore) ListAppProtectedProjects(context.Context) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := []string{}
+	for id := range s.appAuth().protected {
+		if _, ok := s.liveProject(id); ok {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
 func (s *MemStore) SetAppGrant(_ context.Context, g *models.AppGrant, add bool, ev *models.AuditEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

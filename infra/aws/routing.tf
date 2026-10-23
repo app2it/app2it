@@ -4,6 +4,15 @@ provider "aws" {
   allowed_account_ids = [var.account_id]
 }
 
+locals {
+  # Appit-managed authentication (D86): the sign-in paths reach the control
+  # plane through their own behaviors; the route function signs them.
+  app_auth_routing = var.enable_routing && var.enable_control_plane_host
+  app_auth_paths   = ["/_appit/start", "/_appit/callback", "/_appit/logout"]
+  # The viewer-request route function with the platform domain filled in.
+  route_function_code = replace(file("${path.module}/../../pkg/router/edge.js"), "__APPIT_DOMAIN__", jsonencode(var.app_domain))
+}
+
 resource "aws_acm_certificate" "apps" {
   count             = var.enable_routing ? 1 : 0
   provider          = aws.edge
@@ -51,14 +60,23 @@ resource "aws_cloudfront_function" "route" {
   name                         = "${local.name}-route"
   runtime                      = "cloudfront-js-2.0"
   publish                      = true
-  code                         = replace(file("${path.module}/../../pkg/router/edge.js"), "__APPIT_DOMAIN__", jsonencode(var.app_domain))
+  code                         = local.route_function_code
   key_value_store_associations = [aws_cloudfront_key_value_store.routes[0].arn]
   tags                         = local.installation_tags
+  lifecycle {
+    # CloudFront rejects larger functions only at apply time. edge.js is
+    # ASCII (pkg/router/edge_size_test.go), so characters are bytes.
+    precondition {
+      condition     = length(local.route_function_code) <= 10240
+      error_message = "The route function is over CloudFront's 10 KB limit; shrink pkg/router/edge.js."
+    }
+  }
 }
 
-# Default TTL is zero; explicit app caching is capped at one second. Include Authorization and
-# X-Forwarded-Host explicitly so viewer auth survives OAC and cache entries remain
-# tenant-scoped. Cookies and query strings reach the origin.
+# Default TTL is zero; explicit app caching is capped at one second. Include Authorization,
+# X-Forwarded-Host and Appit-Identity explicitly so viewer auth survives OAC and cache entries
+# remain tenant- and user-scoped (the edge removes the sign-in cookie, D86). Cookies and query
+# strings reach the origin.
 resource "aws_cloudfront_cache_policy" "apps" {
   count       = var.enable_routing ? 1 : 0
   name        = "${local.name}-uncached-apps"
@@ -72,7 +90,7 @@ resource "aws_cloudfront_cache_policy" "apps" {
     query_strings_config { query_string_behavior = "all" }
     headers_config {
       header_behavior = "whitelist"
-      headers { items = ["Authorization", "X-Forwarded-Host"] }
+      headers { items = ["Authorization", "X-Forwarded-Host", "Appit-Identity"] }
     }
   }
 }
@@ -106,6 +124,20 @@ resource "aws_cloudfront_distribution" "apps" {
       origin_read_timeout    = 60
     }
   }
+  dynamic "origin" {
+    for_each = local.app_auth_routing ? [1] : []
+    content {
+      domain_name = "api.${var.app_domain}"
+      origin_id   = "control-plane"
+      custom_origin_config {
+        http_port              = 80
+        https_port             = 443
+        origin_protocol_policy = "https-only"
+        origin_ssl_protocols   = ["TLSv1.2"]
+        origin_read_timeout    = 30
+      }
+    }
+  }
   default_cache_behavior {
     allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
     cached_methods           = ["GET", "HEAD"]
@@ -117,6 +149,23 @@ resource "aws_cloudfront_distribution" "apps" {
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.route[0].arn
+    }
+  }
+  dynamic "ordered_cache_behavior" {
+    for_each = local.app_auth_routing ? local.app_auth_paths : []
+    content {
+      path_pattern             = ordered_cache_behavior.value
+      allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+      cached_methods           = ["GET", "HEAD"]
+      target_origin_id         = "control-plane"
+      viewer_protocol_policy   = "https-only"
+      cache_policy_id          = aws_cloudfront_cache_policy.apps[0].id
+      origin_request_policy_id = aws_cloudfront_origin_request_policy.apps[0].id
+      compress                 = true
+      function_association {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.route[0].arn
+      }
     }
   }
   restrictions {

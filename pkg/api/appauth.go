@@ -27,6 +27,12 @@ type AppAuthOptions struct {
 	Keys      *appauth.KeyRing
 	Browser   *BrowserSessions
 	SSO       bool // single sign-on is configured
+	// AppOrigin is an app host's origin; "https://<host>" when nil. The
+	// browser tests serve app hosts over http on a loopback port.
+	AppOrigin func(host string) string
+	// TokenLifetime is the identity token lifetime; appauth.TokenLifetime
+	// when zero, and never longer. The browser tests shorten it.
+	TokenLifetime time.Duration
 }
 
 const (
@@ -44,6 +50,12 @@ type appAuthHandler struct {
 // /auth/app/authorize on the API host, and the JWKS.
 func NewAppAuthHandler(st store.Store, opts AppAuthOptions) http.Handler {
 	opts.PublicURL = strings.TrimSuffix(opts.PublicURL, "/")
+	if opts.AppOrigin == nil {
+		opts.AppOrigin = func(host string) string { return "https://" + host }
+	}
+	if opts.TokenLifetime <= 0 || opts.TokenLifetime > appauth.TokenLifetime {
+		opts.TokenLifetime = appauth.TokenLifetime
+	}
 	h := &appAuthHandler{store: st, opts: opts, now: time.Now}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/appit/jwks.json", h.jwks)
@@ -233,7 +245,7 @@ func (h *appAuthHandler) authorize(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusBadRequest, "Sign-in expired", "This sign-in expired or was already used. Go back to the app and try again.", nil)
 		return
 	}
-	http.Redirect(w, r, "https://"+req.Host+"/_appit/callback?code="+url.QueryEscape(code), http.StatusFound)
+	http.Redirect(w, r, h.opts.AppOrigin(req.Host)+"/_appit/callback?code="+url.QueryEscape(code), http.StatusFound)
 }
 
 // access returns user's app roles on protected project p. With no access it
@@ -305,7 +317,7 @@ func (h *appAuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := h.now().UTC()
-	exp := now.Add(appauth.TokenLifetime)
+	exp := now.Add(h.opts.TokenLifetime)
 	if req.SessionExpiresAt.Before(exp) {
 		exp = req.SessionExpiresAt
 	}
@@ -344,7 +356,7 @@ func (h *appAuthHandler) logout(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if origins := r.Header.Values("Origin"); len(origins) != 1 || origins[0] != "https://"+host {
+	if origins := r.Header.Values("Origin"); len(origins) != 1 || origins[0] != h.opts.AppOrigin(host) {
 		page(w, http.StatusForbidden, "Forbidden", "Sign out from the app's own page.", nil)
 		return
 	}

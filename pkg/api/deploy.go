@@ -39,16 +39,17 @@ type LogHistory interface {
 func WithLogHistory(h LogHistory) Option { return func(o *options) { o.history = h } }
 
 type options struct {
-	identity  IdentityInfo
-	browser   *BrowserSessions
-	history   LogHistory
-	logs      *logger.Broker
-	onQueued  func()
-	databases dbprov.Manager
-	links     PreviewLinks
-	github    *GitHubSettings
-	trees     TreeResolver
-	jobs      JobRunner
+	identity   IdentityInfo
+	browser    *BrowserSessions
+	history    LogHistory
+	logs       *logger.Broker
+	onQueued   func()
+	databases  dbprov.Manager
+	links      PreviewLinks
+	github     *GitHubSettings
+	trees      TreeResolver
+	jobs       JobRunner
+	protection AppProtection
 }
 
 // TreeResolver reports a directory's tree hash at a commit (the git server),
@@ -69,6 +70,17 @@ type PreviewLinks interface {
 
 // WithPreviewLinks enables signed links to previews and the next host.
 func WithPreviewLinks(l PreviewLinks) Option { return func(o *options) { o.links = l } }
+
+// AppProtection applies a project's appit sign-in setting to its routes
+// (D86); the router implements it.
+type AppProtection interface {
+	ApplyProtection(ctx context.Context, p *models.Project) error
+}
+
+// WithAppProtection lets project owners turn on appit sign-in. Without it
+// (no CloudFront routing, or no control-plane host at api.<domain>) the edge
+// can't enforce it, so turning it on is refused.
+func WithAppProtection(p AppProtection) Option { return func(o *options) { o.protection = p } }
 
 // hostURL is the address of a host label, or the label alone without routing.
 func (o options) hostURL(label string) string {

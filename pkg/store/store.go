@@ -153,6 +153,9 @@ type Store interface {
 	GetAppAuthPolicy(ctx context.Context, projectID string) (*models.AppAuthPolicy, error)
 	SetAppProtection(ctx context.Context, projectID string, protected bool, ev *models.AuditEvent) error
 	SetAppGrant(ctx context.Context, g *models.AppGrant, add bool, ev *models.AuditEvent) error
+	// ListAppProtectedProjects returns the IDs of undeleted projects with
+	// protection on, sorted.
+	ListAppProtectedProjects(ctx context.Context) ([]string, error)
 	// Sign-in transactions. CreateAppAuthRequest also removes expired ones.
 	// GetAppAuthRequest returns an unexpired request not yet authorized.
 	// AuthorizeAppAuthRequest sets r's user, session and code fields on that

@@ -1,0 +1,182 @@
+// Reads the appit user from the Appit-Identity header that appit's edge adds
+// on hosts protected by appit sign-in (docs/users/app-sign-in.md). No
+// dependencies: Node 24's fetch and crypto verify the ES256 token.
+import { createPublicKey, verify as verifySignature, type JsonWebKey, type KeyObject } from 'node:crypto';
+
+export interface AppitUser {
+  id: string;
+  email: string;
+  name: string;
+  roles: string[];
+  expiresAt: Date;
+}
+
+export type AppitResult =
+  | { status: 'user'; user: AppitUser }
+  | { status: 'anonymous' | 'invalid' | 'expired' | 'unavailable' };
+
+export interface AppitAuthOptions {
+  issuer?: string; // default: process.env.APPIT_ISSUER
+  projectId?: string; // default: process.env.APPIT_PROJECT_ID
+  jwksUrl?: string; // default: process.env.APPIT_JWKS_URL
+  fetch?: typeof fetch;
+  now?: () => number; // milliseconds since the epoch; for tests
+}
+
+// Request headers as Node's http module, Express, Fastify or fetch give them.
+// Plain objects need lowercase names.
+export type HeaderBag = Headers | Record<string, string | string[] | undefined>;
+
+export interface ResponseLike {
+  statusCode: number;
+  setHeader(name: string, value: string): unknown;
+  end(body?: string): unknown;
+}
+
+export interface AppitAuth {
+  verify(headers: HeaderBag): Promise<AppitResult>;
+  // middleware returns Connect-style middleware (Express and similar). On a
+  // user it sets req.appitUser and calls next to continue; otherwise it
+  // answers 401 or 503 itself. An unexpected error is passed to next(error).
+  middleware(): Middleware;
+}
+
+export type Middleware = (req: { headers: HeaderBag; appitUser?: AppitUser }, res: ResponseLike, next: (error?: unknown) => void) => void;
+
+const tokenType = 'appit-id+jwt';
+const clockSkew = 60; // seconds, as pkg/appauth.ClockSkew
+const refetchAfter = 60_000; // milliseconds between key fetches
+const maxKeyAge = 10 * 60_000; // milliseconds before loaded keys are refetched, so a revoked key stops verifying
+const fetchTimeout = 3_000; // milliseconds a key fetch may take
+
+export function appitAuth(options: AppitAuthOptions = {}): AppitAuth {
+  const issuer = options.issuer ?? process.env.APPIT_ISSUER;
+  const projectId = options.projectId ?? process.env.APPIT_PROJECT_ID;
+  const jwksUrl = options.jwksUrl ?? process.env.APPIT_JWKS_URL;
+  if (!issuer || !projectId || !jwksUrl) {
+    throw new Error('appit sign-in needs APPIT_ISSUER, APPIT_PROJECT_ID and APPIT_JWKS_URL; appit sets them on every deployment');
+  }
+  const audience = `appit:project:${projectId}`;
+  const fetchKeys = options.fetch ?? fetch;
+  const now = options.now ?? Date.now;
+  const keys = new Map<string, KeyObject>();
+  let fetchedAt = -Infinity; // last fetch attempt
+  let loadedAt = -Infinity; // last fetch that replaced the keys
+  let loading: Promise<void> | undefined;
+
+  async function refresh(): Promise<void> {
+    try {
+      const response = await fetchKeys(jwksUrl!, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(fetchTimeout) });
+      if (!response.ok) return;
+      const set = (await response.json()) as { keys?: (JsonWebKey & { kid?: unknown })[] };
+      const fresh = new Map<string, KeyObject>();
+      for (const jwk of set.keys ?? []) {
+        if (jwk.kty === 'EC' && jwk.crv === 'P-256' && typeof jwk.kid === 'string') {
+          try {
+            fresh.set(jwk.kid, createPublicKey({ key: jwk, format: 'jwk' }));
+          } catch {
+            // Skip a malformed key; the others still verify.
+          }
+        }
+      }
+      // A set without a usable key is treated as a failed fetch, never as a
+      // reason to drop the keys already loaded.
+      if (fresh.size === 0) return;
+      keys.clear();
+      for (const [kid, key] of fresh) keys.set(kid, key);
+      loadedAt = now();
+    } catch {
+      // Keep the keys already loaded; with none, results are "unavailable".
+    } finally {
+      fetchedAt = now();
+    }
+  }
+
+  function load(): Promise<void> {
+    loading ??= refresh().finally(() => {
+      loading = undefined;
+    });
+    return loading;
+  }
+
+  async function keyFor(kid: string): Promise<KeyObject | 'unknown' | 'unavailable'> {
+    // Fetch for an unknown kid, or when the keys are old (a known kid may have
+    // been revoked), at most once a minute either way.
+    const t = now();
+    if ((!keys.has(kid) || t - loadedAt >= maxKeyAge) && t - fetchedAt >= refetchAfter) await load();
+    return keys.get(kid) ?? (keys.size === 0 ? 'unavailable' : 'unknown');
+  }
+
+  async function verify(headers: HeaderBag): Promise<AppitResult> {
+    const token = header(headers, 'appit-identity');
+    if (token === undefined) return { status: 'anonymous' };
+    if (token === repeated) return { status: 'invalid' };
+    const parts = token.split('.');
+    const head = parts.length === 3 ? decode(parts[0]) : undefined;
+    const claims = parts.length === 3 ? decode(parts[1]) : undefined;
+    if (!head || !claims || head.alg !== 'ES256' || head.typ !== tokenType || typeof head.kid !== 'string') return { status: 'invalid' };
+    const key = await keyFor(head.kid);
+    if (key === 'unavailable') return { status: 'unavailable' };
+    if (key === 'unknown') return { status: 'invalid' };
+    const signature = Buffer.from(parts[2], 'base64url');
+    const signed = Buffer.from(`${parts[0]}.${parts[1]}`);
+    if (signature.length !== 64 || !verifySignature('sha256', signed, { key, dsaEncoding: 'ieee-p1363' }, signature)) {
+      return { status: 'invalid' };
+    }
+    // The edge sets X-Forwarded-Host to the host the request was made to.
+    const forwarded = header(headers, 'x-forwarded-host');
+    const host = typeof forwarded === 'string' ? forwarded.toLowerCase() : undefined;
+    if (claims.v !== 1 || claims.iss !== issuer || claims.aud !== audience || typeof claims.sub !== 'string' || claims.sub === '' ||
+      host === undefined || claims.host !== host || typeof claims.exp !== 'number') {
+      return { status: 'invalid' };
+    }
+    if (now() / 1000 > claims.exp + clockSkew) return { status: 'expired' };
+    const roles = Array.isArray(claims.roles) ? claims.roles.filter((r): r is string => typeof r === 'string') : [];
+    return { status: 'user', user: { id: claims.sub, email: text(claims.email), name: text(claims.name), roles, expiresAt: new Date(claims.exp * 1000) } };
+  }
+
+  function middleware(): Middleware {
+    return (req, res, next) => {
+      verify(req.headers).then((result) => {
+        if (result.status === 'user') {
+          req.appitUser = result.user;
+          next();
+          return;
+        }
+        const unavailable = result.status === 'unavailable';
+        res.statusCode = unavailable ? 503 : 401;
+        res.setHeader('content-type', 'application/json');
+        res.setHeader('cache-control', 'no-store');
+        res.end(JSON.stringify({ error: unavailable ? 'appit_auth_unavailable' : 'appit_auth_required' }) + '\n');
+      }, (error: unknown) => next(error));
+    };
+  }
+
+  return { verify, middleware };
+}
+
+const repeated = Symbol('repeated header');
+
+// header returns one header value, or repeated for a header that appears more
+// than once or isn't a string; a repeated header is never trusted.
+function header(headers: HeaderBag, name: string): string | typeof repeated | undefined {
+  if (headers instanceof Headers) return headers.get(name) ?? undefined;
+  const value: unknown = headers[name];
+  if (value === undefined) return undefined;
+  if (Array.isArray(value)) return value.length === 1 && typeof value[0] === 'string' ? value[0] : repeated;
+  return typeof value === 'string' ? value : repeated;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- claims are checked field by field
+function decode(part: string): Record<string, any> | undefined {
+  try {
+    const value: unknown = JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, any>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}

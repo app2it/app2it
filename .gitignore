@@ -9,6 +9,7 @@ __pycache__/
 # Local browser review snapshots and screenshots.
 /.playwright-cli/
 /output/playwright/
+/output/playwright-appauth/
 
 # Release signing keys: only cosign.pub is committed (docs/operators/releases.md).
 *.key

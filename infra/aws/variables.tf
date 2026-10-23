@@ -113,6 +113,13 @@ variable "app_domain" {
   type        = string
   default     = "appit.dev"
   description = "One platform domain for all projects; no per-project custom domains."
+  validation {
+    # ACM limits a certificate's first name ("*.<app_domain>") to 64
+    # characters. The route function embeds the domain and must stay within
+    # CloudFront's 10 KB limit; pkg/router/edge_size_test.go reads this bound.
+    condition     = length(var.app_domain) <= 62
+    error_message = "app_domain must be at most 62 characters."
+  }
 }
 variable "app_hosted_zone_id" {
   type        = string

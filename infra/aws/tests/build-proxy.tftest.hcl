@@ -342,3 +342,55 @@ run "platform_compute_has_pinned_image_and_owned_disks" {
     error_message = "Platform instances and root disks must have explicit stable ownership/purpose tags."
   }
 }
+
+run "app_sign_in_reaches_the_control_plane" {
+  command = plan
+  variables { enable_routing = true }
+  override_resource {
+    target          = aws_cloudformation_stack.oac[0]
+    override_during = plan
+    values          = { outputs = { Id = "E2MOCKOAC" } }
+  }
+  assert {
+    condition     = aws_lb_listener_rule.hosting_app_auth[0].priority == 12 && aws_lb_listener_rule.hosting_app_auth[0].action[0].target_group_arn == aws_lb_target_group.hosting["api"].arn
+    error_message = "Sign-in and the JWKS must reach the control plane in their own rule at priority 12."
+  }
+  assert {
+    condition     = one(aws_lb_listener_rule.hosting_app_auth[0].condition).path_pattern[0].values == toset(["/_appit/*", "/.well-known/appit/*"])
+    error_message = "The sign-in rule must allow only /_appit/* and /.well-known/appit/*."
+  }
+  assert {
+    condition     = [for b in aws_cloudfront_distribution.apps[0].ordered_cache_behavior : b.path_pattern] == ["/_appit/start", "/_appit/callback", "/_appit/logout"]
+    error_message = "Only the three sign-in paths may use the control-plane origin; /_appit/auth stays on the default behavior."
+  }
+  assert {
+    condition     = alltrue([for b in aws_cloudfront_distribution.apps[0].ordered_cache_behavior : b.target_origin_id == "control-plane" && length(b.function_association) == 1])
+    error_message = "Sign-in behaviors must use the control-plane origin and the route function, which signs them."
+  }
+  assert {
+    condition     = contains([for o in aws_cloudfront_distribution.apps[0].origin : o.domain_name], "api.appit.dev")
+    error_message = "The control-plane origin must be api.<app domain>."
+  }
+  assert {
+    condition     = contains(tolist(aws_cloudfront_cache_policy.apps[0].parameters_in_cache_key_and_forwarded_to_origin[0].headers_config[0].headers[0].items), "Appit-Identity")
+    error_message = "Responses on protected hosts must never be shared between users: Appit-Identity is in the cache key."
+  }
+}
+run "route_function_fits_cloudfront" {
+  command = plan
+  variables { enable_routing = true }
+  override_resource {
+    target          = aws_cloudformation_stack.oac[0]
+    override_during = plan
+    values          = { outputs = { Id = "E2MOCKOAC" } }
+  }
+  assert {
+    condition     = length(aws_cloudfront_function.route[0].code) <= 10240 && strcontains(aws_cloudfront_function.route[0].code, "const rootDomain = \"appit.dev\";")
+    error_message = "The route function must embed the quoted domain and fit CloudFront's 10 KB limit."
+  }
+}
+run "overlong_app_domain_is_rejected" {
+  command = plan
+  variables { app_domain = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.example.com" }
+  expect_failures = [var.app_domain]
+}

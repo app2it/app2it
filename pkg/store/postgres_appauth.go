@@ -58,6 +58,24 @@ func (s *Postgres) SetAppProtection(ctx context.Context, projectID string, prote
 	})
 }
 
+func (s *Postgres) ListAppProtectedProjects(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT a.project_id FROM app_protection a
+		JOIN projects p ON p.id = a.project_id WHERE p.deleted_at IS NULL ORDER BY a.project_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (s *Postgres) SetAppGrant(ctx context.Context, g *models.AppGrant, add bool, ev *models.AuditEvent) error {
 	return s.audited(ctx, ev, func(tx pgx.Tx) error {
 		if !add {

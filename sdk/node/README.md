@@ -1,0 +1,65 @@
+# appit sign-in SDK for Node
+
+Reads the signed-in appit user in a Node app hosted on appit, on hosts
+protected by appit sign-in. See [Sign-in for your app](../../docs/users/app-sign-in.md).
+
+The SDK has no runtime dependencies and targets Node 24. It verifies the
+ES256 `Appit-Identity` token that appit's edge adds, using Node's built-in
+`fetch` and `crypto`. It reads `APPIT_ISSUER`, `APPIT_PROJECT_ID` and
+`APPIT_JWKS_URL`, which appit sets on every deployment.
+
+## Server
+
+```ts
+import { appitAuth } from "./vendor/appit-auth/index.js";
+
+const auth = appitAuth();                      // reads the APPIT_* variables
+const result = await auth.verify(req.headers); // Node, Express, Fastify or fetch headers
+if (result.status === "user") {
+  console.log(result.user.id, result.user.email, result.user.name, result.user.roles);
+}
+
+app.use(auth.middleware()); // sets req.appitUser; 401 without a user, 503 without keys
+```
+
+`verify` returns one of five results:
+
+| Status | Meaning |
+|---|---|
+| `user` | A valid token; `result.user` has `id`, `email`, `name`, `roles` and `expiresAt`. |
+| `anonymous` | No `Appit-Identity` header. |
+| `invalid` | A bad signature, type, version, issuer, audience or host, an unknown key, or a repeated header. |
+| `expired` | The token expired more than 60 seconds ago. |
+| `unavailable` | No signing keys could be fetched. |
+
+Only `user` means someone is signed in. An unverified token is never a user.
+
+Signing keys are fetched from `APPIT_JWKS_URL` and refreshed every 10 minutes,
+so a key appit withdraws stops working within that time. An unknown key
+triggers a refetch at most once a minute. A fetch gives up after 3 seconds.
+A failed fetch, or one with no usable keys, keeps the keys already loaded.
+
+## Browser
+
+```ts
+import { appitFetch, logout } from "./vendor/appit-auth/browser.js";
+
+const response = await appitFetch("/api/items"); // reloads the page once if sign-in has lapsed
+logout();                                       // signs out of this app
+```
+
+## Use it in an app
+
+Vendor it: `npm --prefix sdk/node run build`, then copy `sdk/node/dist/` into
+your app (for example `vendor/appit-auth/`). It isn't published to npm yet.
+
+## Development
+
+```sh
+npm --prefix sdk/node ci --ignore-scripts --no-audit --no-fund
+npm --prefix sdk/node test
+```
+
+The tests use `test/fixtures.json`, which `pkg/appauth` generates so the Go and
+Node checks can't drift. Regenerate it with
+`APPIT_UPDATE_SDK_FIXTURE=1 go test ./pkg/appauth -run TestSDKFixture`.

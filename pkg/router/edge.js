@@ -3,6 +3,12 @@ import crypto from 'crypto';
 const rootDomain = __APPIT_DOMAIN__;
 const kvs = cf.kvs();
 const cookieName = '__Host-appit-preview';
+// Appit-managed authentication (D86); pkg/appauth is the Go side.
+const authCookie = '__Host-appit-auth';
+const probeCookie = '__Host-appit-probe';
+const signInPaths = { '/_appit/start': true, '/_appit/callback': true, '/_appit/logout': true };
+const renewBefore = 300; // seconds left when a page load renews the sign-in
+const originPattern = /^[a-z0-9.-]+\.lambda-web\.[a-z0-9-]+\.on\.aws$/;
 
 async function handler(event) {
     var request = event.request;
@@ -11,19 +17,41 @@ async function handler(event) {
     if (!host.endsWith(suffix)) return missing();
     var slug = host.slice(0, -suffix.length);
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) return missing();
+    // Only the edge sets these; a viewer's copy never passes.
+    delete request.headers['appit-identity'];
+    delete request.headers['x-appit-edge'];
+    var now = Math.floor(Date.now() / 1000);
+    if (signInPaths[request.uri]) {
+        // Their cache behaviors send these to the control plane, which trusts
+        // the host only when signed. Otherwise: the placeholder, never an app.
+        var keys = await sealKeys();
+        if (!keys) return unavailable();
+        request.headers['x-forwarded-host'] = { value: host };
+        request.headers['x-appit-edge'] = { value: now + '.' + mac(keys[0], host + '|' + now) };
+        // The control plane never gets the app's cookies.
+        for (var c in request.cookies) if (!c.startsWith('__Host-appit-')) delete request.cookies[c];
+        return request;
+    }
+    // Every other /_appit/ path belongs to the platform, never the app.
+    if (request.uri.startsWith('/_appit/') && request.uri !== '/_appit/auth') return missing();
     var domain;
     try { domain = await kvs.get(slug); } catch (error) { return missing(); }
-    // Private hosts (previews and releases awaiting promote, D59) are stored
-    // as "p:<domain>" and need a signed token for this exact host.
-    var isPrivate = domain.startsWith('p:');
+    // Protected hosts are stored as "a:<project ID>:<domain>"; private ones
+    // (previews and releases awaiting promote, D59) as "p:<domain>".
+    var project = /^a:([a-z0-9_]{1,64}):/.exec(domain);
+    if (project) domain = domain.slice(project[0].length);
+    var isPrivate = !project && domain.startsWith('p:');
     if (isPrivate) domain = domain.slice(2);
     // Route data is written only by the control plane. Check it here too so
     // corrupt data can never turn this into an arbitrary outbound proxy.
-    if (!/^[a-z0-9.-]+\.lambda-web\.[a-z0-9-]+\.on\.aws$/.test(domain)) return missing();
-    if (isPrivate) {
+    if (!originPattern.test(domain)) return missing();
+    if (request.uri === '/_appit/auth' && !isPrivate) return missing();
+    if (project) {
+        var refused = await gate(request, host, project[1], now);
+        if (refused) return refused;
+    } else if (isPrivate) {
         var key;
         try { key = await kvs.get('_key'); } catch (error) { return locked(); }
-        var now = Math.floor(Date.now() / 1000);
         if (request.uri === '/_appit/auth') {
             var token = request.querystring.t ? request.querystring.t.value : '';
             if (!validToken(key, slug, token, now)) return locked();
@@ -39,33 +67,122 @@ async function handler(event) {
         }
         var cookie = request.cookies[cookieName];
         if (!cookie || !validToken(key, slug, cookie.value, now)) return locked();
-        delete request.cookies[cookieName]; // the app never sees it
     }
+    // The app never sees appit cookies (T11), even stale ones.
+    for (var name in request.cookies) if (name.startsWith('__Host-appit-')) delete request.cookies[name];
     request.headers['x-forwarded-host'] = { value: host };
-    // Inherit the attached OAC's always-amz-auth mode. Explicitly specifying
-    // the older helper's "always" would replace viewer authorization and is
-    // unsupported by WebFunction origins.
+    // Inherit the OAC's always-amz-auth mode: "always" would replace viewer
+    // authorization and WebFunction origins don't support it.
     cf.updateRequestOrigin({ domainName: domain });
     return request;
+}
+// gate admits a protected host's request with its identity, or answers it.
+// The seal proves appit issued the cookie for this host; apps verify ES256.
+async function gate(request, host, project, now) {
+    var keys = await sealKeys();
+    if (!keys) return unavailable();
+    var cookies = request.cookies;
+    var claims = cookies[authCookie] ? unseal(keys, host, cookies[authCookie].value) : null;
+    if (claims && (claims.host !== host || claims.aud !== 'appit:project:' + project || !(claims.exp > now))) claims = null;
+    var probe = !claims && cookies[probeCookie] && validProbe(keys, host, cookies[probeCookie].value, now);
+    var page = navigation(request);
+    // A fresh token is never renewed: one capped at session end would loop.
+    if (claims && !(page && claims.exp - now < renewBefore && now - claims.iat >= renewBefore)) {
+        request.headers['appit-identity'] = { value: claims.jwt };
+        return null;
+    }
+    if (probe) return null; // the deployer's warm-up request, with no identity
+    if (page) return signIn(request);
+    return reply(401, 'Unauthorized', 'protected', '{"error":"appit_auth_required"}\n', 'application/json');
+}
+// sealKeys is [current, previous if any], or null without a current key.
+async function sealKeys() {
+    var current, previous = '';
+    try { current = await kvs.get('_authkey'); } catch (error) { return null; }
+    if (!/^[0-9a-f]{64}$/.test(current)) return null;
+    try { previous = await kvs.get('_authkey_prev'); } catch (error) { previous = ''; }
+    return /^[0-9a-f]{64}$/.test(previous) ? [current, previous] : [current];
+}
+// unseal returns the claims the edge checks from "<jwt>.<seal>", or null.
+function unseal(keys, host, value) {
+    var i = value.lastIndexOf('.');
+    if (i <= 0) return null;
+    var jwt = value.slice(0, i), seal = value.slice(i + 1), sealed = false;
+    for (var k = 0; k < keys.length; k++) if (same(mac(keys[k], 'v1|' + host + '|' + jwt), seal)) sealed = true;
+    var parts = jwt.split('.');
+    if (!sealed || parts.length !== 3) return null;
+    var claims;
+    try { claims = JSON.parse(decode(parts[1])); } catch (error) { return null; }
+    if (!claims || typeof claims !== 'object') return null;
+    return { jwt: jwt, host: claims.host, aud: claims.aud, exp: claims.exp, iat: claims.iat };
+}
+// A probe is "<exp>.<mac('probe|<host>|<exp>')>", valid 2 minutes at most.
+function validProbe(keys, host, value, now) {
+    var parts = /^([0-9]{1,12})\.([A-Za-z0-9_-]{43})$/.exec(value);
+    if (!parts) return false;
+    var exp = parseInt(parts[1], 10);
+    if (exp <= now || exp > now + 120) return false;
+    for (var k = 0; k < keys.length; k++) if (same(mac(keys[k], 'probe|' + host + '|' + parts[1]), parts[2])) return true;
+    return false;
+}
+// navigation reports a page load, which may be redirected to sign in;
+// others get a 401 for the SDK's browser helper.
+function navigation(request) {
+    if (request.method !== 'GET') return false;
+    var mode = request.headers['sec-fetch-mode'];
+    if (mode) return mode.value === 'navigate';
+    var accept = request.headers.accept;
+    return !!accept && accept.value.indexOf('text/html') >= 0;
+}
+function signIn(request) {
+    var query = [];
+    for (var name in request.querystring) {
+        var q = request.querystring[name];
+        var values = q.multiValue || [q];
+        for (var i = 0; i < values.length; i++) query.push(name + '=' + values[i].value);
+    }
+    var next = request.uri + (query.length ? '?' + query.join('&') : '');
+    return { statusCode: 302, statusDescription: 'Found',
+        headers: { location: { value: '/_appit/start?next=' + encodeURIComponent(next) }, 'cache-control': { value: 'no-store' } } };
+}
+// mac is unpadded base64url(HMAC-SHA256(key, message)), as in pkg/appauth.
+function mac(key, message) {
+    return crypto.createHmac('sha256', key).update(message).digest('base64')
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function same(a, b) {
+    if (typeof b !== 'string' || a.length !== b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return diff === 0;
+}
+var alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+// decode reads unpadded base64url as bytes; the claims read are ASCII.
+function decode(text) {
+    var bits = 0, count = 0, out = '';
+    for (var i = 0; i < text.length; i++) {
+        var v = alphabet.indexOf(text.charAt(i));
+        if (v < 0) return null;
+        bits = ((bits << 6) | v) & 0xffffff;
+        count += 6;
+        if (count >= 8) { count -= 8; out += String.fromCharCode((bits >> count) & 255); }
+    }
+    return out;
 }
 // A token is "<expiry>.<hex HMAC-SHA256(key, '<host label>.<expiry>')>".
 function validToken(key, label, token, now) {
     var parts = /^([0-9]{1,12})\.([0-9a-f]{64})$/.exec(token || '');
     if (!key || !parts || parseInt(parts[1], 10) <= now) return false;
     var want = crypto.createHmac('sha256', key).update(label + '.' + parts[1]).digest('hex');
-    var diff = 0;
-    for (var i = 0; i < 64; i++) diff |= want.charCodeAt(i) ^ parts[2].charCodeAt(i);
-    return diff === 0;
+    return same(want, parts[2]);
 }
-function missing() {
-    return { statusCode: 404, statusDescription: 'Not Found',
-        headers: { 'content-type': { value: 'text/plain; charset=utf-8' },
-            'cache-control': { value: 'no-store' }, 'x-appit-route': { value: 'missing' } },
-        body: 'Application not found\n' };
-}
+function missing() { return reply(404, 'Not Found', 'missing', 'Application not found\n'); }
 function locked() {
-    return { statusCode: 401, statusDescription: 'Unauthorized',
-        headers: { 'content-type': { value: 'text/plain; charset=utf-8' },
-            'cache-control': { value: 'no-store' }, 'x-appit-route': { value: 'private' } },
-        body: 'This preview is private. Ask a project member for a link (appit preview url).\n' };
+    return reply(401, 'Unauthorized', 'private', 'This preview is private. Ask a project member for a link (appit preview url).\n');
+}
+function unavailable() { return reply(503, 'Service Unavailable', 'protected', 'Sign-in is temporarily unavailable. Try again shortly.\n'); }
+function reply(code, text, route, body, type) {
+    return { statusCode: code, statusDescription: text,
+        headers: { 'content-type': { value: type || 'text/plain; charset=utf-8' },
+            'cache-control': { value: 'no-store' }, 'x-appit-route': { value: route } }, body: body };
 }

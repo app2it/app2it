@@ -497,14 +497,14 @@ type testRoutes struct {
 	published    []string // "label endpoint private"
 }
 
-func (r *testRoutes) Publish(_ context.Context, slug, arn, name, endpoint, origin string, private bool) (string, error) {
+func (r *testRoutes) Publish(_ context.Context, slug, arn, name, endpoint, origin string, access RouteAccess) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.published = append(r.published, fmt.Sprintf("%s %s %v", slug, endpoint, private))
+	r.published = append(r.published, fmt.Sprintf("%s %s %v", slug, endpoint, access.Private))
 	if endpoint == DefaultEndpointName {
 		r.slug, r.origin = slug, origin
 	}
-	if arn == "" || name != "appit-prj-abc" || (endpoint == DefaultEndpointName) == private {
+	if arn == "" || name != "appit-prj-abc" || access.ProjectID != "prj_abc" || (endpoint == DefaultEndpointName) == access.Private {
 		return "", errors.New("incorrect route identity")
 	}
 	if r.url == "" {
@@ -513,9 +513,13 @@ func (r *testRoutes) Publish(_ context.Context, slug, arn, name, endpoint, origi
 	return r.url, r.err
 }
 
-func (r *testRoutes) ProbeCookie(_ context.Context, label string) (string, error) {
+func (r *testRoutes) ProbeCookie(_ context.Context, label string, access RouteAccess) (string, error) {
+	if !access.Private {
+		return "", nil
+	}
 	return "__Host-appit-preview=token-for-" + label, nil
 }
+
 func TestDeploymentPublishesProtectedRoute(t *testing.T) {
 	d, api := newDeployer(t, ok)
 	routes := &testRoutes{url: "https://example.apps.example.com"}
@@ -803,5 +807,21 @@ func TestDeleteProjectFunction(t *testing.T) {
 	}
 	if api.functions["appit-prj-abc"] || len(api.revisions) != 0 {
 		t.Fatal("function survived deletion")
+	}
+}
+
+func TestRevisionSetsAppitSignInVariables(t *testing.T) {
+	d, _ := newDeployer(t, ok)
+	req := request()
+	req.Env["APPIT_ISSUER"] = "https://evil.example" // a project value never wins
+	cfg := d.revisionConfig(req, "arn:aws:iam::1:role/appit")
+	if env := cfg.ServiceConfig.EnvironmentVariables; env["APPIT_PROJECT_ID"] != "prj_abc" || env["APPIT_ISSUER"] != "" || env["APPIT_JWKS_URL"] != "" {
+		t.Fatalf("without an issuer: %v", env)
+	}
+	d.Config.AppAuthIssuer = "https://api.example.test"
+	env := d.revisionConfig(req, "arn:aws:iam::1:role/appit").ServiceConfig.EnvironmentVariables
+	if env["APPIT_ISSUER"] != "https://api.example.test" || env["APPIT_PROJECT_ID"] != "prj_abc" ||
+		env["APPIT_JWKS_URL"] != "https://api.example.test/.well-known/appit/jwks.json" || env["API_URL"] != "https://x" {
+		t.Fatalf("env = %v", env)
 	}
 }

@@ -57,13 +57,24 @@ func NewBrowserSessions(st store.Store, opts BrowserOptions) (*BrowserSessions, 
 			return nil, errors.New("browser sessions require an absolute public origin")
 		}
 		if u.Scheme != "https" {
-			ip := net.ParseIP(u.Hostname())
-			if u.Scheme != "http" || (u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback())) {
+			if u.Scheme != "http" || !loopbackHost(u.Hostname()) {
 				return nil, errors.New("browser sessions require HTTPS outside loopback development")
 			}
 		}
 	}
 	return &BrowserSessions{store: st, opts: opts, now: time.Now, secure: u != nil && u.Scheme == "https", streamInterval: 15 * time.Second}, nil
+}
+
+// loopbackHost reports whether host is a loopback IP, localhost, or a
+// *.localhost name (RFC 6761), which browsers resolve to loopback. The
+// sign-in browser tests serve api.appit.localhost.
+func loopbackHost(host string) bool {
+	host = strings.ToLower(host)
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // WithBrowserSessions enables cookie authentication alongside bearer-only CLI calls.

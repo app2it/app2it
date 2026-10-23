@@ -166,7 +166,8 @@ func main() {
 		cleaner.Bundles = b
 	}
 	var links api.PreviewLinks
-	var seals appauth.SealKeySource // nil: managed authentication answers 503 on app hosts
+	var seals appauth.SealKeySource  // nil: managed authentication answers 503 on app hosts
+	var protection api.AppProtection // nil: turning on appit sign-in is refused
 	if cfg.Deployer == "lambdaweb" {
 		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
 			Bucket:                 cfg.AWSArtifactBucket,
@@ -176,6 +177,7 @@ func main() {
 			NetworkConnectorARN:    cfg.NetworkConnectorARN,
 			TimeoutSeconds:         int32(cfg.LambdaTimeoutSeconds),
 			MaxConcurrency:         int32(cfg.LambdaMaxConcurrency),
+			AppAuthIssuer:          strings.TrimSuffix(cfg.PublicURL, "/"),
 		})
 		if err != nil {
 			log.Fatalf("[appit-control-plane] Deployer: %v", err)
@@ -184,6 +186,7 @@ func main() {
 			routeCtx, cancelRoutes := context.WithTimeout(context.Background(), 5*time.Minute)
 			routes, routeErr := router.New(routeCtx, cfg.AWSRegion, cfg.CloudFrontKeyValueStoreARN, cfg.CloudFrontDistributionARN, cfg.CloudFrontWildcardDomain)
 			if routeErr == nil {
+				routes.Protections = st
 				routeErr = routes.Backfill(routeCtx, st)
 			}
 			cancelRoutes()
@@ -193,6 +196,11 @@ func main() {
 			d.Routes = routes
 			reaper.Routes, links, cleaner.Routes = routes, routes, routes
 			seals = routes
+			// The edge sends sign-in to api.<domain> (D86); protection is
+			// enforceable only when that is this control plane.
+			if strings.TrimSuffix(cfg.PublicURL, "/") == "https://api."+cfg.CloudFrontWildcardDomain {
+				protection = routes
+			}
 			routeRunDone = make(chan struct{})
 			go func() { defer close(routeRunDone); routes.Run(routeRunCtx, st, 30*time.Second) }()
 		}
@@ -223,6 +231,9 @@ func main() {
 		api.WithIdentity(api.IdentityInfo{Issuer: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID})}
 	if links != nil {
 		apiOpts = append(apiOpts, api.WithPreviewLinks(links))
+	}
+	if protection != nil {
+		apiOpts = append(apiOpts, api.WithAppProtection(protection))
 	}
 	var hostURL func(string) string = func(label string) string { return label }
 	if links != nil {

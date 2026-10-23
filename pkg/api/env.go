@@ -28,13 +28,15 @@ const (
 var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // validateEnvKey rejects malformed names and names appit or Lambda sets
-// itself: PORT (always 3000) and the AWS_ prefix.
+// itself: PORT (always 3000), the AWS_ prefix and the APPIT_ prefix.
 func validateEnvKey(key string) error {
 	switch {
 	case len(key) == 0 || len(key) > maxEnvKeyLen || !envKeyPattern.MatchString(key):
 		return fmt.Errorf("invalid variable name %q: use letters, digits, and underscores, not starting with a digit", key)
 	case key == "PORT":
 		return errors.New("PORT is reserved: apps always listen on the port appit provides in $PORT")
+	case strings.HasPrefix(strings.ToUpper(key), "APPIT_"):
+		return fmt.Errorf("%s is reserved: appit sets APPIT_ISSUER, APPIT_PROJECT_ID and APPIT_JWKS_URL for sign-in", key)
 	case strings.HasPrefix(strings.ToUpper(key), "AWS_"):
 		return fmt.Errorf("%s is reserved: names starting with AWS_ are set by AWS Lambda", key)
 	}

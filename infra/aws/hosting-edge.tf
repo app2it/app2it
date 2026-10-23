@@ -161,6 +161,21 @@ resource "aws_lb_listener_rule" "hosting_console" {
     path_pattern { values = ["/console", "/console/*"] }
   }
 }
+# Appit-managed authentication (D86): sign-in on app hosts, which CloudFront
+# forwards with a signed X-Appit-Edge header, and the token-signing keys.
+resource "aws_lb_listener_rule" "hosting_app_auth" {
+  count        = local.app_auth_routing ? 1 : 0
+  listener_arn = aws_lb_listener.hosting_https[0].arn
+  priority     = 12
+  tags         = local.installation_tags
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.hosting["api"].arn
+  }
+  condition {
+    path_pattern { values = ["/_appit/*", "/.well-known/appit/*"] }
+  }
+}
 resource "aws_lb_listener_rule" "hosting_git" {
   count        = var.enable_control_plane_host ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
