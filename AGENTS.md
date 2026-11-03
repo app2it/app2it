@@ -123,7 +123,7 @@ appit/
 * **V4 (web console)**: **DONE** (D85, Oct 22). Release `989153bd…` is on `example-dev`
   after a rollout and rollback drill. The screen-reader pass is deferred to Future.
 * **NEXT UP**: see `SESSION_HANDOFF.md` (start there) and the Future section of [`docs/design/roadmap.md`](./docs/design/roadmap.md). Read `DECISIONS.md` D58–D62 for V3.
-* **Future feature (D84): appit-managed authentication**, opt-in only. Appit owns
+* **Appit-managed authentication (D84, D86)**: MA1–MA3 live on dev; **MA4 controls authorized (D88), in design** — see `SESSION_HANDOFF.md`. Appit owns
   hosted-app sessions, access and app-scoped tokens; Okta is upstream sign-in
   only. See [`appit-managed-authentication.md`](./docs/design/appit-managed-authentication.md).
   Roadmap/design approval does not authorize implementation or deployment.
