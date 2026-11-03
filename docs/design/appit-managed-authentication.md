@@ -3,9 +3,10 @@
 Status (October 22 PDT / October 23 UTC, 2026): **MA1–MA3 implemented; MA3
 rolled out on example-dev** (D84/D86, PRs #21, #23 and #30). This is opt-in.
 The platform supplies app-scoped sessions, ES256 identities, protected edge
-routing, owner APIs, Node SDK and browser helpers. The API already enables
-protection; MA4 console/CLI controls and MA5 broader acceptance remain separate
-milestones. No general-availability version or delivery date is assigned.
+routing, owner APIs, Node SDK and browser helpers. Owners manage
+protection in the console and with `appit protect` (MA4, merged and released
+to example-dev on November 2, 2026). MA5 broader acceptance remains a separate
+milestone. No general-availability version or delivery date is assigned.
 
 ### MA3 dev rollout evidence
 
@@ -149,7 +150,7 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 | MA1: contracts and threat model | Choose app-access policy, sessions, revocation bounds, token/exchange protocol and gateway/middleware placement; document trust boundaries. | Reviewed design and test matrix covering forgery, replay, cross-app access, disabling and upstream outages. |
 | MA2: appit identity service | Implement app sessions, token issuance and verification keys, access evaluation, logout/revocation and audit events. | Backend tests prove appit is authoritative, with explicit lifetimes, key rotation and isolation. **Implemented (backend tests).** |
 | MA3: hosted-app integration | Integrate protected routing and the first supported SDK/middleware with current-user access. | A reference Lambda app recognizes the correct appit user; direct-origin and spoofed-header attempts fail. |
-| MA4: project controls | API/CLI/console opt-in and access management, clear public/protected status and operator docs. | Authorized users can enable/disable the feature; existing projects stay unchanged by upgrade. |
+| MA4: project controls | API/CLI/console opt-in and access management, clear public/protected status and operator docs. | Authorized users can enable/disable the feature; existing projects stay unchanged by upgrade. **Implemented (PRs #36, #37, #39); released to example-dev November 2, 2026.** |
 | MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. |
 
 **MA4 operator notes (D88).** Every member sees a project's protection: in the
@@ -158,8 +159,8 @@ console's Public/Protected badge, in `appit protect`, and as `app_protected` on
 it in the console's Access tab or with `appit protect on|off|grant|revoke`.
 The upgrade gate (existing projects stay public) is covered by
 `TestProjectsShowAppProtection` (pkg/api) and `TestPublishFollowsProtection`
-(pkg/router/protection_test.go). MA4 is in review (PR #37 merged; console PR
-pending) until its last PR merges.
+(pkg/router/protection_test.go). MA4 merged in PRs #36, #37 and #39; it reaches an installation
+with the next control-plane release.
 
 These are planning milestones, not implementation authorization or a version
 commitment. MA1's design is below (D86); write task-level implementation plans
