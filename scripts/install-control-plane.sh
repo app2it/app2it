@@ -13,7 +13,7 @@ if [[ ! $release_uri =~ ^s3:// || ! $release_digest =~ ^[a-f0-9]{64}$ || ! $conf
   echo 'Invalid release URI, checksum, or configuration secret ARN' >&2
   exit 1
 fi
-dnf install -y docker python3
+dnf install -y docker python3 dnf-plugins-core
 # Amazon Linux 2023 ships AWS CLI v2 (package awscli-2); install only if absent.
 command -v aws >/dev/null || dnf install -y awscli-2
 systemctl enable --now docker
@@ -205,7 +205,41 @@ ProtectHome=true
 WantedBy=multi-user.target
 UNIT
 done
+# Weekly OS security patching (D87). The host is long-lived and Terraform never
+# replaces it, so it upgrades to the latest Amazon Linux release and reboots
+# only when a kernel or core library needs it. Daemons start again at boot.
+cat > /usr/local/sbin/appit-os-patch <<'PATCH'
+#!/bin/bash
+set -euo pipefail
+dnf -y --releasever=latest upgrade
+# A missing plugin also exits 1; refuse rather than reboot every week.
+rpm -q dnf-plugins-core >/dev/null || { echo 'appit-os-patch: dnf-plugins-core missing' >&2; exit 1; }
+if ! dnf needs-restarting -r >/dev/null; then
+  echo 'appit-os-patch: rebooting to load updated packages'
+  systemctl reboot
+fi
+PATCH
+chmod 0755 /usr/local/sbin/appit-os-patch
+cat > /etc/systemd/system/appit-os-patch.service <<'UNIT'
+[Unit]
+Description=appit weekly OS security patching
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/appit-os-patch
+UNIT
+cat > /etc/systemd/system/appit-os-patch.timer <<'UNIT'
+[Unit]
+Description=appit weekly OS security patching
+[Timer]
+OnCalendar=Sun *-*-* 10:00:00 UTC
+RandomizedDelaySec=30m
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl daemon-reload
 systemctl enable --now appit-build-network.service
+systemctl enable --now appit-os-patch.timer
 systemctl enable appit-git-server.service appit-control-plane.service
 systemctl restart appit-git-server.service appit-control-plane.service

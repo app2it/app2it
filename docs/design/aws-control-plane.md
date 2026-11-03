@@ -110,6 +110,22 @@ Rotate generated credentials with `host-config --rotate`, then upgrade or
 restart the daemons. The installer is idempotent; it restarts both daemons, and
 the git server flushes pending backups on stop.
 
+### OS patching (D87)
+
+The installer enables `appit-os-patch.timer`. Every Sunday at 10:00 UTC (plus
+up to 30 minutes of random delay) it runs `dnf -y --releasever=latest upgrade`
+and reboots only when `dnf needs-restarting -r` reports that the kernel or a
+core library changed. The API, Git pushes, deployments and sign-in to protected
+apps are unavailable for one to three minutes during a reboot; deployed apps
+keep serving from Lambda and CloudFront. A build or deployment running at that
+moment fails and must be retried. Hosts installed before D87 get the timer on
+their next `upgrade-control-plane.sh`.
+
+- Check it: `systemctl list-timers appit-os-patch.timer` and
+  `journalctl -u appit-os-patch`.
+- Patch now: `systemctl start appit-os-patch.service`.
+- Pending security updates: `dnf --releasever=latest updateinfo list --security`.
+
 ## Development pause and restart
 
 On October 13, 2026, the user authorized stopping only Aurora for an approximately
