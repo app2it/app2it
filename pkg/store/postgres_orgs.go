@@ -157,7 +157,14 @@ func (s *Postgres) ListTeams(ctx context.Context, orgID string) ([]*models.Team,
 
 func (s *Postgres) DeleteTeam(ctx context.Context, id string, ev *models.AuditEvent) error {
 	return s.audited(ctx, ev, func(tx pgx.Tx) error {
-		return execOneTx(ctx, tx, `DELETE FROM teams WHERE id = $1`, id)
+		if err := execOneTx(ctx, tx, `DELETE FROM teams WHERE id = $1`, id); err != nil {
+			return err
+		}
+		// app_grants has no foreign key to teams; remove the team's grants too.
+		if _, err := tx.Exec(ctx, `DELETE FROM app_grants WHERE subject_type = $1 AND subject_id = $2`, models.AppGrantTeam, id); err != nil {
+			return mapErr(err)
+		}
+		return nil
 	})
 }
 

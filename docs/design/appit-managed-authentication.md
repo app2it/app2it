@@ -152,6 +152,15 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 | MA4: project controls | API/CLI/console opt-in and access management, clear public/protected status and operator docs. | Authorized users can enable/disable the feature; existing projects stay unchanged by upgrade. |
 | MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. |
 
+**MA4 operator notes (D88).** Every member sees a project's protection: in the
+console's Public/Protected badge, in `appit protect`, and as `app_protected` on
+`GET /api/projects` (an admin with `?all=1` sees every project). Owners change
+it in the console's Access tab or with `appit protect on|off|grant|revoke`.
+The upgrade gate (existing projects stay public) is covered by
+`TestProjectsShowAppProtection` (pkg/api) and `TestPublishFollowsProtection`
+(pkg/router/protection_test.go). MA4 is in review (PR #37 merged; console PR
+pending) until its last PR merges.
+
 These are planning milestones, not implementation authorization or a version
 commitment. MA1's design is below (D86); write task-level implementation plans
 after the user approves it and the prerequisite prototype succeeds.

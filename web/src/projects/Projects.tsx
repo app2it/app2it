@@ -4,6 +4,8 @@ import {APIError, request} from '../api/client';
 import {navigation} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
 import {Icon} from '../shared/Icon';
+import {AppSignIn} from './AppSignIn';
+import {ProtectionBadge} from './ProtectionBadge';
 import {TransferDialog} from '../admin/Admin';
 import {activitySubject, activityTitle, ago, createdLabel, deploymentTarget, duration, loadedCapabilities, roleAtLeast, shortCommit, statusLabel, statusTone} from './format';
 import {AccessGrants, DatabasePanel, DeployForm, EnvironmentSection, GitHubPanel, JobsPanel, Previews, ReleaseActions, SettingsForm} from './Operations';
@@ -110,7 +112,7 @@ export function Projects({organization, organizations = [], admin = false, userI
     {creating ? <CreateProject organizations={organizations} organization={organization} onClose={() => setCreating(false)}/> : null}
     <div className="toolbar"><label htmlFor="project-search">Search projects</label><input id="project-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or slug"/></div>
     {projects.length === 0 ? <section className="card empty"><h2>{query ? 'No matching projects' : 'No projects yet'}</h2>{query ? <p>Try another name or slug.</p> : <><p>{canCreate ? 'Create a project, then push your code with the CLI.' : 'Create a project from your local application using the appit CLI.'}</p><pre className="codebox">appit init<br/>git push appit main</pre></>}</section> : <section className="card"><div className="card-head"><h2>Projects</h2></div><div className="table-wrap"><table><caption className="sr-only">Projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Latest deployment</th><th scope="col">{admin ? 'Owner' : 'Your role'}</th>{admin ? <th scope="col">Transfer</th> : null}</tr></thead><tbody>{projects.map(project => <tr key={project.id}>
-      <td><a className="table-link" href={projectHref(project.slug)}>{project.name}</a><small>{project.slug}</small></td>
+      <td><a className="table-link" href={projectHref(project.slug)}>{project.name}</a><small>{project.slug} · <ProtectionBadge protected={project.app_protected}/></small></td>
       <td>{project.github_repo ? 'GitHub · ' : 'Git · '}{project.default_branch}</td>
       <td><StatusBadge status={project.latest?.status}/></td>
       <td>{project.latest ? <>{shortCommit(project.latest.commit_sha)} · <time dateTime={project.latest.created_at}>{ago(project.latest.created_at)}</time></> : '—'}</td>
@@ -142,6 +144,7 @@ function ProjectHeader({project, tab}: {project: Project; tab: ProjectTab}) {
     <header className="pagehead">
       <div><div className="eyebrow">{project.slug} / {project.role || 'Platform admin'}</div><h1>{project.name}</h1><p>{project.slug}</p></div>
       <div className="actions">
+        <ProtectionBadge protected={project.app_protected}/>
         {project.live_url ? <span className="badge good"><span className="dot" aria-hidden="true"/>Live</span> : <span className="badge"><span className="dot" aria-hidden="true"/>Not live</span>}
         {project.live_url ? <a className="button" href={project.live_url} target="_blank" rel="noreferrer">Visit app <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a> : null}
         {developer && tab !== 'deployments' ? <a className="button primary" href={projectHref(project.slug, 'deployments') + '#deploy'}>Deploy</a> : null}
@@ -155,14 +158,25 @@ function OtherOrganization({what}: {what: string}) {
   return <section className="card card-body"><h1>Project belongs to another organization</h1><p>Select its organization to view this {what}.</p></section>;
 }
 
+function AppSignInForProject({slug, orgID, onChange}: {slug: string; orgID: string; onChange: (protectedNow: boolean) => void}) {
+  const orgs = useResource<{id: string; slug: string}[]>('/api/orgs');
+  const org = Array.isArray(orgs.data) ? orgs.data.find(item => item.id === orgID) : undefined;
+  if (orgs.error) return <Problem error={orgs.error}/>;
+  if (!Array.isArray(orgs.data)) return <Loading/>;
+  // An owner outside the organization cannot list its teams; grant to users only.
+  return <AppSignIn key={slug} slug={slug} orgSlug={org?.slug} onChange={onChange}/>;
+}
+
 export function ProjectPage({slug, tab, organization}: {slug: string; tab: ProjectTab; organization: string}) {
   const base = '/api/projects/' + encodeURIComponent(slug);
   const project = useResource<Project>(base);
   const deployments = useResource<Deployment[]>(base + '/deployments');
   const capabilities = useResource<unknown>('/api/capabilities');
+  // App sign-in changes protection after the project loaded; keep the header in step.
+  const [protection, setProtection] = useState<{slug: string; protected: boolean}>();
   if (project.error) return <Problem error={project.error}/>;
   if (!project.data) return <Loading/>;
-  const current = project.data;
+  const current = protection?.slug === project.data.slug ? {...project.data, app_protected: protection.protected} : project.data;
   if (organization && current.org_id !== organization) return <OtherOrganization what="project"/>;
   const caps = loadedCapabilities(capabilities.data);
   const role = current.role;
@@ -179,7 +193,10 @@ export function ProjectPage({slug, tab, organization}: {slug: string; tab: Proje
     case 'environment': body = <EnvironmentSection slug={slug} role={role}/>; break;
     case 'database': body = caps ? <DatabasePanel slug={current.slug} role={role} enabled={caps.databases}/> : <Loading/>; break;
     case 'jobs': body = caps ? <JobsPanel slug={current.slug} role={role} canRun={caps.jobs}/> : <Loading/>; break;
-    case 'access': body = roleAtLeast(role, 'owner') ? <AccessGrants slug={current.slug} orgID={current.org_id}/> : <section className="card card-body"><h2>Access</h2><p>Only the project's owner and organization owners manage access.</p></section>; break;
+    case 'access': body = roleAtLeast(role, 'owner') ? <>
+      <AccessGrants slug={current.slug} orgID={current.org_id}/>
+      <AppSignInForProject slug={current.slug} orgID={current.org_id} onChange={protectedNow => setProtection({slug: current.slug, protected: protectedNow})}/>
+    </> : <section className="card card-body"><h2>Access</h2><p>This app is {current.app_protected ? 'protected: visitors must sign in with appit' : 'public'}. Only project owners, organization owners and platform admins manage access.</p></section>; break;
     case 'settings': body = <>
       {roleAtLeast(role, 'maintainer') ? <SettingsForm project={current}/> : <section className="card card-body"><h2>Settings</h2><p>Maintainers and owners change project settings.</p></section>}
       {caps ? <GitHubPanel project={current} enabled={caps.github}/> : null}

@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {setCSRF} from '../api/client';
 import {DeploymentDetail,ProjectPage,Projects,deploymentTarget,navigation,shortCommit} from './Projects';
 
@@ -114,6 +114,7 @@ function ownerPage(url:string,project=ownerProject,deployments:unknown[]=[]){
  if(url.endsWith('/env'))return json([{key:'PUBLIC_URL',value:'https://lantern.example',secret:false},{key:'SECRET_TOKEN',value:'super-secret-value',secret:true}]);
  if(url.endsWith('/capabilities'))return json({databases:false,github:false,preview_links:false,jobs:false,runtime_history:true});
  if(url.endsWith('/api/orgs'))return json([{id:'org_harbor',slug:'harbor',name:'Harbor',role:'owner'}]);
+ if(url.endsWith('/app-auth'))return json({protected:false,available:true,grants:[]});
  if(url.endsWith('/access'))return json([{team:'viewers',role:'viewer'}]);
  if(url.endsWith('/teams'))return json([{id:'team_viewers',slug:'viewers',name:'Viewers'}]);
  if(url.endsWith('/previews'))return json([]);
@@ -246,4 +247,66 @@ it('does not offer project creation from the admin inventory or without an organ
  await screen.findByRole('heading',{name:'No projects yet'});
  expect(screen.queryByRole('button',{name:'Create project'})).toBeNull();
  expect(screen.getByText('Create a project from your local application using the appit CLI.')).toBeTruthy();
+});
+
+it('shows protection to members and the App sign-in card to owners',async()=>{
+ const base={id:'prj',name:'Shop',slug:'shop',org_id:'org',default_branch:'main',database_enabled:false,git_url:'g',created_at:'2026-10-01T00:00:00Z',app_protected:true};
+ let role='viewer';
+ vi.stubGlobal('fetch',vi.fn(async(path:string)=>{
+  const url=String(path);
+  if(url.endsWith('/app-auth'))return new Response(JSON.stringify({protected:true,available:true,grants:[]}));
+  if(url.endsWith('/api/orgs'))return new Response(JSON.stringify([{id:'org',slug:'default',name:'Default'}]));
+  if(url.endsWith('/teams')||url.endsWith('/access')||url.endsWith('/deployments'))return new Response('[]');
+  if(url.endsWith('/capabilities'))return new Response('{}');
+  return new Response(JSON.stringify({...base,role}));
+ }));
+ render(<ProjectPage slug="shop" tab="access" organization="org"/>);
+ expect(await screen.findByText('Protected')).toBeTruthy();
+ expect(screen.queryByRole('heading',{name:'App sign-in'})).toBeNull();
+ cleanup();
+ role='owner';
+ render(<ProjectPage slug="shop" tab="access" organization="org"/>);
+ expect(await screen.findByRole('heading',{name:'App sign-in'})).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'Console access'})).toBeTruthy();
+});
+
+it('keeps the header badge in step with the App sign-in card',async()=>{
+ setCSRF('token');
+ const project={id:'prj',name:'Shop',slug:'shop',org_id:'org',default_branch:'main',database_enabled:false,git_url:'g',created_at:'2026-10-01T00:00:00Z',app_protected:false,role:'owner'};
+ let isProtected=false;
+ vi.stubGlobal('fetch',vi.fn(async(path:string,init?:RequestInit)=>{
+  const url=String(path);
+  if(url.endsWith('/app-auth')){
+   if(init?.method==='PUT')isProtected=JSON.parse(String(init.body)).enabled;
+   return new Response(JSON.stringify({protected:isProtected,available:true,grants:[]}));
+  }
+  if(url.endsWith('/api/orgs'))return new Response(JSON.stringify([{id:'org',slug:'default',name:'Default'}]));
+  if(url.endsWith('/teams')||url.endsWith('/access')||url.endsWith('/deployments'))return new Response('[]');
+  if(url.endsWith('/capabilities'))return new Response('{}');
+  return new Response(JSON.stringify(project));
+ }));
+ const {container}=render(<ProjectPage slug="shop" tab="access" organization="org"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Protect'}));
+ const header=container.querySelector('header') as HTMLElement;
+ await waitFor(()=>expect(within(header).getByText('Protected')).toBeTruthy());
+ expect(within(header).queryByText('Public')).toBeNull();
+});
+
+it('shows App sign-in to an owner outside the organization',async()=>{
+ const project={id:'prj',name:'Shop',slug:'shop',org_id:'org_other',default_branch:'main',database_enabled:false,git_url:'g',created_at:'2026-10-01T00:00:00Z',app_protected:true,role:'owner'};
+ const urls:string[]=[];
+ vi.stubGlobal('fetch',vi.fn(async(path:string)=>{
+  const url=String(path);
+  urls.push(url);
+  if(url.endsWith('/app-auth'))return new Response(JSON.stringify({protected:true,available:true,grants:[]}));
+  if(url.endsWith('/api/orgs'))return new Response(JSON.stringify([{id:'org',slug:'default',name:'Default'}]));
+  if(url.endsWith('/teams')||url.endsWith('/access')||url.endsWith('/deployments'))return new Response('[]');
+  if(url.endsWith('/capabilities'))return new Response('{}');
+  return new Response(JSON.stringify(project));
+ }));
+ render(<ProjectPage slug="shop" tab="access" organization=""/>);
+ expect(await screen.findByRole('heading',{name:'App sign-in'})).toBeTruthy();
+ const kind=await screen.findByLabelText('Grant to') as HTMLSelectElement;
+ expect(Array.from(kind.options).map(o=>o.value)).toEqual(['user']);
+ expect(urls.some(u=>u.endsWith('/teams'))).toBe(false);
 });

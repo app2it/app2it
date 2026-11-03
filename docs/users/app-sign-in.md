@@ -11,8 +11,48 @@ plane at `api.<platform domain>`. These examples use `apps.example.com`.
 ## Turning it on
 
 Project owners, owners of the project's organization and platform admins can
-manage it. There is an API now; console and CLI screens come later. Use an API
-token: `appit tokens create app-auth --expires 1h` prints one
+turn sign-in on and off and choose who gets in. Every project member can see
+whether an app is protected. A **Protected** or **Public** badge appears next
+to the project's name in the console, and `appit protect` prints the status.
+
+### In the console
+
+Open the project and go to **Access**. The **App sign-in** card controls who
+may use the deployed app. It sits beside **Console access**, which controls
+who may manage the project.
+
+- **Protect** turns sign-in on.
+- **Make public** turns it off. It asks you to confirm first, because anyone
+  with the link can then use the app. Grants are kept for the next time you
+  protect the app.
+- **Grant** adds a team of the project's organization, or a user by email.
+  Each grant has a role, `user` by default. The role is yours to define: a
+  lowercase letter, then up to 39 lowercase letters, digits, `_` or `-`. It
+  reaches the app. **Remove** deletes a grant.
+
+While an app is protected and has no grants, only project members can sign in.
+
+### With the CLI
+
+```bash
+appit protect                                      # status, and grants for owners
+appit protect grant --user ada@example.com --role admin
+appit protect grant --team support
+appit protect on
+appit protect revoke --user ada@example.com --role admin   # use the same role
+appit protect off                                  # asks first; --yes in scripts
+```
+
+Each command acts on the current project: `--project`, `$APPIT_PROJECT` or
+the `appit` Git remote.
+
+Turning sign-in on fails with an explanation when the installation can't
+enforce it. Turning it off always works. Every change is recorded in the audit
+log.
+
+### API (for automation)
+
+Use an API token: `appit tokens create app-auth --expires 1h` prints one
 ([Configuration](configuration.md)).
 
 ```bash
@@ -20,11 +60,10 @@ API=https://api.apps.example.com
 AUTH="Authorization: Bearer $APPIT_TOKEN"
 
 # Who has access; whether it's on; whether this installation can enforce it.
+# Each grant includes a readable "name": the team's slug or the user's email.
 curl -s -H "$AUTH" $API/api/projects/shop/app-auth
 
-# Grant a user or a team (of the project's organization) a role. The role is
-# yours to define (a lowercase letter, then up to 39 lowercase letters, digits,
-# "_" or "-"); it reaches the app. Without one, the role is "user".
+# Grant a user or a team a role (default "user").
 curl -s -H "$AUTH" -X POST $API/api/projects/shop/app-auth/grants -d '{"user":"ada@example.com","role":"admin"}'
 curl -s -H "$AUTH" -X POST $API/api/projects/shop/app-auth/grants -d '{"team":"support"}'
 
@@ -35,8 +74,9 @@ curl -s -H "$AUTH" -X PUT $API/api/projects/shop/app-auth -d '{"enabled":true}'
 curl -s -H "$AUTH" -X DELETE $API/api/projects/shop/app-auth/grants -d '{"user":"ada@example.com","role":"admin"}'
 ```
 
-Turning it on answers `409` when the installation can't enforce it. Turning it
-off always works. Every change is recorded in the audit log.
+Turning it on answers `409` when the installation can't enforce it. Project
+responses (`GET /api/projects` and `GET /api/projects/<slug>`) include
+`app_protected` for every member.
 
 ## What changes for visitors
 

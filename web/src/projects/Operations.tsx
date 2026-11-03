@@ -5,11 +5,11 @@ import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
 import {roleAtLeast, shortCommit} from './format';
 
-function failure(error: unknown) {
+export function failure(error: unknown) {
   return error instanceof APIError ? error.message : 'The request did not finish. Check the page before trying again.';
 }
 
-function useLock() {
+export function useLock() {
   const held = useRef(false);
   const [pending, setPending] = useState(false);
   return {
@@ -185,7 +185,7 @@ export function AccessGrants({slug, orgID}: {slug: string; orgID: string}) {
   const access = useResource<AccessEntry[]>('/api/projects/' + encodeURIComponent(slug) + '/access');
   const org = Array.isArray(orgs.data) ? orgs.data.find(item => item.id === orgID) : undefined;
   return <section className="card card-body">
-    <h2>Access</h2>
+    <h2>Console access</h2>
     {access.error ? <Problem error={access.error}/> : !Array.isArray(access.data) ? <Loading/> : access.data.length === 0 ? <p>No team grants yet.</p> : <ul>{access.data.map(entry => <li key={entry.team}>{entry.team} · {entry.role}</li>)}</ul>}
     {org ? <GrantForm slug={slug} orgSlug={org.slug}/> : null}
   </section>;

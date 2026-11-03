@@ -48,6 +48,12 @@ func (noCommits) ResolveCommit(context.Context, string, string) (*models.CommitI
 	return nil, api.ErrCommitNotFound
 }
 
+// routesFromStore updates nothing: /_test/routes reads protection from the
+// store on every request, as the router would publish it.
+type routesFromStore struct{}
+
+func (routesFromStore) ApplyProtection(context.Context, *models.Project) error { return nil }
+
 type staticSeals struct{ keys appauth.SealKeys }
 
 func (s staticSeals) AppAuthSealKeys(context.Context) (appauth.SealKeys, error) { return s.keys, nil }
@@ -126,7 +132,7 @@ func serve(addr string, edgePort int, lifetime time.Duration) error {
 	mux.Handle("GET /.well-known/appit/jwks.json", appAuth)
 	mux.Handle("/console", console)
 	mux.Handle("/console/", console)
-	mux.Handle("/api/", api.NewHandler(st, noCommits{}, publicURL, api.WithBrowserSessions(browser), api.WithIdentity(identity)))
+	mux.Handle("/api/", api.NewHandler(st, noCommits{}, publicURL, api.WithBrowserSessions(browser), api.WithIdentity(identity), api.WithAppProtection(routesFromStore{})))
 	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: publicURL, Browser: browser}))
 	mux.Handle("/_test/", testAPI(st, users, seals))
 
@@ -150,7 +156,7 @@ func serve(addr string, edgePort int, lifetime time.Duration) error {
 
 // seed creates alice (admin on shop, user on kite), bob (no access) and
 // carol (user on shop, disabled by a test). shop and kite are protected,
-// demo is public.
+// demo is public, and gate is public and owned by alice, for the console test.
 func seed(ctx context.Context, st *store.MemStore) (map[string]*models.User, []testutil.KeycloakUser, error) {
 	users := map[string]*models.User{}
 	var kc []testutil.KeycloakUser
@@ -175,6 +181,10 @@ func seed(ctx context.Context, st *store.MemStore) (map[string]*models.User, []t
 			}
 		}
 	}
+	if err := st.CreateProject(ctx, &models.Project{ID: "prj_gate", Slug: "gate", Name: "gate", DefaultBranch: "main",
+		OrgID: models.DefaultOrgID, OwnerID: users["alice"].ID}); err != nil {
+		return nil, nil, fmt.Errorf("create gate: %w", err)
+	}
 	for _, g := range []struct{ project, user, role string }{{"prj_shop", "alice", "admin"}, {"prj_kite", "alice", "user"}, {"prj_shop", "carol", "user"}} {
 		grant := &models.AppGrant{ProjectID: g.project, SubjectType: models.AppGrantUser, SubjectID: users[g.user].ID, Role: g.role}
 		if err := st.SetAppGrant(ctx, grant, true, nil); err != nil {
@@ -189,10 +199,24 @@ func seed(ctx context.Context, st *store.MemStore) (map[string]*models.User, []t
 func testAPI(st *store.MemStore, users map[string]*models.User, seals appauth.SealKeys) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_test/routes", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]string{
-			"shop": "a:prj_shop:shop" + originSuffix, "kite": "a:prj_kite:kite" + originSuffix,
-			"demo": "demo" + originSuffix, "_authkey": seals.Current,
-		})
+		protected, err := st.ListAppProtectedProjects(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		on := map[string]bool{}
+		for _, id := range protected {
+			on[id] = true
+		}
+		routes := map[string]string{"_authkey": seals.Current}
+		for _, p := range []struct{ id, slug string }{{"prj_shop", "shop"}, {"prj_kite", "kite"}, {"prj_demo", "demo"}, {"prj_gate", "gate"}} {
+			v := p.slug + originSuffix
+			if on[p.id] {
+				v = "a:" + p.id + ":" + v
+			}
+			routes[p.slug] = v
+		}
+		writeJSON(w, routes)
 	})
 	mux.HandleFunc("GET /_test/fixtures", func(w http.ResponseWriter, r *http.Request) {
 		accounts := map[string]map[string]string{}

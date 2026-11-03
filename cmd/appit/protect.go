@@ -33,8 +33,9 @@ func newProtectCmd() *cobra.Command {
 		Short: "Require appit sign-in for the app: protect | on | off | grant | revoke",
 		Long: `A protected app only lets in people who sign in with appit and have access:
 project members, and the teams and users granted here. Each grant carries a role
-name the app can read (default "user"). Project owners and organization owners
-change this; every project member can see whether the app is protected.`,
+name the app can read (default "user"). Project owners, organization owners and
+platform admins change this; every project member can see whether the app is
+protected.`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			return run(func(ctx context.Context, api *client.Client, slug string) error {
@@ -42,7 +43,8 @@ change this; every project member can see whether the app is protected.`,
 			})
 		},
 	}
-	protect.PersistentFlags().StringVar(&project, "project", os.Getenv("APPIT_PROJECT"), "project slug (default: from the \"appit\" git remote)")
+	addProjectFlag(protect, &project)
+	protect.PersistentFlags().AddFlagSet(protect.Flags())
 
 	protect.AddCommand(&cobra.Command{
 		Use:   "on",
@@ -160,7 +162,7 @@ func protectStatus(ctx context.Context, api *client.Client, slug string, out io.
 		if p.AppProtected {
 			state = "protected"
 		}
-		fmt.Fprintf(out, "%s is %s.\nOnly the project's owner and organization owners can see and change who may sign in.\n", slug, state)
+		fmt.Fprintf(out, "%s is %s.\nOnly project owners, organization owners and platform admins can see and change who may sign in.\n", slug, state)
 		return nil
 	}
 	if err != nil {

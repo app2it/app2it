@@ -230,3 +230,34 @@ test('the edge replaces a forged identity on a protected host', async ({ page, r
   expect(r.status).toBe('user');
   expect(r.user.email).toBe(fixtures.users.alice.email);
 });
+
+// consoleSignIn signs into the appit console as user through Keycloak.
+async function consoleSignIn(page: Page, user: string, path: string) {
+  await page.goto(`${api}${path}`);
+  await page.getByRole('link', { name: 'Sign in with SSO' }).click();
+  await page.getByRole('textbox', { name: /username/i }).fill(fixtures.users[user].username);
+  await page.getByRole('textbox', { name: /^password$/i }).fill(fixtures.password);
+  await page.getByRole('button', { name: /sign in/i }).click();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await page.goto(`${api}${path}`); // SSO may return to the console home
+}
+
+test('an owner protects an app in the console and makes it public again', async ({ page, browser }) => {
+  await consoleSignIn(page, 'alice', '/console/projects/gate/access');
+  const card = page.getByRole('region', { name: 'App sign-in' });
+  await expect(card.getByText('Public', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Protect' }).click();
+  await expect(card.getByText('Protected', { exact: true })).toBeVisible();
+
+  const visitor = await browser.newPage();
+  await visitor.goto(app('gate'));
+  await expect(visitor.getByRole('textbox', { name: /username/i })).toBeVisible(); // sent to sign-in
+
+  await card.getByRole('button', { name: 'Make public' }).click();
+  await page.getByRole('dialog', { name: 'Make gate public?' }).getByRole('button', { name: 'Yes, make public' }).click();
+  await expect(card.getByText('Public', { exact: true })).toBeVisible();
+  await visitor.context().clearCookies();
+  await visitor.goto(app('gate'));
+  expect((await result(visitor)).status).toBe('anonymous');
+  await visitor.close();
+});

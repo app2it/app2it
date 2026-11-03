@@ -62,8 +62,17 @@ func testAppAuthPolicy(t *testing.T, s store.Store) {
 	if p.Protected || len(p.Grants) != 2 {
 		t.Fatalf("after changes: %+v", p)
 	}
+
+	// Deleting a team removes its app grants; it could never be revoked later.
+	if err := s.DeleteTeam(ctx, "team_1", event(models.AuditTeamDelete, "team", "team_1")); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = s.GetAppAuthPolicy(ctx, "prj_1")
+	if len(p.Grants) != 1 || p.Grants[0].SubjectType != models.AppGrantUser {
+		t.Fatalf("after team delete: %+v", p.Grants)
+	}
 	wantAudit(t, s, models.AuditTeamCreate, models.AuditAppProtect, models.AuditAppGrantSet, models.AuditAppGrantSet,
-		models.AuditAppGrantSet, models.AuditAppGrantRemove, models.AuditAppUnprotect)
+		models.AuditAppGrantSet, models.AuditAppGrantRemove, models.AuditAppUnprotect, models.AuditTeamDelete)
 }
 
 func testAppAuthRequests(t *testing.T, s store.Store) {

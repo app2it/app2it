@@ -2,7 +2,7 @@ export interface User { id:string; name:string; email:string; is_admin:boolean; 
 export interface Organization {id:string; name:string; slug:string; role?:string}
 export interface Session {user:User;csrf_token:string;idle_expires_at:string;expires_at:string;idle_timeout_seconds:number;max_lifetime_seconds:number;organizations:Organization[];can_administer_platform:boolean}
 export interface DeploymentSummary {id:string;status:string;commit_sha:string;branch:string;target?:string;created_at:string}
-export interface Project {id:string;name:string;slug:string;org_id:string;default_branch:string;database_enabled:boolean;git_url:string;role?:string;created_at:string;manual_deploy?:boolean;verify_first?:boolean;root_dir?:string;github_repo?:string;latest?:DeploymentSummary;live_url?:string;owner_id?:string}
+export interface Project {id:string;name:string;slug:string;org_id:string;default_branch:string;database_enabled:boolean;git_url:string;role?:string;created_at:string;manual_deploy?:boolean;verify_first?:boolean;root_dir?:string;github_repo?:string;latest?:DeploymentSummary;live_url?:string;app_protected?:boolean;owner_id?:string}
 export interface Deployment {id:string;project_id:string;commit_sha:string;branch:string;trigger:string;status:string;target?:string;wait_reason?:string;created_at:string;started_at?:string;completed_at?:string;cold_response_ms?:number;warm_response_ms?:number;error_message?:string;deployed_url?:string;build_log?:string;revision_id?:string;source_deployment_id?:string}
 export interface Capabilities {databases:boolean;github:boolean;preview_links:boolean;jobs:boolean;runtime_history:boolean}
 export interface Preview {branch:string;commit_sha?:string;url?:string}
@@ -38,3 +38,5 @@ export interface Allowance {owned:number;owned_limit:number;projects:number;proj
 export interface SCIMToken {id:string;prefix:string;created_at:string;created_by:string;expires_at:string|null;revoked_at:string|null;last_used_at:string|null}
 export interface AdminIdentity {sso:{enabled:boolean;issuer?:string;client_id?:string;callback_url?:string;idle_timeout_seconds?:number;max_lifetime_seconds?:number};scim:{base_url:string;state:'off'|'active'|'expiring'|'overlap';expires_at:string|null;tokens:SCIMToken[];lifetimes:number[]}}
 export interface CreatedSCIMToken {token:string;base_url:string;expires_at:string|null}
+export interface AppGrant {project_id:string;subject_type:'team'|'user';subject_id:string;role:string;name:string;created_at:string}
+export interface AppAuthInfo {protected:boolean;available:boolean;grants:AppGrant[]}

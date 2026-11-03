@@ -8,8 +8,9 @@ The CLI is still how you set up the platform, recover access, push Git, and dele
 
 - **Sidebar:** shows the current organization, your workspace pages (Projects, Organizations, Account) and, for platform administrators, the administration pages.
 - **Project sections:** inside a project, the sidebar and the tabs under its name lead to its sections: Overview, Deployments, Logs, Previews, Environment, Database, Jobs, Access and Settings. Each section has its own address, so you can bookmark or share it.
-- **Project header:** shows whether the project is live. It links to the live app and, for developers, to the Deployments tab to deploy.
-- **Projects page:** shows each project's latest deployment and status, how many projects you own against your allowance, and how many builds are running in the organization.
+- **Project header:** shows whether the project is live and whether its app is **Protected** by appit sign-in or **Public**. It links to the live app and, for developers, to the Deployments tab to deploy.
+- **Access tab:** **Console access** gives teams a role for managing the project. **App sign-in** controls who may use the deployed app: protect it, make it public (after a confirmation), and grant teams or users. Owners change both; other members see whether the app is protected. See [Appit sign-in](app-sign-in.md).
+- **Projects page:** shows each project's protection badge, latest deployment and status, how many projects you own against your allowance, and how many builds are running in the organization.
 - **Recent activity:** a project's Overview lists its last 10 recorded actions, newest first: deployments, promotions and rollbacks, pushes, settings and environment changes, access grants, preview links, job runs and database credential reveals. Each entry shows who acted and when. Anyone who can view the project sees it. Environment values, client addresses and preview hosts are never shown.
 
 ## What you can do

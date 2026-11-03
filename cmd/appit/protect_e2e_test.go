@@ -62,7 +62,7 @@ func TestProtectEndToEnd(t *testing.T) {
 	if out, err := lead.try(dir, "appit", "protect", "off", "--project", "gate"); err == nil || !strings.Contains(out, "--yes") {
 		t.Fatalf("off without a terminal or --yes: %v\n%s", err, out)
 	}
-	expect(dev.run(dir, "appit", "protect", "--project", "gate"), "gate is protected", "Only the project's owner")
+	expect(dev.run(dir, "appit", "protect", "--project", "gate"), "gate is protected", "Only project owners, organization owners and platform admins")
 	if out, err := dev.try(dir, "appit", "protect", "off", "--yes", "--project", "gate"); err == nil || !strings.Contains(out, "owner") {
 		t.Fatalf("viewer turned protection off: %v\n%s", err, out)
 	}

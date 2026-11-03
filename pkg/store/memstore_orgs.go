@@ -250,6 +250,15 @@ func (s *MemStore) DeleteTeam(_ context.Context, id string, ev *models.AuditEven
 	for _, grants := range s.org().grants {
 		delete(grants, id)
 	}
+	for project, grants := range s.appAuth().grants {
+		kept := grants[:0:0]
+		for _, g := range grants {
+			if g.SubjectType != models.AppGrantTeam || g.SubjectID != id {
+				kept = append(kept, g)
+			}
+		}
+		s.appAuth().grants[project] = kept
+	}
 	return s.appendAudit(ev)
 }
 
