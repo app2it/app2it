@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -60,5 +61,22 @@ func TestClientSendsBearerToken(t *testing.T) {
 	}
 	if got != "Bearer appit_secret" {
 		t.Fatalf("Authorization = %q", got)
+	}
+}
+
+func TestHTTPErrorCarriesStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"this needs owner access"}`))
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL, Token: "t"}
+	_, err := c.GetProject(context.Background(), "demo")
+	var httpErr *HTTPError
+	if !errors.As(err, &httpErr) || httpErr.Status != http.StatusForbidden {
+		t.Fatalf("err = %#v, want *HTTPError 403", err)
+	}
+	if err.Error() != "this needs owner access" {
+		t.Fatalf("message = %q", err.Error())
 	}
 }

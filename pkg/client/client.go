@@ -341,6 +341,15 @@ func (c *Client) CreateUser(ctx context.Context, req models.CreateUserRequest) (
 	return &res, nil
 }
 
+// HTTPError is a non-2xx control-plane response. Error returns the API's
+// message, so callers that only print errors are unchanged.
+type HTTPError struct {
+	Status  int
+	Message string
+}
+
+func (e *HTTPError) Error() string { return e.Message }
+
 func (c *Client) do(ctx context.Context, method, path string, body []byte, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.BaseURL, "/")+path, bytes.NewReader(body))
 	if err != nil {
@@ -372,10 +381,11 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 		var apiErr struct {
 			Error string `json:"error"`
 		}
+		msg := fmt.Sprintf("control plane returned %s", resp.Status)
 		if json.Unmarshal(data, &apiErr) == nil && apiErr.Error != "" {
-			return fmt.Errorf("%s", apiErr.Error)
+			msg = apiErr.Error
 		}
-		return fmt.Errorf("control plane returned %s", resp.Status)
+		return &HTTPError{Status: resp.StatusCode, Message: msg}
 	}
 	if out == nil {
 		return nil

@@ -238,6 +238,15 @@ func (h *handler) listProjects(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
 		return
 	}
+	protectedIDs, err := h.store.ListAppProtectedProjects(r.Context())
+	if err != nil {
+		internalError(w, "list protected projects", err)
+		return
+	}
+	protected := make(map[string]bool, len(protectedIDs))
+	for _, id := range protectedIDs {
+		protected[id] = true
+	}
 	all := u.IsAdmin && r.URL.Query().Get("all") == "1"
 	out := make([]models.ProjectInfo, 0, len(projects))
 	for _, p := range projects {
@@ -259,6 +268,7 @@ func (h *handler) listProjects(w http.ResponseWriter, r *http.Request) {
 		if role = capRole(role, CurrentToken(r.Context()), p); role > models.RoleNone {
 			info := h.info(p, role)
 			info.ProjectActivity = h.activity(r.Context(), p.ID)
+			info.AppProtected = protected[p.ID]
 			out = append(out, info)
 		}
 	}
@@ -274,6 +284,12 @@ func (h *handler) getProject(w http.ResponseWriter, r *http.Request) {
 		}
 		info := h.info(p, role)
 		info.ProjectActivity = h.activity(r.Context(), p.ID)
+		policy, err := h.store.GetAppAuthPolicy(r.Context(), p.ID)
+		if err != nil {
+			internalError(w, "get app auth policy", err)
+			return
+		}
+		info.AppProtected = policy.Protected
 		writeJSON(w, http.StatusOK, info)
 	}
 }

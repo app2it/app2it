@@ -14,9 +14,55 @@ import (
 
 // AppAuthInfo is a project's appit sign-in setting (D86) as the API shows it.
 type AppAuthInfo struct {
-	Protected bool               `json:"protected"`
-	Available bool               `json:"available"` // this installation can enforce it
-	Grants    []*models.AppGrant `json:"grants"`
+	Protected bool           `json:"protected"`
+	Available bool           `json:"available"` // this installation can enforce it
+	Grants    []AppGrantInfo `json:"grants"`
+}
+
+// AppGrantInfo is a grant with a readable name: the team's slug or the
+// user's email, or the subject ID if it no longer exists.
+type AppGrantInfo struct {
+	models.AppGrant
+	Name string `json:"name"`
+}
+
+// grantName is the team's slug or the user's email, or the subject ID if
+// it no longer exists.
+func (h *handler) grantName(ctx context.Context, g *models.AppGrant) (string, error) {
+	var name string
+	var err error
+	if g.SubjectType == models.AppGrantTeam {
+		var t *models.Team
+		if t, err = h.store.GetTeamByID(ctx, g.SubjectID); err == nil {
+			name = t.Slug
+		}
+	} else {
+		var u *models.User
+		if u, err = h.store.GetUserByID(ctx, g.SubjectID); err == nil {
+			name = u.Email
+		}
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return g.SubjectID, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("resolve grant subject %s: %w", g.SubjectID, err)
+	}
+	return name, nil
+}
+
+// appAuthInfo resolves a policy's grant names for the API. Per-grant lookups
+// are fine: a project has few grants and only owners read them.
+func (h *handler) appAuthInfo(ctx context.Context, policy *models.AppAuthPolicy) (AppAuthInfo, error) {
+	info := AppAuthInfo{Protected: policy.Protected, Available: h.opts.protection != nil, Grants: make([]AppGrantInfo, 0, len(policy.Grants))}
+	for _, g := range policy.Grants {
+		name, err := h.grantName(ctx, g)
+		if err != nil {
+			return AppAuthInfo{}, err
+		}
+		info.Grants = append(info.Grants, AppGrantInfo{AppGrant: *g, Name: name})
+	}
+	return info, nil
 }
 
 // appGrantRequest names one grant: a team slug of the project's
@@ -40,7 +86,12 @@ func (h *handler) getAppAuth(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "get app auth policy", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, AppAuthInfo{Protected: policy.Protected, Available: h.opts.protection != nil, Grants: policy.Grants})
+	info, err := h.appAuthInfo(r.Context(), policy)
+	if err != nil {
+		internalError(w, "resolve app grants", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
 }
 
 func (h *handler) setAppAuth(w http.ResponseWriter, r *http.Request) {

@@ -395,6 +395,9 @@ type ProjectInfo struct {
 	GitURL string `json:"git_url"`
 	// Role is the caller's role on the project (viewer to owner).
 	Role string `json:"role,omitempty"`
+	// AppProtected reports appit sign-in protection (D86); every member
+	// sees it, only owners change it. Response-only: never stored.
+	AppProtected bool `json:"app_protected"`
 	ProjectActivity
 }
 
