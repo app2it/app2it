@@ -8,7 +8,7 @@ import { failOnPageError, loadFixtures, signIn, type Fixtures } from './support'
 // doubles the root font size. Tables and log boxes scroll inside their cards.
 
 const shots = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'output', 'playwright', 'zoom');
-const ownerPaths = ['/console/', '/console/projects/lantern', '/console/account', '/console/organizations', '/console/organizations/harbor'];
+const ownerPaths = ['/console/', '/console/projects/lantern', '/console/projects/lantern/usage', '/console/account', '/console/organizations', '/console/organizations/harbor'];
 const adminPaths = ['/console/admin/projects', '/console/admin/users', '/console/admin/audit', '/console/admin/activity', '/console/admin/status', '/console/organizations/harbor/usage'];
 
 let fixtures: Fixtures;

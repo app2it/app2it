@@ -286,6 +286,17 @@ test('owner creates a project, deploys a commit, reads logs, promotes a no-traff
   await section('Logs');
   await expect(page.getByRole('heading', { name: 'Build log' })).toBeVisible();
 
+  await page.goto('/console/projects/voyage/usage?range=24h');
+  const rangeNav = page.getByRole('navigation', { name: 'Usage range' });
+  await expect(rangeNav).toBeVisible();
+  await expect(page.getByText('Requests', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Requests per hour' })).toBeAttached();
+  await expect(page.getByText('Estimated cost', { exact: true })).toBeVisible();
+  await rangeNav.getByRole('link', { name: 'Last 7 days' }).click();
+  await expect(page).toHaveURL(/range=7d/);
+  await expect(rangeNav.getByRole('link', { name: 'Last 7 days' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('table', { name: 'Requests per 6 hours' })).toBeAttached();
+
   await section('Environment');
   const env = page.getByRole('form', { name: 'Environment variable' });
   await env.getByLabel('Key').fill('PUBLIC_URL');

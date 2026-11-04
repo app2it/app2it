@@ -9,6 +9,7 @@ import {ProtectionBadge} from './ProtectionBadge';
 import {TransferDialog} from '../admin/Admin';
 import {activitySubject, activityTitle, ago, createdLabel, deploymentTarget, duration, loadedCapabilities, roleAtLeast, shortCommit, statusLabel, statusTone} from './format';
 import {AccessGrants, DatabasePanel, DeployForm, EnvironmentSection, GitHubPanel, JobsPanel, Previews, ReleaseActions, SettingsForm} from './Operations';
+import {RoutedUsage} from './Usage';
 import {projectHref, projectTabs, type ProjectTab} from './tabs';
 
 export {navigation};
@@ -192,6 +193,7 @@ export function ProjectPage({slug, tab, organization}: {slug: string; tab: Proje
       <Deployments slug={slug} data={deployments.data} error={deployments.error}/>
     </>; break;
     case 'logs': body = <LatestLogs slug={slug} deployments={deployments.data} error={deployments.error}/>; break;
+    case 'usage': body = <RoutedUsage slug={current.slug}/>; break;
     case 'previews': body = caps ? <Previews slug={current.slug} canLink={caps.preview_links && roleAtLeast(role, 'viewer')}/> : <Loading/>; break;
     case 'environment': body = <EnvironmentSection slug={slug} role={role}/>; break;
     case 'database': body = caps ? <DatabasePanel slug={current.slug} role={role} enabled={caps.databases}/> : <Loading/>; break;

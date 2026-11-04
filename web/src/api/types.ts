@@ -42,3 +42,16 @@ export interface AdminIdentity {sso:{enabled:boolean;issuer?:string;client_id?:s
 export interface CreatedSCIMToken {token:string;base_url:string;expires_at:string|null}
 export interface AppGrant {project_id:string;subject_type:'team'|'user';subject_id:string;role:string;name:string;created_at:string}
 export interface AppAuthInfo {protected:boolean;available:boolean;grants:AppGrant[]}
+
+export type UsageRange = '24h'|'7d'|'30d';
+export interface UsagePoint {at:string;value:number}
+export interface UsageReport {
+  range:UsageRange; from:string; to:string; step:'1h'|'6h'|'1d';
+  traffic:null|{requests:UsagePoint[];requests_next:UsagePoint[];errors_5xx:UsagePoint[];errors_4xx:UsagePoint[];
+    totals:{requests:number;requests_next:number;errors_5xx:number;errors_4xx:number;error_rate:number|null;cpu_ms_per_request:number|null;bytes_served:number}};
+  traffic_error?:string;
+  people?:{daily:UsagePoint[];distinct:number;recorded_since:string|null};
+  deploys:{count:number;failed:number;failure_rate:number|null;median_build_seconds:number|null;series:UsagePoint[]};
+  cost?:{requests_usd:number;cpu_usd:number;memory_usd:number;total_usd:number;estimate_note:string;
+    prices:{requests_per_million:number;cpu_per_vcpu_second:number;memory_per_gb_second:number;source:string;as_of:string}};
+}

@@ -7,10 +7,10 @@ import {useSyncExternalStore} from 'react';
 
 const event = 'appit:navigate';
 let revision = 0;
-let snapshot = {path: location.pathname, revision};
+let snapshot = {path: location.pathname, search: location.search, revision};
 
 function read() {
-  if (snapshot.path !== location.pathname || snapshot.revision !== revision) snapshot = {path: location.pathname, revision};
+  if (snapshot.path !== location.pathname || snapshot.search !== location.search || snapshot.revision !== revision) snapshot = {path: location.pathname, search: location.search, revision};
   return snapshot;
 }
 

@@ -2,12 +2,13 @@ import type {IconName} from '../shared/Icon';
 
 // Project sections (approved mockup): each is a tab on the project page and
 // an entry in the sidebar's project section.
-export type ProjectTab = 'overview' | 'deployments' | 'logs' | 'previews' | 'environment' | 'database' | 'jobs' | 'access' | 'settings';
+export type ProjectTab = 'overview' | 'deployments' | 'logs' | 'usage' | 'previews' | 'environment' | 'database' | 'jobs' | 'access' | 'settings';
 
 export const projectTabs: {id: ProjectTab; label: string; icon: IconName}[] = [
   {id: 'overview', label: 'Overview', icon: 'box'},
   {id: 'deployments', label: 'Deployments', icon: 'branch'},
   {id: 'logs', label: 'Logs', icon: 'code'},
+  {id: 'usage', label: 'Usage', icon: 'activity'},
   {id: 'previews', label: 'Previews', icon: 'globe'},
   {id: 'environment', label: 'Environment', icon: 'file'},
   {id: 'database', label: 'Database', icon: 'database'},
