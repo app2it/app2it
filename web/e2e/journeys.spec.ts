@@ -400,9 +400,12 @@ test('platform admin reviews operations and transfers a project', async ({ page 
   await expect(page.getByText('No builds are waiting.')).toBeVisible();
   await expect(page.getByText('No failed deployments.')).toBeVisible();
   await page.goto('/console/admin/status');
-  await expect(page.getByRole('heading', { name: 'Status' })).toBeVisible();
-  await expect(page.getByText('not configured').first()).toBeVisible();
-  await expect(page.getByText('available', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Platform status', level: 1 })).toBeVisible();
+  const observations = page.getByRole('table', { name: 'Component observations' });
+  await expect(observations.getByRole('row', { name: /Metadata database/ })).toContainText('Healthy');
+  await expect(page.getByText('All components healthy.')).toBeVisible();
+  await expect(page.getByText('Not configured').first()).toBeVisible();
+  expect((await page.request.get('/readyz')).status()).toBe(200);
   expect((await page.request.get('/api/admin/quotas')).status()).toBe(200);
   await page.goto('/console/admin/quotas');
   await expect(page.getByRole('heading', { name: 'Quota ceilings', level: 1 })).toBeVisible();

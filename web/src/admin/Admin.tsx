@@ -1,5 +1,5 @@
 import {useRef, useState} from 'react';
-import type {Activity, AuditEvent, PlatformStatus, UserSummary} from '../api/types';
+import type {Activity, AuditEvent, UserSummary} from '../api/types';
 import {APIError, request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
@@ -47,24 +47,6 @@ export function AdminActivity() {
 
 function ActivityTable({rows}: {rows: Activity['queue']}) {
   return <div className="table-wrap"><table><thead><tr><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Commit</th><th scope="col">Trigger</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td>{row.project_slug}</td><td>{row.status}{row.error_message ? <small>{row.error_message}</small> : null}{row.wait_reason ? <small>{row.wait_reason}</small> : null}</td><td>{shortCommit(row.commit_sha)}</td><td>{row.trigger}</td></tr>)}</tbody></table></div>;
-}
-
-export function AdminStatus() {
-  const result = useResource<PlatformStatus>('/api/admin/status');
-  if (result.error) return <Problem error={result.error}/>;
-  if (!result.data || typeof result.data.checked_at !== 'string') return <Loading/>;
-  const status = result.data;
-  return <>
-    <div className="pagehead"><div><div className="eyebrow">Platform administration</div><h1>Platform status</h1><p>Which optional features this installation has configured. Live health checks come in a later version.</p></div></div>
-    <section className="card card-body"><dl className="details">
-      <div><dt>Checked at</dt><dd><time dateTime={status.checked_at}>{createdLabel(status.checked_at)}</time></dd></div>
-      <div><dt>Databases</dt><dd>{status.databases ? 'configured' : 'not configured'}</dd></div>
-      <div><dt>GitHub App</dt><dd>{status.github ? 'configured' : 'not configured'}</dd></div>
-      <div><dt>Preview links</dt><dd>{status.preview_links ? 'configured' : 'not configured'}</dd></div>
-      <div><dt>Jobs</dt><dd>{status.jobs ? 'configured' : 'not configured'}</dd></div>
-      <div><dt>Runtime history</dt><dd>{status.runtime_history ? 'available' : 'not configured'}</dd></div>
-    </dl></section>
-  </>;
 }
 
 export function TransferDialog({slug, name, onClose}: {slug: string; name: string; onClose: () => void}) {
