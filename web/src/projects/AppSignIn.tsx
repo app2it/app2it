@@ -2,7 +2,7 @@ import {useEffect, useId, useRef, useState, type FormEvent} from 'react';
 import type {AppAuthInfo, AppGrant, TeamInfo} from '../api/types';
 import {APIError, request} from '../api/client';
 import {Loading, Problem, useResource} from '../shared/Resource';
-import {failure, useLock} from './Operations';
+import {failure, useLock} from '../shared/operations';
 import {ProtectionBadge} from './ProtectionBadge';
 
 // AppSignIn is the owner's control for appit sign-in (D86, D88): protection
@@ -17,25 +17,30 @@ export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: st
   const [status, setStatus] = useState('');
   const makePublic = useRef<HTMLButtonElement>(null);
   const protect = useRef<HTMLButtonElement>(null);
-  const [focusProtect, setFocusProtect] = useState(false);
+  // The button that was pressed disappears when protection changes; move
+  // focus to the one that replaces it.
+  const [refocus, setRefocus] = useState(false);
   const lock = useLock();
   const current = policy ?? loaded.data;
   const isProtected = current?.protected;
-  // After making the app public the Make public button is gone; move focus to Protect.
   useEffect(() => {
-    if (focusProtect && isProtected === false) { protect.current?.focus(); setFocusProtect(false); }
-  }, [focusProtect, isProtected]);
+    if (!refocus || isProtected === undefined) return;
+    (isProtected ? makePublic : protect).current?.focus();
+    setRefocus(false);
+  }, [refocus, isProtected]);
   if (loaded.error) return <Problem error={loaded.error}/>;
   if (!current) return <Loading/>;
 
   async function send(method: string, url: string, body: unknown, done: string) {
     if (!lock.begin()) return false;
+    const was = current?.protected;
     setMessage('');
     setStatus('');
     try {
       const next = await request<AppAuthInfo>(url, {method, body});
       setPolicy(next);
       onChange?.(next.protected);
+      if (next.protected !== was) setRefocus(true);
       setStatus(done);
       return true;
     } catch (error) {
@@ -48,7 +53,7 @@ export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: st
           const fresh = await request<AppAuthInfo>(path);
           setPolicy(fresh);
           onChange?.(fresh.protected);
-          if (!fresh.protected) setFocusProtect(true);
+          if (fresh.protected !== was) setRefocus(true);
         } catch {
           // The message already says the change did not finish.
         }
@@ -72,7 +77,7 @@ export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: st
         : <button type="button" ref={protect} className="button primary" disabled={lock.pending || !current.available} onClick={() => { void send('PUT', path, {enabled: true}, 'App is now protected'); }}>Protect</button>}
     </div>
     {confirming ? <ConfirmPublic slug={slug} pending={lock.pending} message={message}
-      onConfirm={async () => { if (await send('PUT', path, {enabled: false}, 'App is now public')) { setFocusProtect(true); setConfirming(false); } }}
+      onConfirm={async () => { if (await send('PUT', path, {enabled: false}, 'App is now public')) setConfirming(false); }}
       onClose={() => { setMessage(''); setConfirming(false); makePublic.current?.focus(); }}/> : null}
     <h3>Who may sign in</h3>
     {current.grants.length === 0
@@ -81,7 +86,7 @@ export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: st
           {g.subject_type === 'team' ? 'Team ' : ''}<span>{g.name}</span> · {g.role}{' '}
           <button type="button" aria-label={`Remove ${g.name} (${g.role})`} disabled={lock.pending} onClick={() => { void send('DELETE', path + '/grants', grantBody(g), 'Grant removed'); }}>Remove</button>
         </li>)}</ul>}
-    <AppGrantForm orgSlug={orgSlug} pending={lock.pending} onGrant={body => send('POST', path + '/grants', body, 'Grant added')}/>
+    <AppGrantForm orgSlug={orgSlug} roles={current.grants.map(g => g.role)} pending={lock.pending} onGrant={body => send('POST', path + '/grants', body, 'Grant added')}/>
   </section>;
 }
 
@@ -105,10 +110,13 @@ function ConfirmPublic({slug, pending, message, onConfirm, onClose}: {slug: stri
 
 // AppGrantForm offers teams only when the owner can list the project's
 // organization (orgSlug); otherwise it grants to users.
-function AppGrantForm({orgSlug, pending, onGrant}: {orgSlug?: string; pending: boolean; onGrant: (body: {team?: string; user?: string; role?: string}) => Promise<boolean>}) {
+function AppGrantForm({orgSlug, roles, pending, onGrant}: {orgSlug?: string; roles: string[]; pending: boolean; onGrant: (body: {team?: string; user?: string; role?: string}) => Promise<boolean>}) {
   const [kind, setKind] = useState<'team' | 'user'>(orgSlug ? 'team' : 'user');
   const [who, setWho] = useState('');
   const [role, setRole] = useState('user');
+  const roleList = useId();
+  // Suggest roles already granted, plus the two most apps start with.
+  const suggestions = [...new Set(['user', 'admin', ...roles])].sort();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = who.trim();
@@ -128,7 +136,8 @@ function AppGrantForm({orgSlug, pending, onGrant}: {orgSlug?: string; pending: b
       : <><label htmlFor="app-grant-user">User email</label>
           <input id="app-grant-user" type="email" required autoComplete="off" value={who} onChange={event => setWho(event.target.value)}/></>}
     <label htmlFor="app-grant-role">Role</label>
-    <input id="app-grant-role" value={role} autoComplete="off" onChange={event => setRole(event.target.value)}/>
+    <input id="app-grant-role" list={roleList} value={role} autoComplete="off" onChange={event => setRole(event.target.value)}/>
+    <datalist id={roleList}>{suggestions.map(r => <option key={r} value={r}/>)}</datalist>
     <div className="form-actions"><button type="submit" disabled={pending}>Grant</button></div>
   </form>;
 }

@@ -158,13 +158,16 @@ function OtherOrganization({what}: {what: string}) {
   return <section className="card card-body"><h1>Project belongs to another organization</h1><p>Select its organization to view this {what}.</p></section>;
 }
 
-function AppSignInForProject({slug, orgID, onChange}: {slug: string; orgID: string; onChange: (protectedNow: boolean) => void}) {
+// AccessCards loads the organization list once for both access cards. An
+// owner outside the project's organization cannot list its teams, so both
+// cards then grant without teams.
+function AccessCards({slug, orgID, onChange}: {slug: string; orgID: string; onChange: (protectedNow: boolean) => void}) {
   const orgs = useResource<{id: string; slug: string}[]>('/api/orgs');
   const org = Array.isArray(orgs.data) ? orgs.data.find(item => item.id === orgID) : undefined;
-  if (orgs.error) return <Problem error={orgs.error}/>;
-  if (!Array.isArray(orgs.data)) return <Loading/>;
-  // An owner outside the organization cannot list its teams; grant to users only.
-  return <AppSignIn key={slug} slug={slug} orgSlug={org?.slug} onChange={onChange}/>;
+  return <>
+    <AccessGrants slug={slug} orgSlug={org?.slug}/>
+    {orgs.error ? <Problem error={orgs.error}/> : !Array.isArray(orgs.data) ? <Loading/> : <AppSignIn key={slug} slug={slug} orgSlug={org?.slug} onChange={onChange}/>}
+  </>;
 }
 
 export function ProjectPage({slug, tab, organization}: {slug: string; tab: ProjectTab; organization: string}) {
@@ -194,8 +197,7 @@ export function ProjectPage({slug, tab, organization}: {slug: string; tab: Proje
     case 'database': body = caps ? <DatabasePanel slug={current.slug} role={role} enabled={caps.databases}/> : <Loading/>; break;
     case 'jobs': body = caps ? <JobsPanel slug={current.slug} role={role} canRun={caps.jobs}/> : <Loading/>; break;
     case 'access': body = roleAtLeast(role, 'owner') ? <>
-      <AccessGrants slug={current.slug} orgID={current.org_id}/>
-      <AppSignInForProject slug={current.slug} orgID={current.org_id} onChange={protectedNow => setProtection({slug: current.slug, protected: protectedNow})}/>
+      <AccessCards slug={current.slug} orgID={current.org_id} onChange={protectedNow => setProtection({slug: current.slug, protected: protectedNow})}/>
     </> : <section className="card card-body"><h2>Access</h2><p>This app is {current.app_protected ? 'protected: visitors must sign in with appit' : 'public'}. Only project owners, organization owners and platform admins manage access.</p></section>; break;
     case 'settings': body = <>
       {roleAtLeast(role, 'maintainer') ? <SettingsForm project={current}/> : <section className="card card-body"><h2>Settings</h2><p>Maintainers and owners change project settings.</p></section>}

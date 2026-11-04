@@ -187,9 +187,20 @@ test users only.
 **One-time setup:**
 
 1. **Okta:**
-   - Create a group, for example `appit-e2e`, with a password-only sign-on
-     policy. Assign the group to the appit application.
-   - Add three users to the group: `alice`, `bob` and `carol`.
+   - Create a group, for example `appit-e2e`, and assign it to the appit
+     **OIDC** application (the sign-in app, not a SCIM provisioning app).
+   - Add three users to the group, for example `ma5-alice@…`, `ma5-bob@…`
+     and `ma5-carol@…`. Choose **Activate now** and **I will set password**,
+     and clear **User must change password on first login**. No inbox is
+     needed.
+   - Okta sets sign-on rules on the app, not the group. In the app's
+     **Sign On** tab, open its sign-in policy and add a rule for the group
+     that needs only **Password**, above any rule that asks for more. If the
+     global session or authenticator enrollment policy still asks for a
+     second factor or enrollment, add a rule for the group there too.
+   - Check by hand: in a private window, open a protected app and sign in as
+     one user. A password alone should reach appit (before setup, it says
+     there is no appit account).
 2. **Store their credentials** in Secrets Manager as `appit-<env>/ma5-live-users`:
 
    ```bash
@@ -197,6 +208,9 @@ test users only.
    aws secretsmanager create-secret --name example-dev/ma5-live-users --secret-string file://users.json
    rm users.json
    ```
+
+   The passwords must be the ones set in Okta. A mismatch shows as Okta's
+   "Unable to sign in" in the failed test's screenshot.
 
 3. **Run setup.** Sign in to the CLI as a platform admin (`appit login`), then
    run `scripts/ma5-live.sh setup`. It does three things, and repeating it
@@ -207,7 +221,10 @@ test users only.
    - protects `auth-demo-2`.
 
    The reference app at `appit-test-apps/auth-demo` must include its `/cached`
-   route and be deployed to `auth-demo`.
+   route and be deployed to `auth-demo`. Creating `auth-demo-2` needs a free
+   project slot for the operator; if you're at your limit, raise only your own
+   with `appit org quota <org> --member <you> --projects <n>` (a platform
+   admin may first need `--ceiling user_projects=<n>`).
 
 **A run:**
 

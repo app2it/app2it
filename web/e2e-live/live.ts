@@ -24,7 +24,9 @@ export async function oktaSignIn(page: Page, who: Who, target: RegExp) {
   const name = page.getByRole('textbox', { name: /username|email/i });
   await expect(name).toBeVisible();
   await name.fill(u.username);
-  const password = page.getByLabel(/^password$/i);
+  // Okta Identity Engine asks for the username, then "Verify with your
+  // password"; its field's accessible name is not exactly "Password".
+  const password = page.locator('input[type="password"]');
   if (!(await password.isVisible())) await page.getByRole('button', { name: /next/i }).click();
   await password.fill(u.password);
   await page.getByRole('button', { name: /sign in|verify|log in/i }).click();

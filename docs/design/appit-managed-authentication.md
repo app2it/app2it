@@ -5,8 +5,8 @@ rolled out on example-dev** (D84/D86, PRs #21, #23 and #30). This is opt-in.
 The platform supplies app-scoped sessions, ES256 identities, protected edge
 routing, owner APIs, Node SDK and browser helpers. Owners manage
 protection in the console and with `appit protect` (MA4, merged and released
-to example-dev on November 2, 2026). MA5 broader acceptance remains a separate
-milestone. No general-availability version or delivery date is assigned.
+to example-dev on November 2, 2026). MA5 release acceptance passed on
+example-dev on November 3, 2026 (D89). No general-availability version or delivery date is assigned.
 
 ### MA3 dev rollout evidence
 
@@ -151,7 +151,7 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 | MA2: appit identity service | Implement app sessions, token issuance and verification keys, access evaluation, logout/revocation and audit events. | Backend tests prove appit is authoritative, with explicit lifetimes, key rotation and isolation. **Implemented (backend tests).** |
 | MA3: hosted-app integration | Integrate protected routing and the first supported SDK/middleware with current-user access. | A reference Lambda app recognizes the correct appit user; direct-origin and spoofed-header attempts fail. |
 | MA4: project controls | API/CLI/console opt-in and access management, clear public/protected status and operator docs. | Authorized users can enable/disable the feature; existing projects stay unchanged by upgrade. **Implemented (PRs #36, #37, #39); released to example-dev November 2, 2026.** |
-| MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. |
+| MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. **Passed on example-dev November 3, 2026** (release `9be83e74…`; `scripts/ma5-live.sh` against real Okta: `11 passed (1.0m)`; reviewed by the user). |
 
 **MA4 operator notes (D88).** Every member sees a project's protection: in the
 console's Public/Protected badge, in `appit protect`, and as `app_protected` on

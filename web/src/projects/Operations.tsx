@@ -1,31 +1,10 @@
 import {useRef, useState, type FormEvent, type ReactNode} from 'react';
-import type {AccessEntry, Capabilities, DatabaseInfo, Deployment, EnvVar, JobsInfo, Organization, Preview, Project, TeamInfo} from '../api/types';
+import type {AccessEntry, Capabilities, DatabaseInfo, Deployment, EnvVar, JobsInfo, Preview, Project, TeamInfo} from '../api/types';
 import {APIError, request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
 import {roleAtLeast, shortCommit} from './format';
-
-export function failure(error: unknown) {
-  return error instanceof APIError ? error.message : 'The request did not finish. Check the page before trying again.';
-}
-
-export function useLock() {
-  const held = useRef(false);
-  const [pending, setPending] = useState(false);
-  return {
-    pending,
-    begin() {
-      if (held.current) return false;
-      held.current = true;
-      setPending(true);
-      return true;
-    },
-    end() {
-      held.current = false;
-      setPending(false);
-    },
-  };
-}
+import {failure, useLock} from '../shared/operations';
 
 export function ConfirmDialog({title, children, confirmLabel, pending, disabled, message, onConfirm, onCancel}: {
   title: string; children?: ReactNode; confirmLabel: string; pending: boolean; disabled?: boolean; message: string;
@@ -180,14 +159,14 @@ export function SettingsForm({project}: {project: Project}) {
   </form>;
 }
 
-export function AccessGrants({slug, orgID}: {slug: string; orgID: string}) {
-  const orgs = useResource<Organization[]>('/api/orgs');
+// AccessGrants lists console access; the grant form needs the project's
+// organization (orgSlug), which only its members can see.
+export function AccessGrants({slug, orgSlug}: {slug: string; orgSlug?: string}) {
   const access = useResource<AccessEntry[]>('/api/projects/' + encodeURIComponent(slug) + '/access');
-  const org = Array.isArray(orgs.data) ? orgs.data.find(item => item.id === orgID) : undefined;
   return <section className="card card-body">
     <h2>Console access</h2>
     {access.error ? <Problem error={access.error}/> : !Array.isArray(access.data) ? <Loading/> : access.data.length === 0 ? <p>No team grants yet.</p> : <ul>{access.data.map(entry => <li key={entry.team}>{entry.team} · {entry.role}</li>)}</ul>}
-    {org ? <GrantForm slug={slug} orgSlug={org.slug}/> : null}
+    {orgSlug ? <GrantForm slug={slug} orgSlug={orgSlug}/> : null}
   </section>;
 }
 

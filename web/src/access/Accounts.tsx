@@ -1,32 +1,11 @@
-import {useRef, useState, type FormEvent} from 'react';
+import {useState, type FormEvent} from 'react';
 import type {CreatedToken, Organization, OrgDetail, ServiceAccount, Session, TeamInfo, TokenRecord} from '../api/types';
-import {APIError, request} from '../api/client';
+import {request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
 import {QuotaSummary} from './Quota';
 import {TeamGroupLink} from './TeamGroupLink';
-
-function failure(error: unknown) {
-  return error instanceof APIError ? error.message : 'The request did not finish. Check the page before trying again.';
-}
-
-function useLock() {
-  const held = useRef(false);
-  const [pending, setPending] = useState(false);
-  return {
-    pending,
-    begin() {
-      if (held.current) return false;
-      held.current = true;
-      setPending(true);
-      return true;
-    },
-    end() {
-      held.current = false;
-      setPending(false);
-    },
-  };
-}
+import {failure, useLock} from '../shared/operations';
 
 export function OrgList({organizations}: {organizations: Organization[]}) {
   return <>

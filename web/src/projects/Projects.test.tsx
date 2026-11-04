@@ -310,3 +310,13 @@ it('shows App sign-in to an owner outside the organization',async()=>{
  expect(Array.from(kind.options).map(o=>o.value)).toEqual(['user']);
  expect(urls.some(u=>u.endsWith('/teams'))).toBe(false);
 });
+
+it('loads the organization list once for both access cards',async()=>{
+ const urls:string[]=[];
+ vi.stubGlobal('fetch',vi.fn(async(path:string)=>{urls.push(String(path));return ownerPage(String(path));}));
+ render(<ProjectPage slug="lantern" tab="access" organization="org_harbor"/>);
+ expect(await screen.findByText('viewers · viewer')).toBeTruthy();
+ expect(await screen.findByRole('heading',{name:'App sign-in'})).toBeTruthy();
+ await screen.findByLabelText('Team',{selector:'#app-grant-team'});
+ expect(urls.filter(u=>u.endsWith('/api/orgs'))).toHaveLength(1);
+});

@@ -4,6 +4,7 @@ import {APIError, request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
 import {Icon} from '../shared/Icon';
+import {failure, useLock} from '../shared/operations';
 
 // Quotas (DECISIONS.md D78-D81): owners lower limits within the ceilings a
 // platform admin sets; blank inherits.
@@ -17,28 +18,6 @@ export const quotaKinds: {kind: QuotaKind; label: string; unlimited: boolean}[] 
 
 export function quotaText(n: number) {
   return n === -1 ? 'Unlimited' : String(n);
-}
-
-function failure(error: unknown) {
-  return error instanceof APIError ? error.message : 'The request did not finish. Check the page before trying again.';
-}
-
-function useLock() {
-  const held = useRef(false);
-  const [pending, setPending] = useState(false);
-  return {
-    pending,
-    begin() {
-      if (held.current) return false;
-      held.current = true;
-      setPending(true);
-      return true;
-    },
-    end() {
-      held.current = false;
-      setPending(false);
-    },
-  };
 }
 
 // parseQuota reads a form value: blank inherits (null), "unlimited" is -1.

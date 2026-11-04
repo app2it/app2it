@@ -123,3 +123,34 @@ it('grants only to users without the organization',async()=>{
  expect(calls.find(c=>c.method==='POST')?.body).toEqual({user:'ana@x.com'});
  expect(calls.some(c=>c.url.endsWith('/teams'))).toBe(false);
 });
+
+it('moves focus to Make public after protecting',async()=>{
+ mockAPI({protected:false});
+ render(<AppSignIn slug="shop" orgSlug="default"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Protect'}));
+ const makePublic=await screen.findByRole('button',{name:'Make public'});
+ await waitFor(()=>expect(document.activeElement).toBe(makePublic));
+});
+
+it('keeps focus on the visible control after a 502 on Protect',async()=>{
+ setCSRF('token');
+ let saved=false;
+ vi.stubGlobal('fetch',vi.fn(async(_path:string,init?:RequestInit)=>{
+  if(init?.method==='PUT'){saved=true;return new Response(JSON.stringify({error:'saved; routes are still updating'}),{status:502});}
+  return new Response(JSON.stringify({protected:saved,available:true,grants:[]}));
+ }));
+ render(<AppSignIn slug="shop" orgSlug="default"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Protect'}));
+ const makePublic=await screen.findByRole('button',{name:'Make public'});
+ expect(screen.getByRole('alert').textContent).toMatch(/routes are still updating/);
+ await waitFor(()=>expect(document.activeElement).toBe(makePublic));
+});
+
+it('suggests roles already in use, plus user and admin',async()=>{
+ mockAPI({protected:true,grants:[{subject_type:'user',subject_id:'u1',role:'billing',name:'ana@x.com',project_id:'prj',created_at:''}]});
+ render(<AppSignIn slug="shop" orgSlug="default"/>);
+ const role=await screen.findByLabelText('Role') as HTMLInputElement;
+ const list=document.getElementById(role.getAttribute('list') ?? '') as HTMLDataListElement|null;
+ expect(list).toBeTruthy();
+ expect(Array.from(list!.options).map(o=>o.value)).toEqual(['admin','billing','user']);
+});
