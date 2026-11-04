@@ -42,6 +42,7 @@ type options struct {
 	identity   IdentityInfo
 	browser    *BrowserSessions
 	history    LogHistory
+	health     HealthMonitor
 	logs       *logger.Broker
 	onQueued   func()
 	databases  dbprov.Manager

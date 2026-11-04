@@ -147,6 +147,22 @@ resource "aws_lb_listener_rule" "hosting_api" {
     path_pattern { values = ["/api/*", "/healthz", "/auth/*", "/scim/*", "/webhooks/github"] }
   }
 }
+# /readyz lets outside monitors see platform health (DECISIONS.md D90). It has
+# its own rule because hosting_api already uses an ALB condition's five
+# patterns. The target group health check stays on /healthz.
+resource "aws_lb_listener_rule" "hosting_readyz" {
+  count        = var.enable_control_plane_host ? 1 : 0
+  listener_arn = aws_lb_listener.hosting_https[0].arn
+  priority     = 11
+  tags         = local.installation_tags
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.hosting["api"].arn
+  }
+  condition {
+    path_pattern { values = ["/readyz"] }
+  }
+}
 # Keep the console separate: the API condition already uses five patterns.
 resource "aws_lb_listener_rule" "hosting_console" {
   count        = var.enable_control_plane_host ? 1 : 0

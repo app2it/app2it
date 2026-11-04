@@ -337,3 +337,17 @@ func replaceWorkspace(src, stage string) error {
 	}
 	return nil
 }
+
+// Ready proves the EC2 API is reachable and accepts this installation's
+// credentials, using the DescribeInstances permission builds already need
+// (platform health, D90). It does not prove that launches will succeed.
+func (e *Executor) Ready(ctx context.Context) error {
+	if e.Config.Installation == "" {
+		return errors.New("missing installation for build instances")
+	}
+	_, err := e.API.DescribeInstances(ctx, &ec2.DescribeInstancesInput{Filters: e.filters(), MaxResults: aws.Int32(5)})
+	if err != nil {
+		return fmt.Errorf("describe build instances: %w", err)
+	}
+	return nil
+}

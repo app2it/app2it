@@ -54,6 +54,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("GET /api/admin/audit", h.listAudit)
 	mux.HandleFunc("GET /api/admin/activity", h.adminActivity)
 	mux.HandleFunc("GET /api/admin/status", h.adminStatus)
+	mux.HandleFunc("POST /api/admin/status/refresh", h.refreshStatus)
 	mux.HandleFunc("GET /api/capabilities", h.capabilities)
 	mux.HandleFunc("GET /api/orgs", h.listOrgs)
 	mux.HandleFunc("POST /api/orgs", h.createOrg)

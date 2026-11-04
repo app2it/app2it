@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
+	"github.com/aws/smithy-go"
 )
 
 type fakeHistory struct {
@@ -62,5 +63,40 @@ func TestMissingHistoryGroupAndServiceErrors(t *testing.T) {
 	api.err = errors.New("access denied")
 	if _, err := h.Read(context.Background(), testRevisionARN, "", time.Time{}); err == nil {
 		t.Fatal("service error ignored")
+	}
+}
+
+func TestProbeReadsOneRecentEvent(t *testing.T) {
+	api := &fakeHistory{output: &cloudwatchlogs.FilterLogEventsOutput{}}
+	h := &History{API: api, Region: "us-east-1", Account: "123456789012"}
+	if err := h.Probe(context.Background(), testRevisionARN); err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+	if aws.ToString(api.input.LogGroupName) != "/aws/lambda/web/appit-prj-demo" || aws.ToInt32(api.input.Limit) != 1 || api.input.StartTime == nil {
+		t.Fatalf("input = %+v", api.input)
+	}
+	if d := time.Since(time.UnixMilli(aws.ToInt64(api.input.StartTime))); d < 4*time.Minute || d > 6*time.Minute {
+		t.Fatalf("window = %s, want about 5m", d)
+	}
+}
+
+func TestProbeReportsThrottlingAsSentinel(t *testing.T) {
+	h := &History{API: &fakeHistory{err: &smithy.GenericAPIError{Code: "ThrottlingException", Message: "Rate exceeded"}}, Region: "us-east-1", Account: "123456789012"}
+	if err := h.Probe(context.Background(), testRevisionARN); !errors.Is(err, ErrThrottled) {
+		t.Fatalf("err = %v, want ErrThrottled", err)
+	}
+}
+
+func TestProbeTreatsMissingGroupAsHealthyAndReportsErrors(t *testing.T) {
+	h := &History{API: &fakeHistory{err: &types.ResourceNotFoundException{}}, Region: "us-east-1", Account: "123456789012"}
+	if err := h.Probe(context.Background(), testRevisionARN); err != nil {
+		t.Fatalf("missing group: %v", err)
+	}
+	h.API = &fakeHistory{err: errors.New("AccessDenied")}
+	if err := h.Probe(context.Background(), testRevisionARN); err == nil {
+		t.Fatal("want an error")
+	}
+	if err := h.Probe(context.Background(), "not-an-arn"); err == nil {
+		t.Fatal("want an error for a bad ARN")
 	}
 }

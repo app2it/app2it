@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/appit-platform/appit/pkg/dbprov"
@@ -71,11 +72,15 @@ type Pool struct {
 	// deployment it queues, so this is only a fallback, and a short poll
 	// keeps Aurora Serverless from scaling down while idle.
 	PollInterval time.Duration
+
 	// WorkDir holds temporary build directories. Default os.TempDir().
 	WorkDir string
 
 	wakeOnce sync.Once
 	wake     chan struct{}
+
+	lastPoll atomic.Int64 // unix nanoseconds of the latest queue poll
+	busy     atomic.Int32 // builds in progress
 }
 
 // ManifestPath is where each bundle records how it was built and how to
@@ -154,11 +159,20 @@ func (p *Pool) worker(ctx context.Context, id int, wake chan struct{}) {
 		if ctx.Err() != nil {
 			return
 		}
+		p.lastPoll.Store(time.Now().UnixNano())
 		dep, err := p.Store.ClaimNextDeployment(ctx)
 		switch {
 		case err == nil:
 			p.event(dep.ID)
-			p.build(ctx, dep)
+			func() {
+				p.busy.Add(1)
+				// Deferred so every exit path from build updates activity.
+				defer func() {
+					p.lastPoll.Store(time.Now().UnixNano())
+					p.busy.Add(-1)
+				}()
+				p.build(ctx, dep)
+			}()
 			p.Notify() // other projects may be waiting behind this one
 			continue
 		case errors.Is(err, store.ErrNotFound):
@@ -744,4 +758,23 @@ func workspaceSize(dir string, limit int64) int64 {
 		return nil
 	})
 	return total
+}
+
+// Activity reports when a worker last polled the queue and how many builds
+// are running, for platform health (D90).
+func (p *Pool) Activity() (last time.Time, busy int) {
+	if n := p.lastPoll.Load(); n != 0 {
+		last = time.Unix(0, n).UTC()
+	}
+	return last, int(p.busy.Load())
+}
+
+// IdleLimit is how long workers may go without polling before the build
+// executor counts as stopped: two poll intervals plus a margin.
+func (p *Pool) IdleLimit() time.Duration {
+	interval := p.PollInterval
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	return 2*interval + 10*time.Second
 }

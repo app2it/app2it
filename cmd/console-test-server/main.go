@@ -22,6 +22,7 @@ import (
 	"github.com/appit-platform/appit/internal/ids"
 	"github.com/appit-platform/appit/internal/testutil"
 	"github.com/appit-platform/appit/pkg/api"
+	"github.com/appit-platform/appit/pkg/health"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/sso"
 	"github.com/appit-platform/appit/pkg/store"
@@ -108,7 +109,11 @@ func serve(addr string, ssoOn bool) error {
 	}
 	mux.Handle("/console", console)
 	mux.Handle("/console/", console)
+	monitor := health.NewMonitor([]health.Check{health.API{Started: time.Now()}, health.Database{DB: st}})
+	go monitor.Run(context.Background())
+	mux.Handle("GET /readyz", api.NewReadyzHandler(monitor))
 	mux.Handle("/api/", api.NewHandler(st, fixtureResolver{}, publicURL,
+		api.WithHealth(monitor),
 		api.WithBrowserSessions(browser),
 		api.WithIdentity(identity),
 		api.WithLogHistory(fixtureHistory{}),

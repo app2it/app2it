@@ -28,6 +28,8 @@ type fakeEC2 struct {
 	page            bool
 	notVisible      int   // DescribeInstances by ID reports NotFound this many times after launch
 	describeErr     error // returned by DescribeInstances by ID
+	filterErr       error // returned by DescribeInstances for filtered (non-by-ID) calls
+	lastFiltered    *ec2.DescribeInstancesInput
 }
 
 func (f *fakeEC2) RunInstances(ctx context.Context, in *ec2.RunInstancesInput, _ ...func(*ec2.Options)) (*ec2.RunInstancesOutput, error) {
@@ -39,6 +41,12 @@ func (f *fakeEC2) RunInstances(ctx context.Context, in *ec2.RunInstancesInput, _
 func (f *fakeEC2) DescribeInstances(ctx context.Context, in *ec2.DescribeInstancesInput, _ ...func(*ec2.Options)) (*ec2.DescribeInstancesOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if len(in.InstanceIds) == 0 {
+		f.lastFiltered = in
+		if f.filterErr != nil {
+			return nil, f.filterErr
+		}
 	}
 	if len(in.InstanceIds) > 0 && f.describeErr != nil {
 		return nil, f.describeErr
@@ -251,5 +259,52 @@ func TestOtherDescribeErrorsStayFatal(t *testing.T) {
 	}
 	if remote.built || len(api.terminated) == 0 {
 		t.Fatal("must not build and must clean up")
+	}
+}
+
+func TestExecutorReadyQueriesBuildInstances(t *testing.T) {
+	f := &fakeEC2{}
+	e := &Executor{API: f, Config: vmConfig()}
+	if err := e.Ready(context.Background()); err != nil {
+		t.Fatalf("ready: %v", err)
+	}
+	in := f.lastFiltered
+	if in == nil || aws.ToInt32(in.MaxResults) != 5 || len(in.InstanceIds) != 0 {
+		t.Fatalf("describe input = %+v", in)
+	}
+	found := false
+	for _, fl := range in.Filters {
+		if aws.ToString(fl.Name) == "tag:appit:installation" && len(fl.Values) == 1 && fl.Values[0] == "appit-test" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("installation filter missing: %+v", in.Filters)
+	}
+
+	injected := errors.New("UnauthorizedOperation")
+	f.filterErr = injected
+	if err := e.Ready(context.Background()); err == nil || !errors.Is(err, injected) || !strings.Contains(err.Error(), "describe build instances") {
+		t.Fatalf("ready with filter error = %v", err)
+	}
+	f.filterErr = nil
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := e.Ready(ctx); err == nil {
+		t.Fatal("ready with a cancelled context should fail")
+	}
+}
+
+func TestExecutorReadyRequiresInstallation(t *testing.T) {
+	f := &fakeEC2{}
+	cfg := vmConfig()
+	cfg.Installation = ""
+	e := &Executor{API: f, Config: cfg}
+	if err := e.Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "missing installation") {
+		t.Fatalf("ready = %v", err)
+	}
+	if f.lastFiltered != nil {
+		t.Fatal("EC2 must not be called without an installation")
 	}
 }

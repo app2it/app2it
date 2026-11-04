@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/appit-platform/appit/pkg/deployer"
@@ -16,9 +17,25 @@ import (
 
 var runtimeStream = regexp.MustCompile(`^\d{4}/\d{2}/\d{2}/([a-zA-Z0-9_-]+)\[(rev-[a-zA-Z0-9_-]+)\][a-zA-Z0-9_-]+$`)
 
+// LogIngestion is the forwarding Lambda's endpoint. LastBatch reports when it
+// last accepted runtime events, for platform health (D90).
+type LogIngestion struct {
+	http.Handler
+	last atomic.Int64
+}
+
+// LastBatch is the time of the latest accepted batch, or zero.
+func (l *LogIngestion) LastBatch() time.Time {
+	if n := l.last.Load(); n != 0 {
+		return time.Unix(0, n).UTC()
+	}
+	return time.Time{}
+}
+
 // NewLogIngestionHandler requires a dedicated credential even in development.
 // Only decoded CloudWatch batches are accepted from the forwarding Lambda.
-func NewLogIngestionHandler(st store.Store, b *logger.Broker, token, account, region string) http.Handler {
+func NewLogIngestionHandler(st store.Store, b *logger.Broker, token, account, region string) *LogIngestion {
+	l := &LogIngestion{}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if token == "" || account == "" || region == "" || b == nil {
 			writeJSON(w, 503, apiError{"log ingestion unavailable"})
@@ -100,7 +117,9 @@ func NewLogIngestionHandler(st store.Store, b *logger.Broker, token, account, re
 				return
 			}
 		}
+		l.last.Store(time.Now().UnixNano())
 		w.WriteHeader(204)
 	})
-	return RequireToken(token, handler)
+	l.Handler = RequireToken(token, handler)
+	return l
 }

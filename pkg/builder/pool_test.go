@@ -877,3 +877,84 @@ func TestPoolBuildsLanesInParallelButReleasesOneAtATime(t *testing.T) {
 		t.Fatalf("%d releases of one project overlapped, want 1 at a time (D81)", rel.most)
 	}
 }
+
+func TestPoolReportsActivity(t *testing.T) {
+	p := &Pool{Store: store.NewMemStore(), Concurrency: 1, PollInterval: 20 * time.Millisecond}
+	if last, busy := p.Activity(); !last.IsZero() || busy != 0 {
+		t.Fatalf("before Run: %v, %d", last, busy)
+	}
+	if got := p.IdleLimit(); got != 2*20*time.Millisecond+10*time.Second {
+		t.Fatalf("IdleLimit = %v", got)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.Run(ctx); close(done) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if last, _ := p.Activity(); !last.IsZero() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no poll recorded")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+}
+
+func TestIdleLimitDefaultsTheInterval(t *testing.T) {
+	if got := (&Pool{}).IdleLimit(); got != 70*time.Second {
+		t.Fatalf("IdleLimit = %v, want 2×30s+10s", got)
+	}
+}
+
+// gateExecutor blocks every build until release is closed.
+type gateExecutor struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (g *gateExecutor) Run(ctx context.Context, _ BuildSpec, _ io.Writer) error {
+	close(g.started)
+	select {
+	case <-g.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestPoolActivityCountsRunningBuilds(t *testing.T) {
+	f := newPool(t, nodeApp)
+	g := &gateExecutor{started: make(chan struct{}), release: make(chan struct{})}
+	f.pool.Executor = g
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+
+	waitBusy := func(want int) time.Time {
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			last, busy := f.pool.Activity()
+			if busy == want {
+				return last
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("busy = %d, want %d", busy, want)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	during := waitBusy(1)
+	select {
+	case <-g.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("build never started")
+	}
+	close(g.release)
+	after := waitBusy(0)
+	if !after.After(during) {
+		t.Fatalf("last poll did not advance: %v then %v", during, after)
+	}
+}

@@ -5,10 +5,12 @@ package container
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -43,15 +45,54 @@ func IsApple(rt string) bool {
 	return filepath.Base(rt) == "container"
 }
 
+// runCommand runs a command and returns its combined output; tests replace it.
+var runCommand = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = time.Second
+	return cmd.CombinedOutput()
+}
+
+// readyArgs picks a probe each runtime supports: docker reports a server
+// version, Apple's container has a system status, and podman and nerdctl
+// (which lack a uniform Server.Version) answer `info` only when reachable.
+func readyArgs(rt string) []string {
+	switch {
+	case IsApple(rt):
+		return []string{"system", "status"}
+	case filepath.Base(rt) == "docker":
+		return []string{"version", "--format", "{{.Server.Version}}"}
+	default:
+		return []string{"info"}
+	}
+}
+
+// Ready reports whether the runtime's daemon or system service answers.
+func Ready(ctx context.Context, rt string) error {
+	args := readyArgs(rt)
+	desc := filepath.Base(rt) + " " + strings.Join(args, " ")
+	out, err := runCommand(ctx, rt, args...)
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s: %w", desc, ctx.Err())
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			if len(line) > 200 {
+				line = line[:200]
+			}
+			return fmt.Errorf("%s: %w: %s", desc, err, line)
+		}
+	}
+	return fmt.Errorf("%s: %w", desc, err)
+}
+
 // ready reports whether the runtime's daemon or system service is up.
 func ready(rt string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	args := []string{"info"}
-	if IsApple(rt) {
-		args = []string{"system", "status"}
-	}
-	return exec.CommandContext(ctx, rt, args...).Run() == nil
+	return Ready(ctx, rt) == nil
 }
 
 // Kill stops a running container by name, ignoring "not found" errors.

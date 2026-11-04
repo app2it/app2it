@@ -236,6 +236,17 @@ type Store interface {
 	// behind it is marked SKIPPED instead (other triggers are never skipped).
 	// Returns ErrNotFound when nothing is claimable.
 	ClaimNextDeployment(ctx context.Context) (*models.Deployment, error)
+	// Ping checks the store answers (Postgres: a round trip through the
+	// pool) and reports pool usage; stores without a pool return zero stats.
+	Ping(ctx context.Context) (PoolStats, error)
+	// BuildQueueSummary counts QUEUED and BUILDING/DEPLOYING deployments
+	// across all projects in one bounded query, with the oldest QUEUED
+	// created_at (zero when none).
+	BuildQueueSummary(ctx context.Context) (BuildQueue, error)
+	// LatestRelease returns the most recently completed READY deployment
+	// with a function ARN, in a project that is not deleted, or ErrNotFound.
+	// BuildLog is not populated.
+	LatestRelease(ctx context.Context) (*models.Deployment, error)
 	// AcquireRelease gives a DEPLOYING deployment its project's release lease
 	// (D81) and reports whether it holds it: one release per project at a
 	// time. A lease held by a deployment no longer DEPLOYING is free.
@@ -288,6 +299,21 @@ type Store interface {
 
 	// Close cleanly terminates connections
 	Close() error
+}
+
+// PoolStats describes the metadata database connection pool.
+type PoolStats struct {
+	// InUse is the number of connections currently acquired; Max the pool size.
+	InUse, Max int32
+}
+
+// BuildQueue summarizes builds waiting and running across all projects.
+type BuildQueue struct {
+	// Queued counts QUEUED deployments; Building counts BUILDING and DEPLOYING.
+	Queued, Building int
+	// OldestQueued is the earliest QUEUED created_at in UTC, zero when
+	// nothing is queued.
+	OldestQueued time.Time
 }
 
 // now matches the microsecond precision of Postgres TIMESTAMPTZ so values read

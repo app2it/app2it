@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/appit-platform/appit/pkg/health"
 	"github.com/appit-platform/appit/pkg/models"
 )
 
@@ -35,16 +36,29 @@ func (h *handler) capabilities(w http.ResponseWriter, r *http.Request) {
 type platformStatus struct {
 	CheckedAt time.Time `json:"checked_at"`
 	InstallationCapabilities
+	Components []health.Observation `json:"components"`
+	Ready      bool                 `json:"ready"`
 }
 
 func (h *handler) adminStatus(w http.ResponseWriter, r *http.Request) {
 	if requireAdmin(w, r) == nil {
 		return
 	}
-	writeJSON(w, http.StatusOK, platformStatus{
-		CheckedAt:                time.Now().UTC(),
-		InstallationCapabilities: h.opts.capabilities(),
-	})
+	h.writeStatus(w)
+}
+
+func (h *handler) writeStatus(w http.ResponseWriter) {
+	status := platformStatus{CheckedAt: time.Now().UTC(), InstallationCapabilities: h.opts.capabilities(), Components: []health.Observation{}}
+	if h.opts.health != nil {
+		status.Components = h.opts.health.Snapshot()
+		status.Ready = len(status.Components) > 0
+		for _, c := range status.Components {
+			if c.State != health.Healthy {
+				status.Ready = false
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, status)
 }
 
 // activityDeployment is one deployment in the cross-project queue or failure

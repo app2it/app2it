@@ -30,6 +30,7 @@ import (
 	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/gitengine"
 	"github.com/appit-platform/appit/pkg/github"
+	"github.com/appit-platform/appit/pkg/health"
 	"github.com/appit-platform/appit/pkg/jobs"
 	"github.com/appit-platform/appit/pkg/logger"
 	"github.com/appit-platform/appit/pkg/previews"
@@ -227,6 +228,7 @@ func main() {
 	} else {
 		log.Printf("[appit-control-plane] No deployer configured (DEPLOYER=none): successful builds end as BUILT")
 	}
+	ingest := api.NewLogIngestionHandler(st, logs, cfg.LogIngestToken, cfg.LogOwnerAccount, cfg.AWSRegion)
 	apiOpts := []api.Option{api.WithOnQueued(pool.Notify), api.WithLogs(logs), api.WithTrees(gitServer),
 		api.WithIdentity(api.IdentityInfo{Issuer: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID})}
 	if links != nil {
@@ -259,11 +261,13 @@ func main() {
 	go func() { defer close(previewsDone); reaper.Run(routeRunCtx) }()
 	teardownDone := make(chan struct{})
 	go func() { defer close(teardownDone); cleaner.Run(routeRunCtx) }()
+	var history *logger.History
 	if cfg.Deployer == "lambdaweb" {
-		history, err := logger.NewHistory(context.Background(), cfg.AWSRegion, cfg.LogOwnerAccount)
+		h, err := logger.NewHistory(context.Background(), cfg.AWSRegion, cfg.LogOwnerAccount)
 		if err != nil {
 			log.Fatalf("[appit-control-plane] Log history: %v", err)
 		}
+		history = h
 		apiOpts = append(apiOpts, api.WithLogHistory(history))
 	}
 	if cfg.TenantDBEnabled() {
@@ -281,6 +285,26 @@ func main() {
 	} else {
 		log.Printf("[appit-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)")
 	}
+	started := time.Now()
+	checks := []health.Check{
+		health.API{Started: started},
+		health.Database{DB: st},
+		// Client nil: the check does not follow redirects; the monitor bounds it to 5s.
+		health.Git{BaseURL: cfg.GitServerURL, Client: nil},
+	}
+	builds := health.Builds{DB: st, Activity: pool, ExecutorName: cfg.BuildExecutor, IdleLimit: pool.IdleLimit(), Started: started}
+	if r, ok := executor.(health.Readiness); ok {
+		builds.Executor = r
+	}
+	checks = append(checks, builds)
+	if history != nil {
+		checks = append(checks, health.Logs{DB: st, History: history, LastBatch: ingest.LastBatch})
+	}
+	monitor := health.NewMonitor(checks)
+	apiOpts = append(apiOpts, api.WithHealth(monitor))
+	healthDone := make(chan struct{})
+	go func() { defer close(healthDone); monitor.Run(routeRunCtx) }()
+	log.Printf("[appit-control-plane] Health: %d checks (executor %s reports readiness: %t)", len(checks), cfg.BuildExecutor, builds.Executor != nil)
 	auditCtx, stopAudit := context.WithCancel(context.Background())
 	defer stopAudit()
 	if cfg.AuditLogGroup != "" {
@@ -320,7 +344,8 @@ func main() {
 	if cfg.InternalAPIToken == "" {
 		log.Printf("[appit-control-plane] WARNING: APPIT_INTERNAL_TOKEN is not set; /internal/ endpoints are unauthenticated")
 	}
-	mux.Handle("POST /internal/logs", api.NewLogIngestionHandler(st, logs, cfg.LogIngestToken, cfg.LogOwnerAccount, cfg.AWSRegion))
+	mux.Handle("GET /readyz", api.NewReadyzHandler(monitor))
+	mux.Handle("POST /internal/logs", ingest)
 	mux.Handle("/internal/", api.NewInternalHandler(st, cfg.InternalAPIToken, apiOpts...))
 	mux.Handle("POST /webhooks/github", api.NewGitHubWebhookHandler(st, apiOpts...))
 	var provider api.SSOProvider // nil: single sign-on is off
@@ -399,6 +424,11 @@ func main() {
 	case <-previewsDone:
 	case <-time.After(5 * time.Second):
 		log.Printf("[previews] shutdown timed out")
+	}
+	select {
+	case <-healthDone:
+	case <-time.After(5 * time.Second):
+		log.Printf("[health] shutdown timed out")
 	}
 
 	log.Println("[appit-control-plane] Shutting down gracefully...")
