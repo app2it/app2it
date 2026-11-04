@@ -12,6 +12,7 @@ web-test: web-build
 sdk-test:
 	npm --prefix sdk/node ci --ignore-scripts --no-audit --no-fund
 	npm --prefix sdk/node test
+	scripts/sdk-pack-check.sh
 
 build: web-build
 	@mkdir -p bin
@@ -25,6 +26,8 @@ build: web-build
 
 test: web-test sdk-test
 	python3 -m unittest discover -s scripts -p 'test_*.py'
+	scripts/test_ma5_live.sh
+	cd web && npx tsc -p e2e-live/tsconfig.json
 	go test -v -race ./...
 
 clean:

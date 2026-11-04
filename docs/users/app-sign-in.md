@@ -169,3 +169,66 @@ The `auth-demo` app in `appit-test-apps` shows all of this in about 40 lines.
   paths.
 - A token lives at most 15 minutes, and renewal is silent while the visitor's
   appit session lasts.
+
+## Operators: release acceptance
+
+`scripts/ma5-live.sh` checks a live installation end to end with real single
+sign-on. It confirms that:
+
+- public and protected apps coexist;
+- sign-in, refusal and sign-out work;
+- removing a grant refuses the user at their next renewal;
+- CloudFront never serves one user's cached response to another;
+- one app's cookie doesn't open another app.
+
+It runs from an operator's machine, never in CI, and it changes grants for the
+test users only.
+
+**One-time setup:**
+
+1. **Okta:**
+   - Create a group, for example `appit-e2e`, with a password-only sign-on
+     policy. Assign the group to the appit application.
+   - Add three users to the group: `alice`, `bob` and `carol`.
+2. **Store their credentials** in Secrets Manager as `appit-<env>/ma5-live-users`:
+
+   ```bash
+   # users.json: {"alice":{"username":"…","password":"…","email":"…"},"bob":{…},"carol":{…}}
+   aws secretsmanager create-secret --name example-dev/ma5-live-users --secret-string file://users.json
+   rm users.json
+   ```
+
+3. **Run setup.** Sign in to the CLI as a platform admin (`appit login`), then
+   run `scripts/ma5-live.sh setup`. It does three things, and repeating it
+   changes nothing:
+   - creates the three appit accounts, and revokes the first API token each
+     account is given;
+   - deploys `auth-demo-2` from the reference app;
+   - protects `auth-demo-2`.
+
+   The reference app at `appit-test-apps/auth-demo` must include its `/cached`
+   route and be deployed to `auth-demo`.
+
+**A run:**
+
+```bash
+scripts/ma5-live.sh --dry-run   # shows the grants and command; touches nothing
+scripts/ma5-live.sh             # grants the test users, runs the suite, restores the grants
+```
+
+- **Preflight first.** API checks run before any browser opens:
+  - signing keys;
+  - unknown sign-in paths return 404;
+  - the load balancer refuses requests that bypass CloudFront;
+  - anonymous visitors to public and protected apps get the right answer.
+
+  If preflight fails, no browser test runs, and the failing check names the
+  broken layer.
+- **Grants are always restored**, even after a failure or Ctrl-C. If a revoke
+  fails, the script prints the grant to remove by hand and exits non-zero.
+  "Restored" means removed: if a test user already had one of these grants
+  before the run, the run removes it too.
+- **The report** is written to `output/playwright-live/report`. Traces are off,
+  because they would record the test users' passwords.
+- **Credentials stay private.** They are read once from Secrets Manager, passed
+  only to the test runner, and never printed or written to disk.

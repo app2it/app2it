@@ -10,6 +10,7 @@ __pycache__/
 /.playwright-cli/
 /output/playwright/
 /output/playwright-appauth/
+/output/playwright-live/
 
 # Release signing keys: only cosign.pub is committed (docs/operators/releases.md).
 *.key
