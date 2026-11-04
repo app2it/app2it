@@ -169,6 +169,15 @@ type Store interface {
 	// MarkAppSignIn records that a browser session signed in to host and
 	// reports whether it is the first time; ErrNotFound for an unknown session.
 	MarkAppSignIn(ctx context.Context, sessionID, host string) (first bool, err error)
+	// RecordAppVisit notes that userID used projectID's protected app on the
+	// UTC day of at (usage analytics, D91). Repeats are no-ops.
+	RecordAppVisit(ctx context.Context, projectID, userID string, at time.Time) error
+	// AppVisitCounts returns people per UTC day in [from, to), oldest first
+	// (days without visits omitted), and distinct people over the range. The
+	// range is widened to the whole UTC days it touches.
+	AppVisitCounts(ctx context.Context, projectID string, from, to time.Time) ([]DayCount, int, error)
+	// PruneAppVisits deletes visits on days before before.
+	PruneAppVisits(ctx context.Context, before time.Time) error
 	// Token-signing keys, oldest first. DeleteAppAuthKey: ErrNotFound if absent.
 	CreateAppAuthKey(ctx context.Context, k *models.AppAuthKey) error
 	ListAppAuthKeys(ctx context.Context) ([]*models.AppAuthKey, error)
@@ -327,4 +336,10 @@ func timestamp(t time.Time) time.Time {
 		return now()
 	}
 	return t.UTC().Truncate(time.Microsecond)
+}
+
+// DayCount is the number of people who used an app on one UTC day.
+type DayCount struct {
+	Day    time.Time
+	People int
 }

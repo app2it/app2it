@@ -57,6 +57,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"ClaimSkipPerBranch", testClaimSkipPerBranch},
 		{"Previews", testPreviews},
 		{"Jobs", testJobs},
+		{"AppVisits", testAppVisits},
 		{"SoftDeleteProject", testSoftDeleteProject},
 		{"AppAuthPolicy", testAppAuthPolicy},
 		{"AppProtectedProjects", testAppProtectedProjects},
@@ -1110,6 +1111,10 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 		t.Fatal(err)
 	}
 	queue(t, s, "proj_1", base, "push:ready", "push:waiting")
+	mustCreateUser(t, s, "usr_visitor", "visitor@example.com")
+	if err := s.RecordAppVisit(ctx, "proj_1", "usr_visitor", base); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.TouchPreview(ctx, "proj_1", "shop", "feature", base); err != nil {
 		t.Fatal(err)
 	}
@@ -1176,6 +1181,9 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	}
 	if list, _ := s.ListJobs(ctx, "proj_1"); len(list) != 0 {
 		t.Fatal("jobs survived the purge")
+	}
+	if _, d, err := s.AppVisitCounts(ctx, "proj_1", base.AddDate(0, 0, -1), base.AddDate(0, 0, 2)); err != nil || d != 0 {
+		t.Fatalf("app visits survived the purge: %d, %v", d, err)
 	}
 	if deleted, _ := s.ListDeletedProjects(ctx); len(deleted) != 0 {
 		t.Fatalf("cleaned tombstone still pending: %+v", deleted)

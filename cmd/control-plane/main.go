@@ -14,6 +14,7 @@ import (
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatch"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 
@@ -39,6 +40,7 @@ import (
 	"github.com/appit-platform/appit/pkg/sso"
 	"github.com/appit-platform/appit/pkg/store"
 	"github.com/appit-platform/appit/pkg/teardown"
+	"github.com/appit-platform/appit/pkg/usage"
 	"github.com/appit-platform/appit/web"
 )
 
@@ -262,7 +264,13 @@ func main() {
 	teardownDone := make(chan struct{})
 	go func() { defer close(teardownDone); cleaner.Run(routeRunCtx) }()
 	var history *logger.History
+	var usageMetrics usage.Metrics
 	if cfg.Deployer == "lambdaweb" {
+		usageCfg, err := awsconfig.LoadDefaultConfig(context.Background(), awsconfig.WithRegion(cfg.AWSRegion))
+		if err != nil {
+			log.Fatalf("[appit-control-plane] Usage analytics: load AWS config: %v", err)
+		}
+		usageMetrics = usage.CloudWatch{API: cloudwatch.NewFromConfig(usageCfg)}
 		h, err := logger.NewHistory(context.Background(), cfg.AWSRegion, cfg.LogOwnerAccount)
 		if err != nil {
 			log.Fatalf("[appit-control-plane] Log history: %v", err)
@@ -304,6 +312,14 @@ func main() {
 	apiOpts = append(apiOpts, api.WithHealth(monitor))
 	healthDone := make(chan struct{})
 	go func() { defer close(healthDone); monitor.Run(routeRunCtx) }()
+	apiOpts = append(apiOpts, api.WithUsage(&usage.Service{Metrics: usageMetrics, Store: st}))
+	pruneDone := make(chan struct{})
+	go func() { defer close(pruneDone); (&usage.Pruner{Store: st}).Run(routeRunCtx) }()
+	if usageMetrics != nil {
+		log.Printf("[appit-control-plane] Usage analytics: CloudWatch metrics")
+	} else {
+		log.Printf("[appit-control-plane] Usage analytics: metrics not configured")
+	}
 	log.Printf("[appit-control-plane] Health: %d checks (executor %s reports readiness: %t)", len(checks), cfg.BuildExecutor, builds.Executor != nil)
 	auditCtx, stopAudit := context.WithCancel(context.Background())
 	defer stopAudit()
@@ -429,6 +445,11 @@ func main() {
 	case <-healthDone:
 	case <-time.After(5 * time.Second):
 		log.Printf("[health] shutdown timed out")
+	}
+	select {
+	case <-pruneDone:
+	case <-time.After(5 * time.Second):
+		log.Printf("[usage] shutdown timed out")
 	}
 
 	log.Println("[appit-control-plane] Shutting down gracefully...")

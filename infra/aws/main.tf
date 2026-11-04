@@ -232,6 +232,12 @@ data "aws_iam_policy_document" "operator" {
     resources = ["arn:aws:logs:${var.region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/web/appit-*:*"]
   }
 
+  statement {
+    sid       = "ReadApplicationMetrics"
+    actions   = ["cloudwatch:GetMetricData"]
+    resources = ["*"] # GetMetricData has no resource-level permissions (D91)
+  }
+
   dynamic "statement" {
     for_each = var.enable_log_forwarder ? [1] : []
     content {

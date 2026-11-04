@@ -743,6 +743,17 @@ recommended. Multiple appit installs in the same account/region need an
 additional namespace/isolation review; prefix scoping alone does not separate
 their functions.
 
+Usage analytics (D91) adds `cloudwatch:GetMetricData` to the controller
+policy (`ReadApplicationMetrics`), alongside `logs:FilterLogEvents` on
+`/aws/lambda/web/appit-*`. It is read-only and unscoped by AWS design:
+CloudWatch offers no resource-level permissions for it, so the grant covers
+every metric in the account. The controller uses it only to read Lambda Web
+Functions metrics for a project's Usage tab. If you supply a platform
+permissions boundary (`platform_permissions_boundary_arn`) or a
+customer-managed operator policy (`create_operator_policy = false`), it must
+also allow this action, otherwise the Usage tab shows a traffic error. See
+[usage-analytics.md](usage-analytics.md).
+
 ## Approve and verify
 
 1. Customer security reviews actions/resources/conditions and the trust policy

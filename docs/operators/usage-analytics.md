@@ -1,0 +1,53 @@
+# Usage analytics
+
+Each project's **Usage** tab shows the app's requests, errors, people, deploy
+activity and an estimated compute cost over 24 hours, 7 days or 30 days
+(DECISIONS.md D91).
+
+## Permissions
+
+The control plane reads Lambda Web Functions metrics with
+`cloudwatch:GetMetricData`. AWS doesn't support resource-level permissions for
+it, so the grant covers every metric in the account. It is read-only. It's
+part of the control plane's Terraform policy (`ReadApplicationMetrics`) and is
+applied once per installation, not per app.
+
+If the installation supplies a platform permissions boundary
+(`platform_permissions_boundary_arn`) or a customer-managed operator policy
+(`create_operator_policy = false`), that policy must also allow
+`cloudwatch:GetMetricData`. Otherwise the Usage tab shows a traffic error.
+
+## Where the numbers come from
+
+| Figure | Source |
+|---|---|
+| Requests, 5xx/4xx, CPU time, data served | CloudWatch `AWS/Lambda/Web`, read when someone opens the tab and cached for 5 minutes |
+| People | appit's own record of who signed in to a protected app, per UTC day. Kept 35 days; counting starts when this feature is installed |
+| Deployments | appit's deployment records |
+
+There is no response-time figure, because Lambda Web Functions publish no
+latency metric.
+
+## Cost estimate
+
+Only project owners, organization owners and platform admins see the
+estimate. The formula is:
+
+- requests × price per million;
+- plus CPU seconds × price per vCPU-second;
+- plus peak memory (GB) × active seconds × price per GB-second.
+
+It excludes data transfer, the free tier, the database and shared platform
+costs.
+
+The default prices come from the AWS Lambda pricing page (Lambda Web
+Functions, US East, Arm, as of November 3, 2026). Override them for your
+region or contract:
+
+```bash
+appit admin usage-prices
+appit admin usage-prices --set requests_per_million=0.30 --set source="AWS contract" --set as_of=2026-12-01
+appit admin usage-prices --reset
+```
+
+Changes are audited. Cached reports pick up new prices within 5 minutes.

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -39,6 +40,12 @@ const appAPI = "https://api.example.test"
 func newAppAuthFixture(t *testing.T) *appAuthFixture { return newAppAuthFixtureWith(t, nil) }
 
 func newAppAuthFixtureWith(t *testing.T, configure func(*AppAuthOptions)) *appAuthFixture {
+	return newAppAuthFixtureWrapped(t, configure, nil)
+}
+
+// newAppAuthFixtureWrapped is newAppAuthFixtureWith with the handler's store
+// wrapped; the fixture still seeds and reads the underlying MemStore.
+func newAppAuthFixtureWrapped(t *testing.T, configure func(*AppAuthOptions), wrap func(*store.MemStore) store.Store) *appAuthFixture {
 	t.Helper()
 	ctx := context.Background()
 	st := store.NewMemStore()
@@ -81,7 +88,11 @@ func newAppAuthFixtureWith(t *testing.T, configure func(*AppAuthOptions)) *appAu
 	if configure != nil {
 		configure(&opts)
 	}
-	h := NewAppAuthHandler(st, opts)
+	var hs store.Store = st
+	if wrap != nil {
+		hs = wrap(st)
+	}
+	h := NewAppAuthHandler(hs, opts)
 	return &appAuthFixture{t: t, st: st, h: h, seals: seals, ring: ring, browser: browser, ada: ada, cookie: cookie}
 }
 
@@ -318,6 +329,53 @@ func TestAppAuthCallbackIssuesTheSealedToken(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+type visitFailStore struct{ *store.MemStore }
+
+func (visitFailStore) RecordAppVisit(context.Context, string, string, time.Time) error {
+	return errors.New("visit write failed")
+}
+
+func TestAppAuthCallbackRecordsOneVisitPerPersonPerDay(t *testing.T) {
+	f := newAppAuthFixture(t)
+	ctx := context.Background()
+	start := time.Now().UTC()
+	check := func(when string) {
+		t.Helper()
+		counts, distinct, err := f.st.AppVisitCounts(ctx, "prj_1", start, time.Now().UTC())
+		if err != nil || distinct != 1 || len(counts) == 0 {
+			t.Fatalf("%s: visits = %+v %d %v, want one person", when, counts, distinct, err)
+		}
+		for _, c := range counts {
+			if c.People != 1 {
+				t.Fatalf("%s: day %v has %d people, want 1", when, c.Day, c.People)
+			}
+		}
+	}
+	if w := f.signIn("lantern.example.test", "/"); w.Code != http.StatusFound {
+		t.Fatalf("callback: %d", w.Code)
+	}
+	check("first sign-in")
+	if w := f.signIn("lantern.example.test", "/"); w.Code != http.StatusFound {
+		t.Fatalf("second callback: %d", w.Code)
+	}
+	check("second sign-in")
+}
+
+func TestAppAuthCallbackSurvivesFailedVisitWrite(t *testing.T) {
+	f := newAppAuthFixtureWrapped(t, nil, func(m *store.MemStore) store.Store { return visitFailStore{m} })
+	start := time.Now().UTC()
+	w := f.signIn("lantern.example.test", "/cart")
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/cart" {
+		t.Fatalf("callback: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if c := cookieNamed(w, appauth.CookieName); c == nil || c.MaxAge <= 0 {
+		t.Fatalf("auth cookie = %+v", c)
+	}
+	if _, distinct, err := f.st.AppVisitCounts(context.Background(), "prj_1", start, time.Now().UTC()); err != nil || distinct != 0 {
+		t.Fatalf("visits = %d %v, want none", distinct, err)
 	}
 }
 

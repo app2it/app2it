@@ -14,6 +14,7 @@ import (
 	"github.com/appit-platform/appit/internal/ids"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
+	"github.com/appit-platform/appit/pkg/usage"
 )
 
 // apiError is the JSON body of every public API error response.
@@ -34,10 +35,17 @@ type ProjectSettings struct {
 // developers push to, e.g. https://git.appit.dev.
 func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opts ...Option) http.Handler {
 	h := &handler{store: st, commits: commits, gitURL: strings.TrimSuffix(gitPublicURL, "/"), opts: buildOptions(opts)}
+	if h.opts.usage == nil {
+		h.opts.usage = &usage.Service{Store: st}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/projects", h.createProject)
 	mux.HandleFunc("GET /api/projects", h.listProjects)
 	mux.HandleFunc("GET /api/projects/{slug}", h.getProject)
+	mux.HandleFunc("GET /api/projects/{slug}/usage", h.projectUsage)
+	mux.HandleFunc("GET /api/admin/usage-prices", h.getUsagePrices)
+	mux.HandleFunc("PUT /api/admin/usage-prices", h.setUsagePrices)
+	mux.HandleFunc("DELETE /api/admin/usage-prices", h.resetUsagePrices)
 	mux.HandleFunc("GET /api/me", h.me)
 	mux.HandleFunc("POST /api/tokens", h.createToken)
 	mux.HandleFunc("GET /api/tokens", h.listTokens)

@@ -321,7 +321,7 @@ func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
 		if !deleted {
 			return errors.New("refusing to purge a project that is not deleted")
 		}
-		for _, table := range []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "project_grants"} {
+		for _, table := range []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "project_grants", "app_visits"} {
 			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE project_id = $1`, id); err != nil {
 				return fmt.Errorf("purge %s: %w", table, err)
 			}

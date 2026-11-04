@@ -34,6 +34,7 @@ type MemStore struct {
 	previews    map[string]map[string]*models.Preview // projectID -> branch -> Preview
 	jobs        map[string]map[string]models.Job      // projectID -> name -> Job
 	jobRuns     []*models.JobRun
+	appVisits   map[visitKey]struct{}
 }
 
 // NewMemStore returns a new initialized MemStore.
@@ -325,6 +326,7 @@ func (s *MemStore) DeleteProject(_ context.Context, id string) error {
 	delete(s.databases, id)
 	delete(s.previews, id)
 	delete(s.jobs, id)
+	s.deleteAppVisits(id)
 	kept := s.jobRuns[:0]
 	for _, r := range s.jobRuns {
 		if r.ProjectID != id {
@@ -973,6 +975,7 @@ func (s *MemStore) PurgeProjectData(_ context.Context, id string) error {
 	delete(s.envVars, id)
 	delete(s.previews, id)
 	delete(s.jobs, id)
+	s.deleteAppVisits(id)
 	kept := s.jobRuns[:0]
 	for _, r := range s.jobRuns {
 		if r.ProjectID != id {

@@ -26,6 +26,7 @@ import (
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/sso"
 	"github.com/appit-platform/appit/pkg/store"
+	"github.com/appit-platform/appit/pkg/usage"
 	"github.com/appit-platform/appit/web"
 )
 
@@ -117,6 +118,7 @@ func serve(addr string, ssoOn bool) error {
 		api.WithBrowserSessions(browser),
 		api.WithIdentity(identity),
 		api.WithLogHistory(fixtureHistory{}),
+		api.WithUsage(&usage.Service{Metrics: fixtureMetrics{}, Store: st}),
 		api.WithOnQueued(func() { settleDeployments(st) }),
 	))
 	mux.Handle("/scim/v2/", api.NewSCIMHandler(st, publicURL))

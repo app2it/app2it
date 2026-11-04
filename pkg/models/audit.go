@@ -39,6 +39,8 @@ const (
 	AuditQuotaDefaults       = "quota.defaults"
 	AuditQuotaOrg            = "quota.org"
 	AuditQuotaMember         = "quota.member"
+	AuditUsagePrices         = "usage.prices"
+	AuditUsagePricesReset    = "usage.prices.reset"
 )
 
 // AuditEvent records one action in the append-only audit log: who did what,

@@ -12,6 +12,7 @@ import (
 	"github.com/appit-platform/appit/pkg/logger"
 	"github.com/appit-platform/appit/pkg/models"
 	"github.com/appit-platform/appit/pkg/store"
+	"github.com/appit-platform/appit/pkg/usage"
 )
 
 // ErrCommitNotFound is returned by a CommitResolver when a ref does not exist.
@@ -51,6 +52,7 @@ type options struct {
 	trees      TreeResolver
 	jobs       JobRunner
 	protection AppProtection
+	usage      *usage.Service
 }
 
 // TreeResolver reports a directory's tree hash at a commit (the git server),
