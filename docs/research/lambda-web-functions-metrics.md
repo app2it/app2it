@@ -12,7 +12,7 @@ roughly the last two weeks.
 |---|---|---|---|
 | `AWS/Lambda/Web` | `ExecutedRequests` | `FunctionName`, `EndpointName` (`production`, `next`) | Requests served per endpoint |
 | `AWS/Lambda/Web` | `HTTPResponseStatusClass4XX` | `FunctionName`, `EndpointName` | Appears only once 4xx responses occur |
-| `AWS/Lambda/Web` | `HTTPResponseStatusClass5XX` (assumed by symmetry) | `FunctionName`, `EndpointName` | Not listed on dev, where no app has returned a 5xx; confirm during implementation |
+| `AWS/Lambda/Web` | `HTTPResponseStatusClass5XX` | `FunctionName`, `EndpointName` | Confirmed November 4: published about 80 s after lantern's test route (`/test/server-error`) returned three 500s; appit's usage report then showed `errors_5xx: 3` |
 | `AWS/Lambda/Web` | `ResponseBytes` | `FunctionName` | Data served |
 | `AWS/Lambda/Web` | `EnvironmentCPUTime` | `FunctionName` | Unit: Milliseconds (checked with `get-metric-statistics`) |
 | `AWS/Lambda/Web` | `EnvironmentActiveTime` | `FunctionName` | Time environments run |
