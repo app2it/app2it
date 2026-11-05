@@ -56,6 +56,8 @@ type fakeStore struct {
 	distinct int
 	deps     []*models.Deployment
 	prices   string
+	// distinctAll is returned by AppVisitDistinct.
+	distinctAll int
 }
 
 func (f fakeStore) AppVisitCounts(context.Context, string, time.Time, time.Time) ([]store.DayCount, int, error) {
@@ -69,6 +71,10 @@ func (f fakeStore) GetSetting(context.Context, string) (string, error) {
 		return "", store.ErrNotFound
 	}
 	return f.prices, nil
+}
+
+func (f fakeStore) AppVisitDistinct(context.Context, []string, time.Time, time.Time) (int, error) {
+	return f.distinctAll, nil
 }
 
 func ptime(t time.Time) *time.Time { return &t }

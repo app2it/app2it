@@ -43,6 +43,8 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("GET /api/projects", h.listProjects)
 	mux.HandleFunc("GET /api/projects/{slug}", h.getProject)
 	mux.HandleFunc("GET /api/projects/{slug}/usage", h.projectUsage)
+	mux.HandleFunc("GET /api/admin/usage", h.adminUsage)
+	mux.HandleFunc("GET /api/orgs/{org}/usage", h.orgUsage)
 	mux.HandleFunc("GET /api/admin/usage-prices", h.getUsagePrices)
 	mux.HandleFunc("PUT /api/admin/usage-prices", h.setUsagePrices)
 	mux.HandleFunc("DELETE /api/admin/usage-prices", h.resetUsagePrices)

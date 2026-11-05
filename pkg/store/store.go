@@ -178,6 +178,10 @@ type Store interface {
 	AppVisitCounts(ctx context.Context, projectID string, from, to time.Time) ([]DayCount, int, error)
 	// PruneAppVisits deletes visits on days before before.
 	PruneAppVisits(ctx context.Context, before time.Time) error
+	// AppVisitDistinct counts distinct people with visits to any of the
+	// projects on the UTC days [from, to) touches (widened like
+	// AppVisitCounts). No projects means 0.
+	AppVisitDistinct(ctx context.Context, projectIDs []string, from, to time.Time) (int, error)
 	// Token-signing keys, oldest first. DeleteAppAuthKey: ErrNotFound if absent.
 	CreateAppAuthKey(ctx context.Context, k *models.AppAuthKey) error
 	ListAppAuthKeys(ctx context.Context) ([]*models.AppAuthKey, error)

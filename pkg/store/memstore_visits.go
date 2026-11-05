@@ -82,3 +82,20 @@ func (s *MemStore) deleteAppVisits(projectID string) {
 		}
 	}
 }
+
+func (s *MemStore) AppVisitDistinct(_ context.Context, projectIDs []string, from, to time.Time) (int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	in := map[string]bool{}
+	for _, id := range projectIDs {
+		in[id] = true
+	}
+	from, to = utcDay(from), utcDayCeil(to)
+	people := map[string]bool{}
+	for k := range s.appVisits {
+		if in[k.project] && !k.day.Before(from) && k.day.Before(to) {
+			people[k.user] = true
+		}
+	}
+	return len(people), nil
+}

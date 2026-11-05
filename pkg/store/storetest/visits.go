@@ -86,3 +86,36 @@ func testAppVisits(t *testing.T, s store.Store) {
 		t.Fatalf("other project after delete = %+v, %v", counts, err)
 	}
 }
+
+func testAppVisitDistinct(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_d1", "distinct-one")
+	mustCreateProject(t, s, "proj_d2", "distinct-two")
+	mustCreateProject(t, s, "proj_d3", "distinct-three")
+	for _, u := range []string{"usr_x", "usr_y", "usr_z"} {
+		mustCreateUser(t, s, u, u+"@example.com")
+	}
+	day := func(n int) time.Time { return time.Date(2026, 11, 1+n, 0, 0, 0, 0, time.UTC) }
+	for _, v := range []struct {
+		project, user string
+		day           int
+	}{
+		{"proj_d1", "usr_x", 0}, {"proj_d2", "usr_x", 0}, // same person, two apps
+		{"proj_d2", "usr_y", 1},
+		{"proj_d3", "usr_z", 1}, // outside the scope below
+		{"proj_d1", "usr_y", 5}, // outside the range below
+	} {
+		if err := s.RecordAppVisit(ctx, v.project, v.user, day(v.day)); err != nil {
+			t.Fatalf("record %v: %v", v, err)
+		}
+	}
+	n, err := s.AppVisitDistinct(ctx, []string{"proj_d1", "proj_d2"}, day(0), day(1).Add(13*time.Hour))
+	if err != nil || n != 2 {
+		t.Fatalf("distinct = %d, %v; want 2 (x once across two apps, y)", n, err)
+	}
+	if n, err := s.AppVisitDistinct(ctx, nil, day(0), day(6)); err != nil || n != 0 {
+		t.Fatalf("empty scope = %d, %v", n, err)
+	}
+	if n, _ := s.AppVisitDistinct(ctx, []string{"proj_d1", "proj_d2", "proj_d3"}, day(0), day(6)); n != 3 {
+		t.Fatalf("all = %d, want 3", n)
+	}
+}

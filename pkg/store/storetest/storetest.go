@@ -58,6 +58,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"Previews", testPreviews},
 		{"Jobs", testJobs},
 		{"AppVisits", testAppVisits},
+		{"AppVisitDistinct", testAppVisitDistinct},
 		{"SoftDeleteProject", testSoftDeleteProject},
 		{"AppAuthPolicy", testAppAuthPolicy},
 		{"AppProtectedProjects", testAppProtectedProjects},

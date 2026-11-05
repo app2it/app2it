@@ -41,3 +41,14 @@ func (s *Postgres) PruneAppVisits(ctx context.Context, before time.Time) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM app_visits WHERE day < $1::date`, utcDay(before).Format("2006-01-02"))
 	return err
 }
+
+func (s *Postgres) AppVisitDistinct(ctx context.Context, projectIDs []string, from, to time.Time) (int, error) {
+	if len(projectIDs) == 0 {
+		return 0, nil
+	}
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(DISTINCT user_id) FROM app_visits
+		WHERE project_id = ANY($1) AND day >= $2::date AND day < $3::date`,
+		projectIDs, utcDay(from).Format("2006-01-02"), utcDayCeil(to).Format("2006-01-02")).Scan(&n)
+	return n, err
+}

@@ -187,6 +187,7 @@ type Store interface {
 	AppVisitCounts(ctx context.Context, projectID string, from, to time.Time) ([]store.DayCount, int, error)
 	ListDeploymentsByProject(ctx context.Context, projectID string) ([]*models.Deployment, error)
 	GetSetting(ctx context.Context, key string) (string, error)
+	AppVisitDistinct(ctx context.Context, projectIDs []string, from, to time.Time) (int, error)
 }
 
 // LoadPrices returns the custom prices, or the defaults when none are set or
@@ -229,9 +230,12 @@ type Service struct {
 	Now     func() time.Time
 	TTL     time.Duration
 
-	mu    sync.Mutex
-	cache map[string]cached
-	group singleflight.Group
+	mu        sync.Mutex
+	cache     map[string]cached
+	overviews map[string]cachedOverview
+	// overviewTimeout bounds one overview build; zero means 30s (tests shorten it).
+	overviewTimeout time.Duration
+	group           singleflight.Group
 }
 
 type cached struct {
