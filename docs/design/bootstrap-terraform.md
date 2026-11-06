@@ -1,6 +1,6 @@
 # Customer bootstrap as Terraform (planned)
 
-Status: **roadmap item, not started** (October 18, 2026). Follows the AWS
+Status: **designed November 5, 2026 (D93)**; see `docs/superpowers/specs/2026-11-05-customer-bootstrap-design.md`, which supersedes the open questions below. Originally planned October 18, 2026. Follows the AWS
 acceptance run (D57), where the security bootstrap was done with ad-hoc AWS CLI
 commands. Tracked as a future roadmap item ([roadmap.md](roadmap.md#future-after-v3)),
 to be picked up when a first customer installation is in sight.
@@ -115,7 +115,10 @@ creates with a fixed name.
 - The CLI steps stay documented in `installer-permissions.md` for customers
   who do not use Terraform for IAM.
 
-## Open questions
+## Open questions (resolved by D93)
+
+Boundaries ship as defaults that must be accepted (`accept_default_boundaries`). `bootstrap-state.sh` stays.
+
 
 - Whether default boundary contents should ship as examples only, or as module
   defaults that a customer must explicitly accept (`accept_default_boundaries`).
