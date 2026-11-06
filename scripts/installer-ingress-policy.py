@@ -21,7 +21,7 @@ ELB_READS = ["DescribeLoadBalancers", "DescribeLoadBalancerAttributes", "Describ
              "DescribeRules", "DescribeTags", "DescribeCapacityReservation"]
 
 
-def validate(account, region, prefix, environment, data_kms_key_arn=""):
+def validate(account, region, prefix, environment, data_kms_key_arn="", data_kms_key_alias=""):
     if not re.fullmatch(r"[0-9]{12}", account):
         raise ValueError("account must be twelve digits")
     if not re.fullmatch(r"[a-z]{2}-[a-z]+(?:-[a-z]+)?-[0-9]+", region) or region.startswith(("cn-", "us-gov-", "us-iso")):
@@ -32,6 +32,11 @@ def validate(account, region, prefix, environment, data_kms_key_arn=""):
         raise ValueError("combined prefix/environment must be at most 23 characters")
     if data_kms_key_arn and not re.fullmatch(rf"arn:aws:kms:{re.escape(region)}:[0-9]{{12}}:key/[0-9a-f-]{{36}}", data_kms_key_arn):
         raise ValueError("data KMS key must be an exact key ARN in the installation region")
+    if data_kms_key_alias:
+        if data_kms_key_arn:
+            raise ValueError("set either data_kms_key_arn or data_kms_key_alias, not both")
+        if data_kms_key_alias != f"alias/{prefix}-{environment}-data":
+            raise ValueError(f"data KMS key alias must be alias/{prefix}-{environment}-data")
 
 
 def resources(account, region, name):
@@ -47,8 +52,8 @@ def resources(account, region, name):
     }
 
 
-def generate(account, region, prefix, environment, component, data_kms_key_arn=""):
-    validate(account, region, prefix, environment, data_kms_key_arn)
+def generate(account, region, prefix, environment, component, data_kms_key_arn="", data_kms_key_alias=""):
+    validate(account, region, prefix, environment, data_kms_key_arn, data_kms_key_alias)
     if component not in COMPONENTS:
         raise ValueError("component must be one of " + ", ".join(COMPONENTS))
     name = f"{prefix}-{environment}"
@@ -132,10 +137,16 @@ def generate(account, region, prefix, environment, component, data_kms_key_arn="
         guard_tags("WebAcl", "wafv2:TagResource", "wafv2:UntagResource", [arn["webacl"]])
         groups = [arn["loggroup"], arn["loggroup"] + ":*"]
         add("CreateAuditLogGroup", ["logs:CreateLogGroup", "logs:TagResource"], groups, {"StringEquals": request})
-        if data_kms_key_arn:
+        if data_kms_key_arn or data_kms_key_alias:
             # CloudWatch Logs requires the caller to describe a log group's key (AWS acceptance, D57).
-            add("DescribeAuditLogKey", ["kms:DescribeKey"], [data_kms_key_arn],
-                {"StringEquals": dict(regional, **{"kms:ViaService": f"logs.{region}.amazonaws.com"})})
+            via = dict(regional, **{"kms:ViaService": f"logs.{region}.amazonaws.com"})
+            if data_kms_key_arn:
+                add("DescribeAuditLogKey", ["kms:DescribeKey"], [data_kms_key_arn], {"StringEquals": via})
+            else:
+                # The bootstrap creates the key with this fixed alias (D93); kms:DescribeKey
+                # supports kms:ResourceAliases, so the grant can name the key before it exists.
+                add("DescribeAuditLogKey", ["kms:DescribeKey"], [f"arn:aws:kms:{region}:{account}:key/*"],
+                    {"StringEquals": via, "ForAnyValue:StringEquals": {"kms:ResourceAliases": data_kms_key_alias}})
         # CloudWatch Logs does not supply aws:ResourceTag for these calls (AWS
         # acceptance, D57); the exact installation log-group name scopes them.
         add("ManageAuditLogGroup",
@@ -149,7 +160,7 @@ def generate(account, region, prefix, environment, component, data_kms_key_arn="
     return document
 
 
-def simulate(documents, account, region, prefix, environment, data_kms_key_arn=""):
+def simulate(documents, account, region, prefix, environment, data_kms_key_arn="", data_kms_key_alias=""):
     name = f"{prefix}-{environment}"
     arn = {k: v if isinstance(v, str) else v[0] for k, v in resources(account, region, name).items()}
     concrete = {k: v.replace("/*", "/0123456789abcdef") for k, v in arn.items()}
@@ -221,6 +232,19 @@ def simulate(documents, account, region, prefix, environment, data_kms_key_arn="
             ("reject-direct-log-key-describe", "kms:DescribeKey", data_kms_key_arn, regional, "implicitDeny"),
             ("reject-log-key-decrypt", "kms:Decrypt", data_kms_key_arn, via, "implicitDeny"),
         ])
+    if data_kms_key_alias:
+        key = f"arn:aws:kms:{region}:{account}:key/00000000-0000-0000-0000-00000000da7a"
+        via = dict(regional, **{"kms:ViaService": f"logs.{region}.amazonaws.com", "kms:ResourceAliases": [data_kms_key_alias]})
+        other = dict(via, **{"kms:ResourceAliases": ["alias/other"]})
+        cases.extend([
+            ("describe-aliased-log-key-via-logs", "kms:DescribeKey", key, via, "allowed"),
+            ("reject-other-key-describe", "kms:DescribeKey", key, other, "implicitDeny"),
+            ("reject-aliased-key-decrypt", "kms:Decrypt", key, via, "implicitDeny"),
+            ("reject-direct-aliased-key-describe", "kms:DescribeKey", key,
+             dict(regional, **{"kms:ResourceAliases": [data_kms_key_alias]}), "implicitDeny"),
+            ("reject-unaliased-key-describe", "kms:DescribeKey", key,
+             dict(regional, **{"kms:ViaService": f"logs.{region}.amazonaws.com"}), "implicitDeny"),
+        ])
     results = []
     for label, action, resource, context, expected in cases:
         request = {"PolicyInputList": [json.dumps(d) for d in documents], "ActionNames": [action],
@@ -249,15 +273,16 @@ if __name__ == "__main__":
     parser.add_argument("--name-prefix", default="appit")
     parser.add_argument("--environment", required=True)
     parser.add_argument("--data-kms-key-arn", default="", help="customer data key (Terraform data_kms_key_arn), if set")
+    parser.add_argument("--data-kms-key-alias", default="", help="customer data key alias (Terraform bootstrap), if set")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--component", choices=COMPONENTS)
     mode.add_argument("--simulate", action="store_true")
     args = parser.parse_args()
     values = (args.account_id, args.region, args.name_prefix, args.environment)
     try:
-        key = args.data_kms_key_arn
-        document = (simulate([generate(*values, c, key) for c in COMPONENTS], *values, key)
-                    if args.simulate else generate(*values, args.component, key))
+        key, alias = args.data_kms_key_arn, args.data_kms_key_alias
+        document = (simulate([generate(*values, c, key, alias) for c in COMPONENTS], *values, key, alias)
+                    if args.simulate else generate(*values, args.component, key, alias))
         print(json.dumps(document, indent=2))
     except ValueError as error:
         parser.error(str(error))

@@ -441,7 +441,10 @@ policies, so the installer can create only keys with KMS's default policy
 customer-created key whose policy includes the CloudWatch Logs statement in
 `infra/aws/kms.tf` (AWS acceptance, D57). AWS requires the creation-time `TagResource`
 grant on `key/*` rather than a particular key, so it is limited by the
-request tag. Owned keys can be described, tagged, re-described, enabled and
+request tag. Two denies confine the owner tag to creation: the installer can't
+add it to an existing key that lacks it, or change any tag on another
+installation's key (D93; sources in `docs/design/installer-permissions.md`).
+Owned keys can be described, tagged, re-described, enabled and
 have rotation enabled. Aliases `alias/<name>-secrets` and `alias/<name>-data`
 can be created, retargeted or removed, but only between owned keys.
 

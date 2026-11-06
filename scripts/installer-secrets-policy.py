@@ -57,7 +57,9 @@ def generate(account, region, prefix, environment, component):
     add("CreateOwnedKey", ["kms:CreateKey"], ["*"],
         {"StringEquals": dict(request, **KEY_SHAPE),
          "Bool": {"kms:MultiRegion": "false", "kms:BypassPolicyLockoutSafetyCheck": "false"}})
-    # AWS requires creation-time tagging on key/*, not a particular key.
+    # AWS requires creation-time tagging on key/*, not a particular key, so this
+    # grant alone would also let the installer tag an existing key. The two
+    # denies below confine the owner tag to creation (docs/design/installer-permissions.md).
     add("TagNewKeys", ["kms:TagResource"], keys, {"StringEquals": request})
     add("ManageOwnedKeys",
         ["kms:DescribeKey", "kms:GetKeyPolicy", "kms:GetKeyRotationStatus", "kms:ListResourceTags",
@@ -69,6 +71,16 @@ def generate(account, region, prefix, environment, component):
     # Alias refresh lists every alias in the Region; it has no resource scope.
     add("ListAliases", ["kms:ListAliases"], ["*"], {"StringEquals": regional})
     guard_tags("kms", "Key", keys)
+    # No owner tag on a key that lacks one. A CreateKey request with tags carries
+    # them as aws:ResourceTag (IAM global condition keys), so creation is unaffected;
+    # an existing key without the owner tag has none, so adopting it is denied.
+    # Denies need no Region narrowing.
+    add("PreventKeyOwnershipAdoption", ["kms:TagResource"], keys,
+        {"Null": {f"aws:RequestTag/{OWNER}": "false", f"aws:ResourceTag/{OWNER}": "true"}}, "Deny")
+    # No tag changes on another installation's key (TagNewKeys would otherwise let the
+    # installer overwrite its owner tag with this installation's name).
+    add("PreventKeyOwnershipTakeover", ["kms:TagResource", "kms:UntagResource"], keys,
+        {"Null": {f"aws:ResourceTag/{OWNER}": "false"}, "StringNotEquals": {f"aws:ResourceTag/{OWNER}": name}}, "Deny")
     # Named secrets; the operations component writes their values.
     secrets = [f"arn:aws:secretsmanager:{region}:{account}:secret:{name}-{s}-??????" for s in SECRETS]
     add("CreateNamedSecrets", ["secretsmanager:CreateSecret"], secrets,
@@ -105,7 +117,18 @@ def simulate(documents, account, region, prefix, environment):
         ("reject-imported-key", "kms:CreateKey", "*", dict(shape, **{"kms:KeyOrigin": "EXTERNAL"}), "implicitDeny"),
         ("reject-other-region-key", "kms:CreateKey", "*", dict(shape, **{"aws:RequestedRegion": other_region}),
          "implicitDeny"),
-        ("tag-new-key", "kms:TagResource", key, tagged, "allowed"),
+        # CreateKey with Tags: the new key's tags are its aws:ResourceTag (IAM global
+        # condition keys). Live acceptance confirms creation still succeeds. This context
+        # is identical to re-sending the owner tag to an owned key; IAM cannot tell the
+        # two apart, which is why creation passes, so there is no separate retag case.
+        ("tag-key-at-create", "kms:TagResource", key, dict(tagged, **{f"aws:ResourceTag/{OWNER}": name}), "allowed"),
+        ("reject-adopt-untagged-key", "kms:TagResource", key, tagged, "explicitDeny"),
+        ("reject-adopt-key-without-owner-tag", "kms:TagResource", key, dict(tagged, **{"aws:ResourceTag/Name": "x"}),
+         "explicitDeny"),
+        ("reject-take-other-installation-key", "kms:TagResource", key,
+         dict(tagged, **{f"aws:ResourceTag/{OWNER}": "other"}), "explicitDeny"),
+        ("reject-untag-other-installation-key", "kms:UntagResource", key,
+         dict(regional, **{f"aws:ResourceTag/{OWNER}": "other", "aws:TagKeys": ["Name"]}), "explicitDeny"),
         ("describe-owned-key", "kms:DescribeKey", key, owned, "allowed"),
         ("reject-unowned-key", "kms:DescribeKey", key, regional, "implicitDeny"),
         ("enable-rotation", "kms:EnableKeyRotation", key, owned, "allowed"),

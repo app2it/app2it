@@ -10,6 +10,7 @@ the packed policies and --validate runs Access Analyzer on them; both are read-o
 """
 import argparse
 import contextlib
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -21,7 +22,7 @@ INLINE_LIMIT = 10240  # aggregate inline-policy characters per role
 REQUIRED = {"schema_version", "account_id", "region", "name_prefix", "environment", "platform_boundary_arn",
             "project_boundary_arn", "installer_role_arn", "state_bucket", "controller_instance_id", "app_domain",
             "hosted_zone_id"}
-OPTIONAL = {"state_kms_key_arn", "artifact_bucket", "backup_bucket", "database_kms_key_arn", "data_kms_key_arn", "cache_policy_id",
+OPTIONAL = {"state_kms_key_arn", "artifact_bucket", "backup_bucket", "database_kms_key_arn", "data_kms_key_arn", "data_kms_key_alias", "cache_policy_id",
             "origin_request_policy_id", "compute_profiles", "max_managed_policies", "use_inline_policy"}
 
 
@@ -94,7 +95,7 @@ def components(config):
         for part in m[name].COMPONENTS:
             docs[part] = m[name].generate(*values, part)
     for part in m["installer-ingress-policy"].COMPONENTS:
-        docs[part] = m["installer-ingress-policy"].generate(*values, part, c.get("data_kms_key_arn", ""))
+        docs[part] = m["installer-ingress-policy"].generate(*values, part, c.get("data_kms_key_arn", ""), c.get("data_kms_key_alias", ""))
     for part in m["installer-edge-policy"].COMPONENTS:
         docs[part] = m["installer-edge-policy"].generate(*values, part, *edge)
     return m, docs
@@ -170,6 +171,9 @@ def assemble(config):
                      for name, doc in policies.items()},
         "limits": {"managed_characters": MANAGED_LIMIT, "inline_aggregate_characters": INLINE_LIMIT,
                    "max_managed_policies": managed_limit},
+        "inputs": {key: config.get(key, "") for key in (
+            "account_id", "region", "name_prefix", "environment", "platform_boundary_arn",
+            "project_boundary_arn", "installer_role_arn", "data_kms_key_arn", "data_kms_key_alias")},
     }
     return policies, manifest
 
@@ -217,7 +221,7 @@ def simulate(config, policies):
         results["database"] = modules["installer-database-policy"].simulate([], *values, c.get("database_kms_key_arn", ""))
         for name in ("secrets", "stacks"):
             results[name] = modules[f"installer-{name}-policy"].simulate([], *values)
-        results["ingress"] = modules["installer-ingress-policy"].simulate([], *values, c.get("data_kms_key_arn", ""))
+        results["ingress"] = modules["installer-ingress-policy"].simulate([], *values, c.get("data_kms_key_arn", ""), c.get("data_kms_key_alias", ""))
         results["edge"] = modules["installer-edge-policy"].simulate(
             [], *values, c["app_domain"], c["hosted_zone_id"], c.get("cache_policy_id", ""), c.get("origin_request_policy_id", ""))
     count = sum(len(r["results"]) for r in results.values())
@@ -250,7 +254,9 @@ if __name__ == "__main__":
             out = Path(args.out_dir)
             out.mkdir(parents=True, exist_ok=True)
             for name, document in policies.items():
-                (out / f"{name}.json").write_text(json.dumps(document, indent=2) + "\n")
+                data = (json.dumps(document, indent=2) + "\n").encode()
+                (out / f"{name}.json").write_bytes(data)
+                manifest["policies"][name]["sha256"] = hashlib.sha256(data).hexdigest()
             (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         report = {name: manifest["policies"][name]["characters"] for name in policies}
         if args.validate:

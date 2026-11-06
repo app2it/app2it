@@ -3,13 +3,18 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("installer_secrets", ROOT / "scripts/installer-secrets-policy.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 GLOBAL_KEYS = {"aws:RequestedRegion", "aws:RequestTag/${TagKey}", "aws:TagKeys"}
+sys.path.insert(0, str(ROOT / "scripts"))
+import policy_eval  # noqa: E402
 
 
 def generate(**overrides):
@@ -85,13 +90,68 @@ class SecretsPermissions(unittest.TestCase):
         self.assertFalse([a for a in actions if "*" in a])
         denies = {s["Sid"] for s in generate()["Statement"] if s["Effect"] == "Deny"}
         self.assertEqual(denies, {"PreventKeyOwnershipReplacement", "PreventKeyOwnershipRemoval",
+                                  "PreventKeyOwnershipAdoption", "PreventKeyOwnershipTakeover",
                                   "PreventSecretOwnershipReplacement", "PreventSecretOwnershipRemoval"})
+
+    def test_owner_tag_only_at_key_creation(self):
+        # The owner tag may be set while creating a key (AWS puts the new key's tags in
+        # aws:ResourceTag for requests that create a resource with tags), never added to an
+        # existing key that lacks it, and never changed on another installation's key.
+        statements = by_sid()
+        adoption = statements["PreventKeyOwnershipAdoption"]
+        self.assertEqual(adoption["Action"], ["kms:TagResource"])
+        self.assertEqual(adoption["Resource"], ["arn:aws:kms:us-east-1:123456789012:key/*"])
+        self.assertEqual(adoption["Condition"]["Null"], {"aws:RequestTag/appit:installation": "false",
+                                                         "aws:ResourceTag/appit:installation": "true"})
+        takeover = statements["PreventKeyOwnershipTakeover"]
+        self.assertEqual(takeover["Action"], ["kms:TagResource", "kms:UntagResource"])
+        self.assertEqual(takeover["Condition"]["Null"], {"aws:ResourceTag/appit:installation": "false"})
+        self.assertEqual(takeover["Condition"]["StringNotEquals"], {"aws:ResourceTag/appit:installation": "appit-prod"})
+        doc = [generate()]
+        key = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
+        region = {"aws:RequestedRegion": "us-east-1"}
+        mine = {"aws:RequestTag/appit:installation": "appit-prod"}
+        at_create = dict(region, **mine, **{"aws:ResourceTag/appit:installation": "appit-prod"})
+        for label, context, expected in [
+            ("tag at create", at_create, "allowed"),
+            ("adopt untagged key", dict(region, **mine), "explicitDeny"),
+            ("adopt key with other tags only", dict(region, **mine, **{"aws:ResourceTag/Name": "x"}), "explicitDeny"),
+            ("take another installation's key", dict(region, **mine, **{"aws:ResourceTag/appit:installation": "other"}),
+             "explicitDeny"),
+            ("untag another installation's key", dict(region, **{"aws:ResourceTag/appit:installation": "other",
+                                                                  "aws:TagKeys": ["Name"]}), "explicitDeny"),
+            # Re-sending the owner tag to an owned key has the same context as "tag at
+            # create"; offline (and in IAM) they are indistinguishable, so it is not repeated.
+            ("other tag on owned key", dict(region, **{"aws:ResourceTag/appit:installation": "appit-prod",
+                                                       "aws:RequestTag/Name": "x"}), "allowed"),
+        ]:
+            action = "kms:UntagResource" if label.startswith("untag") else "kms:TagResource"
+            with self.subTest(label):
+                self.assertEqual(policy_eval.decide(doc, action, key, context), expected)
+
+    def test_simulator_cases_hold_offline(self):
+        # Every simulate() case, evaluated by the offline evaluator instead of AWS.
+        def fake(argv, **_):
+            request = json.loads(argv[argv.index("--cli-input-json") + 1])
+            context = {e["ContextKeyName"]: (e["ContextKeyValues"] if e["ContextKeyType"].endswith("List")
+                                             else e["ContextKeyValues"][0]) for e in request["ContextEntries"]}
+            decision = policy_eval.decide([json.loads(d) for d in request["PolicyInputList"]],
+                                          request["ActionNames"][0], request["ResourceArns"][0], context)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"EvaluationResults": [{"EvalDecision": decision}]}), "")
+        values = ("123456789012", "us-east-1", "appit", "prod")
+        with mock.patch.object(module.subprocess, "run", side_effect=fake):
+            report = module.simulate([module.generate(*values, c) for c in module.COMPONENTS], *values)
+        cases = {r["case"] for r in report["results"]}
+        for case in ("tag-key-at-create", "reject-adopt-untagged-key", "reject-take-other-installation-key",
+                     "reject-untag-other-installation-key"):
+            self.assertIn(case, cases)
 
     def test_scope_size_and_invalid_parameters(self):
         sids = [s["Sid"] for s in generate()["Statement"]]
         self.assertEqual(len(sids), len(set(sids)))
         for statement in generate()["Statement"]:
-            self.assertEqual(statement["Condition"]["StringEquals"]["aws:RequestedRegion"], "us-east-1")
+            if statement["Effect"] == "Allow":  # denies need no narrowing
+                self.assertEqual(statement["Condition"]["StringEquals"]["aws:RequestedRegion"], "us-east-1")
             for arn in statement["Resource"]:
                 self.assertTrue(arn == "*" or ":us-east-1:123456789012:" in arn, arn)
         self.assertLessEqual(len(json.dumps(generate(prefix="abcdefghijklmnopqr"), separators=(",", ":"))), 6144)

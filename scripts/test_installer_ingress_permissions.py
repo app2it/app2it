@@ -118,3 +118,21 @@ class IngressPermissions(unittest.TestCase):
         for bad in ("arn:aws:kms:eu-west-1:123456789012:key/*", key.replace("eu-west-1", "us-east-1")):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 generate("waf-logs", data_kms_key_arn=bad)
+
+
+class AuditKeyAlias(unittest.TestCase):
+    def test_audit_key_by_alias(self):
+        alias = "alias/appit-prod-data"
+        stmt = next(s for s in generate("waf-logs", data_kms_key_alias=alias)["Statement"] if s["Sid"] == "DescribeAuditLogKey")
+        self.assertEqual(stmt["Action"], ["kms:DescribeKey"])
+        self.assertEqual(stmt["Resource"], ["arn:aws:kms:eu-west-1:123456789012:key/*"])
+        self.assertEqual(stmt["Condition"]["ForAnyValue:StringEquals"], {"kms:ResourceAliases": alias})
+        self.assertEqual(stmt["Condition"]["StringEquals"]["kms:ViaService"], "logs.eu-west-1.amazonaws.com")
+
+    def test_alias_validation(self):
+        key = "arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+        for bad in ("alias/aws/s3", "alias/other-data", "appit-prod-data", "alias/appit-prod-data*"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                generate("waf-logs", data_kms_key_alias=bad)
+        with self.assertRaises(ValueError):
+            generate("waf-logs", data_kms_key_arn=key, data_kms_key_alias="alias/appit-prod-data")

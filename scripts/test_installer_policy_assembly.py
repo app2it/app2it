@@ -1,7 +1,10 @@
 """Offline checks that packing the installer components preserves their meaning and fits AWS limits."""
 import copy
+import hashlib
 import importlib.util
 import json
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,7 +14,7 @@ spec = importlib.util.spec_from_file_location("installer_policy", ROOT / "script
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 EXAMPLE = json.loads((ROOT / "docs/operators/examples/installer.json").read_text())
-LONGEST = dict(EXAMPLE, name_prefix="abcdefghijklmnopqr", app_domain="platform.subdomain.example-company.com",
+LONGEST = dict(EXAMPLE, name_prefix="abcdefghijklmnopqr", data_kms_key_alias="alias/abcdefghijklmnopqr-prod-data", app_domain="platform.subdomain.example-company.com",
                cache_policy_id="00000000-0000-0000-0000-000000000000",
                origin_request_policy_id="00000000-0000-0000-0000-000000000001",
                state_kms_key_arn="arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000003")
@@ -22,6 +25,27 @@ def all_statements(policies):
 
 
 class PolicyAssembly(unittest.TestCase):
+    def test_manifest_records_hashes_and_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "c.json"
+            cfg.write_text(json.dumps(EXAMPLE))
+            out = Path(tmp) / "out"
+            subprocess.run([sys.executable, str(ROOT / "scripts/installer-policy.py"), "--config", str(cfg),
+                            "--out-dir", str(out)], check=True, capture_output=True)
+            manifest = json.loads((out / "manifest.json").read_text())
+            for name, meta in manifest["policies"].items():
+                data = (out / f"{name}.json").read_bytes()
+                self.assertEqual(meta["sha256"], hashlib.sha256(data).hexdigest(), name)
+            for key in ("installer_role_arn", "platform_boundary_arn", "project_boundary_arn"):
+                self.assertEqual(manifest["inputs"][key], EXAMPLE[key])
+            self.assertEqual(manifest["inputs"]["data_kms_key_alias"], EXAMPLE["data_kms_key_alias"])
+
+    def test_alias_config_assembles(self):
+        self.assertIn("data_kms_key_alias", EXAMPLE)
+        self.assertNotIn("data_kms_key_arn", EXAMPLE)
+        _, docs = module.components(EXAMPLE)
+        self.assertIn("kms:ResourceAliases", json.dumps(docs))
+
     def test_packing_preserves_every_permission_and_deny(self):
         for config in (EXAMPLE, LONGEST):
             with self.subTest(prefix=config["name_prefix"]):
