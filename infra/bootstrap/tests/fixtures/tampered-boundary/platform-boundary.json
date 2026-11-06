@@ -1,0 +1,265 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PlatformServices",
+      "Effect": "allow",
+      "Action": [
+        "cloudfront-keyvaluestore:*",
+        "cloudwatch:*",
+        "ec2:*",
+        "ec2messages:*",
+        "kms:*",
+        "lambda:*",
+        "logs:*",
+        "s3:*",
+        "secretsmanager:*",
+        "ssm:*",
+        "ssmmessages:*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ManageProjectRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:TagRole",
+        "iam:GetRole",
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:DeleteRole"
+      ],
+      "Resource": "arn:aws:iam::123456789012:role/appit/example-acc-runtime-*"
+    },
+    {
+      "Sid": "LookUpProjectRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole"
+      ],
+      "Resource": "arn:aws:iam::123456789012:role/example-acc-runtime-*"
+    },
+    {
+      "Sid": "PassAppitRolesToLambda",
+      "Effect": "Allow",
+      "Action": [
+        "iam:PassRole"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:role/appit/example-acc-runtime-*",
+        "arn:aws:iam::123456789012:role/example-acc-webfunction-execution"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "lambda.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "ProtectBoundaries",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreatePolicyVersion",
+        "iam:DeletePolicy",
+        "iam:DeletePolicyVersion",
+        "iam:SetDefaultPolicyVersion",
+        "iam:TagPolicy",
+        "iam:UntagPolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:policy/example-acc-platform-boundary",
+        "arn:aws:iam::123456789012:policy/example-acc-project-boundary"
+      ]
+    },
+    {
+      "Sid": "KeepBoundariesAttached",
+      "Effect": "Deny",
+      "Action": [
+        "iam:DeleteRolePermissionsBoundary"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "OnlyProjectBoundaryOnNewRoles",
+      "Effect": "Deny",
+      "Action": [
+        "iam:PutRolePermissionsBoundary",
+        "iam:CreateRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/example-acc-project-boundary"
+        }
+      }
+    },
+    {
+      "Sid": "RequireProjectRoleRolePrefixTag",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/appit:role-prefix": "true"
+        }
+      }
+    },
+    {
+      "Sid": "RequireProjectRoleProjectTag",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/appit:project": "true"
+        }
+      }
+    },
+    {
+      "Sid": "RequireProjectRoleFunctionTag",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/appit:function": "true"
+        }
+      }
+    },
+    {
+      "Sid": "OnlyProjectRoleTagKeys",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateRole",
+        "iam:TagRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringNotEquals": {
+          "aws:TagKeys": [
+            "appit:role-prefix",
+            "appit:project",
+            "appit:function"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "KeepProjectRoleRolePrefixTag",
+      "Effect": "Deny",
+      "Action": [
+        "iam:TagRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/appit:role-prefix": "false",
+          "aws:ResourceTag/appit:role-prefix": "false"
+        },
+        "StringNotEquals": {
+          "aws:RequestTag/appit:role-prefix": "${aws:ResourceTag/appit:role-prefix}"
+        }
+      }
+    },
+    {
+      "Sid": "KeepProjectRoleProjectTag",
+      "Effect": "Deny",
+      "Action": [
+        "iam:TagRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/appit:project": "false",
+          "aws:ResourceTag/appit:project": "false"
+        },
+        "StringNotEquals": {
+          "aws:RequestTag/appit:project": "${aws:ResourceTag/appit:project}"
+        }
+      }
+    },
+    {
+      "Sid": "KeepProjectRoleFunctionTag",
+      "Effect": "Deny",
+      "Action": [
+        "iam:TagRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/appit:function": "false",
+          "aws:ResourceTag/appit:function": "false"
+        },
+        "StringNotEquals": {
+          "aws:RequestTag/appit:function": "${aws:ResourceTag/appit:function}"
+        }
+      }
+    },
+    {
+      "Sid": "KeepProjectRoleTags",
+      "Effect": "Deny",
+      "Action": [
+        "iam:UntagRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEqualsIgnoreCase": {
+          "aws:TagKeys": [
+            "appit:role-prefix",
+            "appit:project",
+            "appit:function"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "NoLongLivedCredentials",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateUser",
+        "iam:CreateAccessKey",
+        "iam:UpdateAccessKey",
+        "iam:CreateLoginProfile",
+        "iam:UpdateLoginProfile",
+        "iam:CreateServiceSpecificCredential",
+        "iam:UploadSSHPublicKey",
+        "iam:UploadSigningCertificate",
+        "iam:CreateOpenIDConnectProvider",
+        "iam:UpdateOpenIDConnectProviderThumbprint",
+        "iam:CreateSAMLProvider",
+        "iam:UpdateSAMLProvider"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "NoResourcePolicyChanges",
+      "Effect": "Deny",
+      "Action": [
+        "s3:PutBucketPolicy",
+        "s3:DeleteBucketPolicy",
+        "s3:PutBucketAcl",
+        "s3:PutObjectAcl",
+        "kms:PutKeyPolicy",
+        "kms:ScheduleKeyDeletion",
+        "kms:DisableKey"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "NoAccountChanges",
+      "Effect": "Deny",
+      "Action": [
+        "organizations:*",
+        "account:*"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

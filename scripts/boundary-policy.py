@@ -34,7 +34,7 @@ The project boundary caps tenant runtime roles to their own Web Function logs,
 exactly as infra/aws/project-roles.tf does. Review both with your security team;
 the bootstrap module only uses them after accept_default_boundaries = true.
 """
-import argparse, json, re, subprocess, sys
+import argparse, hashlib, json, re, subprocess, sys
 from pathlib import Path
 
 # Services the main stack's platform roles are granted (identity policies in
@@ -302,8 +302,25 @@ if __name__ == "__main__":
             print(json.dumps(simulate(config), indent=2))
             sys.exit(0)
         out = Path(args.out_dir); out.mkdir(parents=True, exist_ok=True)
-        (out / "platform-boundary.json").write_text(json.dumps(platform(config), indent=2) + "\n")
-        (out / "project-boundary.json").write_text(json.dumps(project(config), indent=2) + "\n")
+        manifest_path = out / "manifest.json"
+        if not manifest_path.is_file():
+            raise ValueError("manifest.json is required; run installer-policy.py --out-dir first")
+        manifest = json.loads(manifest_path.read_text())
+        if not isinstance(manifest, dict):
+            raise ValueError("manifest.json must contain a JSON object")
+        # Hashing these boundaries into another config's manifest would make
+        # mixed generator output pass the module's hash check.
+        for key in ("account_id", "region", "name_prefix", "environment", "platform_boundary_arn", "project_boundary_arn"):
+            if (manifest.get("inputs") or {}).get(key) != config.get(key):
+                raise ValueError(f"manifest.json has a different {key} from this config; rerun installer-policy.py with it first")
+        documents ={"platform-boundary": platform(config), "project-boundary": project(config)}
+        hashes = {}
+        for name, document in documents.items():
+            data = (json.dumps(document, indent=2) + "\n").encode()
+            (out / f"{name}.json").write_bytes(data)
+            hashes[name] = {"sha256": hashlib.sha256(data).hexdigest()}
+        manifest["boundaries"] = hashes
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     except (ValueError, OSError, json.JSONDecodeError) as error:
         print(f"boundary-policy: {error}", file=sys.stderr)
         sys.exit(1)

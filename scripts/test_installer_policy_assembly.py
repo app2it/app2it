@@ -36,7 +36,7 @@ class PolicyAssembly(unittest.TestCase):
             for name, meta in manifest["policies"].items():
                 data = (out / f"{name}.json").read_bytes()
                 self.assertEqual(meta["sha256"], hashlib.sha256(data).hexdigest(), name)
-            for key in ("installer_role_arn", "platform_boundary_arn", "project_boundary_arn"):
+            for key in ("installer_role_arn", "platform_boundary_arn", "project_boundary_arn", "app_domain", "hosted_zone_id"):
                 self.assertEqual(manifest["inputs"][key], EXAMPLE[key])
             self.assertEqual(manifest["inputs"]["data_kms_key_alias"], EXAMPLE["data_kms_key_alias"])
 
@@ -101,6 +101,11 @@ class PolicyAssembly(unittest.TestCase):
             config = dict(copy.deepcopy(EXAMPLE), **patch)
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 module.validate(config)
+        for patch in ({"app_domain": "Apps.Example.com"}, {"app_domain": "apps.example.com."},
+                      {"hosted_zone_id": "/hostedzone/Z0123456789ABCDEFGHIJ"}, {"hosted_zone_id": "not-a-zone"}):
+            config = dict(copy.deepcopy(EXAMPLE), **patch)
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                module.assemble(config)
         missing = {k: v for k, v in EXAMPLE.items() if k != "hosted_zone_id"}
         with self.assertRaises(ValueError):
             module.validate(missing)

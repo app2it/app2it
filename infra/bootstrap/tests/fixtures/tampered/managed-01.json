@@ -1,0 +1,242 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "allow",
+      "Action": [
+        "cloudfront:CreateCachePolicy",
+        "cloudfront:CreateOriginRequestPolicy",
+        "ec2:DescribeAccountAttributes",
+        "ec2:DescribeAddresses",
+        "ec2:DescribeAddressesAttribute",
+        "ec2:DescribeAvailabilityZones",
+        "ec2:DescribeDhcpOptions",
+        "ec2:DescribeIamInstanceProfileAssociations",
+        "ec2:DescribeImages",
+        "ec2:DescribeInstanceCreditSpecifications",
+        "ec2:DescribeInstanceStatus",
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeInstances",
+        "ec2:DescribeInternetGateways",
+        "ec2:DescribeNatGateways",
+        "ec2:DescribeNetworkAcls",
+        "ec2:DescribeNetworkInterfaces",
+        "ec2:DescribePrefixLists",
+        "ec2:DescribeRouteTables",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeTags",
+        "ec2:DescribeVolumeStatus",
+        "ec2:DescribeVolumes",
+        "ec2:DescribeVpcEndpointServices",
+        "ec2:DescribeVpcEndpoints",
+        "ec2:DescribeVpcs",
+        "elasticloadbalancing:DescribeCapacityReservation",
+        "elasticloadbalancing:DescribeListenerAttributes",
+        "elasticloadbalancing:DescribeListeners",
+        "elasticloadbalancing:DescribeLoadBalancerAttributes",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeRules",
+        "elasticloadbalancing:DescribeTags",
+        "elasticloadbalancing:DescribeTargetGroupAttributes",
+        "elasticloadbalancing:DescribeTargetGroups",
+        "elasticloadbalancing:DescribeTargetHealth",
+        "elasticloadbalancing:SetWebAcl",
+        "kms:ListAliases",
+        "logs:DescribeLogGroups",
+        "rds:DescribeGlobalClusters",
+        "ssm:GetCommandInvocation",
+        "wafv2:ListWebACLs"
+      ],
+      "Resource": [
+        "*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:DeleteBucketPolicy",
+        "s3:GetAccelerateConfiguration",
+        "s3:GetBucketAcl",
+        "s3:GetBucketCORS",
+        "s3:GetBucketLocation",
+        "s3:GetBucketLogging",
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:GetBucketOwnershipControls",
+        "s3:GetBucketPolicy",
+        "s3:GetBucketPolicyStatus",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketRequestPayment",
+        "s3:GetBucketTagging",
+        "s3:GetBucketVersioning",
+        "s3:GetBucketWebsite",
+        "s3:GetEncryptionConfiguration",
+        "s3:GetLifecycleConfiguration",
+        "s3:GetReplicationConfiguration",
+        "s3:ListBucket",
+        "s3:PutBucketOwnershipControls",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketTagging",
+        "s3:PutBucketVersioning",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutLifecycleConfiguration"
+      ],
+      "Resource": [
+        "arn:aws:s3:::example-acc-bundles-*",
+        "arn:aws:s3:::example-acc-repos-*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "123456789012",
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:elastic-ip/*",
+        "arn:aws:ec2:us-east-1:123456789012:internet-gateway/*",
+        "arn:aws:ec2:us-east-1:123456789012:natgateway/*",
+        "arn:aws:ec2:us-east-1:123456789012:route-table/*",
+        "arn:aws:ec2:us-east-1:123456789012:security-group-rule/*",
+        "arn:aws:ec2:us-east-1:123456789012:security-group/*",
+        "arn:aws:ec2:us-east-1:123456789012:subnet/*",
+        "arn:aws:ec2:us-east-1:123456789012:vpc-endpoint/*",
+        "arn:aws:ec2:us-east-1:123456789012:vpc/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/appit:installation": "example-acc",
+          "ec2:CreateAction": [
+            "AllocateAddress",
+            "AuthorizeSecurityGroupEgress",
+            "AuthorizeSecurityGroupIngress",
+            "CreateInternetGateway",
+            "CreateNatGateway",
+            "CreateRouteTable",
+            "CreateSecurityGroup",
+            "CreateSubnet",
+            "CreateVpc",
+            "CreateVpcEndpoint"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:AddTags"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/example-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/example-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-git/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/appit:installation": "example-acc",
+          "elasticloadbalancing:CreateAction": [
+            "CreateLoadBalancer",
+            "CreateTargetGroup",
+            "CreateListener",
+            "CreateRule"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "ec2:CreateTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:elastic-ip/*",
+        "arn:aws:ec2:us-east-1:123456789012:internet-gateway/*",
+        "arn:aws:ec2:us-east-1:123456789012:natgateway/*",
+        "arn:aws:ec2:us-east-1:123456789012:route-table/*",
+        "arn:aws:ec2:us-east-1:123456789012:security-group-rule/*",
+        "arn:aws:ec2:us-east-1:123456789012:security-group/*",
+        "arn:aws:ec2:us-east-1:123456789012:subnet/*",
+        "arn:aws:ec2:us-east-1:123456789012:vpc-endpoint/*",
+        "arn:aws:ec2:us-east-1:123456789012:vpc/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        },
+        "Null": {
+          "aws:RequestTag/appit:installation": "false"
+        },
+        "StringNotEquals": {
+          "aws:RequestTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateTags",
+        "ec2:DeleteTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:elastic-ip/*",
+        "arn:aws:ec2:us-east-1:123456789012:internet-gateway/*",
+        "arn:aws:ec2:us-east-1:123456789012:natgateway/*",
+        "arn:aws:ec2:us-east-1:123456789012:route-table/*",
+        "arn:aws:ec2:us-east-1:123456789012:security-group-rule/*",
+        "arn:aws:ec2:us-east-1:123456789012:security-group/*",
+        "arn:aws:ec2:us-east-1:123456789012:subnet/*",
+        "arn:aws:ec2:us-east-1:123456789012:vpc-endpoint/*",
+        "arn:aws:ec2:us-east-1:123456789012:vpc/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "ec2:ResourceTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "ec2:DeleteTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:elastic-ip/*",
+        "arn:aws:ec2:us-east-1:123456789012:internet-gateway/*",
+        "arn:aws:ec2:us-east-1:123456789012:natgateway/*",
+        "arn:aws:ec2:us-east-1:123456789012:route-table/*",
+        "arn:aws:ec2:us-east-1:123456789012:security-group-rule/*",
+        "arn:aws:ec2:us-east-1:123456789012:security-group/*",
+        "arn:aws:ec2:us-east-1:123456789012:subnet/*",
+        "arn:aws:ec2:us-east-1:123456789012:vpc-endpoint/*",
+        "arn:aws:ec2:us-east-1:123456789012:vpc/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        },
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "appit:installation"
+          ]
+        }
+      }
+    }
+  ]
+}

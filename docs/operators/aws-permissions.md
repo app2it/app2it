@@ -304,7 +304,10 @@ on any regional ACL (read-only).
 
 **Audit log.** `/<name>/audit` can be created (tagged) with its KMS key and
 retention, managed by exact name (CloudWatch Logs does not supply
-`aws:ResourceTag` here, D57). Pass `data_kms_key_arn` in the installer config:
+`aws:ResourceTag` here, D57). Pass `data_kms_key_arn` in the installer config, or
+`data_kms_key_alias = alias/<prefix>-<env>-data` with the
+[Terraform bootstrap](install.md#bootstrap-with-terraform-restricted-installer),
+in which case the grant names the key through `kms:ResourceAliases`:
 CloudWatch Logs requires the caller to have `kms:DescribeKey` on that key, which
 is granted only through `logs.<region>.amazonaws.com`. Deletion, KMS disassociation and reading or writing events are not
 granted; the controller writes events with its own role. `PutRetentionPolicy`

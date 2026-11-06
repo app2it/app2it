@@ -36,6 +36,84 @@ stopped.
 Serverless v2 at 0.5 ACU minimum. See
 [aws-hosting-costs.md](../design/aws-hosting-costs.md) for the breakdown.
 
+## Bootstrap with Terraform (restricted installer)
+
+Do this if the person or pipeline running the install shouldn't hold
+administrator access. Your security team applies a small separate module once.
+It creates a restricted installer role, its reviewed grant and the permissions
+boundaries, and the installer can't change any of them. Module reference:
+[`infra/bootstrap/README.md`](../../infra/bootstrap/README.md).
+
+> **Status:** covered by mocked tests. The live acceptance run is still pending
+> (D93), so nothing here has been run against AWS yet.
+
+As the **admin**:
+
+1. Create the state bucket:
+
+   ```bash
+   scripts/bootstrap-state.sh --region us-east-1 --environment prod
+   ```
+
+2. Copy [`examples/installer.json`](examples/installer.json) to
+   `infra/aws/prod.installer.json` and fill it in, using the names the module
+   will create (listed in the module README), and `state_bucket` from
+   `infra/aws/prod.tfbackend`. Two values may not exist yet:
+   - `controller_instance_id`: use a placeholder such as `i-00000000` until the
+     main stack creates the host (step 8).
+   - `hosted_zone_id`, with `create_zone`: use a placeholder such as
+     `ZPLACEHOLDER` until the first apply creates the zone.
+
+   Then generate the policies:
+
+   ```bash
+   make installer-policies ENV=prod
+   ```
+
+3. Review `platform-boundary.json` and `project-boundary.json` in
+   `infra/bootstrap/prod.installer-policies/` with your security team.
+
+4. Write `infra/bootstrap/prod.tfvars` with the trusted principals,
+   `policy_dir = "prod.installer-policies"`, `accept_default_boundaries = true`
+   and the data key and zone settings. The plan fails until the boundaries are
+   accepted or you supply your own.
+
+5. Plan, review and apply:
+
+   ```bash
+   scripts/tf.sh prod-bootstrap plan -out=bootstrap.tfplan
+   scripts/tf.sh prod-bootstrap apply bootstrap.tfplan
+   ```
+
+   With `create_zone`, set `hosted_zone_id` to the `zone_id` output, rerun
+   `make installer-policies ENV=prod`, and plan and apply again.
+
+6. Copy the `next_steps` output into `infra/aws/prod.tfvars`, including
+   `data_kms_key_arn`. Without it, the main stack tries to create a second data
+   key. Wait five minutes for the new KMS alias to take effect.
+
+As the **installer**:
+
+7. Assume the installer role and run the main stack:
+
+   ```bash
+   scripts/tf.sh prod plan
+   ```
+
+As the **admin**, once the host exists:
+
+8. Set `controller_instance_id` to the real instance ID, rerun
+   `make installer-policies ENV=prod`, and plan and apply the bootstrap again.
+   Only the grant changes. Until then the installer can't send the host upgrade
+   command, because that permission names this one instance.
+
+**Teardown:** destroy the main stack and clean up its data as the installer
+first. Then, as the admin, run `scripts/tf.sh prod-bootstrap destroy`. The data
+key enters its deletion window.
+
+**Without Terraform:** see [AWS permissions](aws-permissions.md#assemble-the-complete-installer-grant)
+to generate the grant and create the same resources with your own tooling.
+
 ## Install
 
 1. Create the environment's settings from the example. The file is ignored by

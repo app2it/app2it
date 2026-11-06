@@ -1,0 +1,262 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "rds:AddTagsToResource",
+        "rds:RemoveTagsFromResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:example-acc-aurora*",
+        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:example-acc-aurora-*",
+        "arn:aws:rds:us-east-1:123456789012:cluster:example-acc-aurora",
+        "arn:aws:rds:us-east-1:123456789012:db:example-acc-aurora-writer",
+        "arn:aws:rds:us-east-1:123456789012:subgrp:example-acc-aurora"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:DeleteTargetGroup",
+        "elasticloadbalancing:DeregisterTargets",
+        "elasticloadbalancing:ModifyTargetGroup",
+        "elasticloadbalancing:ModifyTargetGroupAttributes",
+        "elasticloadbalancing:RegisterTargets"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-git/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "rds:RemoveTagsFromResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:example-acc-aurora*",
+        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:example-acc-aurora-*",
+        "arn:aws:rds:us-east-1:123456789012:cluster:example-acc-aurora",
+        "arn:aws:rds:us-east-1:123456789012:db:example-acc-aurora-writer",
+        "arn:aws:rds:us-east-1:123456789012:subgrp:example-acc-aurora"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        },
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "appit:installation"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:RunInstances"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:security-group/sg-0123456789abcdef0",
+        "arn:aws:ec2:us-east-1:123456789012:security-group/sg-0123456789abcdef1",
+        "arn:aws:ec2:us-east-1:123456789012:subnet/subnet-0123456789abcdef0",
+        "arn:aws:ec2:us-east-1:123456789012:subnet/subnet-0123456789abcdef1",
+        "arn:aws:ec2:us-east-1::image/ami-0123456789abcdef0",
+        "arn:aws:ec2:us-east-1::image/ami-0123456789abcdef1"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole",
+        "iam:GetRolePolicy",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListInstanceProfilesForRole",
+        "iam:ListRolePolicies",
+        "iam:ListRoleTags",
+        "iam:TagRole",
+        "iam:UntagRole"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:role/example-acc-aurora-test",
+        "arn:aws:iam::123456789012:role/example-acc-control-plane-host",
+        "arn:aws:iam::123456789012:role/example-acc-log-forwarder",
+        "arn:aws:iam::123456789012:role/example-acc-network-connector",
+        "arn:aws:iam::123456789012:role/example-acc-webfunction-execution"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "rds:AddTagsToResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:example-acc-aurora*",
+        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:example-acc-aurora-*",
+        "arn:aws:rds:us-east-1:123456789012:cluster:example-acc-aurora",
+        "arn:aws:rds:us-east-1:123456789012:db:example-acc-aurora-writer",
+        "arn:aws:rds:us-east-1:123456789012:subgrp:example-acc-aurora"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "route53:ChangeResourceRecordSets"
+      ],
+      "Resource": [
+        "arn:aws:route53:::hostedzone/Z0123456789ABCDEFGHIJ"
+      ],
+      "Condition": {
+        "ForAllValues:StringLike": {
+          "route53:ChangeResourceRecordSetsNormalizedRecordNames": [
+            "_????????????????????????????????.acc.example.com",
+            "_????????????????????????????????.api.acc.example.com"
+          ]
+        },
+        "ForAllValues:StringEquals": {
+          "route53:ChangeResourceRecordSetsActions": [
+            "CREATE",
+            "UPSERT",
+            "DELETE"
+          ],
+          "route53:ChangeResourceRecordSetsRecordTypes": [
+            "CNAME"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:DescribeSecret",
+        "secretsmanager:GetResourcePolicy",
+        "secretsmanager:TagResource",
+        "secretsmanager:UntagResource",
+        "secretsmanager:UpdateSecret"
+      ],
+      "Resource": [
+        "arn:aws:secretsmanager:us-east-1:123456789012:secret:example-acc-host-config-??????",
+        "arn:aws:secretsmanager:us-east-1:123456789012:secret:example-acc-log-ingest-??????"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "iam:DeleteRolePermissionsBoundary",
+        "iam:PutRolePermissionsBoundary"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:role/example-acc-aurora-test",
+        "arn:aws:iam::123456789012:role/example-acc-control-plane-host",
+        "arn:aws:iam::123456789012:role/example-acc-log-forwarder",
+        "arn:aws:iam::123456789012:role/example-acc-network-connector",
+        "arn:aws:iam::123456789012:role/example-acc-webfunction-execution",
+        "arn:aws:iam::123456789012:role/appit/example-acc-runtime-*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStacks",
+        "cloudformation:GetTemplate",
+        "cloudformation:TagResource",
+        "cloudformation:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/example-acc-web-network/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/example-acc-web-oac/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:CreateListener"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/appit:installation": "example-acc",
+          "aws:RequestTag/appit:installation": "example-acc"
+        },
+        "ForAllValues:StringEquals": {
+          "elasticloadbalancing:ListenerProtocol": [
+            "HTTP"
+          ]
+        },
+        "Null": {
+          "elasticloadbalancing:ListenerProtocol": "false"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:UpdateStack"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/example-acc-web-network/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/example-acc-web-oac/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/appit:installation": "example-acc"
+        },
+        "Null": {
+          "cloudformation:RoleArn": "true",
+          "cloudformation:TemplateUrl": "true",
+          "cloudformation:StackPolicyUrl": "true"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "iam:*"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:role/example-acc-installer"
+      ]
+    }
+  ]
+}

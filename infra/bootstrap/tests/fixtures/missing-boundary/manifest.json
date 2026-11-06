@@ -1,0 +1,629 @@
+{
+  "components": [
+    "certificates-dns",
+    "cloudfront",
+    "compute-launch",
+    "compute-manage",
+    "database-create",
+    "database-guards",
+    "database-manage",
+    "functions",
+    "iam-policies",
+    "iam-roles",
+    "keys-secrets",
+    "load-balancer-create",
+    "load-balancer-manage",
+    "network-create",
+    "network-manage",
+    "network-tags",
+    "operations",
+    "stacks",
+    "state",
+    "storage",
+    "waf-logs"
+  ],
+  "original_statements": 186,
+  "packed_statements": 159,
+  "policies": {
+    "managed-01": {
+      "characters": 6062,
+      "statements": 7,
+      "sources": [
+        [
+          "cloudfront:CreateEdgePolicies",
+          "compute-manage:ReadRegionalComputeInventory",
+          "database-manage:ReadGlobalClusterMembership",
+          "keys-secrets:ListAliases",
+          "load-balancer-manage:ReadLoadBalancing",
+          "network-manage:ReadRegionalNetworkInventory",
+          "operations:ReadCommandResults",
+          "waf-logs:DescribeLogGroups",
+          "waf-logs:SetLoadBalancerWebAcl"
+        ],
+        [
+          "storage:ManageOwnedInstallationBuckets"
+        ],
+        [
+          "network-tags:TagNewNetworkResources"
+        ],
+        [
+          "load-balancer-create:TagOnCreate"
+        ],
+        [
+          "network-tags:PreventOwnershipReplacement"
+        ],
+        [
+          "network-tags:UpdateOwnedTags"
+        ],
+        [
+          "network-tags:PreventOwnershipRemoval"
+        ]
+      ],
+      "sha256": "d8c8c0965778836c744b871661208a28eebe962a4e0a4be4459efafedb143d18"
+    },
+    "managed-02": {
+      "characters": 6134,
+      "statements": 11,
+      "sources": [
+        [
+          "load-balancer-manage:UpdateOwnedTags"
+        ],
+        [
+          "load-balancer-manage:PreventLoadBalancerOwnershipReplacement"
+        ],
+        [
+          "functions:ManageOwnedForwarder"
+        ],
+        [
+          "network-tags:PreventDeletingAllTags"
+        ],
+        [
+          "compute-launch:LaunchController"
+        ],
+        [
+          "iam-roles:CreateBoundedPlatformRoles",
+          "iam-roles:MaintainBoundedPlatformRoles"
+        ],
+        [
+          "load-balancer-create:CreateHttpsListener"
+        ],
+        [
+          "load-balancer-manage:PreventLoadBalancerOwnershipRemoval"
+        ],
+        [
+          "database-guards:PreventOwnershipReplacement"
+        ],
+        [
+          "compute-launch:LaunchProxy"
+        ],
+        [
+          "certificates-dns:ReadChanges"
+        ]
+      ],
+      "sha256": "e3d8dd81c6c24e4674a1cc916fa194c550c2b4f2066b5e67915b35b135e05fc8"
+    },
+    "managed-03": {
+      "characters": 6110,
+      "statements": 13,
+      "sources": [
+        [
+          "database-guards:UpdateOwnedTags"
+        ],
+        [
+          "load-balancer-manage:ManageOwnedTargetGroups"
+        ],
+        [
+          "database-guards:PreventOwnershipRemoval"
+        ],
+        [
+          "compute-launch:ApprovedComputeInputs"
+        ],
+        [
+          "iam-roles:ReadPlatformRoles",
+          "iam-roles:TagPlatformRoles"
+        ],
+        [
+          "database-guards:TagNewResources"
+        ],
+        [
+          "certificates-dns:CertificateValidationRecords"
+        ],
+        [
+          "keys-secrets:ManageOwnedSecrets"
+        ],
+        [
+          "iam-roles:PreventBoundaryReplacement"
+        ],
+        [
+          "stacks:ManageNetworkConnectorStack",
+          "stacks:ManageOriginAccessControlStack"
+        ],
+        [
+          "load-balancer-create:CreateHttpRedirectListener"
+        ],
+        [
+          "stacks:UpdateNetworkConnectorStack",
+          "stacks:UpdateOriginAccessControlStack"
+        ],
+        [
+          "iam-policies:ProtectInstallerIdentity",
+          "iam-roles:ProtectInstallerIdentity"
+        ]
+      ],
+      "sha256": "24905d5da88379fb7944e3d6387d68635dd41b2665cfb8ce703269c3cddb4df4"
+    },
+    "managed-04": {
+      "characters": 6143,
+      "statements": 14,
+      "sources": [
+        [
+          "stacks:CreateNetworkConnectorStack",
+          "stacks:CreateOriginAccessControlStack"
+        ],
+        [
+          "compute-launch:DiskController"
+        ],
+        [
+          "network-create:UseOwnedSecurityGroup",
+          "network-manage:ManageOwnedSecurityGroup"
+        ],
+        [
+          "compute-manage:ProtectInstallation"
+        ],
+        [
+          "compute-launch:DiskProxy"
+        ],
+        [
+          "keys-secrets:ManageOwnedKeys"
+        ],
+        [
+          "functions:ConnectorThroughStack"
+        ],
+        [
+          "load-balancer-manage:ModifyOwnedListeners"
+        ],
+        [
+          "network-create:UseOwnedVpc",
+          "network-manage:ManageOwnedVpc"
+        ],
+        [
+          "compute-manage:ProtectPurposeController"
+        ],
+        [
+          "compute-manage:ProtectPurposeProxy"
+        ],
+        [
+          "network-create:UseOwnedRouteTable",
+          "network-manage:ManageOwnedRouteTable"
+        ],
+        [
+          "keys-secrets:PreventSecretOwnershipReplacement"
+        ],
+        [
+          "iam-policies:ManageControllerPolicy"
+        ]
+      ],
+      "sha256": "4be999d564cd03b3beac91a3e0948c2407ba48ec7e134c6680149903814c8b1a"
+    },
+    "managed-05": {
+      "characters": 6140,
+      "statements": 16,
+      "sources": [
+        [
+          "iam-policies:AttachControlPlaneHost"
+        ],
+        [
+          "compute-manage:ProtectComputeTagRemoval"
+        ],
+        [
+          "load-balancer-manage:ManageOwnedLoadBalancer"
+        ],
+        [
+          "network-create:UseOwnedSubnet",
+          "network-manage:ManageOwnedSubnet"
+        ],
+        [
+          "certificates-dns:PlatformAliasRecords"
+        ],
+        [
+          "cloudfront:UpdateOwnedEdgeTags"
+        ],
+        [
+          "keys-secrets:CreateNamedSecrets"
+        ],
+        [
+          "compute-launch:PrivateComputeNetworking"
+        ],
+        [
+          "waf-logs:ManageAuditLogGroup"
+        ],
+        [
+          "stacks:TagNetworkConnectorStackOnCreate",
+          "stacks:TagOriginAccessControlStackOnCreate"
+        ],
+        [
+          "stacks:DeleteNetworkConnectorStack",
+          "stacks:DeleteOriginAccessControlStack"
+        ],
+        [
+          "certificates-dns:RequestPlatformCertificates"
+        ],
+        [
+          "functions:ManageOacThroughStack"
+        ],
+        [
+          "database-create:UseOwnedParameterGroup",
+          "database-manage:ManageOwnedParameterGroup"
+        ],
+        [
+          "iam-policies:AttachWebfunctionExecution"
+        ],
+        [
+          "cloudfront:ReadCachePolicies"
+        ]
+      ],
+      "sha256": "2f8ce5fc9c822e7d7ee68d05754f437476be782f91965518dcfe22d6c1f617ac"
+    },
+    "managed-06": {
+      "characters": 6143,
+      "statements": 17,
+      "sources": [
+        [
+          "iam-roles:PassServiceRolesToLambda"
+        ],
+        [
+          "keys-secrets:PreventSecretOwnershipRemoval"
+        ],
+        [
+          "iam-policies:AttachNetworkConnector"
+        ],
+        [
+          "iam-policies:AttachAuroraTest"
+        ],
+        [
+          "cloudfront:PreventEdgeOwnershipReplacement"
+        ],
+        [
+          "compute-launch:TagComputeAtLaunch"
+        ],
+        [
+          "waf-logs:ManageWebAcl"
+        ],
+        [
+          "compute-manage:ProtectAllComputeTags"
+        ],
+        [
+          "load-balancer-create:CreateTargetGroups"
+        ],
+        [
+          "stacks:PreventStackOwnershipReplacement"
+        ],
+        [
+          "load-balancer-create:CreateLoadBalancer"
+        ],
+        [
+          "database-create:CreateCluster"
+        ],
+        [
+          "cloudfront:ManageOwnedRouteFunction"
+        ],
+        [
+          "storage:UploadControlPlaneReleases"
+        ],
+        [
+          "keys-secrets:TagNewSecrets"
+        ],
+        [
+          "compute-manage:MaintainOwnedComputeTags"
+        ],
+        [
+          "compute-manage:ReadOwnedInstanceAttributes",
+          "compute-manage:TerminateOwnedPlatformCompute"
+        ]
+      ],
+      "sha256": "0ef77ff853a5a3da3877fa0e1861d8284e0acf714f95d4b89c4a51ca2a9fa7ed"
+    },
+    "managed-07": {
+      "characters": 6137,
+      "statements": 19,
+      "sources": [
+        [
+          "keys-secrets:CreateOwnedKey"
+        ],
+        [
+          "functions:AllowLogsInvoke"
+        ],
+        [
+          "functions:PreventForwarderOwnershipReplacement"
+        ],
+        [
+          "cloudfront:TagNewEdgeResources"
+        ],
+        [
+          "database-create:CreateClusterMasterSecret"
+        ],
+        [
+          "operations:WriteHostConfiguration"
+        ],
+        [
+          "database-create:UseOwnedSubnetGroup",
+          "database-manage:ManageOwnedSubnetGroup"
+        ],
+        [
+          "cloudfront:ManageOwnedDistribution"
+        ],
+        [
+          "database-create:UseOwnedCluster",
+          "database-manage:ManageOwnedCluster"
+        ],
+        [
+          "waf-logs:CreateAuditLogGroup"
+        ],
+        [
+          "waf-logs:PreventLogGroupOwnershipReplacement"
+        ],
+        [
+          "load-balancer-manage:ManageOwnedListeners"
+        ],
+        [
+          "load-balancer-create:CreateRules"
+        ],
+        [
+          "iam-policies:ProtectCustomerBoundaries",
+          "iam-roles:ProtectCustomerBoundaries"
+        ],
+        [
+          "functions:ConfigureOwnedForwarder"
+        ],
+        [
+          "load-balancer-manage:ManageOwnedRules"
+        ],
+        [
+          "certificates-dns:ManageOwnedCertificates"
+        ],
+        [
+          "cloudfront:PreventEdgeOwnershipRemoval"
+        ],
+        [
+          "state:ReadWriteState"
+        ]
+      ],
+      "sha256": "6947e169e99c3fcfb81cc481a3e1fac4f582b22ac649692ba39625415c591625"
+    },
+    "managed-08": {
+      "characters": 6094,
+      "statements": 21,
+      "sources": [
+        [
+          "cloudfront:ManageOwnedRouteStore"
+        ],
+        [
+          "database-create:UseDefaultInstanceGroups"
+        ],
+        [
+          "functions:CreateForwarder"
+        ],
+        [
+          "stacks:PreventStackOwnershipRemoval"
+        ],
+        [
+          "network-manage:ManageOwnedInternetGateway"
+        ],
+        [
+          "network-create:CreateVpcEndpoint"
+        ],
+        [
+          "database-create:UseDatabaseKey"
+        ],
+        [
+          "functions:PreventForwarderOwnershipRemoval"
+        ],
+        [
+          "waf-logs:DescribeAuditLogKey"
+        ],
+        [
+          "database-manage:ManageOwnedWriter"
+        ],
+        [
+          "iam-roles:ManageControllerInstanceProfile"
+        ],
+        [
+          "keys-secrets:PreventKeyOwnershipReplacement"
+        ],
+        [
+          "network-create:CreateSecurityGroupRule"
+        ],
+        [
+          "database-create:CreateWriter"
+        ],
+        [
+          "keys-secrets:ManageInstallationAliases"
+        ],
+        [
+          "waf-logs:PreventLogGroupOwnershipRemoval"
+        ],
+        [
+          "waf-logs:AssociateApiLoadBalancer"
+        ],
+        [
+          "database-manage:ReadClusterPg"
+        ],
+        [
+          "functions:CreateOacThroughStack",
+          "functions:ListConnectorsThroughStack"
+        ],
+        [
+          "waf-logs:CreateWebAcl"
+        ],
+        [
+          "waf-logs:PreventWebAclOwnershipReplacement"
+        ]
+      ],
+      "sha256": "9f81659d680af2b102b949b6cd2e484be198ced181d64014db5d22872c96fa18"
+    },
+    "managed-09": {
+      "characters": 6112,
+      "statements": 25,
+      "sources": [
+        [
+          "database-create:DescribeAwsManagedKeys"
+        ],
+        [
+          "keys-secrets:PreventKeyOwnershipTakeover"
+        ],
+        [
+          "database-create:CreateSnapshot"
+        ],
+        [
+          "network-manage:ManageOwnedVpcEndpoint"
+        ],
+        [
+          "database-create:CreateParameterGroup"
+        ],
+        [
+          "certificates-dns:PreventCertificateOwnershipReplacement"
+        ],
+        [
+          "database-manage:ReadCluster"
+        ],
+        [
+          "cloudfront:CreateTaggedEdgeResources"
+        ],
+        [
+          "network-create:UseOwnedElasticIp",
+          "network-manage:ManageOwnedElasticIp"
+        ],
+        [
+          "functions:TagNewForwarder"
+        ],
+        [
+          "network-manage:ManageOwnedSecurityGroupRule"
+        ],
+        [
+          "operations:UpgradeController"
+        ],
+        [
+          "database-create:CreateSubnetGroup"
+        ],
+        [
+          "network-create:CreateInternetGateway"
+        ],
+        [
+          "database-manage:ReadClusterSnapshot"
+        ],
+        [
+          "storage:CreateInstallationBuckets"
+        ],
+        [
+          "network-create:CreateSecurityGroup"
+        ],
+        [
+          "keys-secrets:PreventKeyOwnershipRemoval"
+        ],
+        [
+          "network-create:CreateRouteTable"
+        ],
+        [
+          "network-manage:ManageOwnedNatgateway"
+        ],
+        [
+          "network-create:CreateNatgateway"
+        ],
+        [
+          "network-create:CreateElasticIp"
+        ],
+        [
+          "database-manage:ReadDb"
+        ],
+        [
+          "database-manage:ReadSubgrp"
+        ],
+        [
+          "network-create:CreateSubnet"
+        ]
+      ],
+      "sha256": "0660a5e85686c08225ae3e27b4ee9dd5f6436eeb82dd90dd4f3edffafc505ab4"
+    },
+    "managed-10": {
+      "characters": 3247,
+      "statements": 16,
+      "sources": [
+        [
+          "keys-secrets:TagNewKeys"
+        ],
+        [
+          "network-create:CreateVpc"
+        ],
+        [
+          "waf-logs:UseManagedRuleGroups"
+        ],
+        [
+          "waf-logs:PreventWebAclOwnershipRemoval"
+        ],
+        [
+          "keys-secrets:PreventKeyOwnershipAdoption"
+        ],
+        [
+          "database-guards:RequireManagedPasswordCluster"
+        ],
+        [
+          "state:ListStatePrefix"
+        ],
+        [
+          "certificates-dns:PreventCertificateOwnershipRemoval"
+        ],
+        [
+          "database-create:DescribeDatabaseKey"
+        ],
+        [
+          "cloudfront:ReadOriginRequestPolicies"
+        ],
+        [
+          "certificates-dns:TagNewCertificates"
+        ],
+        [
+          "database-create:UseDefaultOptionGroup"
+        ],
+        [
+          "waf-logs:ReadLoadBalancerWebAcl"
+        ],
+        [
+          "iam-roles:PassControllerToEC2"
+        ],
+        [
+          "state:ManageStateLock"
+        ],
+        [
+          "certificates-dns:ReadZone"
+        ]
+      ],
+      "sha256": "a19020ddf3221a8705c3906ed2b37a82af2d77c44a472ca9b5e221599277b072"
+    }
+  },
+  "limits": {
+    "managed_characters": 6144,
+    "inline_aggregate_characters": 10240,
+    "max_managed_policies": 10
+  },
+  "inputs": {
+    "account_id": "123456789012",
+    "region": "us-east-1",
+    "name_prefix": "appit",
+    "environment": "acc",
+    "platform_boundary_arn": "arn:aws:iam::123456789012:policy/example-acc-platform-boundary",
+    "project_boundary_arn": "arn:aws:iam::123456789012:policy/example-acc-project-boundary",
+    "installer_role_arn": "arn:aws:iam::123456789012:role/example-acc-installer",
+    "data_kms_key_arn": "",
+    "data_kms_key_alias": "alias/example-acc-data",
+    "app_domain": "acc.example.com",
+    "hosted_zone_id": "Z0123456789ABCDEFGHIJ"
+  },
+  "boundaries": {
+    "platform-boundary": {
+      "sha256": "6ced8622ab47fa0aa2db2083d6ee1ec8a383ddec579d0ba1edd02529b90973bf"
+    },
+    "project-boundary": {
+      "sha256": "ddce2c61a7f2d12269c60612146eafb8e6befd98b589f85767a47603f0b8bb78"
+    }
+  }
+}

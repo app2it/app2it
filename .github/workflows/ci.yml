@@ -40,6 +40,11 @@ jobs:
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
+      # make test runs the mocked infra/aws and infra/bootstrap Terraform tests.
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.16.6
+          terraform_wrapper: false
       - name: Test (race detector)
         env:
           APPIT_CONTAINER_RUNTIME: docker

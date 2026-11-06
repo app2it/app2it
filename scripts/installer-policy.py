@@ -173,7 +173,8 @@ def assemble(config):
                    "max_managed_policies": managed_limit},
         "inputs": {key: config.get(key, "") for key in (
             "account_id", "region", "name_prefix", "environment", "platform_boundary_arn",
-            "project_boundary_arn", "installer_role_arn", "data_kms_key_arn", "data_kms_key_alias")},
+            "project_boundary_arn", "installer_role_arn", "data_kms_key_arn", "data_kms_key_alias",
+            "app_domain", "hosted_zone_id")},
     }
     return policies, manifest
 
@@ -265,6 +266,11 @@ if __name__ == "__main__":
             report = {"sizes": report.get("sizes", report), **({"findings": report["findings"]} if args.validate else {}),
                       "simulation": simulate(config, policies)}
         print(json.dumps(report, indent=2))
+        if args.validate:
+            blocking = [f"{name} {finding['code']}" for name, found in report["findings"].items() for finding in found
+                        if finding["type"] in ("ERROR", "SECURITY_WARNING")]
+            if blocking:
+                parser.exit(1, f"Access Analyzer findings: {', '.join(blocking)}\n")
     except (ValueError, OSError) as error:
         parser.error(str(error))
     except (subprocess.SubprocessError, RuntimeError) as error:

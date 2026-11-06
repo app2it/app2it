@@ -1,0 +1,333 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:PassRole"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:role/example-acc-aurora-test",
+        "arn:aws:iam::123456789012:role/example-acc-log-forwarder",
+        "arn:aws:iam::123456789012:role/example-acc-network-connector",
+        "arn:aws:iam::123456789012:role/example-acc-webfunction-execution"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "lambda.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "secretsmanager:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:secretsmanager:us-east-1:123456789012:secret:example-acc-host-config-??????",
+        "arn:aws:secretsmanager:us-east-1:123456789012:secret:example-acc-log-ingest-??????"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        },
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "appit:installation"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:role/example-acc-network-connector"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/example-acc-platform-boundary"
+        },
+        "ArnEquals": {
+          "iam:PolicyARN": [
+            "arn:aws:iam::aws:policy/AWSLambdaNetworkConnectorOperatorPolicy"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:role/example-acc-aurora-test"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/example-acc-platform-boundary"
+        },
+        "ArnEquals": {
+          "iam:PolicyARN": [
+            "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "cloudfront:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudfront::123456789012:distribution/*",
+        "arn:aws:cloudfront::123456789012:function/example-acc-route",
+        "arn:aws:cloudfront::123456789012:key-value-store/*"
+      ],
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/appit:installation": "false"
+        },
+        "StringNotEquals": {
+          "aws:RequestTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:instance/*",
+        "arn:aws:ec2:us-east-1:123456789012:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/appit:installation": "example-acc",
+          "aws:RequestTag/appit:purpose": [
+            "control-plane",
+            "build-proxy"
+          ],
+          "ec2:CreateAction": "RunInstances"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "wafv2:AssociateWebACL",
+        "wafv2:DeleteWebACL",
+        "wafv2:GetWebACL",
+        "wafv2:GetWebACLForResource",
+        "wafv2:ListTagsForResource",
+        "wafv2:TagResource",
+        "wafv2:UntagResource",
+        "wafv2:UpdateWebACL"
+      ],
+      "Resource": [
+        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/example-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "ec2:DeleteTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:instance/*",
+        "arn:aws:ec2:us-east-1:123456789012:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "ec2:ResourceTag/appit:installation": "example-acc",
+          "ec2:ResourceTag/appit:purpose": [
+            "control-plane",
+            "build-proxy"
+          ]
+        },
+        "Null": {
+          "aws:TagKeys": "true"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:CreateTargetGroup"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-git/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "cloudformation:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/example-acc-web-network/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/example-acc-web-oac/*"
+      ],
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/appit:installation": "false"
+        },
+        "StringNotEquals": {
+          "aws:RequestTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:CreateLoadBalancer"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/appit:installation": "example-acc"
+        },
+        "StringEqualsIfExists": {
+          "elasticloadbalancing:Scheme": "internet-facing"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateDBCluster"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:cluster:example-acc-aurora"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/appit:installation": "example-acc",
+          "rds:DatabaseEngine": "aurora-postgresql"
+        },
+        "Bool": {
+          "rds:StorageEncrypted": "true",
+          "rds:ManageMasterUserPassword": "true"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:DeleteFunction",
+        "cloudfront:DescribeFunction",
+        "cloudfront:GetFunction",
+        "cloudfront:PublishFunction",
+        "cloudfront:UpdateFunction"
+      ],
+      "Resource": [
+        "arn:aws:cloudfront::123456789012:function/example-acc-route"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:AbortMultipartUpload",
+        "s3:GetObject",
+        "s3:ListMultipartUploadParts",
+        "s3:PutObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::example-acc-bundles-*/releases/control-plane/*.tar.gz",
+        "arn:aws:s3:::example-acc-bundles-*/releases/installer/*.sh"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "123456789012",
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:secretsmanager:us-east-1:123456789012:secret:example-acc-host-config-??????",
+        "arn:aws:secretsmanager:us-east-1:123456789012:secret:example-acc-log-ingest-??????"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/appit:installation": "example-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateTags",
+        "ec2:DeleteTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:instance/*",
+        "arn:aws:ec2:us-east-1:123456789012:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "ec2:ResourceTag/appit:installation": "example-acc",
+          "ec2:ResourceTag/appit:purpose": [
+            "control-plane",
+            "build-proxy"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstanceAttribute",
+        "ec2:TerminateInstances"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:instance/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "ec2:ResourceTag/appit:installation": "example-acc",
+          "ec2:ResourceTag/appit:purpose": [
+            "control-plane",
+            "build-proxy"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import fnmatch, importlib.util, json, re, subprocess, sys, tempfile, unittest
+import fnmatch, hashlib, importlib.util, json, re, subprocess, sys, tempfile, unittest
 from unittest import mock
 from pathlib import Path
 
@@ -345,19 +345,53 @@ class Boundaries(unittest.TestCase):
                     "Resource": [render(r) for r in re.findall(r'"([^"]+)"', resources)]}
         self.assertEqual(doc["Statement"], [expected])
 
-    def test_cli_writes_both_and_validates_config(self):
+    def test_cli_writes_both_hashes_and_validates_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Path(tmp) / "c.json"; cfg.write_text(json.dumps(CFG))
-            out = Path(tmp) / "out"
+            out = Path(tmp) / "out"; out.mkdir()
+            grant = {"policies": {"managed-01": {"sha256": "keep-this-grant"}}, "inputs": CFG}
+            (out / "manifest.json").write_text(json.dumps(grant) + "\n")
             subprocess.run([sys.executable, str(SCRIPTS / "boundary-policy.py"), "--config", str(cfg), "--out-dir", str(out)],
                            check=True, capture_output=True)
+            manifest = json.loads((out / "manifest.json").read_text())
+            self.assertEqual(manifest["policies"], grant["policies"])
             for name in ("platform-boundary", "project-boundary"):
-                self.assertEqual(json.loads((out / f"{name}.json").read_text())["Version"], "2012-10-17")
+                data = (out / f"{name}.json").read_bytes()
+                self.assertEqual(json.loads(data)["Version"], "2012-10-17")
+                self.assertEqual(manifest["boundaries"][name]["sha256"], hashlib.sha256(data).hexdigest())
             bad = dict(CFG, platform_boundary_arn="arn:aws:iam::123456789012:policy/*")
             cfg.write_text(json.dumps(bad))
             r = subprocess.run([sys.executable, str(SCRIPTS / "boundary-policy.py"), "--config", str(cfg), "--out-dir", str(out)],
                                capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0)
+
+    def test_cli_refuses_a_manifest_from_another_config(self):
+        # Hashing boundaries into another installation's manifest would make
+        # mixed output look verified, so nothing may be written.
+        for key, value in (("environment", "other"), ("account_id", "999999999999"),
+                           ("project_boundary_arn", "arn:aws:iam::123456789012:policy/other")):
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as tmp:
+                cfg = Path(tmp) / "c.json"; cfg.write_text(json.dumps(CFG))
+                out = Path(tmp) / "out"; out.mkdir()
+                before = json.dumps({"policies": {}, "inputs": dict(CFG, **{key: value})}) + "\n"
+                (out / "manifest.json").write_text(before)
+                r = subprocess.run([sys.executable, str(SCRIPTS / "boundary-policy.py"), "--config", str(cfg), "--out-dir", str(out)],
+                                   capture_output=True, text=True)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(key, r.stderr)
+                self.assertEqual((out / "manifest.json").read_text(), before)
+                self.assertFalse((out / "platform-boundary.json").exists())
+
+    def test_cli_requires_the_grant_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "c.json"; cfg.write_text(json.dumps(CFG))
+            out = Path(tmp) / "out"
+            r = subprocess.run([sys.executable, str(SCRIPTS / "boundary-policy.py"), "--config", str(cfg), "--out-dir", str(out)],
+                               capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("manifest.json is required", r.stderr)
+            self.assertFalse((out / "platform-boundary.json").exists())
+            self.assertFalse((out / "project-boundary.json").exists())
 
 
 if __name__ == "__main__":

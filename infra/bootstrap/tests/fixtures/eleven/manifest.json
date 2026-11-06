@@ -1,0 +1,143 @@
+{
+  "components": [
+    "certificates-dns",
+    "cloudfront",
+    "compute-launch",
+    "compute-manage",
+    "database-create",
+    "database-guards",
+    "database-manage",
+    "functions",
+    "iam-policies",
+    "iam-roles",
+    "keys-secrets",
+    "load-balancer-create",
+    "load-balancer-manage",
+    "network-create",
+    "network-manage",
+    "network-tags",
+    "operations",
+    "stacks",
+    "state",
+    "storage",
+    "waf-logs"
+  ],
+  "original_statements": 186,
+  "packed_statements": 159,
+  "policies": {
+    "managed-01": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "c056469d99037559f5861f28e590fb05bd56dbfd36057a27bd8424c199fdf4a8"
+    },
+    "managed-02": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "cc87da37fcfca63967c00727137446d59d29a5f685e49c97ef731fa7daa3852a"
+    },
+    "managed-03": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "a3c2a3cec5640ef617494963b5cba6548ad050dfc47b9f84f086392f080e7fa8"
+    },
+    "managed-04": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "65eefb152d8389a0dd8c0753e68ad2a01c043fde50a59b5cecec40d72bc091be"
+    },
+    "managed-05": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "490980b50bb1c8d411cce5448c9bd61968dc99a4c34b662c185ab1feab9b3e44"
+    },
+    "managed-06": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "e3aa3532e71b88a2663fad12d1430cdaa5154dd8d7c72beadc1adf7c12206bac"
+    },
+    "managed-07": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "2a1f6f71860a67467a3685b8c7f77daa10c67d5bf4f0f745ec7228a6bb87d22d"
+    },
+    "managed-08": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "e48f465416c6a10fb3a2d412d69f31989194c1287f8f684d36c4024b51c7f2e6"
+    },
+    "managed-09": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "e183b670c739c0cb463677a90d17e72a28c762263c6c7849d66a5e3720a782f3"
+    },
+    "managed-10": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "377a88110f753a0aa25e2eafaedc03d0819baf4f998165ba55b858e8622eed18"
+    },
+    "managed-11": {
+      "characters": 212,
+      "statements": 1,
+      "sources": [
+        "fixture"
+      ],
+      "sha256": "2a407d697fa02dc9760c0e26c02707d23a238c55c3ba38d257942d38cfb6ba45"
+    }
+  },
+  "limits": {
+    "managed_characters": 6144,
+    "inline_aggregate_characters": 10240,
+    "max_managed_policies": 10
+  },
+  "inputs": {
+    "account_id": "123456789012",
+    "region": "us-east-1",
+    "name_prefix": "appit",
+    "environment": "acc",
+    "platform_boundary_arn": "arn:aws:iam::123456789012:policy/example-acc-platform-boundary",
+    "project_boundary_arn": "arn:aws:iam::123456789012:policy/example-acc-project-boundary",
+    "installer_role_arn": "arn:aws:iam::123456789012:role/example-acc-installer",
+    "data_kms_key_arn": "",
+    "data_kms_key_alias": "alias/example-acc-data",
+    "app_domain": "acc.example.com",
+    "hosted_zone_id": "Z0123456789ABCDEFGHIJ"
+  },
+  "boundaries": {
+    "platform-boundary": {
+      "sha256": "6ced8622ab47fa0aa2db2083d6ee1ec8a383ddec579d0ba1edd02529b90973bf"
+    },
+    "project-boundary": {
+      "sha256": "ddce2c61a7f2d12269c60612146eafb8e6befd98b589f85767a47603f0b8bb78"
+    }
+  }
+}
