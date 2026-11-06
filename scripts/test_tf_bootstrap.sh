@@ -85,7 +85,10 @@ make -n installer-policies ENV=acc >"$out"
 want_out "installer-policy.py --config infra/aws/acc.installer.json --validate --out-dir infra/bootstrap/.new.acc.installer-policies"
 want_out "boundary-policy.py --config infra/aws/acc.installer.json --out-dir infra/bootstrap/.new.acc.installer-policies"
 want_out "mv infra/bootstrap/.new.acc.installer-policies infra/bootstrap/acc.installer-policies"
-tail -n 2 "$out" | head -n 1 | grep -qF "rm -rf infra/bootstrap/acc.installer-policies" || fail "the old directory must go only after generation"
+# By line number, because make can add lines of its own when run from make test.
+line_of() { grep -nF -- "$1" "$out" | head -n 1 | cut -d: -f1; }
+[ "$(line_of 'boundary-policy.py')" -lt "$(line_of 'rm -rf infra/bootstrap/acc.installer-policies')" ] ||
+  fail "the old directory must go only after generation"
 make -n installer-policies ENV=acc VALIDATE=0 >"$out"
 if grep -q -- "--validate" "$out"; then fail "VALIDATE=0 still validates"; fi
 # An exported ENV must not select what gets replaced: this stops at the guard.
