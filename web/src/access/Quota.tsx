@@ -1,5 +1,6 @@
 import {useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from 'react';
 import type {AdminQuotas, MemberQuota, OrgQuota, QuotaKind, QuotaOverrides, QuotaValues} from '../api/types';
+import {OrgUsageSection} from '../usage/Overview';
 import {APIError, request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
@@ -85,8 +86,10 @@ export function UsagePage({slug}: {slug: string}) {
   return <>
     {back}
     <div className="pagehead"><div><div className="eyebrow">{quota.org.slug} / Organization</div><h1>Usage &amp; limits</h1><p>Stay within the platform ceilings for {quota.org.name}.</p></div></div>
+    <OrgUsageSection slug={slug}/>
+    <section aria-labelledby="org-limits-group"><h2 id="org-limits-group">Limits</h2>
     <section className="card" aria-labelledby="org-limits-title">
-      <div className="card-head"><h2 id="org-limits-title">Organization limits</h2></div>
+      <div className="card-head"><h3 id="org-limits-title">Organization limits</h3></div>
       <div className="table-wrap"><table><caption className="sr-only">Organization usage and limits</caption>
         <thead><tr><th scope="col">Quota</th><th scope="col">In use</th><th scope="col">Ceiling</th><th scope="col">Organization limit</th><th scope="col">Change</th></tr></thead>
         <tbody>{quotaKinds.map(({kind, label}) => <tr key={kind}>
@@ -98,6 +101,7 @@ export function UsagePage({slug}: {slug: string}) {
     </section>
     <p className="notice warn">Lowering a limit keeps existing projects and running builds. New projects are refused at the limit, and new builds wait.</p>
     <MemberLimits quota={quota}/>
+    </section>
   </>;
 }
 
@@ -179,7 +183,7 @@ function overrides(o: QuotaOverrides | undefined): QuotaOverrides {
 
 function MemberLimits({quota}: {quota: OrgQuota}) {
   return <section className="card" aria-labelledby="member-limits-title">
-    <div className="card-head"><h2 id="member-limits-title">Member limits</h2></div>
+    <div className="card-head"><h3 id="member-limits-title">Member limits</h3></div>
     <p className="card-body">A member's own limit replaces the per-member limit, up to the ceiling of {quotaText(quota.ceilings.user_projects)}.</p>
     <div className="table-wrap"><table><caption className="sr-only">Projects each member owns</caption>
       <thead><tr><th scope="col">Member</th><th scope="col">Owns</th><th scope="col">Limit</th><th scope="col">Change</th></tr></thead>

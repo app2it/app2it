@@ -4,6 +4,7 @@ import {useSession} from '../auth/session';
 import {AccountPage, OrganizationPage, OrgList} from '../access/Accounts';
 import {AdminQuotaPage, UsagePage} from '../access/Quota';
 import {AccessDenied, AdminActivity, AdminAudit, AdminUsers} from '../admin/Admin';
+import {AdminUsage} from '../usage/Overview';
 import {AdminStatus} from '../admin/Status';
 import {AdminIdentityPage} from '../admin/Identity';
 import {DeploymentDetail, ProjectPage, Projects} from '../projects/Projects';
@@ -20,6 +21,7 @@ export function navigation(admin: boolean): NavItem[] {
     {label: 'Account', href: '/console/account', icon: 'settings', section: 'Workspace'},
     ...(admin ? [
       {label: 'All projects', href: '/console/admin/projects', icon: 'box', section: 'Administration'},
+      {label: 'Usage', href: '/console/admin/usage', icon: 'activity', section: 'Administration'},
       {label: 'Users', href: '/console/admin/users', icon: 'users', section: 'Administration'},
       {label: 'Build queue', href: '/console/admin/activity', icon: 'activity', section: 'Administration'},
       {label: 'Audit log', href: '/console/admin/audit', icon: 'file', section: 'Administration'},
@@ -63,10 +65,10 @@ export function usagePath(path: string): string | undefined {
   try { return decodeURIComponent(match[1]); } catch { return; }
 }
 
-type AdminKind = 'projects' | 'users' | 'audit' | 'activity' | 'status' | 'quotas' | 'identity';
+type AdminKind = 'projects' | 'users' | 'audit' | 'activity' | 'status' | 'quotas' | 'identity' | 'usage';
 
 export function adminPath(path: string): AdminKind | undefined {
-  const match = path.match(/^\/console\/admin\/(projects|users|audit|activity|status|quotas|identity)$/);
+  const match = path.match(/^\/console\/admin\/(projects|users|audit|activity|status|quotas|identity|usage)$/);
   if (!match) return;
   return match[1] as AdminKind;
 }
@@ -80,6 +82,7 @@ function adminScreen(kind: AdminKind) {
     case 'status': return <AdminStatus/>;
     case 'quotas': return <AdminQuotaPage/>;
     case 'identity': return <AdminIdentityPage/>;
+    case 'usage': return <AdminUsage/>;
   }
 }
 

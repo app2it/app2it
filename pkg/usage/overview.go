@@ -14,8 +14,9 @@ const (
 	overviewTTL      = time.Minute
 	// overviewPeopleTimeout bounds the distinct-people query, which runs on its
 	// own context after the fan-out: a build takes at most the overview timeout
-	// plus this.
-	overviewPeopleTimeout = 5 * time.Second
+	// (10s) plus this (3s), so 13s in the worst case, inside the control
+	// plane's 15s http.Server WriteTimeout.
+	overviewPeopleTimeout = 3 * time.Second
 	attentionMinRequests  = 20
 	attentionErrorRate    = 0.05
 )
@@ -149,7 +150,7 @@ func (s *Service) Overview(ctx context.Context, req OverviewRequest) (*Overview,
 
 func (s *Service) overviewTimeoutOrDefault() time.Duration {
 	if s.overviewTimeout <= 0 {
-		return 30 * time.Second
+		return 10 * time.Second
 	}
 	return s.overviewTimeout
 }
@@ -266,6 +267,17 @@ func (s *Service) buildOverview(ctx context.Context, req OverviewRequest, now ti
 	return ov, nil
 }
 
+// trafficDetail turns a report's traffic error into an attention sentence.
+func trafficDetail(msg string) string {
+	switch msg {
+	case "not configured":
+		return "This installation does not read app metrics"
+	case "unavailable":
+		return "Traffic could not be read"
+	}
+	return "Traffic unavailable: " + msg
+}
+
 // attention lists why a project needs a look, in a fixed order.
 func attention(p OverviewProject, row ProjectRow, r *Report) []Attention {
 	var out []Attention
@@ -275,7 +287,7 @@ func attention(p OverviewProject, row ProjectRow, r *Report) []Attention {
 	if r == nil {
 		add("traffic_unavailable", "Usage could not be loaded for this project")
 	} else if row.TrafficError != "" && row.TrafficError != "no deployments yet" {
-		add("traffic_unavailable", "Traffic unavailable: "+row.TrafficError)
+		add("traffic_unavailable", trafficDetail(row.TrafficError))
 	}
 	if row.ErrorRate != nil && row.Requests >= attentionMinRequests && *row.ErrorRate > attentionErrorRate {
 		add("errors", fmt.Sprintf("%.1f%% of %.0f requests returned 5xx", *row.ErrorRate*100, row.Requests))

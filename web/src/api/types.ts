@@ -55,3 +55,11 @@ export interface UsageReport {
   cost?:{requests_usd:number;cpu_usd:number;memory_usd:number;total_usd:number;estimate_note:string;
     prices:{requests_per_million:number;cpu_per_vcpu_second:number;memory_per_gb_second:number;source:string;as_of:string}};
 }
+export interface UsageProjectRow {slug:string;name:string;org_id:string;org_name:string;requests:number;errors_5xx:number;error_rate:number|null;people:number|null;deployments:number;failed:number;cost_usd:number;traffic_error?:string}
+export interface UsageAttention {slug:string;name:string;reason:'errors'|'failed_deployments'|'idle'|'traffic_unavailable';detail:string}
+export interface UsageOverview {
+  range:UsageRange; from:string; to:string; step:'1h'|'6h'|'1d';
+  totals:{requests:number;errors_5xx:number;error_rate:number|null;people:number|null;deployments:number;failed:number;cost_usd:number;projects_counted:number;projects_total:number};
+  requests:UsagePoint[]; projects:UsageProjectRow[]; attention:UsageAttention[];
+  by_org?:{org_id:string;org_name:string;projects:number;requests:number;cost_usd:number}[];
+}

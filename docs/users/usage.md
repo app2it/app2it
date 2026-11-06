@@ -13,3 +13,13 @@ last 24 hours, 7 days or 30 days.
 
 Traffic appears once the project has a live deployment. Figures update within
 5 minutes. Response time isn't shown: Lambda Web Functions don't publish it.
+
+## Across an organization
+
+Organization owners see their organization's projects on **Usage & limits**,
+above the limits. The figures are the same as on each project's Usage tab,
+added up across the organization, except People, which counts each person
+once across all its apps. Platform admins can open this page too. A needs-attention list flags projects with a
+5xx error rate over 5% (with at least 20 requests), a failed deployment, no
+traffic in the period, or traffic that could not be read. A sortable table
+lists every project.

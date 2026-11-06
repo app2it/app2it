@@ -417,6 +417,11 @@ test('platform admin reviews operations and transfers a project', async ({ page 
   await expect(page.getByText('All components healthy.')).toBeVisible();
   await expect(page.getByText('Not configured').first()).toBeVisible();
   expect((await page.request.get('/readyz')).status()).toBe(200);
+  await page.goto('/console/admin/usage');
+  await expect(page.getByRole('heading', { name: 'Usage', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Projects', exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'By organization' })).toBeVisible();
   expect((await page.request.get('/api/admin/quotas')).status()).toBe(200);
   await page.goto('/console/admin/quotas');
   await expect(page.getByRole('heading', { name: 'Quota ceilings', level: 1 })).toBeVisible();

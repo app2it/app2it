@@ -23,6 +23,8 @@ test('an organization owner gives a member their own project limit and creation 
   await summary.getByRole('link', { name: 'View limits' }).click();
   await expect(page.getByRole('heading', { name: 'Usage & limits', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/console\/organizations\/harbor\/usage$/);
+  await expect(page.getByRole('heading', { name: 'Usage', level: 2, exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Projects', exact: true })).toBeVisible();
   const limits = page.getByRole('region', { name: 'Organization limits' });
   await expect(limits.getByRole('row', { name: /Projects in the organization/ })).toContainText('100');
 

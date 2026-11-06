@@ -51,3 +51,14 @@ appit admin usage-prices --reset
 ```
 
 Changes are audited. Cached reports pick up new prices within 5 minutes.
+
+## Across the installation
+
+Platform admins open **Administration → Usage** for every project in the
+installation: totals, a requests trend, a needs-attention list, a sortable
+project table and a by-organization breakdown. The report is cached for 1
+minute and is built from the per-project reports (at most 8 at once), so it
+shares their 5-minute caches and adds no new AWS calls beyond them. Because the overview is cached for 1 minute
+on top of the 5-minute project reports, a price change can take about 6
+minutes to show there. On installations without metrics, every live project is
+listed under Needs attention as "This installation does not read app metrics".

@@ -325,7 +325,7 @@ func TestOverviewMetricsNotConfigured(t *testing.T) {
 	}
 	n := 0
 	for _, a := range ov.Attention {
-		if a.Reason == "traffic_unavailable" && a.Detail == "Traffic unavailable: not configured" {
+		if a.Reason == "traffic_unavailable" && a.Detail == "This installation does not read app metrics" {
 			n++
 		}
 	}
@@ -347,5 +347,17 @@ func TestOverviewTimedOutBuildIsNotCached(t *testing.T) {
 	}
 	if calls.Load() != 2 {
 		t.Fatalf("AppVisitDistinct calls = %d, want 2 (timed-out overview must not be cached)", calls.Load())
+	}
+}
+
+func TestTrafficDetail(t *testing.T) {
+	for in, want := range map[string]string{
+		"not configured":                        "This installation does not read app metrics",
+		"unavailable":                           "Traffic could not be read",
+		"CloudWatch is busy; try again shortly": "Traffic unavailable: CloudWatch is busy; try again shortly",
+	} {
+		if got := trafficDetail(in); got != want {
+			t.Errorf("trafficDetail(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
