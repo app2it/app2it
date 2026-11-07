@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // maxProjectActivity bounds GET /api/projects/{slug}/activity.

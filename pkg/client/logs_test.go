@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/logger"
+	"github.com/app2it/app2it/pkg/logger"
 )
 
 func TestFollowLogsReconnectCursorAndCancel(t *testing.T) {

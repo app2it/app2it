@@ -15,8 +15,8 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 const (
@@ -153,7 +153,7 @@ func (k *KeyRing) Rotate(ctx context.Context, emergency bool) (*models.AppAuthKe
 			}
 		}
 	}
-	ev := &models.AuditEvent{ID: ids.New("aud"), ActorEmail: "appit", Action: models.AuditAppKeyRotate, TargetType: "app_auth_key",
+	ev := &models.AuditEvent{ID: ids.New("aud"), ActorEmail: "app2it", Action: models.AuditAppKeyRotate, TargetType: "app_auth_key",
 		TargetID: key.ID, Detail: map[string]string{"emergency": strconv.FormatBool(emergency), "active_from": key.ActiveFrom.Format(time.RFC3339)}}
 	if err := k.st.AppendAuditEvent(ctx, ev); err != nil {
 		return nil, fmt.Errorf("audit key rotation: %w", err)

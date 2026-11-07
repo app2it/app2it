@@ -1,11 +1,11 @@
 # Releases
 
-Each appit release is a set of files with a version (`vMAJOR.MINOR.PATCH`), a
+Each app2it release is a set of files with a version (`vMAJOR.MINOR.PATCH`), a
 checksum list and a signature over that list:
 
 | File | What it is |
 |---|---|
-| `appit-<os>-<arch>` | The CLI for macOS and Linux, arm64 and amd64 |
+| `app2it-<os>-<arch>` | The CLI for macOS and Linux, arm64 and amd64 |
 | `control-plane-linux-arm64.tar.gz` | The control plane and git server for the host |
 | `build-agent-linux-arm64` | Unprivileged agent to bake into the disposable build AMI |
 | `build-proxy-linux-arm64` | Filtering CONNECT proxy for its separate private AMI |
@@ -16,7 +16,7 @@ checksum list and a signature over that list:
 | `SHA256SUMS.sig` | cosign signature of `SHA256SUMS` |
 | `NOTES.md` | The version's section of `CHANGELOG.md` |
 
-Every binary reports its version: `appit version`, and the daemons log it on
+Every binary reports its version: `app2it version`, and the daemons log it on
 start (`build-agent --version` and `build-proxy --version` also work). There
 is no telemetry. Connections go to your control plane, AWS and configured
 build registries.
@@ -25,7 +25,7 @@ build registries.
 
 While the repository is private, releases are signed with a **cosign key
 pair** and **no transparency-log entry**. A keyless Sigstore signature would
-publish the repository and workflow names in the public Rekor log. Once appit
+publish the repository and workflow names in the public Rekor log. Once app2it
 is public, releases can switch to keyless signing
 (`COSIGN_KEYLESS=1 scripts/release.sh`), and `scripts/verify-release.sh
 --keyless` checks those.
@@ -58,7 +58,7 @@ with the old key still verify with the old public key.
 3. Tag the merge commit and push the tag:
 
    ```bash
-   git tag -a vX.Y.Z -m "appit vX.Y.Z"
+   git tag -a vX.Y.Z -m "app2it vX.Y.Z"
    git push origin vX.Y.Z
    ```
 
@@ -74,21 +74,21 @@ To build a release locally (for example to test the process), run
 ## Verifying and installing a release
 
 ```bash
-gh release download vX.Y.Z --dir appit-vX.Y.Z      # or download the files by hand
-scripts/verify-release.sh appit-vX.Y.Z --key release/cosign.pub
+gh release download vX.Y.Z --dir app2it-vX.Y.Z      # or download the files by hand
+scripts/verify-release.sh app2it-vX.Y.Z --key release/cosign.pub
 ```
 
 Install the platform from it, instead of building from the checkout:
 
 ```bash
-APPIT_RELEASE_DIR=appit-vX.Y.Z APPIT_RELEASE_KEY=release/cosign.pub \
+APPIT_RELEASE_DIR=app2it-vX.Y.Z APPIT_RELEASE_KEY=release/cosign.pub \
   scripts/install.sh prod --admin-email platform-team@example.com
 ```
 
 Upgrade a running installation the same way:
 
 ```bash
-APPIT_ENV=prod APPIT_RELEASE_DIR=appit-vX.Y.Z APPIT_RELEASE_KEY=release/cosign.pub \
+APPIT_ENV=prod APPIT_RELEASE_DIR=app2it-vX.Y.Z APPIT_RELEASE_KEY=release/cosign.pub \
   scripts/upload-control-plane-release.sh
 APPIT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
 ```

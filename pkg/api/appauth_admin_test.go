@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 type fakeProtection struct {
@@ -112,7 +112,7 @@ func TestAppAuthAdminUnavailable(t *testing.T) {
 	decode[AppAuthInfo](t, do(owner, http.MethodPut, "/api/projects/demo/app-auth", `{"enabled":false}`), http.StatusOK)
 }
 
-// Only owners manage appit sign-in: a maintainer through a team grant is
+// Only owners manage app2it sign-in: a maintainer through a team grant is
 // refused; a platform admin may enable it; a team can be granted access.
 func TestAppAuthAdminRoles(t *testing.T) {
 	f := newFixture(t, &fakeResolver{})

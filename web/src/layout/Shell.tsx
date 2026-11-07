@@ -142,7 +142,7 @@ export function Shell({session}: {session: Session}) {
   const sections = (['Workspace', 'Administration'] as const).map(section => ({section, items: navigation(admin).filter(item => item.section === section)})).filter(group => group.items.length > 0);
 
   const nav = <>
-    <a className="brand" href="/console/"><span className="brandmark" aria-hidden="true">a</span>appit</a>
+    <a className="brand" href="/console/"><span className="brandmark" aria-hidden="true">a</span>app2it</a>
     <div className="workspace"><span className="avatar" aria-hidden="true">{initials(workspace.name)}</span><div><strong>{workspace.name}</strong><small>{workspace.detail}</small></div></div>
     {sections.map(group => <div key={group.section}>
       <p className="nav-title" id={'nav-' + group.section}>{group.section}</p>

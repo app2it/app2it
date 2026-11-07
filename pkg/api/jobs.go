@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/appit-platform/appit/pkg/jobs"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/jobs"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // JobRunner starts a job immediately (the scheduler).
@@ -49,7 +49,7 @@ func (h *handler) runJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.opts.jobs == nil {
-		writeJSON(w, http.StatusNotImplemented, apiError{"this appit installation does not run jobs"})
+		writeJSON(w, http.StatusNotImplemented, apiError{"this app2it installation does not run jobs"})
 		return
 	}
 	name := r.PathValue("name")

@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/buildvm"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/buildvm"
 )
 
 // Daemon environment maps, keyed by daemon name as the installer expects.

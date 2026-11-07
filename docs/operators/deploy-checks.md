@@ -9,7 +9,7 @@ mean an app is secure or compliant.
 | Check | Passes when | Runs on | Setting |
 |---|---|---|---|
 | Secrets | gitleaks finds nothing in the commit's files | Every build, previews included | `APPIT_CHECK_SECRETS` |
-| Sign-in | The app uses appit sign-in, or an admin exempted it | Live deploys and promotions | `APPIT_CHECK_SIGNIN` |
+| Sign-in | The app uses app2it sign-in, or an admin exempted it | Live deploys and promotions | `APPIT_CHECK_SIGNIN` |
 | Owner | The project has an active owning user or organization | Every build and promotion | `APPIT_CHECK_OWNER` |
 
 ## Modes
@@ -46,20 +46,20 @@ A platform admin can run one stopped deployment past its checks. It needs a reas
 that deployment only, and the next push is checked as normal:
 
 ```bash
-appit deploy <deployment-id> --override-checks --reason "test key, not a real credential"
+app2it deploy <deployment-id> --override-checks --reason "test key, not a real credential"
 ```
 
 To let an app be public under the sign-in check:
 
 ```bash
-appit admin allow-public <project> --reason "public status page"
-appit admin allow-public <project> --revoke
+app2it admin allow-public <project> --reason "public status page"
+app2it admin allow-public <project> --revoke
 ```
 
-While the sign-in check is in `block`, `appit protect off` is refused for a project without this
+While the sign-in check is in `block`, `app2it protect off` is refused for a project without this
 exemption.
 
-Overrides, exemptions and failed checks are all in the audit log (`appit admin audit`), as
+Overrides, exemptions and failed checks are all in the audit log (`app2it admin audit`), as
 `deploy.checks_overridden`, `project.public_allow`, `project.public_revoke` and
 `deploy.checks_failed`. Secret values are never stored or logged: results hold only the file, line
 and rule.

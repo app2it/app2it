@@ -19,15 +19,15 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/sso"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/sso"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // Single sign-on (DECISIONS.md D33, docs/design/sso.md): browser sign-in
-// through the identity provider, and appit's own device flow for the CLI.
+// through the identity provider, and app2it's own device flow for the CLI.
 
 // SSOProvider is the identity provider (*sso.Lazy).
 type SSOProvider interface {
@@ -40,7 +40,7 @@ type SSOOptions struct {
 	// PublicURL is the control plane's https origin, used in device-flow
 	// links. Cookies are marked Secure when it is https.
 	PublicURL string
-	// CLITokenTTL is how long a token from `appit login --sso` lasts
+	// CLITokenTTL is how long a token from `app2it login --sso` lasts
 	// (default 12 hours).
 	CLITokenTTL time.Duration
 	// Browser is shared with the public API; nil constructs the default policy.
@@ -166,7 +166,7 @@ func (h *ssoHandler) login(w http.ResponseWriter, r *http.Request) {
 	target, err := h.provider.AuthURL(r.Context(), state, nonce, verifier)
 	if err != nil {
 		log.Printf("[sso] identity provider unavailable: %v", err)
-		page(w, http.StatusServiceUnavailable, "Sign-in unavailable", "appit cannot reach your identity provider right now. Try again in a minute.", nil)
+		page(w, http.StatusServiceUnavailable, "Sign-in unavailable", "app2it cannot reach your identity provider right now. Try again in a minute.", nil)
 		return
 	}
 	http.Redirect(w, r, target, http.StatusFound)
@@ -206,29 +206,29 @@ func (h *ssoHandler) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, safeReturn(req.ReturnTo), http.StatusFound)
 }
 
-// resolveUser finds the appit user for a verified identity: by subject, or
+// resolveUser finds the app2it user for a verified identity: by subject, or
 // on first sign-in by verified email (then linked). There are no
 // just-in-time accounts. It returns a message for the user when refusing.
 func (h *ssoHandler) resolveUser(ctx context.Context, id *sso.Identity) (*models.User, string) {
 	user, err := h.store.GetUserBySSOSubject(ctx, id.Subject)
 	if errors.Is(err, store.ErrNotFound) {
 		if !id.EmailVerified || id.Email == "" {
-			return nil, "Your identity provider did not confirm your email address, so appit cannot match your account."
+			return nil, "Your identity provider did not confirm your email address, so app2it cannot match your account."
 		}
 		email, err := auth.NormalizeEmail(id.Email)
 		if err != nil {
-			return nil, "Your identity provider sent an email address appit cannot use."
+			return nil, "Your identity provider sent an email address app2it cannot use."
 		}
 		user, err = h.store.GetUserByEmail(ctx, email)
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, "There is no appit account for " + email + ". Ask your platform admin for access."
+			return nil, "There is no app2it account for " + email + ". Ask your platform admin for access."
 		}
 		if err != nil {
 			log.Printf("[sso] look up %s: %v", email, err)
 			return nil, "Something went wrong. Try again."
 		}
 		if user.SSOSubject != "" {
-			return nil, "The appit account for " + email + " is linked to a different sign-in. Ask your platform admin."
+			return nil, "The app2it account for " + email + " is linked to a different sign-in. Ask your platform admin."
 		}
 		if user.Active() {
 			if err := h.store.SetUserSSOSubject(ctx, user.ID, id.Subject); err != nil {
@@ -244,7 +244,7 @@ func (h *ssoHandler) resolveUser(ctx context.Context, id *sso.Identity) (*models
 		return nil, "Service accounts cannot sign in; they use tokens."
 	}
 	if !user.Active() {
-		return nil, "Your appit account is disabled. Ask your platform admin."
+		return nil, "Your app2it account is disabled. Ask your platform admin."
 	}
 	return user, ""
 }
@@ -264,7 +264,7 @@ func (h *ssoHandler) done(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusUnauthorized, "Not signed in", "Your sign-in expired.", nil)
 		return
 	}
-	page(w, http.StatusOK, "Signed in", "You are signed in to appit as "+user.Email+". You can close this window.", nil)
+	page(w, http.StatusOK, "Signed in", "You are signed in to app2it as "+user.Email+". You can close this window.", nil)
 }
 
 // normalizeUserCode accepts "bcdf ghjk", "BCDFGHJK" or "BCDF-GHJK".
@@ -309,19 +309,19 @@ func (h *ssoHandler) devicePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if code == "" {
-		page(w, http.StatusOK, "Sign in to the appit CLI", "Enter the code your terminal shows.", &pageForm{Method: "GET", Action: "/auth/device", AskCode: true})
+		page(w, http.StatusOK, "Sign in to the app2it CLI", "Enter the code your terminal shows.", &pageForm{Method: "GET", Action: "/auth/device", AskCode: true})
 		return
 	}
 	d, err := h.store.GetDeviceAuthorizationByUserCode(r.Context(), code)
 	if err != nil {
-		page(w, http.StatusNotFound, "Code not found", "That code is unknown or expired. Run appit login --sso again.", nil)
+		page(w, http.StatusNotFound, "Code not found", "That code is unknown or expired. Run app2it login --sso again.", nil)
 		return
 	}
 	if d.Status != models.DevicePending {
 		page(w, http.StatusConflict, "Code already used", "This code was already approved or denied.", nil)
 		return
 	}
-	page(w, http.StatusOK, "Sign in to the appit CLI",
+	page(w, http.StatusOK, "Sign in to the app2it CLI",
 		"Allow \""+d.ClientName+"\" to act as "+user.Email+"? Approve only if your terminal shows the code "+code+".",
 		&pageForm{Method: "POST", Action: "/auth/device/approve", UserCode: code, CSRF: csrfToken(token), Confirm: true})
 }
@@ -362,7 +362,7 @@ func (h *ssoHandler) deviceStart(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(req.ClientName)
 	if name == "" {
-		name = "appit CLI"
+		name = "app2it CLI"
 	}
 	if len(name) > maxClientName {
 		name = name[:maxClientName]
@@ -432,7 +432,7 @@ type pageForm struct {
 
 var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}} · appit</title>
+<title>{{.Title}} · app2it</title>
 <style>
 body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;color:#1d1d1f;background:#fff}
 h1{font-size:1.4rem}button,input{font:inherit;padding:.5rem 1rem;margin:.25rem .5rem .25rem 0}

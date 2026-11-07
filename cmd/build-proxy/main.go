@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/appit-platform/appit/internal/version"
-	"github.com/appit-platform/appit/pkg/buildproxy"
+	"github.com/app2it/app2it/internal/version"
+	"github.com/app2it/app2it/pkg/buildproxy"
 )
 
 func main() {
@@ -45,7 +45,7 @@ func main() {
 	server := &http.Server{Addr: *listen, Handler: proxy, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	log.Printf("[build-proxy] appit %s listening on %s; %d allowed registry hosts", version.String(), *listen, len(split(*hosts)))
+	log.Printf("[build-proxy] app2it %s listening on %s; %d allowed registry hosts", version.String(), *listen, len(split(*hosts)))
 	if err := serve(ctx, server, proxy); err != nil {
 		log.Fatal(err)
 	}

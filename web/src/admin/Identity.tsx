@@ -87,7 +87,7 @@ function SCIMCard({scim}: {scim: AdminIdentity['scim']}) {
   return <section className="card" aria-labelledby="scim-title">
     <div className="card-head"><h2 id="scim-title">SCIM provisioning</h2><span className={scim.state === 'active' ? 'badge good' : scim.state === 'off' ? 'badge' : 'badge warn'}><span className="dot" aria-hidden="true"/>{statusLabel}</span></div>
     <div className="card-body">
-      <p>Your identity provider creates, updates and deactivates appit accounts with these settings. Use the token as an HTTP header (bearer) credential, and <code>userName</code> as the unique identifier.</p>
+      <p>Your identity provider creates, updates and deactivates app2it accounts with these settings. Use the token as an HTTP header (bearer) credential, and <code>userName</code> as the unique identifier.</p>
       <dl className="details">
         <div><dt>SCIM connector base URL</dt><dd><code>{scim.base_url}</code> <CopyButton text={scim.base_url} label="Copy URL"/></dd></div>
         <div><dt>Current token expires</dt><dd>{!active ? 'No active token' : scim.expires_at ? createdLabel(scim.expires_at) : 'Never'}</dd></div>

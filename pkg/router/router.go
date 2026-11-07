@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore"
@@ -44,7 +44,7 @@ type Router struct {
 	DistributionARN string
 	Domain          string
 	PollInterval    time.Duration
-	// Protections enables "a:" routes for projects using appit sign-in
+	// Protections enables "a:" routes for projects using app2it sign-in
 	// (D86). Nil: no host is protected.
 	Protections Protections
 	keys        keyCache
@@ -107,7 +107,7 @@ var originPattern = regexp.MustCompile(`^[a-z0-9.-]+\.lambda-web\.[a-z0-9-]+\.on
 
 // Publish protects the endpoint before making the host label reachable. A
 // private route needs a signed token at the edge (D59), and a project using
-// appit sign-in needs a sealed cookie (D86). Route mutation is atomic and
+// app2it sign-in needs a sealed cookie (D86). Route mutation is atomic and
 // uses ETag retries, allowing concurrent projects.
 func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, endpoint, domain string, access deployer.RouteAccess) (string, error) {
 	if !models.ValidSlug(slug) || !originPattern.MatchString(domain) {

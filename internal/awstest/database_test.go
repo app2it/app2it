@@ -8,8 +8,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/appit-platform/appit/internal/testutil"
-	"github.com/appit-platform/appit/pkg/dbprov"
+	"github.com/app2it/app2it/internal/testutil"
+	"github.com/app2it/app2it/pkg/dbprov"
 	"github.com/jackc/pgx/v5"
 )
 

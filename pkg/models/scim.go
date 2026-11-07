@@ -2,11 +2,11 @@ package models
 
 import "time"
 
-// SCIM provisioning records (DECISIONS.md D33). appit users are SCIM Users;
+// SCIM provisioning records (DECISIONS.md D33). app2it users are SCIM Users;
 // SCIM Groups are stored and listed but grant nothing until teams exist.
 
 // SCIMProfile is what the identity provider manages about a user beyond
-// appit's own record: its userName (which need not be the email address),
+// app2it's own record: its userName (which need not be the email address),
 // its own ID for the user, and name parts.
 type SCIMProfile struct {
 	UserID     string

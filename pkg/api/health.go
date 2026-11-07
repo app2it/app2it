@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/appit-platform/appit/pkg/health"
+	"github.com/app2it/app2it/pkg/health"
 )
 
 // HealthMonitor is the platform health monitor (health.Monitor implements it).

@@ -24,7 +24,7 @@ func VerifySignature(secret, body []byte, header string) bool {
 	return hmac.Equal(got, mac.Sum(nil))
 }
 
-// Push is the part of a push webhook appit uses.
+// Push is the part of a push webhook app2it uses.
 type Push struct {
 	Repo    string // owner/name
 	Branch  string // "" for tags
@@ -68,7 +68,7 @@ func ParsePush(body []byte) (*Push, error) {
 	return p, nil
 }
 
-// PullRequest is the part of a pull_request webhook appit uses.
+// PullRequest is the part of a pull_request webhook app2it uses.
 type PullRequest struct {
 	Action   string
 	Repo     string

@@ -1,6 +1,6 @@
 # Cold starts and idle cost
 
-Most appit apps serve a handful of people at a time, so how a quiet app wakes
+Most app2it apps serve a handful of people at a time, so how a quiet app wakes
 up matters more than peak throughput.
 
 ## What happens to a quiet app
@@ -13,14 +13,14 @@ up matters more than peak throughput.
   it longer. The platform gives up after about 9 seconds.
 - Requests while an environment is running are **warm**.
 
-## What appit does
+## What app2it does
 
 - Every live deploy first serves the new release at the private next host and
   sends it one request there, so a release that fails to start never reaches
-  users. In appit's own measurements the first live request afterwards was a
+  users. In app2it's own measurements the first live request afterwards was a
   little faster than the cold one (30–80 ms for a small app); a large app may
   gain more, but this is not guaranteed.
-- `appit deployments` shows both timings for each release: **cold** (that first
+- `app2it deployments` shows both timings for each release: **cold** (that first
   request) and **warm** (the first live request after the switch). Previews
   show their cold time.
 - No keep-warm pings: an app with no visitors costs close to nothing.
@@ -33,7 +33,7 @@ up matters more than peak throughput.
   [job](jobs.md) or a separate step, and open database connections lazily.
 - Keep the bundle small: `devDependencies` are removed on npm and pnpm, so put
   build-only tools there.
-- Static sites use appit's built-in server and start fastest.
+- Static sites use app2it's built-in server and start fastest.
 
 ## Idle cost
 

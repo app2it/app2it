@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 type fakeDBs struct{ creates, destroys int }
@@ -58,7 +58,7 @@ func TestDatabaseLifecycle(t *testing.T) {
 		t.Fatalf("connection URL = %q", info.ConnectionURL)
 	}
 
-	// DATABASE_URL can't be set by hand while appit manages it.
+	// DATABASE_URL can't be set by hand while app2it manages it.
 	if rec := do(owner, http.MethodPost, "/api/projects/demo/env", `[{"key":"DATABASE_URL","value":"x"}]`); rec.Code != http.StatusConflict {
 		t.Fatalf("setting DATABASE_URL: %d", rec.Code)
 	}
@@ -80,7 +80,7 @@ func TestDatabaseLifecycle(t *testing.T) {
 	if rec := do(owner, http.MethodPost, "/api/projects/demo/env", `[{"key":"DATABASE_URL","value":"postgres://neon"}]`); rec.Code != http.StatusOK {
 		t.Fatalf("setting DATABASE_URL after destroy: %d %s", rec.Code, rec.Body)
 	}
-	// ...and then creating an appit database is refused rather than overriding it.
+	// ...and then creating an app2it database is refused rather than overriding it.
 	if rec := do(owner, http.MethodPost, "/api/projects/demo/database", ""); rec.Code != http.StatusConflict {
 		t.Fatalf("create with DATABASE_URL set: %d", rec.Code)
 	}

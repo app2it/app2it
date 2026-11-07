@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 func TestRoles(t *testing.T) {

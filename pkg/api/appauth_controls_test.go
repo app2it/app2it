@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // MA4: every project member sees whether a project is protected, but only

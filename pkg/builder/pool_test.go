@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/jobs"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/jobs"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // fakeSource serves the same files for every commit.

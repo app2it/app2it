@@ -59,11 +59,11 @@ if not match or not match.group(1).strip():
 open(dest, "w").write(match.group(1).strip() + "\n")
 PY
 
-GO_LDFLAGS="-s -w -X github.com/appit-platform/appit/internal/version.Version=$version"
+GO_LDFLAGS="-s -w -X github.com/app2it/app2it/internal/version.Version=$version"
 export GO_LDFLAGS
 for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
   CGO_ENABLED=0 GOOS="${target%-*}" GOARCH="${target#*-}" \
-    go build -trimpath -ldflags "$GO_LDFLAGS" -o "$out/appit-$target" ./cmd/appit
+    go build -trimpath -ldflags "$GO_LDFLAGS" -o "$out/app2it-$target" ./cmd/app2it
 done
 scripts/build-control-plane.sh
 scripts/build-log-forwarder.sh
@@ -73,7 +73,7 @@ go run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0 mod -jso
 
 (
   cd "$out"
-  shasum -a 256 appit-* build-agent-linux-arm64 build-proxy-linux-arm64 control-plane-linux-arm64.tar.gz log-forwarder.zip install-control-plane.sh sbom.cdx.json >SHA256SUMS
+  shasum -a 256 app2it-* build-agent-linux-arm64 build-proxy-linux-arm64 control-plane-linux-arm64.tar.gz log-forwarder.zip install-control-plane.sh sbom.cdx.json >SHA256SUMS
 )
 
 if [ -n "${COSIGN_KEY:-}" ]; then

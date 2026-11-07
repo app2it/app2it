@@ -147,7 +147,7 @@ type APIToken struct {
 // Scoped reports whether the token is limited to some projects or a role.
 func (t *APIToken) Scoped() bool { return len(t.ScopeProjects) > 0 || t.ScopeRole != "" }
 
-// Project represents an application registered on the appit PaaS.
+// Project represents an application registered on the app2it PaaS.
 type Project struct {
 	ID              string `json:"id" db:"id"`
 	OwnerID         string `json:"owner_id" db:"owner_id"` // empty for projects created before auth
@@ -164,7 +164,7 @@ type Project struct {
 	// <slug>--next host until promoted (D59).
 	VerifyFirst bool `json:"verify_first" db:"verify_first"`
 	// GitHubRepo ("owner/name") makes GitHub the project's source (D59):
-	// webhooks deploy it and `git push appit` is refused.
+	// webhooks deploy it and `git push app2it` is refused.
 	GitHubRepo           string `json:"github_repo,omitempty" db:"github_repo"`
 	GitHubInstallationID int64  `json:"github_installation_id,omitempty" db:"github_installation_id"`
 	// RootDir is the repository subdirectory the project builds from
@@ -446,7 +446,7 @@ type ProjectInfo struct {
 	GitURL string `json:"git_url"`
 	// Role is the caller's role on the project (viewer to owner).
 	Role string `json:"role,omitempty"`
-	// AppProtected reports appit sign-in protection (D86); every member
+	// AppProtected reports app2it sign-in protection (D86); every member
 	// sees it, only owners change it. Response-only: never stored.
 	AppProtected bool `json:"app_protected"`
 	ProjectActivity
@@ -517,7 +517,7 @@ type AppitManifest struct {
 	Jobs []JobSpec `toml:"jobs"`
 }
 
-// JobSpec is one [[jobs]] entry: appit calls POST <path> on the live app at
+// JobSpec is one [[jobs]] entry: app2it calls POST <path> on the live app at
 // each schedule (five-field cron, UTC).
 type JobSpec struct {
 	Name     string `toml:"name" json:"name"`

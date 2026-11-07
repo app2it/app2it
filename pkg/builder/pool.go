@@ -16,13 +16,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/checks"
-	"github.com/appit-platform/appit/pkg/dbprov"
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/jobs"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/checks"
+	"github.com/app2it/app2it/pkg/dbprov"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/jobs"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // Source fetches the files of a commit as a tar stream.
@@ -228,7 +228,7 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 		logBuf.output = func(fragment []byte) { p.LogOutput(dep.ProjectID, dep.ID, fragment) }
 	}
 	started := time.Now()
-	fmt.Fprintf(logBuf, "# appit build %s for commit %s\n", dep.ID, dep.CommitSHA)
+	fmt.Fprintf(logBuf, "# app2it build %s for commit %s\n", dep.ID, dep.CommitSHA)
 	log.Printf("[builder] building %s (%s)", dep.ID, shortSHA(dep.CommitSHA))
 
 	var art *Artifact
@@ -373,7 +373,7 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		case ctx.Err() != nil:
 			err = errors.New("deploy cancelled: the control plane is shutting down")
 		case art.Reused && art.RevisionID == "":
-			err = fmt.Errorf("%w (the rollback reused the bundle of %s; if it is no longer stored, deploy commit %s with appit deploy)",
+			err = fmt.Errorf("%w (the rollback reused the bundle of %s; if it is no longer stored, deploy commit %s with app2it deploy)",
 				err, dep.SourceDeploymentID, shortSHA(dep.CommitSHA))
 		}
 		fmt.Fprintf(logBuf, "\n# deploy failed: %v\n", err)
@@ -470,7 +470,7 @@ func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer
 			Reused: true, RevisionID: source.RevisionID}, nil
 	}
 	if source.Entry == "" {
-		fmt.Fprintf(logw, "# %s was built before appit recorded entry files; rebuilding commit %s instead\n", source.ID, shortSHA(dep.CommitSHA))
+		fmt.Fprintf(logw, "# %s was built before app2it recorded entry files; rebuilding commit %s instead\n", source.ID, shortSHA(dep.CommitSHA))
 		return nil, nil
 	}
 	fmt.Fprintf(logw, "# rolling back to %s: reusing its bundle %s (no build)\n", source.ID, source.S3ArtifactKey)
@@ -569,7 +569,7 @@ func (p *Pool) auditChecks(ctx context.Context, dep *models.Deployment, action s
 			failed = append(failed, r.Check)
 		}
 	}
-	ev := &models.AuditEvent{ID: ids.New("aud"), ActorEmail: "appit", Action: action, TargetType: "project", TargetID: dep.ProjectID,
+	ev := &models.AuditEvent{ID: ids.New("aud"), ActorEmail: "app2it", Action: action, TargetType: "project", TargetID: dep.ProjectID,
 		Detail: map[string]string{"deployment": dep.ID, "commit": dep.CommitSHA, "checks": strings.Join(failed, ",")}}
 	if err := p.Store.AppendAuditEvent(ctx, ev); err != nil {
 		log.Printf("[builder] ERROR: audit %s of %s: %v", action, dep.ID, err)
@@ -628,7 +628,7 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	fmt.Fprintf(logw, "# detected %s app (%s); entry file: %s\n", plan.Runtime, plan.PackageManager, plan.Entry)
 	if plan.Database {
 		if p.Databases == nil {
-			return nil, errors.New("appit.toml enables a database, but this appit server has no database provisioner configured")
+			return nil, errors.New("appit.toml enables a database, but this app2it server has no database provisioner configured")
 		}
 		db, created, err := dbprov.Ensure(ctx, p.Store, p.Databases, project)
 		if err != nil {

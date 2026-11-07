@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/gitengine"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/gitengine"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // TestPushQueuesDeploymentEndToEnd wires the git server to a real control
@@ -36,7 +36,7 @@ func TestPushQueuesDeploymentEndToEnd(t *testing.T) {
 
 	work := g.initRepo()
 	out := g.run(work, "push", base+"/git/demo.git", "main")
-	if !strings.Contains(out, "remote: appit: deployment dep_") {
+	if !strings.Contains(out, "remote: app2it: deployment dep_") {
 		t.Errorf("expected deployment message in push output:\n%s", out)
 	}
 
@@ -50,11 +50,11 @@ func TestPushQueuesDeploymentEndToEnd(t *testing.T) {
 
 	// Other branches deploy private previews (D59); deleting one removes it.
 	out = g.run(work, "push", base+"/git/demo.git", "main:refs/heads/dev")
-	if !strings.Contains(out, "remote: appit: preview dep_") || !strings.Contains(out, "at demo--dev (private") {
+	if !strings.Contains(out, "remote: app2it: preview dep_") || !strings.Contains(out, "at demo--dev (private") {
 		t.Errorf("expected a preview message:\n%s", out)
 	}
 	out = g.run(work, "push", base+"/git/demo.git", ":refs/heads/dev")
-	if !strings.Contains(out, "remote: appit: deleted dev; its preview will be removed") {
+	if !strings.Contains(out, "remote: app2it: deleted dev; its preview will be removed") {
 		t.Errorf("expected a preview removal message:\n%s", out)
 	}
 
@@ -110,7 +110,7 @@ func TestManualDeployAndRollbackEndToEnd(t *testing.T) {
 	work := g.initRepo()
 	first := g.head(work, "HEAD")
 	out := g.run(work, "push", remote, "main")
-	if !strings.Contains(out, "remote: appit: auto-deploy is off; run `appit deploy "+first[:7]+"` to deploy") {
+	if !strings.Contains(out, "remote: app2it: auto-deploy is off; run `app2it deploy "+first[:7]+"` to deploy") {
 		t.Errorf("expected auto-deploy-off message:\n%s", out)
 	}
 	if deps, _ := st.ListDeploymentsByProject(ctx, "prj_1"); len(deps) != 0 {

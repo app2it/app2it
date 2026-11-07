@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/builder"
+	"github.com/app2it/app2it/pkg/builder"
 	"golang.org/x/crypto/ssh"
 )
 

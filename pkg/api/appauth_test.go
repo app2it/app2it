@@ -13,10 +13,10 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 
-	"github.com/appit-platform/appit/pkg/appauth"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/appauth"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 type fixedSeals struct{ keys appauth.SealKeys }
@@ -31,7 +31,7 @@ type appAuthFixture struct {
 	ring    *appauth.KeyRing
 	browser *BrowserSessions
 	ada     *models.User
-	cookie  *http.Cookie // ada's appit browser session
+	cookie  *http.Cookie // ada's app2it browser session
 }
 
 const appDomain = "example.test"
@@ -235,7 +235,7 @@ func TestAppAuthAuthorize(t *testing.T) {
 	f := newAppAuthFixture(t)
 	txn, _ := f.startTxn("lantern.example.test", "/cart")
 
-	// Without an appit session, sign in first and come back.
+	// Without an app2it session, sign in first and come back.
 	w := f.api("GET", "/auth/app/authorize?txn="+txn)
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/auth/login?return_to="+url.QueryEscape("/auth/app/authorize?txn="+txn) {
 		t.Fatalf("no session: %d %s", w.Code, w.Header().Get("Location"))
@@ -316,7 +316,7 @@ func TestAppAuthCallbackIssuesTheSealedToken(t *testing.T) {
 	if len(events) != 1 || events[0].Action != models.AuditAppSignIn || events[0].ActorID != f.ada.ID {
 		t.Fatalf("sign-in audit: %+v", events)
 	}
-	// A renewal in the same appit session is not audited again.
+	// A renewal in the same app2it session is not audited again.
 	f.signIn("lantern.example.test", "/")
 	if events, _ := f.st.ListTargetAuditEvents(context.Background(), "project", "prj_1", 5); len(events) != 1 {
 		t.Fatalf("renewal was audited: %+v", events)

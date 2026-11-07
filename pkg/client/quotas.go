@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // Quotas (DECISIONS.md D78-D81). The shapes mirror pkg/api's OrgQuotaInfo

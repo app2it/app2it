@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
-	"github.com/appit-platform/appit/pkg/usage"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
+	"github.com/app2it/app2it/pkg/usage"
 )
 
 // apiError is the JSON body of every public API error response.
@@ -30,7 +30,7 @@ type ProjectSettings struct {
 	RootDir      *string `json:"root_dir,omitempty"` // "" builds from the repository root
 }
 
-// NewHandler returns the builder-facing API used by the appit CLI. Every
+// NewHandler returns the builder-facing API used by the app2it CLI. Every
 // route requires a bearer token. gitPublicURL is the git server origin that
 // builders push to, e.g. https://git.appit.dev.
 func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opts ...Option) http.Handler {
@@ -385,7 +385,7 @@ func (h *handler) updateProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // createDeployment deploys a commit explicitly, regardless of the project's
-// auto-deploy setting. It serves `appit deploy`, redeploys after config
+// auto-deploy setting. It serves `app2it deploy`, redeploys after config
 // changes, and rollbacks to an earlier commit.
 func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
 	p := h.projectAs(w, r, models.RoleBuilder)

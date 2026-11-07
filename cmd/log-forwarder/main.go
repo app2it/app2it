@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/appit-platform/appit/internal/lambdaruntime"
-	"github.com/appit-platform/appit/pkg/logger"
+	"github.com/app2it/app2it/internal/lambdaruntime"
+	"github.com/app2it/app2it/pkg/logger"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"

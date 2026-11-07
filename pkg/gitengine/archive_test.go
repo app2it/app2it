@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/gitengine"
 )
 
 type tarEntry struct {

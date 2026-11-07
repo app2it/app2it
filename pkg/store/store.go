@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 var (
@@ -15,7 +15,7 @@ var (
 	ErrHasDatabase = errors.New("the project still has a database")
 )
 
-// Store defines the persistent storage operations required by the appit control plane.
+// Store defines the persistent storage operations required by the app2it control plane.
 type Store interface {
 	// Users
 	CreateUser(ctx context.Context, u *models.User) error // ErrAlreadyExists on duplicate ID or email

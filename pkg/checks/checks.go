@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // Mode is how one check is enforced.
@@ -171,7 +171,7 @@ func (c *Checker) secrets(ctx context.Context, dir string) models.CheckResult {
 	if len(findings) > 1 {
 		msg += fmt.Sprintf(" and %d more", len(findings)-1)
 	}
-	msg += ". Remove it from the code, set it with appit env set --secret, rotate it if it was ever shared, and push again."
+	msg += ". Remove it from the code, set it with app2it env set --secret, rotate it if it was ever shared, and push again."
 	return result(models.CheckSecrets, c.Policy.Secrets, msg, findings)
 }
 
@@ -187,7 +187,7 @@ func (c *Checker) signIn(ctx context.Context, p *models.Project) models.CheckRes
 		return result(models.CheckSignIn, c.Policy.SignIn, "", nil)
 	}
 	return result(models.CheckSignIn, c.Policy.SignIn,
-		"this app has no sign-in. Turn it on with appit protect on, or ask a platform admin to allow it to be public.", nil)
+		"this app has no sign-in. Turn it on with app2it protect on, or ask a platform admin to allow it to be public.", nil)
 }
 
 func (c *Checker) owner(ctx context.Context, p *models.Project) models.CheckResult {

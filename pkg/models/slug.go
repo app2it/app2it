@@ -8,7 +8,7 @@ import (
 // slugPattern matches DNS-label-safe project slugs, since slugs become subdomains.
 var slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// reservedSlugs are subdomains appit uses or may use for itself.
+// reservedSlugs are subdomains app2it uses or may use for itself.
 var reservedSlugs = map[string]bool{
 	"www": true, "api": true, "app": true, "git": true, "admin": true, "dashboard": true,
 	"docs": true, "status": true, "mail": true, "static": true, "assets": true, "cdn": true,
@@ -21,7 +21,7 @@ func ValidSlug(slug string) bool {
 	return slugPattern.MatchString(slug)
 }
 
-// IsReservedSlug reports whether slug is held back for appit's own use.
+// IsReservedSlug reports whether slug is held back for app2it's own use.
 func IsReservedSlug(slug string) bool {
 	return reservedSlugs[slug]
 }

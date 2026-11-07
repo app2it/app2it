@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 func (s *MemStore) ListUsers(_ context.Context, includeDeleted bool) ([]*models.User, error) {

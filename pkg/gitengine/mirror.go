@@ -17,8 +17,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // ErrMirror marks a mirror request that cannot succeed as sent.

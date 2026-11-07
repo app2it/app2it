@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // Identity & provisioning (DECISIONS.md D82): SCIM tokens are created,

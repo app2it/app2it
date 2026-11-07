@@ -13,8 +13,8 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 
-	"github.com/appit-platform/appit/internal/testutil"
-	"github.com/appit-platform/appit/pkg/hostconfig"
+	"github.com/app2it/app2it/internal/testutil"
+	"github.com/app2it/app2it/pkg/hostconfig"
 )
 
 func TestMain(m *testing.M) {

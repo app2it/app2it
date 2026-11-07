@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/usage"
+	"github.com/app2it/app2it/pkg/usage"
 )
 
 func TestUsagePricesRoundTrip(t *testing.T) {

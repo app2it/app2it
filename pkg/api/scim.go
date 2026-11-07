@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // SCIM 2.0 provisioning server (RFC 7643/7644; DECISIONS.md D33, D35),
@@ -173,7 +173,7 @@ func primaryEmail(emails []scimEmail) string {
 	return ""
 }
 
-// appitName is the user's display name in appit.
+// appitName is the user's display name in app2it.
 func (d *desiredUser) appitName() string {
 	if n := strings.TrimSpace(d.displayName); n != "" {
 		return n
@@ -302,7 +302,7 @@ func (h *scimHandler) createUser(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		if u.DeletedAt != nil || u.IsService {
-			scimError(w, http.StatusConflict, "uniqueness", "the email address belongs to a deleted appit user or a service account")
+			scimError(w, http.StatusConflict, "uniqueness", "the email address belongs to a deleted app2it user or a service account")
 			return
 		}
 		if _, err := h.store.GetSCIMProfile(ctx, u.ID); err == nil {
@@ -403,7 +403,7 @@ func scimString(raw json.RawMessage) string {
 var workEmailPath = regexp.MustCompile(`^emails(\[type eq "work"\])?(\.value)?$`)
 
 // setUserAttr applies one attribute of a PATCH to d. Unknown attributes are
-// ignored, so provisioning is not blocked by fields appit does not keep.
+// ignored, so provisioning is not blocked by fields app2it does not keep.
 func setUserAttr(d *desiredUser, path string, raw json.RawMessage, remove bool) error {
 	str := func() string {
 		if remove {
@@ -638,7 +638,7 @@ func (h *scimHandler) groupResource(ctx context.Context, g *models.SCIMGroup) sc
 		Members: members, Meta: &scimMeta{ResourceType: "Group", Created: g.CreatedAt, LastModified: g.UpdatedAt, Location: h.base + "/Groups/" + g.ID}}
 }
 
-// liveMembers keeps the members that are appit users; others (unknown, or
+// liveMembers keeps the members that are app2it users; others (unknown, or
 // deleted since) are dropped and logged rather than failing provisioning.
 func (h *scimHandler) liveMembers(ctx context.Context, members []scimMember) []string {
 	var out []string
@@ -646,7 +646,7 @@ func (h *scimHandler) liveMembers(ctx context.Context, members []scimMember) []s
 		if u, err := h.store.GetUserByID(ctx, m.Value); err == nil && u.DeletedAt == nil {
 			out = append(out, u.ID)
 		} else {
-			log.Printf("[scim] ignoring group member %q: not an appit user", m.Value)
+			log.Printf("[scim] ignoring group member %q: not an app2it user", m.Value)
 		}
 	}
 	return out
@@ -877,7 +877,7 @@ func (h *scimHandler) serviceProviderConfig(w http.ResponseWriter, _ *http.Reque
 		"sort":             map[string]bool{"supported": false},
 		"etag":             map[string]bool{"supported": false},
 		"authenticationSchemes": []map[string]any{{"type": "oauthbearertoken", "name": "Bearer token",
-			"description": "A token from appit admin scim-token", "primary": true}},
+			"description": "A token from app2it admin scim-token", "primary": true}},
 	})
 }
 

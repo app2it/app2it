@@ -76,6 +76,6 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Build console assets
         run: make web-build
-      # Fails when appit's code reaches a known vulnerability.
+      # Fails when app2it's code reaches a known vulnerability.
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...

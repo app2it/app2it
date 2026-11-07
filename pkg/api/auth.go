@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // InternalTokenHeader carries the shared secret for internal service calls.
@@ -65,7 +65,7 @@ func requireUser(st store.Store, browser *BrowserSessions, next http.Handler) ht
 		}
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || token == "" {
-			unauthorized(w, "missing bearer token; run `appit login`")
+			unauthorized(w, "missing bearer token; run `app2it login`")
 			return
 		}
 		user, tok, err := auth.Authenticate(r.Context(), st, strings.TrimSpace(token))
@@ -144,7 +144,7 @@ func CurrentUser(ctx context.Context) *models.User {
 }
 
 func unauthorized(w http.ResponseWriter, msg string) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="appit"`)
+	w.Header().Set("WWW-Authenticate", `Bearer realm="app2it"`)
 	writeJSON(w, http.StatusUnauthorized, apiError{msg})
 }
 

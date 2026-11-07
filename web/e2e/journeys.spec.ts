@@ -132,7 +132,7 @@ test('an owner creates a project and sees its Git push instructions', async ({ p
   await form.getByLabel('Project name').fill('Signal');
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { name: 'Signal' })).toBeVisible();
-  await expect(page.getByText('git push appit main')).toBeVisible();
+  await expect(page.getByText('git push app2it main')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No deployments yet' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Deploy', exact: true })).toBeVisible();
   await page.getByRole('navigation', { name: 'Project sections' }).getByRole('link', { name: 'Environment' }).click();
@@ -166,7 +166,7 @@ test('idle and absolute expiry clear private data and keep the return path', asy
     const expired = await page.request.post('/_test/expire', { data: { email: fixtures.users.expire.email, mode } });
     expect(expired.ok()).toBeTruthy();
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Sign in to appit' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in to app2it' })).toBeVisible();
     await expect(page.getByText('Buoy')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Sign in with SSO' })).toHaveAttribute(
       'href',
@@ -183,7 +183,7 @@ test('logout revokes the browser cookie and leaves the CLI token working', async
   const session = cookies.find((cookie) => cookie.name === 'appit_browser_session');
   expect(session).toBeTruthy();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { name: 'Sign in to appit' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to app2it' })).toBeVisible();
   await expect(page.getByText('Lantern')).toHaveCount(0);
   await page.context().clearCookies();
   await page.context().addCookies([session!]);

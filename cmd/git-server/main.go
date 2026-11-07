@@ -10,17 +10,17 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/appit-platform/appit/internal/config"
-	"github.com/appit-platform/appit/internal/version"
-	"github.com/appit-platform/appit/pkg/builder"
-	"github.com/appit-platform/appit/pkg/gitengine"
-	"github.com/appit-platform/appit/pkg/repobackup"
+	"github.com/app2it/app2it/internal/config"
+	"github.com/app2it/app2it/internal/version"
+	"github.com/app2it/app2it/pkg/builder"
+	"github.com/app2it/app2it/pkg/gitengine"
+	"github.com/app2it/app2it/pkg/repobackup"
 )
 
 func main() {
 	cfg := config.Load()
 
-	log.Printf("[appit-git-server] appit %s starting Git Smart HTTP server on port %d...", version.String(), cfg.GitHTTPPort)
+	log.Printf("[appit-git-server] app2it %s starting Git Smart HTTP server on port %d...", version.String(), cfg.GitHTTPPort)
 	log.Printf("[appit-git-server] Repositories directory: %s", cfg.GitReposRoot)
 	log.Printf("[appit-git-server] Dispatching push events to %s", cfg.ControlPlaneURL)
 

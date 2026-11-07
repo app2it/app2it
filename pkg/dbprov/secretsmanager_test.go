@@ -6,7 +6,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 
-	"github.com/appit-platform/appit/internal/testutil"
+	"github.com/app2it/app2it/internal/testutil"
 )
 
 func TestSecretsManagerAdminOnFloci(t *testing.T) {

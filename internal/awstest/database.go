@@ -11,8 +11,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/appit-platform/appit/pkg/dbprov"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/dbprov"
+	"github.com/app2it/app2it/pkg/models"
 	"github.com/jackc/pgx/v5"
 )
 

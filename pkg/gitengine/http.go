@@ -20,7 +20,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport/server"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 const (
@@ -263,7 +263,7 @@ func (h *Handler) runHook(ctx context.Context, slug, pushedBy string, updates []
 	events, err := h.mgr.pushEvents(slug, pushedBy, updates)
 	if err != nil {
 		log.Printf("[gitengine] build push events for %q: %v", slug, err)
-		return []string{"appit: failed to read pushed commits; no deployment was started"}
+		return []string{"app2it: failed to read pushed commits; no deployment was started"}
 	}
 
 	var messages []string
@@ -271,11 +271,11 @@ func (h *Handler) runHook(ctx context.Context, slug, pushedBy string, updates []
 		msg, err := h.opts.Hook.OnPush(ctx, ev)
 		if err != nil {
 			log.Printf("[gitengine] push hook for %s@%s: %v", slug, ev.Branch, err)
-			messages = append(messages, fmt.Sprintf("appit: could not start deployment for %s: %v", ev.Branch, err))
+			messages = append(messages, fmt.Sprintf("app2it: could not start deployment for %s: %v", ev.Branch, err))
 			continue
 		}
 		if msg != "" {
-			messages = append(messages, "appit: "+msg)
+			messages = append(messages, "app2it: "+msg)
 		}
 	}
 	return messages
@@ -289,7 +289,7 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, slug, action
 		return nil, true
 	}
 	// git sends credentials only after a 401 challenge. The username is
-	// ignored; the password is the user's appit API token.
+	// ignored; the password is the user's app2it API token.
 	_, token, ok := r.BasicAuth()
 	if !ok || token == "" {
 		challenge(w)
@@ -313,8 +313,8 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, slug, action
 }
 
 func challenge(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", `Basic realm="appit"`)
-	http.Error(w, "authentication required: use your appit API token as the password", http.StatusUnauthorized)
+	w.Header().Set("WWW-Authenticate", `Basic realm="app2it"`)
+	http.Error(w, "authentication required: use your app2it API token as the password", http.StatusUnauthorized)
 }
 
 func logUpdates(slug string, res *receivePackResult) {

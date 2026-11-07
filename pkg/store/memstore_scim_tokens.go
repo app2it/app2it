@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // scimTokenTouch is how stale a token's last use may get before

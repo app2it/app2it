@@ -77,7 +77,7 @@ it('adds and removes grants by team or user',async()=>{
 it('explains when the installation cannot enforce sign-in',async()=>{
  mockAPI({protected:false,available:false});
  render(<AppSignIn slug="shop" orgSlug="default"/>);
- expect(await screen.findByText(/cannot enforce appit sign-in/i)).toBeTruthy();
+ expect(await screen.findByText(/cannot enforce app2it sign-in/i)).toBeTruthy();
  expect((screen.getByRole('button',{name:'Protect'}) as HTMLButtonElement).disabled).toBe(true);
 });
 

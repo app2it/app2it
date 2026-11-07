@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/internal/container"
+	"github.com/app2it/app2it/internal/container"
 )
 
 // Defaults for ContainerExecutor: the Lambda runtime's own image, so glibc

@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// TokenPrefix starts every appit token, making leaked tokens easy to recognize.
+// TokenPrefix starts every app2it token, making leaked tokens easy to recognize.
 const TokenPrefix = "appit_"
 
 // displayPrefixLen is how much of a token is kept for listings ("appit_ABCDEF").
@@ -46,7 +46,7 @@ func DisplayPrefix(token string) string {
 	return token[:displayPrefixLen]
 }
 
-// ValidateToken checks that token has the appit format and enough length.
+// ValidateToken checks that token has the app2it format and enough length.
 func ValidateToken(token string) error {
 	if !strings.HasPrefix(token, TokenPrefix) {
 		return fmt.Errorf("token must start with %q", TokenPrefix)

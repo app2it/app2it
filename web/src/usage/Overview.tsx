@@ -55,7 +55,7 @@ export function OverviewSections({path, range, basePath, level = 2, emptyText = 
       <section className="usage-cards" aria-label="Totals">
         <Card label="Requests" value={count(t.requests)} note={t.projects_counted < t.projects_total ? `Traffic from ${t.projects_counted} of ${t.projects_total} projects` : undefined}/>
         <Card label="Error rate (5xx)" value={percent(t.error_rate)} note={`${count(t.errors_5xx)} server errors`}/>
-        <Card label="People" value={t.people === null ? '—' : count(t.people)} note="Distinct, signed in with appit"/>
+        <Card label="People" value={t.people === null ? '—' : count(t.people)} note="Distinct, signed in with app2it"/>
         <Card label="Finished deployments" value={count(t.deployments)} note={t.failed ? `${count(t.failed)} failed` : undefined}/>
         <Card label="Estimated cost" value={usd(t.cost_usd)}/>
       </section>

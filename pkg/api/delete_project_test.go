@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 func TestDeleteProject(t *testing.T) {
@@ -26,7 +26,7 @@ func TestDeleteProject(t *testing.T) {
 		t.Fatalf("unconfirmed delete: %d %s", rec.Code, rec.Body)
 	}
 	// The database goes first, as its own step.
-	if rec := do(owner, http.MethodDelete, "/api/projects/demo?confirm=demo", ""); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "appit db destroy") {
+	if rec := do(owner, http.MethodDelete, "/api/projects/demo?confirm=demo", ""); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "app2it db destroy") {
 		t.Fatalf("delete with a database: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(owner, http.MethodDelete, "/api/projects/demo/database?confirm=demo", ""); rec.Code >= 300 {

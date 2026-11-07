@@ -6,11 +6,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // Stats reports a project database's size, connections and largest tables
-// (`appit db info`, D59). It reads catalog views only, never table data.
+// (`app2it db info`, D59). It reads catalog views only, never table data.
 func (p *Provisioner) Stats(ctx context.Context, projectID string) (*models.DatabaseStats, error) {
 	name, err := Name(projectID)
 	if err != nil {

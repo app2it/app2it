@@ -7,7 +7,7 @@ A project can have one Postgres database. It belongs to the project. Deploys reu
 Either of these creates it. Doing both, or creating it twice, keeps the same database and the same data.
 
 ```bash
-appit db create
+app2it db create
 ```
 
 ```toml
@@ -15,15 +15,15 @@ appit db create
 enabled = true
 ```
 
-With the manifest, the database is created on the first build that contains that setting. `appit db create` from the CLI still needs a deploy before the running app can see it:
+With the manifest, the database is created on the first build that contains that setting. `app2it db create` from the CLI still needs a deploy before the running app can see it:
 
 ```bash
-appit deploy
+app2it deploy
 ```
 
 ```bash
-appit db info            # host, database name, role, size, connections, largest tables
-appit db info --url      # DATABASE_URL, including the password
+app2it db info            # host, database name, role, size, connections, largest tables
+app2it db info --url      # DATABASE_URL, including the password
 ```
 
 The URL is a secret. `--url` prints it.
@@ -36,11 +36,11 @@ The role and the database are both named `appit_<project id>`. The role can log 
 
 The build does not receive `DATABASE_URL`. The build container cannot reach the database, so a build script cannot migrate. A start script cannot migrate either, because the platform imports one file instead of running a command. Migrate after the process is listening.
 
-While this database exists, `appit env set DATABASE_URL=...` is rejected. `appit db create` is rejected if you already set `DATABASE_URL` yourself. Pick one: the managed database, or your own URL in the environment.
+While this database exists, `app2it env set DATABASE_URL=...` is rejected. `app2it db create` is rejected if you already set `DATABASE_URL` yourself. Pick one: the managed database, or your own URL in the environment.
 
 On the hosted platform the release also sets `NODE_EXTRA_CA_CERTS` and `PGSSLROOTCERT` to the RDS certificate bundle it places at `.appit/database-ca.pem`. Leave both unset so that happens. Node's `pg` driver treats `sslmode=require` as full certificate verification, and the RDS authorities are not in Node's default trust store. This path was verified with `pg` 8.16.3. Do not pass `ssl: { rejectUnauthorized: false }`. That disables the check. Do not pass a custom `ssl` object at all. Let `pg` read `sslmode` from the URL.
 
-`pg` 8.x logs `SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'` to stderr when it connects. That is expected: it confirms the connection is fully verified. It appears in `appit logs` as an `ERROR`-level line, and you can ignore it.
+`pg` 8.x logs `SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'` to stderr when it connects. That is expected: it confirms the connection is fully verified. It appears in `app2it logs` as an `ERROR`-level line, and you can ignore it.
 
 ```js
 const { Pool } = require('pg');
@@ -115,7 +115,7 @@ The same migration files run locally and in production.
 ## Remove it
 
 ```bash
-appit db destroy --confirm <slug>
+app2it db destroy --confirm <slug>
 ```
 
 `<slug>` has to be the project slug. This terminates connections and deletes the data. Then deploy so the running app loses `DATABASE_URL`.
@@ -124,7 +124,7 @@ If `appit.toml` still says `enabled = true`, the next build creates a new empty 
 
 ## Size and connections
 
-`appit db info` also reports the database's size, open connections against the
+`app2it db info` also reports the database's size, open connections against the
 project's connection limit, the number of tables, and the five largest tables
 with their size (including indexes) and estimated rows. It reads PostgreSQL's
 catalog only, never your data. Row counts are estimates from the last

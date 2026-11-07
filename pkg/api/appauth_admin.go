@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
-// AppAuthInfo is a project's appit sign-in setting (D86) as the API shows it.
+// AppAuthInfo is a project's app2it sign-in setting (D86) as the API shows it.
 type AppAuthInfo struct {
 	Protected bool           `json:"protected"`
 	Available bool           `json:"available"` // this installation can enforce it
@@ -74,7 +74,7 @@ type appGrantRequest struct {
 }
 
 // Only project owners, organization owners and platform admins
-// (RoleOwner) manage appit sign-in.
+// (RoleOwner) manage app2it sign-in.
 
 func (h *handler) getAppAuth(w http.ResponseWriter, r *http.Request) {
 	p := h.projectAs(w, r, models.RoleOwner)
@@ -110,7 +110,7 @@ func (h *handler) setAppAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if *req.Enabled && h.opts.protection == nil {
-		writeJSON(w, http.StatusConflict, apiError{"appit sign-in needs CloudFront routing and the control-plane host at api.<domain>, which this installation does not have"})
+		writeJSON(w, http.StatusConflict, apiError{"app2it sign-in needs CloudFront routing and the control-plane host at api.<domain>, which this installation does not have"})
 		return
 	}
 	if !*req.Enabled && h.opts.signInRequired && !p.PublicAllowed {

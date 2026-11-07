@@ -8,7 +8,7 @@ import (
 )
 
 func TestCredentialsRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "appit", "credentials.json")
+	path := filepath.Join(t.TempDir(), "app2it", "credentials.json")
 
 	empty, err := LoadCredentials(path)
 	if err != nil || empty != (Credentials{}) {
@@ -58,5 +58,38 @@ func TestResolvePrecedence(t *testing.T) {
 	}
 	if c, _ := Resolve("http://flag"); c.BaseURL != "http://flag" {
 		t.Fatalf("flag: %+v", c)
+	}
+}
+
+func TestDefaultCredentialsPathKeepsAnEarlierLogin(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("HOME", dir)
+	base, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(base, "app2it", "credentials.json")
+	if got, err := DefaultCredentialsPath(); err != nil || got != want {
+		t.Fatalf("fresh machine: %q, %v", got, err)
+	}
+	earlier := filepath.Join(base, "app2it", "credentials.json")
+	if err := os.MkdirAll(filepath.Dir(earlier), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(earlier, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DefaultCredentialsPath(); err != nil || got != earlier {
+		t.Fatalf("earlier login: %q, %v", got, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(want), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DefaultCredentialsPath(); err != nil || got != want {
+		t.Fatalf("both present: %q, %v", got, err)
 	}
 }

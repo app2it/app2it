@@ -11,7 +11,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 
-	"github.com/appit-platform/appit/internal/testutil"
+	"github.com/app2it/app2it/internal/testutil"
 )
 
 var ctx = context.Background()

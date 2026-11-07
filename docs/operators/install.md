@@ -1,9 +1,9 @@
-# Installing appit in your AWS account
+# Installing app2it in your AWS account
 
-This guide is for the platform team that runs appit. appit is single-tenant:
+This guide is for the platform team that runs app2it. app2it is single-tenant:
 each installation lives in your own AWS account, and nothing depends on a
 service run by anyone else. Builders who deploy apps should read
-[Using appit](../users/README.md) instead.
+[Using app2it](../users/README.md) instead.
 
 One run of `scripts/install.sh` takes an empty account to a working platform.
 Every step is safe to rerun, so an interrupted install continues where it
@@ -184,14 +184,14 @@ to generate the grant and create the same resources with your own tooling.
    `~/appit-<env>-admin-token`, mode 0600), then delete the file:
 
    ```bash
-   appit login --api-url https://api.apps.example.com < ~/appit-prod-admin-token
+   app2it login --api-url https://api.apps.example.com < ~/appit-prod-admin-token
    rm ~/appit-prod-admin-token
    ```
 
 4. Create accounts for your builders. Each gets a token, shown once:
 
    ```bash
-   appit admin create-user --email dev@example.com
+   app2it admin create-user --email dev@example.com
    ```
 
    Disabling, removing and auditing accounts is covered in
@@ -254,7 +254,7 @@ control mapping.
 ## Uninstall
 
 Apps' Web Functions are created by the control plane, not by Terraform, so
-remove them first with `appit projects delete <slug> --confirm <slug>`. Deletion
+remove them first with `app2it projects delete <slug> --confirm <slug>`. Deletion
 continues in the background: wait for each project's `appit-<env>-runtime-*` role
 to disappear before going on, because destroying the host would strand the rest.
 

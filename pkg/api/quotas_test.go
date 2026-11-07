@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 func TestQuotaAPI(t *testing.T) {

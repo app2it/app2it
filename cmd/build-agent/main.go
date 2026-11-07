@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/appit-platform/appit/internal/version"
-	"github.com/appit-platform/appit/pkg/buildvm"
+	"github.com/app2it/app2it/internal/version"
+	"github.com/app2it/app2it/pkg/buildvm"
 )
 
 func main() {

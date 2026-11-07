@@ -1,13 +1,13 @@
 # Scheduled jobs
 
-appit can call your app on a schedule, for nightly reports, syncs or cleanup.
+app2it can call your app on a schedule, for nightly reports, syncs or cleanup.
 Declare jobs in `appit.toml`:
 
 ```toml
 [[jobs]]
 name = "nightly-report"        # lowercase letters, digits, dashes
 schedule = "0 3 * * *"         # cron: minute hour day month weekday, UTC
-path = "/jobs/nightly-report"  # appit POSTs here on the live app
+path = "/jobs/nightly-report"  # app2it POSTs here on the live app
 timeout = "5m"                 # optional; default 1m, at most 15m
 
 [[jobs]]
@@ -20,16 +20,16 @@ Schedules also accept `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly`.
 
 - Jobs take effect when a release goes **live** (deploy, promote or rollback);
   previews and releases waiting at the next host never run jobs.
-- At each scheduled time appit sends `POST <path>` to the live address. A 2xx
+- At each scheduled time app2it sends `POST <path>` to the live address. A 2xx
   answer counts as success. The work must finish within the timeout and the
   platform's request limit.
 - A job never overlaps itself: if the previous run is still going, the next is
-  skipped. If appit's control plane was down at the scheduled time, the job runs
+  skipped. If app2it's control plane was down at the scheduled time, the job runs
   once when it is back, then follows its schedule.
 
-## Check that the call comes from appit
+## Check that the call comes from app2it
 
-Your app's job paths are public URLs, so verify each call. appit sets
+Your app's job paths are public URLs, so verify each call. app2it sets
 `APPIT_JOB_SECRET` for every release and signs each call:
 
 ```
@@ -57,7 +57,7 @@ Answer `401` when it returns false.
 ## Commands
 
 ```bash
-appit jobs                 # jobs, next and last run
-appit jobs runs [job]      # recent runs: trigger, duration, HTTP status, error
-appit jobs run <job>       # run one now (builder role); audited as job.run
+app2it jobs                 # jobs, next and last run
+app2it jobs runs [job]      # recent runs: trigger, duration, HTTP status, error
+app2it jobs run <job>       # run one now (builder role); audited as job.run
 ```

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/app2it/app2it/pkg/gitengine"
 )
 
 func TestSnapshotRestoreRoundTrip(t *testing.T) {

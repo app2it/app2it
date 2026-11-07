@@ -14,7 +14,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // ErrUnsupported is returned when no supported project type is detected.
@@ -41,7 +41,7 @@ type Plan struct {
 	// after the build with CheckEntry.
 	Entry string `json:"entry"`
 	// Static and Binary describe "static" and "binary" runtimes (D59), served
-	// by appit's own entry file (RuntimeEntry).
+	// by app2it's own entry file (RuntimeEntry).
 	StaticDir string `json:"static_dir,omitempty"`
 	SPA       bool   `json:"spa,omitempty"`
 	Binary    string `json:"binary,omitempty"`
@@ -90,7 +90,7 @@ func detect(dir string, manifest *models.AppitManifest) (*Plan, error) {
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "package.json"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%w: no package.json found; appit deploys Node.js apps, static sites (an index.html, or [run] type = \"static\") and binaries ([run] type = \"binary\")", ErrUnsupported)
+		return nil, fmt.Errorf("%w: no package.json found; app2it deploys Node.js apps, static sites (an index.html, or [run] type = \"static\") and binaries ([run] type = \"binary\")", ErrUnsupported)
 	}
 	if err != nil {
 		return nil, err

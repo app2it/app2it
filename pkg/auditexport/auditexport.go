@@ -1,6 +1,6 @@
 // Package auditexport copies the audit log to the customer's log store
 // (CloudWatch Logs), so it can be retained, searched and fed to a SIEM
-// outside appit (DECISIONS.md D38). Events are exported in sequence order,
+// outside app2it (DECISIONS.md D38). Events are exported in sequence order,
 // at least once: the cursor advances only after the sink accepted a batch.
 package auditexport
 
@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // Sink receives audit events in ascending sequence order.

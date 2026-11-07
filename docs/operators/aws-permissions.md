@@ -1,6 +1,6 @@
 # Customer-controlled AWS permissions
 
-Appit does not need account administrator credentials for normal operation.
+App2it does not need account administrator credentials for normal operation.
 The AWS CLI and Go SDK both use the IAM permissions of their current caller.
 Use customer-owned roles with short-lived credentials, not a shared IAM user
 with permanent keys. Keep installation and daily operation separate.
@@ -9,14 +9,14 @@ with permanent keys. Keep installation and daily operation separate.
 
 | Identity | Used for | Permission scope |
 |---|---|---|
-| Customer security/bootstrap admin | Establish trusted roles, state bucket, KMS policy and boundaries | Customer controlled; never given to appit builders or stored in appit |
+| Customer security/bootstrap admin | Establish trusted roles, state bucket, KMS policy and boundaries | Customer controlled; never given to app2it builders or stored in app2it |
 | Installation/upgrade role | Reviewed Terraform changes | Required service actions on this installation's resource names, region, network, buckets, hosted zone and IAM namespace |
-| Controller instance role | Deploy apps, provision logical databases, transfer bundles, launch build VMs | Appit Web Functions only, installation buckets/secrets/keys, approved build parameters, bounded runtime roles |
+| Controller instance role | Deploy apps, provision logical databases, transfer bundles, launch build VMs | App2it Web Functions only, installation buckets/secrets/keys, approved build parameters, bounded runtime roles |
 | Project runtime role | Running one app | Its two home-region log groups; no resource provisioning |
 | Build VM | Untrusted build scripts | No instance profile or platform AWS credentials; only its source/env and proxy access |
 | Filtering proxy | Registry CONNECT service | No instance profile; network access constrained separately |
 
-A customer may run Terraform only through its own deployment pipeline. Appit
+A customer may run Terraform only through its own deployment pipeline. App2it
 then receives only the resulting controller role. Revoking the installation
 role's session after an upgrade does not stop deployments.
 
@@ -39,14 +39,14 @@ Examples for this platform:
   bucket. Runtime roles do not receive those permissions.
 - KMS/Secrets Manager: exact installation key/secret ARNs, with service
   conditions where applicable.
-- Lambda: named appit Web Functions in the configured account/region; no
+- Lambda: named app2it Web Functions in the configured account/region; no
   arbitrary Event Functions. Read-only inventory actions that do not support
   resource scoping are separate statements with `Resource: "*"`.
 - Route 53: the supplied hosted zone; customers can further constrain record
   names/types to platform routing and certificate validation.
 - IAM: the installation's role-name/path namespace, a mandatory customer
   boundary at role creation, and `PassRole` only to the intended AWS service.
-  Appit must not be able to edit/delete the customer's boundary policy or
+  App2it must not be able to edit/delete the customer's boundary policy or
   detach it. Do not grant `iam:*` or unrestricted `iam:PassRole`.
 
 Conditions differ by service and action. An ARN wildcard is sometimes needed
@@ -551,7 +551,7 @@ python3 scripts/installer-service-policy.py \
   > installer-operations.json
 ```
 
-Use `--name-prefix` when installation names differ from `appit`. By default,
+Use `--name-prefix` when installation names differ from `app2it`. By default,
 storage covers the Terraform-generated `<prefix>-<env>-bundles-*` and
 `<prefix>-<env>-repos-*` bucket names. Once known, pass `--artifact-bucket`
 and `--backup-bucket` to bind the policy to the exact names; replacements then
@@ -678,12 +678,12 @@ APPIT_STATE_BUCKET=customer-appit-state scripts/install.sh prod
 
 The generator prints a reviewable identity-policy **fragment**, makes no AWS
 requests and does not attach it. It grants listing for the exact state/lock
-keys, read/write on `appit/prod/terraform.tfstate`, and read/write/delete on
+keys, read/write on `app2it/prod/terraform.tfstate`, and read/write/delete on
 its `.tflock`. It grants no state deletion, bucket creation or bucket-policy
 changes. Terraform workspace creation is deliberately outside this fragment;
 use separate environment backend files with the default workspace.
 
-Set `APPIT_STATE_PREFIX` (default `appit`) to match `--name-prefix` if needed.
+Set `APPIT_STATE_PREFIX` (default `app2it`) to match `--name-prefix` if needed.
 For SSE-KMS, pass the same explicit key ARN using the generator's
 `--kms-key-arn` and installer's `APPIT_STATE_KMS_KEY_ARN`. Its policy fragment
 permits encrypt/decrypt/data-key operations on that key only through S3 in
@@ -731,7 +731,7 @@ The project boundary must enforce the template in
 `infra/aws/project-roles.tf`: only the three CloudWatch Logs write actions for
 `/aws/lambda/web/${aws:PrincipalTag/appit:function}` and its `.local` group,
 in the home region/account. The project role also has an inline policy with
-literal project-specific ARNs. Appit validates the configured boundary ARN,
+literal project-specific ARNs. App2it validates the configured boundary ARN,
 role ownership and Lambda-only trust before using it. It does not inspect or
 certify the content of an externally supplied boundary policy: the customer
 owns its correctness. If no project boundary ARN is supplied, Terraform
@@ -745,7 +745,7 @@ policies together; one permissive attachment can undo a narrow identity policy.
 
 Current function names are `appit-prj-<id>`, scoped to account/region rather
 than installation-specific prefixes. Separate accounts per environment are
-recommended. Multiple appit installs in the same account/region need an
+recommended. Multiple app2it installs in the same account/region need an
 additional namespace/isolation review; prefix scoping alone does not separate
 their functions.
 

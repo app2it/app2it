@@ -14,7 +14,7 @@ test('unknown sign-in paths are not found', async ({ request }) => {
 // infra/aws/hosting-edge.tf: the load balancer is open to the internet. Its
 // default action answers 404, and /_appit/* and /.well-known/appit/* forward to
 // the control plane (listener rule hosting_app_auth), which answers 403
-// ("This request did not come through appit.") unless X-Appit-Edge is a valid
+// ("This request did not come through app2it.") unless X-Appit-Edge is a valid
 // assertion for X-Forwarded-Host (pkg/api/appauth.go edgeRequest). So a direct
 // sign-in request must be refused with 403, as must one with a forged host.
 test('the control-plane origin refuses sign-in requests that bypass CloudFront', async ({ request }) => {

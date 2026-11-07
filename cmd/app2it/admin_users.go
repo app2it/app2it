@@ -1,0 +1,416 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/app2it/app2it/pkg/client"
+	"github.com/app2it/app2it/pkg/models"
+)
+
+// adminCall runs fn with the logged-in client and a request timeout.
+func adminCall(fn func(ctx context.Context, api *client.Client) error) error {
+	api, err := loggedIn()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return fn(ctx, api)
+}
+
+func newAdminUsersCmd() *cobra.Command {
+	var all bool
+	cmd := &cobra.Command{
+		Use:   "users",
+		Short: "List users (--all includes deleted ones)",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				users, err := api.ListUsers(ctx, all)
+				if err != nil {
+					return err
+				}
+				tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+				fmt.Fprintln(tw, "EMAIL\tSTATUS\tADMIN\tPROJECTS\tCREATED\tLAST TOKEN USE")
+				for _, u := range users {
+					used := "never"
+					if u.LastTokenUse != nil {
+						used = ago(*u.LastTokenUse)
+					}
+					fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", u.Email, u.Status, yesNo(u.IsAdmin), u.ProjectCount, ago(u.CreatedAt), used)
+				}
+				return tw.Flush()
+			})
+		},
+	}
+	cmd.Flags().BoolVar(&all, "all", false, "include soft-deleted users")
+	return cmd
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+func printUser(u *models.UserSummary) {
+	fmt.Printf("%s (%s)\n", u.Email, u.ID)
+	fmt.Printf("  Status:   %s\n", u.Status)
+	fmt.Printf("  Admin:    %s\n", yesNo(u.IsAdmin))
+	fmt.Printf("  Created:  %s\n", u.CreatedAt.Local().Format(time.RFC1123))
+	if u.DisabledAt != nil && u.DeletedAt == nil {
+		fmt.Printf("  Disabled: %s\n", u.DisabledAt.Local().Format(time.RFC1123))
+	}
+	if u.DeletedAt != nil {
+		fmt.Printf("  Deleted:  %s by %s: %s\n", u.DeletedAt.Local().Format(time.RFC1123), u.DeletedBy, u.DeleteReason)
+	}
+	projects := "none"
+	if len(u.Projects) > 0 {
+		projects = strings.Join(u.Projects, ", ")
+	}
+	fmt.Printf("  Projects: %s\n", projects)
+}
+
+func newAdminUserCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "user <email|id>",
+		Short: "Show a user, including deleted ones",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				u, err := api.GetUser(ctx, args[0])
+				if err == nil {
+					printUser(u)
+				}
+				return err
+			})
+		},
+	}
+}
+
+func newAdminSetDisabledCmd(disabled bool) *cobra.Command {
+	use, short := "enable <email|id>", "Restore a disabled user's API and Git access"
+	if disabled {
+		use, short = "disable <email|id>", "Block a user's API and Git access at once, keeping everything else"
+	}
+	return &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				u, err := api.SetUserDisabled(ctx, args[0], disabled)
+				if err != nil {
+					return err
+				}
+				fmt.Printf("%s is now %s.\n", u.Email, u.Status)
+				if disabled {
+					fmt.Println("Their tokens are kept but rejected; Git checks may take up to 30 seconds to notice.")
+				}
+				return nil
+			})
+		},
+	}
+}
+
+func newAdminDeleteCmd() *cobra.Command {
+	var reason string
+	cmd := &cobra.Command{
+		Use:   "delete <email|id> --reason <text>",
+		Short: "Soft-delete a user: revoke all access and keep the record",
+		Long: `Soft-delete a user. Their tokens are revoked and they are hidden from
+"app2it admin users"; the record, who deleted it, when and why are kept. Their
+projects keep running and are listed by "app2it admin projects --needs-owner"
+until transferred. A deleted user cannot be restored.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				u, err := api.DeleteUser(ctx, args[0], reason)
+				if err != nil {
+					return err
+				}
+				fmt.Printf("Deleted %s.\n", u.Email)
+				if len(u.Projects) > 0 {
+					fmt.Printf("Their projects need a new owner: %s\n", strings.Join(u.Projects, ", "))
+					fmt.Println("Transfer each with: app2it admin transfer <slug> --to <email>")
+				}
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringVar(&reason, "reason", "", "why the user is deleted (required; kept in the record and audit log)")
+	_ = cmd.MarkFlagRequired("reason")
+	return cmd
+}
+
+func newAdminResetTokensCmd() *cobra.Command {
+	var issue bool
+	var name string
+	cmd := &cobra.Command{
+		Use:   "reset-tokens <email|id>",
+		Short: "Revoke all of a user's tokens (--issue prints a replacement once)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				res, err := api.ResetUserTokens(ctx, args[0], models.ResetTokensRequest{Issue: issue, Name: name})
+				if err != nil {
+					return err
+				}
+				fmt.Printf("Revoked %d token(s).\n", res.Revoked)
+				if res.Token != "" {
+					fmt.Println("Their replacement token, shown only once:")
+					fmt.Println()
+					fmt.Println("  " + res.Token)
+					fmt.Println()
+				}
+				return nil
+			})
+		},
+	}
+	cmd.Flags().BoolVar(&issue, "issue", false, "issue a replacement token")
+	cmd.Flags().StringVar(&name, "name", "", "name of the replacement token")
+	return cmd
+}
+
+func newAdminProjectsCmd() *cobra.Command {
+	var needsOwner bool
+	cmd := &cobra.Command{
+		Use:   "projects",
+		Short: "List every project and its owner (--needs-owner: only orphaned ones)",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				projects, err := api.ListAdminProjects(ctx, needsOwner)
+				if err != nil {
+					return err
+				}
+				tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+				fmt.Fprintln(tw, "PROJECT\tOWNER\tOWNER STATUS\tNEEDS OWNER\tCREATED")
+				for _, p := range projects {
+					owner, status := p.OwnerEmail, p.OwnerStatus
+					if owner == "" {
+						owner, status = "-", "-"
+					}
+					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", p.Slug, owner, status, yesNo(p.NeedsOwner), ago(p.CreatedAt))
+				}
+				return tw.Flush()
+			})
+		},
+	}
+	cmd.Flags().BoolVar(&needsOwner, "needs-owner", false, "only projects without an owner or whose owner is deleted")
+	return cmd
+}
+
+func newAdminTransferCmd() *cobra.Command {
+	var to string
+	cmd := &cobra.Command{
+		Use:   "transfer <project> --to <email|id>",
+		Short: "Give a project to another active user",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				p, err := api.TransferProject(ctx, args[0], to)
+				if err == nil {
+					fmt.Printf("%s now belongs to %s.\n", p.Slug, p.OwnerEmail)
+				}
+				return err
+			})
+		},
+	}
+	cmd.Flags().StringVar(&to, "to", "", "the new owner (required)")
+	_ = cmd.MarkFlagRequired("to")
+	return cmd
+}
+
+func newAdminAllowPublicCmd() *cobra.Command {
+	var reason string
+	var revoke bool
+	cmd := &cobra.Command{
+		Use:   "allow-public <project> --reason <text>",
+		Short: "Exempt a project from the sign-in deploy check, or revoke it with --revoke",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				if err := api.SetProjectPublic(ctx, args[0], !revoke, reason); err != nil {
+					return err
+				}
+				if revoke {
+					fmt.Printf("%s must use sign-in again.\n", args[0])
+				} else {
+					fmt.Printf("%s may be public.\n", args[0])
+				}
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringVar(&reason, "reason", "", "why this app may be public (required unless revoking)")
+	cmd.Flags().BoolVar(&revoke, "revoke", false, "remove the exemption")
+	return cmd
+}
+
+// auditPage is how many events each request fetches.
+const auditPage = 1000
+
+func newAdminAuditCmd() *cobra.Command {
+	var after int64
+	var limit int
+	var asJSON, verify bool
+	cmd := &cobra.Command{
+		Use:   "audit",
+		Short: "Show the audit log (--verify checks its hash chain from the start)",
+		Long: `Show the append-only audit log, oldest first: who did what, to which user or
+project, and from which address.
+
+--verify reads the whole log and recomputes its hash chain, which detects any
+event that was changed, removed or reordered. --json prints one event per line
+(for a SIEM or archive).`,
+		Args: cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				if verify {
+					return verifyAudit(ctx, api)
+				}
+				return printAudit(ctx, api, after, limit, asJSON)
+			})
+		},
+	}
+	cmd.Flags().Int64Var(&after, "after", 0, "start after this sequence number")
+	cmd.Flags().IntVar(&limit, "limit", 100, "number of events to show (0 for all)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print events as JSON lines")
+	cmd.Flags().BoolVar(&verify, "verify", false, "verify the whole log's hash chain")
+	return cmd
+}
+
+func printAudit(ctx context.Context, api *client.Client, after int64, limit int, asJSON bool) error {
+	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	if !asJSON {
+		fmt.Fprintln(tw, "SEQ\tTIME\tACTOR\tACTION\tTARGET\tSOURCE\tDETAIL")
+	}
+	enc := json.NewEncoder(os.Stdout)
+	shown := 0
+	for limit == 0 || shown < limit {
+		page := auditPage
+		if limit > 0 && limit-shown < page {
+			page = limit - shown
+		}
+		events, err := api.ListAuditEvents(ctx, after, page)
+		if err != nil {
+			return err
+		}
+		for _, e := range events {
+			if asJSON {
+				if err := enc.Encode(e); err != nil {
+					return err
+				}
+				continue
+			}
+			var detail []string
+			for _, k := range sortedKeys(e.Detail) {
+				detail = append(detail, k+"="+e.Detail[k])
+			}
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s %s\t%s\t%s\n", e.Seq, e.Time.Local().Format("2006-01-02 15:04:05"),
+				e.ActorEmail, e.Action, e.TargetType, e.TargetID, e.Source, strings.Join(detail, " "))
+		}
+		shown += len(events)
+		if len(events) < page {
+			break
+		}
+		after = events[len(events)-1].Seq
+	}
+	if asJSON {
+		return nil
+	}
+	return tw.Flush()
+}
+
+func verifyAudit(ctx context.Context, api *client.Client) error {
+	var after int64
+	hash := ""
+	for {
+		events, err := api.ListAuditEvents(ctx, after, auditPage)
+		if err != nil {
+			return err
+		}
+		if hash, err = models.VerifyAuditChain(events, after, hash); err != nil {
+			return fmt.Errorf("audit log is NOT intact: %w", err)
+		}
+		if len(events) > 0 {
+			after = events[len(events)-1].Seq
+		}
+		if len(events) < auditPage {
+			break
+		}
+	}
+	if after == 0 {
+		fmt.Println("The audit log is empty.")
+		return nil
+	}
+	fmt.Printf("Audit log intact: %d events; event %d has hash %s\n", after, after, hash)
+	fmt.Println("Record that hash outside app2it. Someone able to rewrite the whole log could")
+	fmt.Println("rebuild a valid chain, but not one where this event keeps this hash.")
+	return nil
+}
+
+func newAdminSCIMTokenCmd() *cobra.Command {
+	var revoke bool
+	var days int
+	cmd := &cobra.Command{
+		Use:   "scim-token",
+		Short: "Create the identity provider's SCIM provisioning token (--revoke turns provisioning off)",
+		Long: `Create the bearer token your identity provider (Okta) uses for SCIM
+provisioning. It is shown once; paste it with the printed base URL into the
+provider's provisioning settings. Earlier tokens keep working for 24 hours,
+so provisioning continues while you update the provider. --expires sets the
+lifetime in days (30, 90, 180 or 365; 0 never expires). The console's
+Identity & provisioning page does the same and shows each token's state.`,
+		Args: cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				if revoke {
+					if err := api.RevokeSCIMToken(ctx); err != nil {
+						return err
+					}
+					fmt.Println("SCIM provisioning is off: the token was revoked.")
+					return nil
+				}
+				res, err := api.RotateSCIMToken(ctx, days)
+				if err != nil {
+					return err
+				}
+				fmt.Println("SCIM base URL: " + res.BaseURL)
+				if res.ExpiresAt != nil {
+					fmt.Println("Expires: " + res.ExpiresAt.Format("2006-01-02 15:04 MST"))
+				} else {
+					fmt.Println("Expires: never")
+				}
+				fmt.Println("SCIM token, shown only once (earlier tokens keep working for 24 hours):")
+				fmt.Println()
+				fmt.Println("  " + res.Token)
+				fmt.Println()
+				return nil
+			})
+		},
+	}
+	cmd.Flags().BoolVar(&revoke, "revoke", false, "revoke every token and turn provisioning off")
+	cmd.Flags().IntVar(&days, "expires", 90, "token lifetime in days: 30, 90, 180 or 365; 0 never expires")
+	return cmd
+}

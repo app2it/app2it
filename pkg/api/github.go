@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/github"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/github"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // GitHubApp is what the API needs from the GitHub App (pkg/github.App).
@@ -55,7 +55,7 @@ func (h *handler) connectGitHub(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.opts.github == nil {
-		writeJSON(w, http.StatusNotImplemented, apiError{"this appit installation has no GitHub App configured"})
+		writeJSON(w, http.StatusNotImplemented, apiError{"this app2it installation has no GitHub App configured"})
 		return
 	}
 	if !github.ValidRepo(req.Repo) {
@@ -64,7 +64,7 @@ func (h *handler) connectGitHub(w http.ResponseWriter, r *http.Request) {
 	}
 	installation, err := h.opts.github.App.Installation(r.Context(), req.Repo)
 	if errors.Is(err, github.ErrNotInstalled) {
-		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("the appit GitHub App is not installed on %s; ask a GitHub organization owner to install it for that repository", req.Repo)})
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("the app2it GitHub App is not installed on %s; ask a GitHub organization owner to install it for that repository", req.Repo)})
 		return
 	}
 	if err != nil {
@@ -164,7 +164,7 @@ func (h *webhookHandler) connected(ctx context.Context, repo string) []*models.P
 }
 
 // applyPush mirrors the pushed branch into each connected project and then
-// handles it exactly like a `git push appit`.
+// handles it exactly like a `git push app2it`.
 func (h *webhookHandler) applyPush(push *github.Push, delivery string) {
 	if push.Branch == "" {
 		return // tags

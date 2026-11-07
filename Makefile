@@ -16,7 +16,7 @@ sdk-test:
 
 build: web-build
 	@mkdir -p bin
-	go build -o bin/appit ./cmd/appit
+	go build -o bin/app2it ./cmd/app2it
 	go build -o bin/control-plane ./cmd/control-plane
 	go build -o bin/git-server ./cmd/git-server
 	go build -o bin/host-config ./cmd/host-config

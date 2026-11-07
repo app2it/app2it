@@ -7,9 +7,9 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/appit-platform/appit/pkg/dbprov"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/dbprov"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 func dbInfo(db *models.DatabaseResource, withURL bool) models.DatabaseInfo {
@@ -23,7 +23,7 @@ func dbInfo(db *models.DatabaseResource, withURL bool) models.DatabaseInfo {
 // databasesConfigured writes an error when no provisioner is configured.
 func (h *handler) databasesConfigured(w http.ResponseWriter) bool {
 	if h.opts.databases == nil {
-		writeJSON(w, http.StatusNotImplemented, apiError{"databases are not configured on this appit server (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)"})
+		writeJSON(w, http.StatusNotImplemented, apiError{"databases are not configured on this app2it server (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)"})
 		return false
 	}
 	return true
@@ -70,7 +70,7 @@ func (h *handler) getDatabase(w http.ResponseWriter, r *http.Request) {
 	}
 	db, err := h.store.GetDatabaseResourceByProject(r.Context(), p.ID)
 	if errors.Is(err, store.ErrNotFound) {
-		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("%s has no database; create one with `appit db create`", p.Slug)})
+		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("%s has no database; create one with `app2it db create`", p.Slug)})
 		return
 	}
 	if err != nil {

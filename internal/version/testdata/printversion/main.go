@@ -5,7 +5,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/appit-platform/appit/internal/version"
+	"github.com/app2it/app2it/internal/version"
 )
 
 func main() { fmt.Print(version.String()) }

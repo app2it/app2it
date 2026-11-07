@@ -19,37 +19,37 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 
-	"github.com/appit-platform/appit/internal/config"
-	"github.com/appit-platform/appit/internal/container"
-	"github.com/appit-platform/appit/internal/version"
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/appauth"
-	"github.com/appit-platform/appit/pkg/auditexport"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/builder"
-	"github.com/appit-platform/appit/pkg/buildvm"
-	"github.com/appit-platform/appit/pkg/checks"
-	"github.com/appit-platform/appit/pkg/dbprov"
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/gitengine"
-	"github.com/appit-platform/appit/pkg/github"
-	"github.com/appit-platform/appit/pkg/health"
-	"github.com/appit-platform/appit/pkg/jobs"
-	"github.com/appit-platform/appit/pkg/logger"
-	"github.com/appit-platform/appit/pkg/previews"
-	"github.com/appit-platform/appit/pkg/router"
-	"github.com/appit-platform/appit/pkg/secrets"
-	"github.com/appit-platform/appit/pkg/sso"
-	"github.com/appit-platform/appit/pkg/store"
-	"github.com/appit-platform/appit/pkg/teardown"
-	"github.com/appit-platform/appit/pkg/usage"
-	"github.com/appit-platform/appit/web"
+	"github.com/app2it/app2it/internal/config"
+	"github.com/app2it/app2it/internal/container"
+	"github.com/app2it/app2it/internal/version"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/appauth"
+	"github.com/app2it/app2it/pkg/auditexport"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/builder"
+	"github.com/app2it/app2it/pkg/buildvm"
+	"github.com/app2it/app2it/pkg/checks"
+	"github.com/app2it/app2it/pkg/dbprov"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/gitengine"
+	"github.com/app2it/app2it/pkg/github"
+	"github.com/app2it/app2it/pkg/health"
+	"github.com/app2it/app2it/pkg/jobs"
+	"github.com/app2it/app2it/pkg/logger"
+	"github.com/app2it/app2it/pkg/previews"
+	"github.com/app2it/app2it/pkg/router"
+	"github.com/app2it/app2it/pkg/secrets"
+	"github.com/app2it/app2it/pkg/sso"
+	"github.com/app2it/app2it/pkg/store"
+	"github.com/app2it/app2it/pkg/teardown"
+	"github.com/app2it/app2it/pkg/usage"
+	"github.com/app2it/app2it/web"
 )
 
 func main() {
 	cfg := config.Load()
 
-	log.Printf("[appit-control-plane] appit %s initializing in %s mode on port %d...", version.String(), cfg.AppEnv, cfg.HTTPPort)
+	log.Printf("[appit-control-plane] app2it %s initializing in %s mode on port %d...", version.String(), cfg.AppEnv, cfg.HTTPPort)
 
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("[appit-control-plane] Invalid configuration: %v", err)
@@ -178,7 +178,7 @@ func main() {
 	}
 	var links api.PreviewLinks
 	var seals appauth.SealKeySource  // nil: managed authentication answers 503 on app hosts
-	var protection api.AppProtection // nil: turning on appit sign-in is refused
+	var protection api.AppProtection // nil: turning on app2it sign-in is refused
 	if cfg.Deployer == "lambdaweb" {
 		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
 			Bucket:                 cfg.AWSArtifactBucket,

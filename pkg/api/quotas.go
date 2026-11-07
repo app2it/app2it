@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // Quotas (DECISIONS.md D67-D72, D78, D80, D81). Platform admins edit the

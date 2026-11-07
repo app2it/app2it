@@ -1,20 +1,20 @@
-# AGENTS.md — AI Agent Guidelines for `appit`
+# AGENTS.md — AI Agent Guidelines for `app2it`
 
-Welcome, AI Agent! This document outlines the architecture, toolchains, operational guidelines, and conventions for working on the **`appit`** codebase.
+Welcome, AI Agent! This document outlines the architecture, toolchains, operational guidelines, and conventions for working on the **`app2it`** codebase.
 
 ---
 
 ## 1. Project Overview & Core Mission
 
-`appit` is a developer-first Platform-as-a-Service (PaaS) written in **Go**, designed to run full-stack web applications on top of **AWS Lambda Web Functions** and **Amazon Aurora Serverless v2 PostgreSQL** (direct tenant connections with per-project limits; D17).
+`app2it` is a developer-first Platform-as-a-Service (PaaS) written in **Go**, designed to run full-stack web applications on top of **AWS Lambda Web Functions** and **Amazon Aurora Serverless v2 PostgreSQL** (direct tenant connections with per-project limits; D17).
 
 * **Core MVP (V1 Scope)**:
-  * Single/main branch deployments (`git push appit main` or `appit deploy`).
+  * Single/main branch deployments (`git push app2it main` or `app2it deploy`).
   * Persistent per-project database lifecycle (databases are **opt-in** and provisioned **once per project**, never recreated per deployment).
   * Direct port-listening serverless compute on AWS Lambda Web Functions.
   * Wildcard subdomain routing (`*.appit.dev`) via CloudFront and Route 53.
   * Real-time build and application log streaming over Server-Sent Events (SSE).
-  * Developer CLI (`appit init`, `appit deploy`, `appit logs -f`, `appit env`, `appit db`).
+  * Developer CLI (`app2it init`, `app2it deploy`, `app2it logs -f`, `app2it env`, `app2it db`).
 * **Direction (D26):** open source, single-tenant installs in the customer's own AWS account. Roadmap: [`docs/design/roadmap.md`](./docs/design/roadmap.md).
 * **V2 (next): Enterprise foundations.** Installable in any account, SSO (Okta; Keycloak for tests), organizations and roles, audit (ISO 27001 controls), HA, tenant isolation (short-lived build VMs), admin and user UIs.
 * **V3: Developer experience.** PR previews, branch databases, canaries, Git provider integration.
@@ -41,9 +41,9 @@ Welcome, AI Agent! This document outlines the architecture, toolchains, operatio
 ## 3. Repository Architecture & Layout
 
 ```
-appit/
+app2it/
 ├── cmd/
-│   ├── appit/                 # Developer CLI binary
+│   ├── app2it/                 # Developer CLI binary
 │   ├── control-plane/         # Central orchestration API daemon
 │   └── git-server/            # Git Smart HTTP daemon
 ├── pkg/
@@ -114,7 +114,7 @@ appit/
 
 * **Phase 1 (Scaffolding & Store)**: **DONE** (Models, Config, Store interface, MemStore, CLI/Daemon mains).
 * **Phase 2 (Git Server & Hook Engine)**: **Smart HTTP DONE**. SSH dropped for V1 (DECISIONS.md D23).
-* **Milestones M1–M4** in [`DECISIONS.md`](./DECISIONS.md): **DONE** (Postgres store, users/tokens/auth, git auth + `appit init`, Phase 3 builder). Read `DECISIONS.md` before starting new work; its decisions and unattended run rules take precedence over older plan text.
+* **Milestones M1–M4** in [`DECISIONS.md`](./DECISIONS.md): **DONE** (Postgres store, users/tokens/auth, git auth + `app2it init`, Phase 3 builder). Read `DECISIONS.md` before starting new work; its decisions and unattended run rules take precedence over older plan text.
 * **Milestones M5–M8**: **DONE**: container builds, appit.toml/pnpm/yarn, deployment visibility, and the Phase 4 Lambda Web Functions deployer (fake-tested and verified against real AWS).
 * **Milestones M9–M11**: **DONE**: secret encryption, tenant database provisioner, and database API/CLI/deployment integration, including a binary end-to-end test against real Postgres.
 * **M1–M11 audit**: [`docs/design/milestone-completion.md`](./docs/design/milestone-completion.md) maps requirements to verified tests; first and subsequent real-AWS releases passed.
@@ -123,7 +123,7 @@ appit/
 * **V4 (web console)**: **DONE** (D85, Oct 22). Release `989153bd…` is on `example-dev`
   after a rollout and rollback drill. The screen-reader pass is deferred to Future.
 * **NEXT UP**: see `SESSION_HANDOFF.md` (start there) and the Future section of [`docs/design/roadmap.md`](./docs/design/roadmap.md). Read `DECISIONS.md` D58–D62 for V3.
-* **Appit-managed authentication (D84, D86)**: MA1–MA3 live on dev; **MA4 controls live on dev (D88); MA5 acceptance passed on dev November 3 (D89)**; **live platform health (D90) released to example-dev November 3**; **usage analytics (D91) released to example-dev November 4**; **platform-wide usage overview (D92) released to example-dev November 5**; **customer bootstrap as Terraform (D93) live acceptance passed November 6**; **deploy checks (D95) and the builder role (D96) released to example-dev November 7; public launch spec approved (D94)** — see `SESSION_HANDOFF.md`. Appit owns
+* **Appit-managed authentication (D84, D86)**: MA1–MA3 live on dev; **MA4 controls live on dev (D88); MA5 acceptance passed on dev November 3 (D89)**; **live platform health (D90) released to example-dev November 3**; **usage analytics (D91) released to example-dev November 4**; **platform-wide usage overview (D92) released to example-dev November 5**; **customer bootstrap as Terraform (D93) live acceptance passed November 6**; **deploy checks (D95) and the builder role (D96) released to example-dev November 7; public launch spec approved (D94)** — see `SESSION_HANDOFF.md`. App2it owns
   hosted-app sessions, access and app-scoped tokens; Okta is upstream sign-in
   only. See [`appit-managed-authentication.md`](./docs/design/appit-managed-authentication.md).
   Roadmap/design approval does not authorize implementation or deployment.

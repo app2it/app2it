@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 type recordedReport struct {
@@ -51,10 +51,10 @@ func TestNotifierReportsConnectedProjects(t *testing.T) {
 		n.Deployment(d)
 	}
 	want := []string{
-		"acme/shop|aaaaaaa|pending|appit|Building|",
-		"acme/shop|aaaaaaa|success|appit|Deployed|https://shop.example.test",
-		"acme/shop|aaaaaaa|failure|appit/next|Failed: build failed|",
-		"acme/shop|aaaaaaa|success|appit/preview|Deployed (private; open with appit preview url)|https://shop--feature-x.example.test",
+		"acme/shop|aaaaaaa|pending|app2it|Building|",
+		"acme/shop|aaaaaaa|success|app2it|Deployed|https://shop.example.test",
+		"acme/shop|aaaaaaa|failure|app2it/next|Failed: build failed|",
+		"acme/shop|aaaaaaa|success|app2it/preview|Deployed (private; open with app2it preview url)|https://shop--feature-x.example.test",
 	}
 	if strings.Join(rec.statuses, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("statuses:\n%s", strings.Join(rec.statuses, "\n"))

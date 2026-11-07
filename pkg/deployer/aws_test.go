@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore"
@@ -25,9 +25,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
-	"github.com/appit-platform/appit/pkg/builder"
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/router"
+	"github.com/app2it/app2it/pkg/builder"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/router"
 )
 
 // TestRealLambdaWebFunctions deploys a tiny app to real AWS and measures its
@@ -128,14 +128,14 @@ func TestRealLambdaWebFunctions(t *testing.T) {
 	var firstRevision, endpointURL string
 	for i := 1; i <= 2; i++ {
 		deploymentID := fmt.Sprintf("dep_%d", i)
-		want := fmt.Sprintf("hello from appit %d", i)
+		want := fmt.Sprintf("hello from app2it %d", i)
 		app := fmt.Sprintf(`require('http').createServer((req,res)=>{
  if(req.url.startsWith('/echo')){let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{res.setHeader('Cache-Control','public,max-age=60');res.end(JSON.stringify({project:process.env.FIXTURE_ID||'primary',authorization:req.headers.authorization||'',host:req.headers['x-forwarded-host'],cookie:req.headers.cookie||'',url:req.url,method:req.method,body}));});return;}
  res.end(process.env.FIXTURE_ID||%q);
 }).listen(process.env.PORT)`, want)
 		if databaseURL != "" {
 			want += ": persisted"
-			app = fmt.Sprintf("require('http').createServer((req,res)=>require('child_process').execFile('/var/task/dbcheck',['--read'],(error,stdout)=>{res.statusCode=error?500:200;res.end(error?'database connection failed':%q+stdout)})).listen(process.env.PORT)\n", fmt.Sprintf("hello from appit %d: ", i))
+			app = fmt.Sprintf("require('http').createServer((req,res)=>require('child_process').execFile('/var/task/dbcheck',['--read'],(error,stdout)=>{res.statusCode=error?500:200;res.end(error?'database connection failed':%q+stdout)})).listen(process.env.PORT)\n", fmt.Sprintf("hello from app2it %d: ", i))
 		}
 		if err := os.WriteFile(filepath.Join(src, "dist", "server.js"), []byte(app), 0o644); err != nil {
 			t.Fatal(err)
@@ -347,7 +347,7 @@ func TestRealLambdaWebFunctions(t *testing.T) {
 	}
 }
 
-// Record the service's initial weights before appit explicitly moves traffic.
+// Record the service's initial weights before app2it explicitly moves traffic.
 // This resolves the launch-week question about Disabled auto-deployment.
 type trafficObserver struct {
 	deployer.API

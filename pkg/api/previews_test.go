@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 type fakeLinks struct{ labels []string }
@@ -157,7 +157,7 @@ func TestPreviewLinkRefusedWhenProtected(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := do(withToken(f.h, f.owner), http.MethodPost, "/api/projects/demo/previews/link", `{"next":true}`)
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "appit sign-in") || len(links.labels) != 0 {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "app2it sign-in") || len(links.labels) != 0 {
 		t.Fatalf("link on a protected project: %d %s (signed %v)", rec.Code, rec.Body, links.labels)
 	}
 }

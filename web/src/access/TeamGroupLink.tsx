@@ -59,7 +59,7 @@ function GroupPicker({orgSlug, value, onChange, disabled}: {orgSlug: string; val
   const id = useId();
   if (result.error) return <p role="alert">Unable to load identity provider groups: {result.error.message}. Close this dialog and try again.</p>;
   if (!result.data) return <Loading/>;
-  if (result.data.length === 0) return <p>No groups have been pushed yet. In your identity provider, push a group to appit, then close and reopen this dialog.</p>;
+  if (result.data.length === 0) return <p>No groups have been pushed yet. In your identity provider, push a group to app2it, then close and reopen this dialog.</p>;
   return <div className="form">
     <label htmlFor={id}>Identity provider group</label>
     <select id={id} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>

@@ -112,7 +112,7 @@ export function Projects({organization, organizations = [], admin = false, userI
     {!admin ? <ProjectStats projects={authorized} organization={selected} userID={userID}/> : null}
     {creating ? <CreateProject organizations={organizations} organization={organization} onClose={() => setCreating(false)}/> : null}
     <div className="toolbar"><label htmlFor="project-search">Search projects</label><input id="project-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or slug"/></div>
-    {projects.length === 0 ? <section className="card empty"><h2>{query ? 'No matching projects' : 'No projects yet'}</h2>{query ? <p>Try another name or slug.</p> : <><p>{canCreate ? 'Create a project, then push your code with the CLI.' : 'Create a project from your local application using the appit CLI.'}</p><pre className="codebox">appit init<br/>git push appit main</pre></>}</section> : <section className="card"><div className="card-head"><h2>Projects</h2></div><div className="table-wrap"><table><caption className="sr-only">Projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Latest deployment</th><th scope="col">{admin ? 'Owner' : 'Your role'}</th>{admin ? <th scope="col">Transfer</th> : null}</tr></thead><tbody>{projects.map(project => <tr key={project.id}>
+    {projects.length === 0 ? <section className="card empty"><h2>{query ? 'No matching projects' : 'No projects yet'}</h2>{query ? <p>Try another name or slug.</p> : <><p>{canCreate ? 'Create a project, then push your code with the CLI.' : 'Create a project from your local application using the app2it CLI.'}</p><pre className="codebox">app2it init<br/>git push app2it main</pre></>}</section> : <section className="card"><div className="card-head"><h2>Projects</h2></div><div className="table-wrap"><table><caption className="sr-only">Projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Latest deployment</th><th scope="col">{admin ? 'Owner' : 'Your role'}</th>{admin ? <th scope="col">Transfer</th> : null}</tr></thead><tbody>{projects.map(project => <tr key={project.id}>
       <td><a className="table-link" href={projectHref(project.slug)}>{project.name}</a><small>{project.slug} · <ProtectionBadge protected={project.app_protected}/></small></td>
       <td>{project.github_repo ? 'GitHub · ' : 'Git · '}{project.default_branch}</td>
       <td><StatusBadge status={project.latest?.status}/></td>
@@ -200,7 +200,7 @@ export function ProjectPage({slug, tab, organization}: {slug: string; tab: Proje
     case 'jobs': body = caps ? <JobsPanel slug={current.slug} role={role} canRun={caps.jobs}/> : <Loading/>; break;
     case 'access': body = roleAtLeast(role, 'owner') ? <>
       <AccessCards slug={current.slug} orgID={current.org_id} onChange={protectedNow => setProtection({slug: current.slug, protected: protectedNow})}/>
-    </> : <section className="card card-body"><h2>Access</h2><p>This app is {current.app_protected ? 'protected: visitors must sign in with appit' : 'public'}. Only project owners, organization owners and platform admins manage access.</p></section>; break;
+    </> : <section className="card card-body"><h2>Access</h2><p>This app is {current.app_protected ? 'protected: visitors must sign in with app2it' : 'public'}. Only project owners, organization owners and platform admins manage access.</p></section>; break;
     case 'settings': body = <>
       {roleAtLeast(role, 'maintainer') ? <SettingsForm project={current}/> : <section className="card card-body"><h2>Settings</h2><p>Maintainers and owners change project settings.</p></section>}
       {caps ? <GitHubPanel project={current} enabled={caps.github}/> : null}
@@ -227,7 +227,7 @@ function Overview({project, deployments, error}: {project: Project; deployments?
       <div><dt>Database</dt><dd>{project.database_enabled ? 'Enabled' : 'Not enabled'}</dd></div>
     </dl></section><RecentActivity slug={project.slug}/></div>
     <Deployments slug={project.slug} data={deployments} error={error} limit={5}/>
-    <section className="card card-body"><h2>Deploy with Git</h2><p>From your local application, authenticate with the CLI and push your default branch.</p><pre className="codebox">appit login<br/>git remote add appit {project.git_url}<br/>git push appit {project.default_branch}</pre></section>
+    <section className="card card-body"><h2>Deploy with Git</h2><p>From your local application, authenticate with the CLI and push your default branch.</p><pre className="codebox">app2it login<br/>git remote add app2it {project.git_url}<br/>git push app2it {project.default_branch}</pre></section>
   </>;
 }
 

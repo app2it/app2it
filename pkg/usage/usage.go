@@ -15,8 +15,8 @@ import (
 	"github.com/aws/smithy-go"
 	"golang.org/x/sync/singleflight"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 type Range string
@@ -182,7 +182,7 @@ func (p Prices) Check() error {
 	return nil
 }
 
-// Store is what reports read from appit's own records.
+// Store is what reports read from app2it's own records.
 type Store interface {
 	AppVisitCounts(ctx context.Context, projectID string, from, to time.Time) ([]store.DayCount, int, error)
 	ListDeploymentsByProject(ctx context.Context, projectID string) ([]*models.Deployment, error)
@@ -219,7 +219,7 @@ type Request struct {
 	ProjectID string
 	Function  string // the project's web function name
 	Range     Range
-	Protected bool // appit sign-in on: always include people
+	Protected bool // app2it sign-in on: always include people
 	WithCost  bool
 }
 

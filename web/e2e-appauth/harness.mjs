@@ -1,4 +1,4 @@
-// Edge harness for the appit sign-in browser tests. It runs the real
+// Edge harness for the app2it sign-in browser tests. It runs the real
 // pkg/router/edge.js (the CloudFront viewer-request function) in a vm with
 // the test server's route store. It then forwards requests as CloudFront
 // does: the sign-in paths, which return without choosing an origin, go to

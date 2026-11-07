@@ -4,7 +4,7 @@ import (
 	"context"
 	"sort"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // quotaState holds quota settings (D78, D80, D81).

@@ -11,10 +11,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/appit-platform/appit/internal/testutil"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
-	"github.com/appit-platform/appit/pkg/store/storetest"
+	"github.com/app2it/app2it/internal/testutil"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
+	"github.com/app2it/app2it/pkg/store/storetest"
 )
 
 func TestMain(m *testing.M) {

@@ -246,7 +246,7 @@ it('does not offer project creation from the admin inventory or without an organ
  rerender(<Projects organization="" organizations={[]}/>);
  await screen.findByRole('heading',{name:'No projects yet'});
  expect(screen.queryByRole('button',{name:'Create project'})).toBeNull();
- expect(screen.getByText('Create a project from your local application using the appit CLI.')).toBeTruthy();
+ expect(screen.getByText('Create a project from your local application using the app2it CLI.')).toBeTruthy();
 });
 
 it('shows protection to members and the App sign-in card to owners',async()=>{

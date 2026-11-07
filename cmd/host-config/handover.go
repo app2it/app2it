@@ -13,9 +13,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/hostconfig"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/hostconfig"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // adminAPI is the part of the control plane API the handover uses

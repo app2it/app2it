@@ -1,14 +1,14 @@
 # Configuration
 
-Project settings travel with the project, not with a single deploy. Changing them does not affect the app that is already live. Run `appit deploy` after a change. Most commands accept `--project <slug>`. From a checkout whose `appit` remote points at the project, you can leave it off. `APPIT_PROJECT` is the other way to choose a project.
+Project settings travel with the project, not with a single deploy. Changing them does not affect the app that is already live. Run `app2it deploy` after a change. Most commands accept `--project <slug>`. From a checkout whose `app2it` remote points at the project, you can leave it off. `APPIT_PROJECT` is the other way to choose a project.
 
 ## Environment variables
 
 ```bash
-appit env set API_BASE=https://example.com
-appit env set --secret STRIPE_KEY          # prompts, so the value stays out of shell history
-appit env list                              # secret values are hidden
-appit env unset API_BASE
+app2it env set API_BASE=https://example.com
+app2it env set --secret STRIPE_KEY          # prompts, so the value stays out of shell history
+app2it env list                              # secret values are hidden
+app2it env unset API_BASE
 ```
 
 `list` is also `ls`. `unset` is also `rm`.
@@ -19,7 +19,7 @@ Names are letters, digits, and underscores, and cannot start with a digit. Limit
 
 `PORT` is reserved. The platform sets it to `3000`. Names that start with `AWS_` are reserved for Lambda.
 
-Names that start with `APPIT_` are reserved too. appit sets `APPIT_PROJECT_ID`, `APPIT_ISSUER` and `APPIT_JWKS_URL` on every deployment, so an app using [appit sign-in](app-sign-in.md) needs no configuration.
+Names that start with `APPIT_` are reserved too. app2it sets `APPIT_PROJECT_ID`, `APPIT_ISSUER` and `APPIT_JWKS_URL` on every deployment, so an app using [app2it sign-in](app-sign-in.md) needs no configuration.
 
 `NODE_ENV` is set to `production` for you. Set it yourself only when you want a different value. That value replaces the default.
 
@@ -30,27 +30,27 @@ On the hosted platform, a managed database also sets `NODE_EXTRA_CA_CERTS` and `
 Auto-deploy is on by default. A push to `main` builds and releases.
 
 ```bash
-appit auto-deploy          # print the current setting
-appit auto-deploy off      # pushes store commits; nothing goes live
-appit auto-deploy on
+app2it auto-deploy          # print the current setting
+app2it auto-deploy off      # pushes store commits; nothing goes live
+app2it auto-deploy on
 ```
 
-With auto-deploy off, the push reply tells you to run `appit deploy <sha>`. `appit deploy` always deploys the commit you name, including when auto-deploy is off. Use that after `appit env set` and after `appit db create`. `appit rollback` turns auto-deploy off; see [Roll back](getting-started.md#roll-back).
+With auto-deploy off, the push reply tells you to run `app2it deploy <sha>`. `app2it deploy` always deploys the commit you name, including when auto-deploy is off. Use that after `app2it env set` and after `app2it db create`. `app2it rollback` turns auto-deploy off; see [Roll back](getting-started.md#roll-back).
 
-Pushing a branch other than `main` deploys a private preview of it, whatever the auto-deploy setting; see [Previews](previews.md). `appit deploy <branch>` releases a branch you have already pushed to the live address.
+Pushing a branch other than `main` deploys a private preview of it, whatever the auto-deploy setting; see [Previews](previews.md). `app2it deploy <branch>` releases a branch you have already pushed to the live address.
 
-With `appit verify-first on`, every deploy, pushes to `main` included, waits at the private `<project>--next` host until `appit promote`.
+With `app2it verify-first on`, every deploy, pushes to `main` included, waits at the private `<project>--next` host until `app2it promote`.
 
-If several pushes to the same branch queue up, the platform builds the newest push and marks the older queued pushes of that branch `SKIPPED`. A deploy you started with `appit deploy` is not skipped that way.
+If several pushes to the same branch queue up, the platform builds the newest push and marks the older queued pushes of that branch `SKIPPED`. A deploy you started with `app2it deploy` is not skipped that way.
 
 ## Tokens
 
-The token from `appit login` is the one git uses. Create a separate token for CI or a second computer, and revoke it when that use is over.
+The token from `app2it login` is the one git uses. Create a separate token for CI or a second computer, and revoke it when that use is over.
 
 ```bash
-appit tokens list
-appit tokens create ci
-appit tokens revoke <id>
+app2it tokens list
+app2it tokens create ci
+app2it tokens revoke <id>
 ```
 
 Give a token only what it needs. A **scoped** token works only with the
@@ -58,7 +58,7 @@ projects you name, at most with the role you give it, and cannot manage tokens
 or anything outside those projects. It can also expire:
 
 ```bash
-appit tokens create ci --project my-app --role builder --expires 720h
+app2it tokens create ci --project my-app --role builder --expires 720h
 ```
 
 For a team's shared pipeline, ask an organization owner for a **service
@@ -69,7 +69,7 @@ In CI, export the token instead of writing the credentials file:
 ```bash
 export APPIT_API_URL=https://api.apps.example.com
 export APPIT_TOKEN=appit_...
-appit deploy --wait
+app2it deploy --wait
 ```
 
 Git still needs the credential helper, or a username (any value) and the token as the password, on that machine.
@@ -80,9 +80,9 @@ A project can build from a subdirectory of its repository, so several projects
 can share one repository:
 
 ```bash
-appit init --name web --root apps/web      # a new project
-appit root-dir apps/web                     # an existing one
-appit root-dir --clear                      # back to the repository root
+app2it init --name web --root apps/web      # a new project
+app2it root-dir apps/web                     # an existing one
+app2it root-dir --clear                      # back to the repository root
 ```
 
 - The directory must be self-contained: its own `package.json` and lockfile.
@@ -90,6 +90,6 @@ appit root-dir --clear                      # back to the repository root
   available to the build.
 - A push that changes nothing under the directory, compared with the last
   deployment of the same branch, is not redeployed. The push reply says so.
-- With the appit git remote, each project has its own remote, so push the
+- With the app2it git remote, each project has its own remote, so push the
   repository to each project that uses it. With [GitHub](github.md), connect
   every project to the same repository and one push reaches them all.

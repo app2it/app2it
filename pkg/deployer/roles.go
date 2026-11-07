@@ -100,7 +100,7 @@ func (p *ProjectRoles) ForProject(ctx context.Context, projectID string) (string
 	out, err := p.API.GetRole(ctx, &iam.GetRoleInput{RoleName: aws.String(name)})
 	var missing *iamtypes.NoSuchEntityException
 	if errors.As(err, &missing) {
-		created, createErr := p.API.CreateRole(ctx, &iam.CreateRoleInput{RoleName: aws.String(name), Path: aws.String("/appit/"), AssumeRolePolicyDocument: aws.String(executionTrust), PermissionsBoundary: aws.String(p.Settings.BoundaryARN), Tags: tags, Description: aws.String("Appit project runtime; project logs only")})
+		created, createErr := p.API.CreateRole(ctx, &iam.CreateRoleInput{RoleName: aws.String(name), Path: aws.String("/appit/"), AssumeRolePolicyDocument: aws.String(executionTrust), PermissionsBoundary: aws.String(p.Settings.BoundaryARN), Tags: tags, Description: aws.String("App2it project runtime; project logs only")})
 		var exists *iamtypes.EntityAlreadyExistsException
 		switch {
 		case createErr == nil:

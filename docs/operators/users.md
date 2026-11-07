@@ -1,20 +1,20 @@
 # Managing users
 
-Platform admins manage accounts with `appit admin`. Users are named by email
+Platform admins manage accounts with `app2it admin`. Users are named by email
 address or ID. Every change below is recorded in the [audit log](#audit-log).
 All of it is also available in the API under `/api/admin/` (admins only).
 
 ## Accounts
 
 ```bash
-appit admin create-user --email dev@example.com [--name "Dev"] [--admin]
-appit admin users                 # active and disabled users
-appit admin users --all           # including deleted ones
-appit admin user dev@example.com  # details and owned projects
+app2it admin create-user --email dev@example.com [--name "Dev"] [--admin]
+app2it admin users                 # active and disabled users
+app2it admin users --all           # including deleted ones
+app2it admin user dev@example.com  # details and owned projects
 ```
 
 `create-user` prints the new user's first token once. Send it to them over a
-channel you trust; they sign in with `appit login`.
+channel you trust; they sign in with `app2it login`.
 
 ## Removing access
 
@@ -22,9 +22,9 @@ Nothing is ever erased. Choose by whether the person might come back.
 
 | Command | Effect | Reversible |
 |---|---|---|
-| `appit admin disable <user>` | API and Git access stop at once. Tokens, projects and history are kept. | `appit admin enable <user>` |
-| `appit admin delete <user> --reason "…"` | Soft delete: all tokens are revoked and the user is hidden from `admin users`. The record, who deleted it, when and why are kept. | No |
-| `appit admin reset-tokens <user> [--issue]` | Revokes every token, for example after a leak. `--issue` prints one replacement token. | Not needed |
+| `app2it admin disable <user>` | API and Git access stop at once. Tokens, projects and history are kept. | `app2it admin enable <user>` |
+| `app2it admin delete <user> --reason "…"` | Soft delete: all tokens are revoked and the user is hidden from `admin users`. The record, who deleted it, when and why are kept. | No |
+| `app2it admin reset-tokens <user> [--issue]` | Revokes every token, for example after a leak. `--issue` prints one replacement token. | Not needed |
 
 - Git access is re-checked within 30 seconds, because the Git server caches
   authorizations that long. API access stops on the next request.
@@ -39,8 +39,8 @@ Nothing is ever erased. Choose by whether the person might come back.
 A deleted user's projects keep running and are flagged as needing an owner:
 
 ```bash
-appit admin projects --needs-owner
-appit admin transfer <project> --to new-owner@example.com
+app2it admin projects --needs-owner
+app2it admin transfer <project> --to new-owner@example.com
 ```
 
 The new owner must be an active user. Teams can share projects too; see
@@ -48,7 +48,7 @@ The new owner must be an active user. Teams can share projects too; see
 
 ## Audit log
 
-appit keeps an append-only audit log. Each event records who did it, what
+app2it keeps an append-only audit log. Each event records who did it, what
 they did and to which user, project or token, the address it came from, and
 details such as a deletion reason. Secret values, database URLs and tokens
 are never logged; environment changes record key names only.
@@ -64,11 +64,11 @@ source is `git-server`: the Git server does not pass on the pusher's address
 yet.
 
 ```bash
-appit admin audit                    # the first 100 events, oldest first
-appit admin audit --after 2400       # events after sequence number 2400
-appit admin audit --limit 0          # everything
-appit admin audit --json --limit 0   # one JSON event per line, for a SIEM or archive
-appit admin audit --verify           # check the hash chain from the first event
+app2it admin audit                    # the first 100 events, oldest first
+app2it admin audit --after 2400       # events after sequence number 2400
+app2it admin audit --limit 0          # everything
+app2it admin audit --json --limit 0   # one JSON event per line, for a SIEM or archive
+app2it admin audit --verify           # check the hash chain from the first event
 ```
 
 **How it is protected**
@@ -78,7 +78,7 @@ appit admin audit --verify           # check the hash chain from the first event
   the chain and fails if any event was changed, removed or reordered.
 - Someone with full database control could drop the trigger and rebuild a
   consistent chain. To detect that, record the hash `--verify` prints
-  somewhere outside appit (a ticket, a log archive). A rewritten log cannot
+  somewhere outside app2it (a ticket, a log archive). A rewritten log cannot
   keep that hash for that event.
 - **Export:** the control plane copies every event, as it happens (within 30
   seconds), to the CloudWatch Logs group `/appit-<env>/audit`, one JSON line

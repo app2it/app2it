@@ -22,8 +22,8 @@ If the installation supplies a platform permissions boundary
 | Figure | Source |
 |---|---|
 | Requests, 5xx/4xx, CPU time, data served | CloudWatch `AWS/Lambda/Web`, read when someone opens the tab and cached for 5 minutes |
-| People | appit's own record of who signed in to a protected app, per UTC day. Kept 35 days; counting starts when this feature is installed |
-| Deployments | appit's deployment records |
+| People | app2it's own record of who signed in to a protected app, per UTC day. Kept 35 days; counting starts when this feature is installed |
+| Deployments | app2it's deployment records |
 
 There is no response-time figure, because Lambda Web Functions publish no
 latency metric.
@@ -45,9 +45,9 @@ Functions, US East, Arm, as of November 3, 2026). Override them for your
 region or contract:
 
 ```bash
-appit admin usage-prices
-appit admin usage-prices --set requests_per_million=0.30 --set source="AWS contract" --set as_of=2026-12-01
-appit admin usage-prices --reset
+app2it admin usage-prices
+app2it admin usage-prices --set requests_per_million=0.30 --set source="AWS contract" --set as_of=2026-12-01
+app2it admin usage-prices --reset
 ```
 
 Changes are audited. Cached reports pick up new prices within 5 minutes.

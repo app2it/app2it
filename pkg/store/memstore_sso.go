@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // ssoState holds MemStore's single sign-on records; it is guarded by

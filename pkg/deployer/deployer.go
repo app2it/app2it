@@ -20,7 +20,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb"
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb/types"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // API is the part of the lambdaweb client the deployer uses.
@@ -162,14 +162,14 @@ type Config struct {
 	PollInterval           time.Duration
 	// ProbeClient times the first request after a deploy (D14). Optional.
 	ProbeClient *http.Client
-	// AppAuthIssuer is the control plane's public origin, the appit sign-in
+	// AppAuthIssuer is the control plane's public origin, the app2it sign-in
 	// token issuer (D86). When set, every function gets APPIT_ISSUER and
 	// APPIT_JWKS_URL; APPIT_PROJECT_ID is always set.
 	AppAuthIssuer string
 }
 
 // RouteAccess says who may reach a published host. The router reads the
-// project's appit sign-in setting (D86) itself, when it writes the route,
+// project's app2it sign-in setting (D86) itself, when it writes the route,
 // so a release and a protection change can never leave a host open.
 type RouteAccess struct {
 	ProjectID string
@@ -450,7 +450,7 @@ func (d *Deployer) serve(ctx context.Context, req Request, name string, res *Res
 
 	cookie := ""
 	if d.Routes != nil {
-		// Live hosts need one too when the project uses appit sign-in.
+		// Live hosts need one too when the project uses app2it sign-in.
 		if cookie, err = d.Routes.ProbeCookie(ctx, label, access); err != nil {
 			return "", 0, fmt.Errorf("sign probe for %s: %w", label, err)
 		}
@@ -496,7 +496,7 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 	// runtime must import the detected entry file.
 	env["PORT"] = AppPort
 	env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = req.Entry
-	// What the appit sign-in SDK needs to verify Appit-Identity (D86). Not
+	// What the app2it sign-in SDK needs to verify Appit-Identity (D86). Not
 	// secret, and set on every function, so apps need no configuration.
 	env["APPIT_PROJECT_ID"] = req.ProjectID
 	delete(env, "APPIT_ISSUER")
@@ -532,7 +532,7 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 			RuntimeConfig: &types.RuntimeConfig{Runtime: aws.String(d.runtime())},
 		},
 		ServiceConfig: svc,
-		Description:   aws.String(fmt.Sprintf("appit %s (%s)", req.DeploymentID, sha)),
+		Description:   aws.String(fmt.Sprintf("app2it %s (%s)", req.DeploymentID, sha)),
 	}
 }
 

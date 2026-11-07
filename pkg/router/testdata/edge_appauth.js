@@ -37,7 +37,7 @@ const shop = 'shop.example.test';
 
 (async () => {
     // T1, T5: a valid cookie reaches the app with the edge's identity only,
-    // and no appit cookie.
+    // and no app2it cookie.
     let r = req(shop, { headers: Object.assign({ 'appit-identity': { value: 'forged' } }, page),
         cookies: { '__Host-appit-auth': env.VALID, '__Host-appit-preview': 'x', session: 's' } });
     let out = await run(r);
@@ -119,7 +119,7 @@ const shop = 'shop.example.test';
         assert.equal(origin, null);
     }
     // Viewer copies of the edge's headers never reach a public app.
-    // A stale appit cookie (protection turned off) never reaches it either (T11).
+    // A stale app2it cookie (protection turned off) never reaches it either (T11).
     out = await run(req('demo.example.test', { headers: { 'appit-identity': { value: 'forged' }, 'x-appit-edge': { value: 'forged' } },
         cookies: { '__Host-appit-auth': env.VALID, session: 's' } }));
     assert.equal(out.headers['appit-identity'], undefined);

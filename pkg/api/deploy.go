@@ -7,12 +7,12 @@ import (
 	"log"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/dbprov"
-	"github.com/appit-platform/appit/pkg/logger"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
-	"github.com/appit-platform/appit/pkg/usage"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/dbprov"
+	"github.com/app2it/app2it/pkg/logger"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
+	"github.com/app2it/app2it/pkg/usage"
 )
 
 // ErrCommitNotFound is returned by a CommitResolver when a ref does not exist.
@@ -76,13 +76,13 @@ type PreviewLinks interface {
 // WithPreviewLinks enables signed links to previews and the next host.
 func WithPreviewLinks(l PreviewLinks) Option { return func(o *options) { o.links = l } }
 
-// AppProtection applies a project's appit sign-in setting to its routes
+// AppProtection applies a project's app2it sign-in setting to its routes
 // (D86); the router implements it.
 type AppProtection interface {
 	ApplyProtection(ctx context.Context, p *models.Project) error
 }
 
-// WithAppProtection lets project owners turn on appit sign-in. Without it
+// WithAppProtection lets project owners turn on app2it sign-in. Without it
 // (no CloudFront routing, or no control-plane host at api.<domain>) the edge
 // can't enforce it, so turning it on is refused.
 func WithAppProtection(p AppProtection) Option { return func(o *options) { o.protection = p } }

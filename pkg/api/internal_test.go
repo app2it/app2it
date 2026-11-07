@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 const testSHA = "0123456789abcdef0123456789abcdef01234567"
@@ -95,7 +95,7 @@ func TestDeployIgnoresPushWhenManualDeploy(t *testing.T) {
 	if rec.Code != http.StatusOK || res.Status != models.PushIgnored {
 		t.Fatalf("got %d %+v", rec.Code, res)
 	}
-	if !strings.Contains(res.Message, "appit deploy 0123456") {
+	if !strings.Contains(res.Message, "app2it deploy 0123456") {
 		t.Errorf("message should tell the builder how to deploy, got %q", res.Message)
 	}
 	if deps, _ := st.ListDeploymentsByProject(context.Background(), "prj_3"); len(deps) != 0 {
@@ -156,7 +156,7 @@ func TestPushRoutesPreviewsAndVerifyFirst(t *testing.T) {
 
 	// Branch pushes deploy previews even while auto-deploy is off.
 	rec, res := postDeploy(h, "", pushJSON("gated", "feature/Login", testSHA))
-	if rec.Code != http.StatusAccepted || !strings.Contains(res.Message, "gated--feature-login") || !strings.Contains(res.Message, "appit preview url feature/Login") {
+	if rec.Code != http.StatusAccepted || !strings.Contains(res.Message, "gated--feature-login") || !strings.Contains(res.Message, "app2it preview url feature/Login") {
 		t.Fatalf("preview push: %d %+v", rec.Code, res)
 	}
 	dep, _ := st.GetDeploymentByID(ctx, res.DeploymentID)
@@ -169,7 +169,7 @@ func TestPushRoutesPreviewsAndVerifyFirst(t *testing.T) {
 
 	// Verify-first sends default-branch pushes to the next host.
 	rec, res = postDeploy(h, "", pushJSON("careful", "main", testSHA))
-	if rec.Code != http.StatusAccepted || !strings.Contains(res.Message, "careful--next") || !strings.Contains(res.Message, "appit promote") {
+	if rec.Code != http.StatusAccepted || !strings.Contains(res.Message, "careful--next") || !strings.Contains(res.Message, "app2it promote") {
 		t.Fatalf("verify-first push: %d %+v", rec.Code, res)
 	}
 	if dep, _ := st.GetDeploymentByID(ctx, res.DeploymentID); dep.Target != models.TargetNext {
@@ -200,7 +200,7 @@ func TestPreviewLimit(t *testing.T) {
 		}
 	}
 	rec, res := postDeploy(h, "", pushJSON("demo", "one-too-many", testSHA))
-	if rec.Code != http.StatusConflict || !strings.Contains(res.Message, "appit preview rm") {
+	if rec.Code != http.StatusConflict || !strings.Contains(res.Message, "app2it preview rm") {
 		t.Fatalf("over the limit: %d %+v", rec.Code, res)
 	}
 	// Existing previews keep updating.

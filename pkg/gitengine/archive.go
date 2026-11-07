@@ -16,7 +16,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/object"
 
-	"github.com/appit-platform/appit/pkg/api"
+	"github.com/app2it/app2it/pkg/api"
 )
 
 // WriteArchive writes the files of commit sha in slug's repository to w as an

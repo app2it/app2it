@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/appit-platform/appit/internal/config"
-	"github.com/appit-platform/appit/internal/testutil"
+	"github.com/app2it/app2it/internal/config"
+	"github.com/app2it/app2it/internal/testutil"
 )
 
 func TestMain(m *testing.M) {

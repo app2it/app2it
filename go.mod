@@ -1,4 +1,4 @@
-module github.com/appit-platform/appit
+module github.com/app2it/app2it
 
 go 1.27.3
 

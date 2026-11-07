@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // EnvKey is the variable apps read their connection URL from.
 const EnvKey = "DATABASE_URL"
 
 // ErrEnvConflict means the project already sets DATABASE_URL itself (for
-// example to an external database), so appit won't override it (D19).
-var ErrEnvConflict = errors.New("the project already sets DATABASE_URL; remove it with `appit env unset DATABASE_URL` to use an appit database")
+// example to an external database), so app2it won't override it (D19).
+var ErrEnvConflict = errors.New("the project already sets DATABASE_URL; remove it with `app2it env unset DATABASE_URL` to use an app2it database")
 
 // Manager creates and removes provisioned databases.
 type Manager interface {

@@ -7,6 +7,9 @@ to the version when releasing.
 
 ## Unreleased
 
+The product is now app2it. This release renames the CLI command, Go module, console and guides; an earlier
+login and `appit` git remotes keep working. Project settings, tokens and AWS names follow in later releases.
+
 The project role `developer` is now `builder` (D96). Existing grants and scoped tokens migrate
 automatically, and commands still accept `developer`. To roll back past this release, change `builder`
 values back first.

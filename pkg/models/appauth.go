@@ -56,7 +56,7 @@ type AppAuthRequest struct {
 	ExpiresAt        time.Time // the whole transaction
 	UserID           string    // set by authorize
 	SessionID        string
-	SessionExpiresAt time.Time // the appit session's absolute expiry
+	SessionExpiresAt time.Time // the app2it session's absolute expiry
 	CodeHash         string
 	CodeExpiresAt    time.Time
 }

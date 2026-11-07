@@ -1,5 +1,5 @@
 // Package github connects projects to repositories through a GitHub App
-// (DECISIONS.md D59): webhooks deliver pushes, and appit reports commit
+// (DECISIONS.md D59): webhooks deliver pushes, and app2it reports commit
 // statuses and comments preview hosts on pull requests. Only the standard
 // library is used: the App authenticates with an RS256 JWT, exchanged for
 // short-lived installation tokens.
@@ -48,7 +48,7 @@ type cachedToken struct {
 }
 
 // ErrNotInstalled means the App is not installed on the repository.
-var ErrNotInstalled = errors.New("the appit GitHub App is not installed on this repository")
+var ErrNotInstalled = errors.New("the app2it GitHub App is not installed on this repository")
 
 // NewApp parses a PEM private key (PKCS#1 or PKCS#8), or the same PEM
 // base64-encoded as host configuration stores it, for App id.
@@ -164,7 +164,7 @@ func (a *App) SetStatus(ctx context.Context, installation int64, repo, sha, stat
 }
 
 // OpenPullRequests returns the numbers of open pull requests from branch of
-// repo itself (forks never get previews: their pushes do not reach appit).
+// repo itself (forks never get previews: their pushes do not reach app2it).
 func (a *App) OpenPullRequests(ctx context.Context, installation int64, repo, branch string) ([]int, error) {
 	owner, _, _ := strings.Cut(repo, "/")
 	var prs []struct {

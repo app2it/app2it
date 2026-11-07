@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 func testSCIMProfiles(t *testing.T, s store.Store) {

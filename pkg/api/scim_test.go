@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // The SCIM tests replay the requests Okta sends (DECISIONS.md D33): bodies
@@ -195,7 +195,7 @@ func TestSCIMOktaUserLifecycle(t *testing.T) {
 	}
 	u, err := f.st.GetUserByID(ctx, created.ID)
 	if err != nil || u.IsAdmin || u.Name != "Ada Lovelace" {
-		t.Fatalf("appit user = %+v, %v", u, err)
+		t.Fatalf("app2it user = %+v, %v", u, err)
 	}
 	if tokens, _ := f.st.ListAPITokensByUser(ctx, u.ID); len(tokens) != 0 {
 		t.Errorf("provisioning issued tokens: %+v", tokens)
@@ -213,7 +213,7 @@ func TestSCIMOktaUserLifecycle(t *testing.T) {
 	}
 
 	// App Integration Wizard apps update with PUT: a changed email moves the
-	// appit account with it.
+	// app2it account with it.
 	put := decode[scimUser](t, f.call(http.MethodPut, "/scim/v2/Users/"+created.ID,
 		oktaUser("ada@example.com", "ada.lovelace@example.com", "Ada", "King")), http.StatusOK)
 	if put.Emails[0].Value != "ada.lovelace@example.com" || put.Name.FamilyName != "King" {
@@ -316,7 +316,7 @@ func TestSCIMOktaGroups(t *testing.T) {
 		t.Fatalf("created group: %+v", g)
 	}
 	if rec := f.call(http.MethodPost, "/scim/v2/Groups", `{"displayName":"platform"}`); rec.Code != http.StatusCreated {
-		// Display names differ only in case are distinct groups in appit;
+		// Display names differ only in case are distinct groups in app2it;
 		// lookups are case-insensitive, as below.
 		t.Fatalf("second group: %d %s", rec.Code, rec.Body)
 	}

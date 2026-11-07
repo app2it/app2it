@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/auth"
+	"github.com/app2it/app2it/pkg/auth"
 
-	"github.com/appit-platform/appit/pkg/health"
+	"github.com/app2it/app2it/pkg/health"
 )
 
 type stubMonitor struct {

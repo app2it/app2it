@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/internal/testutil"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/internal/testutil"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 type fixtureUser struct {

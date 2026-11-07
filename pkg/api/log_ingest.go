@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/logger"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/logger"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 var runtimeStream = regexp.MustCompile(`^\d{4}/\d{2}/\d{2}/([a-zA-Z0-9_-]+)\[(rev-[a-zA-Z0-9_-]+)\][a-zA-Z0-9_-]+$`)

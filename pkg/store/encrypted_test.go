@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/secrets"
-	"github.com/appit-platform/appit/pkg/store"
-	"github.com/appit-platform/appit/pkg/store/storetest"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/secrets"
+	"github.com/app2it/app2it/pkg/store"
+	"github.com/app2it/app2it/pkg/store/storetest"
 )
 
 func testCipher(t *testing.T) *secrets.Cipher {

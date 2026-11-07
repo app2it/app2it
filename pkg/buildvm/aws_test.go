@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/builder"
+	"github.com/app2it/app2it/pkg/builder"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
@@ -40,14 +40,14 @@ func TestRealEC2Build(t *testing.T) {
 	e := &Executor{API: ec2.NewFromConfig(cfg), Config: c}
 	dir := t.TempDir()
 	// No real project secrets: check transport without granting tenant access.
-	os.WriteFile(filepath.Join(dir, "source.txt"), []byte("appit EC2 acceptance\n"), 0600)
+	os.WriteFile(filepath.Join(dir, "source.txt"), []byte("app2it EC2 acceptance\n"), 0600)
 	var logs bytes.Buffer
 	spec := builder.BuildSpec{ProjectID: "prj_test_ec2", DeploymentID: "dep_test_" + strconv.FormatInt(time.Now().UnixNano(), 10), Dir: dir, Env: []string{"BUILD_TEST_SECRET=sent-only-over-ssh"}, Steps: []builder.Step{{Name: "verify", Cmd: []string{"sh", "-c", `test "$(uname -m)" = aarch64 && test "$(id -u)" != 0 && test -z "$AWS_ACCESS_KEY_ID" && test -z "$AWS_SESSION_TOKEN" && node -e 'if(process.versions.node.split(".")[0]!=="24")process.exit(1)' && test "$BUILD_TEST_SECRET" = sent-only-over-ssh && cp source.txt output.txt && echo vm-build-ok`}}}}
 	if err := e.Run(ctx, spec, &logs); err != nil {
 		t.Fatalf("EC2 build: %v\n%s", err, logs.String())
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "output.txt"))
-	if err != nil || string(b) != "appit EC2 acceptance\n" {
+	if err != nil || string(b) != "app2it EC2 acceptance\n" {
 		t.Fatalf("output %q: %v", b, err)
 	}
 	if !strings.Contains(logs.String(), "vm-build-ok") {

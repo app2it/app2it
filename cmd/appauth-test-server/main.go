@@ -1,4 +1,4 @@
-// Command appauth-test-server is the loopback control plane for the appit
+// Command appauth-test-server is the loopback control plane for the app2it
 // sign-in browser tests (web/e2e-appauth). It serves the real SSO, console,
 // API and sign-in handlers over a memory store with a temporary Keycloak
 // realm. App hosts are http://<label>.appit.localhost:<edge port>, served by
@@ -22,15 +22,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/internal/testutil"
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/appauth"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/sso"
-	"github.com/appit-platform/appit/pkg/store"
-	"github.com/appit-platform/appit/web"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/internal/testutil"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/appauth"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/sso"
+	"github.com/app2it/app2it/pkg/store"
+	"github.com/app2it/app2it/web"
 )
 
 const (
@@ -91,7 +91,7 @@ func serve(addr string, edgePort int, lifetime time.Duration) error {
 	}
 	defer testutil.StopKeycloak()
 	realm := "appit-appauth-" + time.Now().UTC().Format("20060102T150405.000000")
-	if _, err := testutil.KeycloakRealm(ctx, kc, realm, "appit", "appauth-test-secret", publicURL+"/auth/callback", keycloakUsers); err != nil {
+	if _, err := testutil.KeycloakRealm(ctx, kc, realm, "app2it", "appauth-test-secret", publicURL+"/auth/callback", keycloakUsers); err != nil {
 		return fmt.Errorf("create keycloak realm: %w", err)
 	}
 	defer func() {
@@ -101,7 +101,7 @@ func serve(addr string, edgePort int, lifetime time.Duration) error {
 			log.Printf("delete keycloak realm %s: %v", realm, err)
 		}
 	}()
-	identity := api.IdentityInfo{Issuer: kc + "/realms/" + realm, ClientID: "appit"}
+	identity := api.IdentityInfo{Issuer: kc + "/realms/" + realm, ClientID: "app2it"}
 	provider := sso.NewLazy(sso.Config{IssuerURL: identity.Issuer, ClientID: identity.ClientID,
 		ClientSecret: "appauth-test-secret", RedirectURL: publicURL + "/auth/callback"})
 	browser, err := api.NewBrowserSessions(st, api.BrowserOptions{Enabled: true, PublicURL: publicURL, IdleTimeout: time.Hour, MaxLifetime: 24 * time.Hour})

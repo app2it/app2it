@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install (or finish installing) appit in one AWS account and environment:
+# Install (or finish installing) app2it in one AWS account and environment:
 #
 #   scripts/install.sh <environment> [--admin-email EMAIL] [--admin-token-file PATH] [--yes]
 #   scripts/install.sh <environment> --check    # report each step; change nothing
@@ -235,7 +235,7 @@ go run ./cmd/host-config --secret-id "$secret" --public-url "$public_url" \
 
 cat <<DONE
 
-appit is installed for $env: $public_url (apps at https://<slug>.$domain).
+app2it is installed for $env: $public_url (apps at https://<slug>.$domain).
 If $token_file was just created, sign in with it, then delete the file:
-  appit login --api-url $public_url < $token_file
+  app2it login --api-url $public_url < $token_file
 DONE

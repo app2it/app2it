@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/usage"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/usage"
 )
 
 func (h *handler) adminUsage(w http.ResponseWriter, r *http.Request) {

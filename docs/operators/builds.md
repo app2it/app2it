@@ -7,7 +7,7 @@ the release and deploys it. Build startup and both workspace transfers count
 against `BUILD_TIMEOUT` (default 15 minutes, maximum one hour).
 
 **Status:** implemented and tested locally with a fake EC2 API and a real
-local SSH transport. An appit filtering proxy and its optional Terraform
+local SSH transport. An app2it filtering proxy and its optional Terraform
 host are now included (D42), with local tunnel and policy tests. Private
 build/proxy AMIs and a real-AWS acceptance run are still required before
 enabling this on an installation. No startup
@@ -22,7 +22,7 @@ Node 24, npm and corepack on `/usr/local/bin:/usr/bin:/bin`. Install and pin
 these from trusted, verified sources before preparing the image. Match the
 Amazon Linux runtime used by Lambda for native dependencies.
 
-1. Obtain `build-agent-linux-arm64` from a signed appit release. Verify the
+1. Obtain `build-agent-linux-arm64` from a signed app2it release. Verify the
    release signature and its SHA256SUMS using the release guide; a checksum
    supplied alongside an untrusted binary alone is insufficient.
 2. Copy the verified binary and `scripts/prepare-build-ami.sh` to the trusted
@@ -47,7 +47,7 @@ instance or AMI. The existing control-plane host installer still installs
 Docker for compatibility with container builds; removing that host dependency
 is separate E4 work.
 
-## Use the appit filtering proxy
+## Use the app2it filtering proxy
 
 `build-proxy` is a separate, unprivileged CONNECT service. It accepts exact
 hostnames on port 443, resolves IPv4 once per connection, rejects the whole
@@ -108,7 +108,7 @@ executor.
 ## Or provide an existing filtering proxy
 
 Run an operator-managed HTTP CONNECT proxy on a private IPv4 address inside
-the appit VPC, with outbound access to package registries. Permit connections
+the app2it VPC, with outbound access to package registries. Permit connections
 from the build subnet to its configured port. Do not run it on the control
 plane, database host, or on a build VM.
 
@@ -175,7 +175,7 @@ file count. Shared `BUILD_CACHE_DIR` is refused. `BUILD_CONCURRENCY` is the
 controller's worker count. Within it, quotas limit builds per organization
 (default 5) and per project (default 2). Production and each preview branch
 are separate build lanes, and releases run one at a time per project (D80,
-D81). Set the limits with `appit admin quota` and `appit org quota`.
+D81). Set the limits with `app2it admin quota` and `app2it org quota`.
 
 ## Credentials, failure and recovery
 
@@ -192,11 +192,11 @@ build-agent command, with forwarding disabled. Build env is sent inside the
 encrypted stream, never via shell arguments or EC2 user data. The managed
 DATABASE_URL and all platform credentials remain on the controller.
 
-The VM returns an untrusted archive. Appit rejects unsafe paths, escaping
+The VM returns an untrusted archive. App2it rejects unsafe paths, escaping
 links, unsupported files, excessive file counts/content and failed SSH exit
 status before publishing output. Live remote logs are capped at 1 MiB.
 Project code can deliberately print its own secrets, just as with container
-builds; appit does not promise to redact arbitrary build output.
+builds; app2it does not promise to redact arbitrary build output.
 
 Normal completion, error and cancellation terminate the instance using an
 independent cleanup context. A cleanup error fails the build rather than

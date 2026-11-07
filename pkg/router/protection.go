@@ -7,9 +7,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore"
 )
@@ -24,7 +24,7 @@ type Protections interface {
 // projectIDPattern is what edge.js accepts in an "a:" route value.
 var projectIDPattern = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
-// protected reports whether projectID uses appit sign-in. Without a store
+// protected reports whether projectID uses app2it sign-in. Without a store
 // nothing is protected.
 func (r *Router) protected(ctx context.Context, projectID string) (bool, error) {
 	if r.Protections == nil || projectID == "" {
@@ -44,7 +44,7 @@ func (r *Router) protected(ctx context.Context, projectID string) (bool, error) 
 }
 
 // routeValue is the route-store value of a host: "a:<project ID>:<domain>"
-// when the project uses appit sign-in (D86), "p:<domain>" for a private
+// when the project uses app2it sign-in (D86), "p:<domain>" for a private
 // host (D59), otherwise the domain. It also reports the protection it used.
 // Call it inside a mutation, after the store ETag is read, so a concurrent
 // write by ApplyProtection forces a retry. That does not cover a setting
@@ -148,7 +148,7 @@ func routeDomain(value string) string {
 }
 
 // routeState is what route reconciliation depends on for each project: its
-// slug, and whether it uses appit sign-in.
+// slug, and whether it uses app2it sign-in.
 func routeState(ctx context.Context, st store.Store) (map[string]string, error) {
 	projects, err := st.ListProjects(ctx)
 	if err != nil {

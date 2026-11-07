@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/buildvm"
-	"github.com/appit-platform/appit/pkg/deployer"
+	"github.com/app2it/app2it/pkg/buildvm"
+	"github.com/app2it/app2it/pkg/deployer"
 )
 
-// Config holds all runtime configurations for the appit platform.
+// Config holds all runtime configurations for the app2it platform.
 type Config struct {
 	LogForwarderARN string
 	LogIngestToken  string
@@ -68,7 +68,7 @@ type Config struct {
 	// to (DECISIONS.md D38); empty disables the export.
 	AuditLogGroup string
 
-	// State Database (for appit control plane metadata)
+	// State Database (for app2it control plane metadata)
 	StoreDriver string // "memory" or "postgres"
 	DatabaseURL string
 

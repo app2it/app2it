@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/gitengine"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/gitengine"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // gitCLI runs the real git binary with an isolated, deterministic environment.

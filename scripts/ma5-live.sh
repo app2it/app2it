@@ -32,9 +32,9 @@ grant_args() {
 if [[ $mode == dry ]]; then
   domain=${MA5_DOMAIN:-<app_domain from terraform>}
   echo "Would use https://api.$domain and https://auth-demo.$domain, https://auth-demo-2.$domain, https://lantern.$domain"
-  for g in "${grant_specs[@]}"; do set -- $g; echo "appit protect grant --user \$MA5_$1_EMAIL --role $2 --project $3"; done
+  for g in "${grant_specs[@]}"; do set -- $g; echo "app2it protect grant --user \$MA5_$1_EMAIL --role $2 --project $3"; done
   echo "(cd web && npx playwright test -c playwright.live.config.ts)"
-  for g in "${grant_specs[@]}"; do set -- $g; echo "appit protect revoke --user \$MA5_$1_EMAIL --role $2 --project $3   # always, on exit"; done
+  for g in "${grant_specs[@]}"; do set -- $g; echo "app2it protect revoke --user \$MA5_$1_EMAIL --role $2 --project $3   # always, on exit"; done
   exit 0
 fi
 
@@ -45,8 +45,8 @@ region=$(tf_out region)
 secret_id="appit-$appit_env/ma5-live-users"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-go build -o "$work/appit" ./cmd/appit
-appit() { "$work/appit" "$@"; }
+go build -o "$work/appit" ./cmd/app2it
+app2it() { "$work/appit" "$@"; }
 
 # Parse the secret once, through pipes (no here-strings: bash 3.2 writes them
 # to temp files). Values stay in unexported shell variables; only the
@@ -80,33 +80,33 @@ for name in "${need[@]}"; do
   fi
 done
 
-appit admin users >/dev/null 2>&1 || { echo "Log in as a platform admin on appit-$appit_env first (appit login)." >&2; exit 1; }
+app2it admin users >/dev/null 2>&1 || { echo "Log in as a platform admin on appit-$appit_env first (app2it login)." >&2; exit 1; }
 
 if [[ $mode == setup ]]; then
   for who in ALICE BOB CAROL; do
     email_var="MA5_${who}_EMAIL"
-    if ! appit admin user "${!email_var}" >/dev/null 2>&1; then
-      appit admin create-user --email "${!email_var}" --name "ma5-$(tr A-Z a-z <<<"$who")" >/dev/null
-      appit admin reset-tokens "${!email_var}" >/dev/null
-      echo "Created appit account ${!email_var} (its first token was revoked)."
+    if ! app2it admin user "${!email_var}" >/dev/null 2>&1; then
+      app2it admin create-user --email "${!email_var}" --name "ma5-$(tr A-Z a-z <<<"$who")" >/dev/null
+      app2it admin reset-tokens "${!email_var}" >/dev/null
+      echo "Created app2it account ${!email_var} (its first token was revoked)."
     fi
   done
-  if ! appit protect --project auth-demo-2 >/dev/null 2>&1; then
+  if ! app2it protect --project auth-demo-2 >/dev/null 2>&1; then
     src=${MA5_REFERENCE_APP:-$HOME/Work/code/ai-tools/appit-test-apps/auth-demo}
     git clone -q "$src" "$work/auth-demo-2"
-    (cd "$work/auth-demo-2" && appit init --name auth-demo-2 --slug auth-demo-2 >/dev/null && git push -q appit HEAD:main)
+    (cd "$work/auth-demo-2" && app2it init --name auth-demo-2 --slug auth-demo-2 >/dev/null && git push -q app2it HEAD:main)
   fi
   ready=
   for _ in $(seq 1 60); do
-    if appit deployments --project auth-demo-2 2>/dev/null | grep -q 'READY'; then ready=1; break; fi
+    if app2it deployments --project auth-demo-2 2>/dev/null | grep -q 'READY'; then ready=1; break; fi
     sleep 10
   done
   if [[ -z $ready ]]; then
-    echo "ma5-live: auth-demo-2 has no READY deployment after 10 minutes; check: appit deployments --project auth-demo-2" >&2
+    echo "ma5-live: auth-demo-2 has no READY deployment after 10 minutes; check: app2it deployments --project auth-demo-2" >&2
     exit 1
   fi
   echo "Deployed auth-demo-2 (a READY deployment exists)."
-  appit protect on --project auth-demo-2
+  app2it protect on --project auth-demo-2
   exit 0
 fi
 
@@ -115,7 +115,7 @@ restore() {
   local g out failed=0
   for g in "${grant_specs[@]}"; do
     grant_args "$g"
-    if ! out=$(appit protect revoke "${args[@]}" 2>&1) && ! grep -q 'no such grant' <<<"$out"; then
+    if ! out=$(app2it protect revoke "${args[@]}" 2>&1) && ! grep -q 'no such grant' <<<"$out"; then
       echo "Could not revoke: ${args[*]}" >&2
       failed=1
     fi
@@ -130,7 +130,7 @@ restore() {
 trap 'restore; rm -rf "$work"' EXIT
 for g in "${grant_specs[@]}"; do
   grant_args "$g"
-  out=$(appit protect grant "${args[@]}" 2>&1) || grep -q 'already exists' <<<"$out" || { echo "$out" >&2; exit 1; }
+  out=$(app2it protect grant "${args[@]}" 2>&1) || grep -q 'already exists' <<<"$out" || { echo "$out" >&2; exit 1; }
 done
 # The suite revokes and restores carol itself; it calls the CLI built above.
 rc=0

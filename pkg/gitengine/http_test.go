@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/app2it/app2it/pkg/gitengine"
 )
 
 func TestPushCreatesRepoAndFiresHook(t *testing.T) {
@@ -24,7 +24,7 @@ func TestPushCreatesRepoAndFiresHook(t *testing.T) {
 	if !mgr.Exists("demo") {
 		t.Fatal("expected bare repository to be created on first push")
 	}
-	if !strings.Contains(out, "remote: appit: deployment dep_123 queued") {
+	if !strings.Contains(out, "remote: app2it: deployment dep_123 queued") {
 		t.Errorf("push output missing hook message:\n%s", out)
 	}
 

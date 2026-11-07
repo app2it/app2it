@@ -4,7 +4,7 @@ package logger
 import (
 	"errors"
 	"fmt"
-	"github.com/appit-platform/appit/internal/ids"
+	"github.com/app2it/app2it/internal/ids"
 	"strconv"
 	"strings"
 	"sync"

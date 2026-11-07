@@ -12,7 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore"
 	kvstypes "github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore/types"
 
-	"github.com/appit-platform/appit/pkg/appauth"
+	"github.com/app2it/app2it/pkg/appauth"
 )
 
 // Appit-managed authentication seal keys (D86). Like "_key", these names

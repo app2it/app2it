@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/appit-platform/appit/pkg/usage"
+	"github.com/app2it/app2it/pkg/usage"
 )
 
 // UsagePrices is the admin usage-prices response.

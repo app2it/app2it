@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/appit-platform/appit/internal/awstest"
-	"github.com/appit-platform/appit/internal/lambdaruntime"
+	"github.com/app2it/app2it/internal/awstest"
+	"github.com/app2it/app2it/internal/lambdaruntime"
 )
 
 func main() {

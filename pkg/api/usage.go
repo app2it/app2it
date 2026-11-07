@@ -6,9 +6,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/usage"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/usage"
 )
 
 // WithUsage serves project usage reports (D91). Without it, reports still

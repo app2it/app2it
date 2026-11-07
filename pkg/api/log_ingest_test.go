@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/logger"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/logger"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 func TestRuntimeIngestionIdentityAuthAndDedup(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/appauth"
+	"github.com/app2it/app2it/pkg/appauth"
 )
 
 func TestEdgeAppAuth(t *testing.T) {

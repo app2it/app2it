@@ -7,7 +7,7 @@ last 24 hours, 7 days or 30 days.
 |---|---|
 | Requests | Requests the live app served. Requests to a release waiting for promotion are shown separately. |
 | Error rate (5xx) | Server errors as a share of requests. 4xx responses (for example not found) are charted separately and not counted as errors. |
-| People | Distinct people who signed in with appit, for apps with appit sign-in on (or with sign-ins earlier in the period). Counted per UTC day, so the 24-hour view covers today and yesterday; names are never shown. |
+| People | Distinct people who signed in with app2it, for apps with app2it sign-in on (or with sign-ins earlier in the period). Counted per UTC day, so the 24-hour view covers today and yesterday; names are never shown. |
 | Finished deployments | Deployments that finished in the period (succeeded or failed), how many failed, and the median build time of successful ones. The chart counts every deployment started. |
 | Estimated cost | Shown to project owners, organization owners and platform admins. An estimate from AWS list prices for requests, CPU and memory; it excludes data transfer, the free tier, the database and shared platform costs. |
 

@@ -1,6 +1,6 @@
-# Developing appit
+# Developing app2it
 
-This file is for running and changing the appit platform. To deploy an application, start at [users/README.md](users/README.md).
+This file is for running and changing the app2it platform. To deploy an application, start at [users/README.md](users/README.md).
 
 ## Toolchain
 
@@ -10,7 +10,7 @@ This file is for running and changing the appit platform. To deploy an applicati
 
 ```bash
 make test    # go test -race ./...
-make build   # bin/appit, bin/control-plane, bin/git-server
+make build   # bin/app2it, bin/control-plane, bin/git-server
 ```
 
 `make test` always passes without a container runtime: tests that need one skip themselves.
@@ -52,7 +52,7 @@ container system status         # should report "running"
 Commands mirror Docker:
 
 ```bash
-container run -d --rm --name pg -e POSTGRES_PASSWORD=appit -p 127.0.0.1:5432:5432 docker.io/library/postgres:18-alpine
+container run -d --rm --name pg -e POSTGRES_PASSWORD=app2it -p 127.0.0.1:5432:5432 docker.io/library/postgres:18-alpine
 container ls
 container logs pg
 container kill pg               # --rm removes it
@@ -75,7 +75,7 @@ The control plane uses the in-memory store by default. To run it on Postgres:
 ```bash
 # macOS (use `docker` instead of `container` elsewhere)
 container run -d --rm --name appit-pg \
-  -e POSTGRES_PASSWORD=appit -e POSTGRES_DB=appit_control_plane \
+  -e POSTGRES_PASSWORD=app2it -e POSTGRES_DB=appit_control_plane \
   -p 127.0.0.1:5432:5432 docker.io/library/postgres:18-alpine
 
 STORE_DRIVER=postgres \
@@ -94,8 +94,8 @@ export APPIT_BOOTSTRAP_ADMIN_EMAIL=you@example.com
 export APPIT_BOOTSTRAP_ADMIN_TOKEN="appit_$(openssl rand -hex 32)"   # keep this; it's the admin's token
 make run-control-plane
 
-appit login --token "$APPIT_BOOTSTRAP_ADMIN_TOKEN"     # saves to <config dir>/appit/credentials.json (0600)
-appit admin create-user --email dev@example.com        # prints the new user's token once
+app2it login --token "$APPIT_BOOTSTRAP_ADMIN_TOKEN"     # saves to <config dir>/appit/credentials.json (0600)
+app2it admin create-user --email dev@example.com        # prints the new user's token once
 ```
 
 Bootstrap tokens must start with `appit_` and be at least 38 characters long. On macOS the credentials file is `~/Library/Application Support/appit/credentials.json`; on Linux it's `~/.config/appit/credentials.json`.
@@ -147,18 +147,18 @@ make run-git-server
 Then, inside any git repository:
 
 ```bash
-appit init                # creates the project (slug from the directory name; --name/--slug to override)
-git push appit main       # authenticated by the appit credential helper; queues a deployment
-appit deploy [ref]        # deploy or roll back explicitly
-appit deployments         # recent deployments and their status
-appit logs <id>           # a deployment's build log
-appit env set KEY=VALUE   # environment variables (applied on the next deploy)
-appit env set --secret STRIPE_KEY   # prompts; secrets are never shown again
-appit env list
-appit env unset KEY
+app2it init                # creates the project (slug from the directory name; --name/--slug to override)
+git push app2it main       # authenticated by the app2it credential helper; queues a deployment
+app2it deploy [ref]        # deploy or roll back explicitly
+app2it deployments         # recent deployments and their status
+app2it logs <id>           # a deployment's build log
+app2it env set KEY=VALUE   # environment variables (applied on the next deploy)
+app2it env set --secret STRIPE_KEY   # prompts; secrets are never shown again
+app2it env list
+app2it env unset KEY
 ```
 
-`appit init` adds the `appit` remote and points git's credential helper for the git server at `appit git-credential`, which answers with your saved token. It also clears inherited helpers such as osxkeychain for that host, so your token isn't copied into another store. Without it, git prompts: use any username and your API token as the password.
+`app2it init` adds the `app2it` remote and points git's credential helper for the git server at `app2it git-credential`, which answers with your saved token. It also clears inherited helpers such as osxkeychain for that host, so your token isn't copied into another store. Without it, git prompts: use any username and your API token as the password.
 
 ### Configuration
 
@@ -185,12 +185,12 @@ appit env unset KEY
 | `APPIT_BOOTSTRAP_ADMIN_EMAIL`, `APPIT_BOOTSTRAP_ADMIN_TOKEN` | *(unset)* | control plane — first admin, only when no users exist; set both or neither |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | *(unset: SSO off)* | control plane — single sign-on ([operators/sso.md](operators/sso.md)) |
 | `APPIT_PUBLIC_URL` | `GIT_PUBLIC_URL` | control plane — public origin for sign-in callbacks and device links |
-| `SSO_CLI_TOKEN_TTL` | `12h` | control plane — lifetime of `appit login --sso` tokens (max `168h`) |
+| `SSO_CLI_TOKEN_TTL` | `12h` | control plane — lifetime of `app2it login --sso` tokens (max `168h`) |
 | `SSO_BROWSER_IDLE_TIMEOUT` | `1h` | control plane — browser inactivity timeout; reads and log streams do not renew it |
 | `SSO_BROWSER_MAX_LIFETIME` | `24h` | control plane — absolute browser session lifetime, at most `168h` |
 | `APPIT_TEST_KEYCLOAK_URL` | *(unset: start a container)* | tests — use a running Keycloak (admin/admin) for SSO tests |
-| `APPIT_API_URL`, `APPIT_TOKEN` | saved by `appit login`, else `http://localhost:4000` | CLI — override the credentials file |
-| `APPIT_PROJECT` | from the `appit` git remote | CLI |
+| `APPIT_API_URL`, `APPIT_TOKEN` | saved by `app2it login`, else `http://localhost:4000` | CLI — override the credentials file |
+| `APPIT_PROJECT` | from the `app2it` git remote | CLI |
 | `BUILD_CONCURRENCY` | `2` | control plane — builds run at once |
 | `BUILD_TIMEOUT` | `15m` | control plane — per build, including packaging and upload |
 | `BUILD_EXECUTOR` | `container` | control plane — `container` (Linux arm64, isolated) or `local` (host, unsandboxed; refused in production) |
@@ -225,7 +225,7 @@ Pushes to a project's default branch queue a deployment. Build workers inside th
   | yarn 2+ | `yarn install --immutable` | `yarn run build` | none |
 
   Yarn 2+ needs `nodeLinker: node-modules` (Plug'n'Play isn't supported). bun isn't supported.
-* **Entry file:** Lambda Web Functions import a file rather than running a command. appit resolves it in order:
+* **Entry file:** Lambda Web Functions import a file rather than running a command. app2it resolves it in order:
   1. `[run] entry` in `appit.toml`
   2. a `"start": "node <file>"` script
   3. `main` in package.json
@@ -306,20 +306,20 @@ through `LAMBDA_NETWORK_CONNECTOR_ARN`.
 From an initialized project:
 
 ```bash
-appit db create
-appit db info
-appit db info --url              # prints the connection URL, including its password
-appit db destroy --confirm <slug>
+app2it db create
+app2it db info
+app2it db info --url              # prints the connection URL, including its password
+app2it db destroy --confirm <slug>
 ```
 
 All commands accept `--project <slug>`. Creation is opt-in, either through the
 CLI or `[database] enabled = true` in `appit.toml`. Repeated creation returns the
 existing database and preserves its data. Each release receives `DATABASE_URL`;
-builds do not receive the managed database URL. Run `appit deploy` after creating
+builds do not receive the managed database URL. Run `app2it deploy` after creating
 or removing a database to update the app's environment.
 
 An existing environment variable named `DATABASE_URL` prevents provisioning.
-While a managed database exists, `appit env set DATABASE_URL=...` is rejected.
+While a managed database exists, `app2it env set DATABASE_URL=...` is rejected.
 Destroy requires the exact project slug, terminates database connections, and
 permanently deletes its data. Remove `[database] enabled = true` from the manifest
 if the next build should not provision a new database.
@@ -332,7 +332,7 @@ Git pushes, npm builds, manifest opt-in, and persistent tenant connections at
 the local release boundary across three deployments. Run it with:
 
 ```bash
-go test -race ./cmd/appit -run TestDatabase -v
+go test -race ./cmd/app2it -run TestDatabase -v
 ```
 
 It uses `APPIT_TEST_DATABASE_URL` or starts a throwaway Postgres container, and

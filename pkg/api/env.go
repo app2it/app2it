@@ -9,10 +9,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/dbprov"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/dbprov"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // Limits on project environment variables (DECISIONS.md D16). Lambda Web
@@ -27,16 +27,16 @@ const (
 
 var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// validateEnvKey rejects malformed names and names appit or Lambda sets
+// validateEnvKey rejects malformed names and names app2it or Lambda sets
 // itself: PORT (always 3000), the AWS_ prefix and the APPIT_ prefix.
 func validateEnvKey(key string) error {
 	switch {
 	case len(key) == 0 || len(key) > maxEnvKeyLen || !envKeyPattern.MatchString(key):
 		return fmt.Errorf("invalid variable name %q: use letters, digits, and underscores, not starting with a digit", key)
 	case key == "PORT":
-		return errors.New("PORT is reserved: apps always listen on the port appit provides in $PORT")
+		return errors.New("PORT is reserved: apps always listen on the port app2it provides in $PORT")
 	case strings.HasPrefix(strings.ToUpper(key), "APPIT_"):
-		return fmt.Errorf("%s is reserved: appit sets APPIT_ISSUER, APPIT_PROJECT_ID and APPIT_JWKS_URL for sign-in", key)
+		return fmt.Errorf("%s is reserved: app2it sets APPIT_ISSUER, APPIT_PROJECT_ID and APPIT_JWKS_URL for sign-in", key)
 	case strings.HasPrefix(strings.ToUpper(key), "AWS_"):
 		return fmt.Errorf("%s is reserved: names starting with AWS_ are set by AWS Lambda", key)
 	}
@@ -102,7 +102,7 @@ func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
 	seen := make(map[string]bool, len(req))
 	for _, in := range req {
 		if in.Key == dbprov.EnvKey && hasDatabase {
-			writeJSON(w, http.StatusConflict, apiError{"DATABASE_URL is set by appit from this project's database; remove the database with `appit db destroy` to use your own"})
+			writeJSON(w, http.StatusConflict, apiError{"DATABASE_URL is set by app2it from this project's database; remove the database with `app2it db destroy` to use your own"})
 			return
 		}
 		if err := validateEnvKey(in.Key); err != nil {

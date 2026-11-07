@@ -1,13 +1,13 @@
 package api
 
 import (
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 
 	"context"
 	"net/http"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/logger"
+	"github.com/app2it/app2it/pkg/logger"
 )
 
 func (h *handler) logHistory(w http.ResponseWriter, r *http.Request) {

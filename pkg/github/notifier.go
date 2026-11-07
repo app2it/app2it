@@ -6,11 +6,11 @@ import (
 	"log"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
-// PreviewCommentMarker identifies appit's one comment per pull request.
+// PreviewCommentMarker identifies app2it's one comment per pull request.
 const PreviewCommentMarker = "<!-- appit-preview -->"
 
 // Reporter is what the Notifier needs from the App.
@@ -48,12 +48,12 @@ func (n *Notifier) report(dep *models.Deployment) {
 	if err != nil || p.GitHubRepo == "" || p.GitHubInstallationID == 0 || dep.CommitSHA == "" {
 		return
 	}
-	statusContext := "appit"
+	statusContext := "app2it"
 	switch dep.Target {
 	case models.TargetPreview:
-		statusContext = "appit/preview"
+		statusContext = "app2it/preview"
 	case models.TargetNext:
-		statusContext = "appit/next"
+		statusContext = "app2it/next"
 	}
 	state, description, target := StatePending, "", ""
 	switch dep.Status {
@@ -66,7 +66,7 @@ func (n *Notifier) report(dep *models.Deployment) {
 	case models.StatusReady, models.StatusBuilt:
 		state, description, target = StateSuccess, "Deployed", dep.DeployedURL
 		if dep.Target != "" && dep.Target != models.TargetLive {
-			description = "Deployed (private; open with appit preview url)"
+			description = "Deployed (private; open with app2it preview url)"
 		}
 	case models.StatusSkipped:
 		state, description = StateError, "Skipped: a newer push replaced it"
@@ -108,6 +108,6 @@ func PreviewComment(slug string, preview *models.Preview, host string) string {
 	if len(sha) > 7 {
 		sha = sha[:7]
 	}
-	return fmt.Sprintf("**appit preview** of `%s` (%s) is deployed at %s\n\nIt is private: open it with `appit preview url %s --project %s`. "+
+	return fmt.Sprintf("**app2it preview** of `%s` (%s) is deployed at %s\n\nIt is private: open it with `app2it preview url %s --project %s`. "+
 		"It uses the production database.", preview.Branch, sha, host, preview.Branch, slug)
 }

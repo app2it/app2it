@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/builder"
+	"github.com/app2it/app2it/pkg/builder"
 )
 
 const MaxHeader = 1 << 20

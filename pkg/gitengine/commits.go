@@ -15,8 +15,8 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing"
 
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // ErrCommitNotFound is returned when a branch or commit does not exist.

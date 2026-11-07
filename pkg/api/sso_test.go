@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/sso"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/sso"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // fakeIdP stands in for the identity provider: the authorization URL
@@ -40,7 +40,7 @@ func (f *fakeIdP) Exchange(_ context.Context, code, verifier, nonce string) (*ss
 	return f.next, nil
 }
 
-// browser follows appit's redirects with a cookie jar, and plays the IdP
+// browser follows app2it's redirects with a cookie jar, and plays the IdP
 // by sending its authorization redirects straight back to the callback.
 type browser struct {
 	t       *testing.T
@@ -72,7 +72,7 @@ func (b *browser) do(method, target string, form url.Values) *httptest.ResponseR
 		if loc.Host == "idp.test" {
 			target = "/auth/callback?state=" + url.QueryEscape(loc.Query().Get("state")) + "&code=" + url.QueryEscape(loc.Query().Get("state"))
 		} else if loc.Host != "" {
-			return rec // leaving appit
+			return rec // leaving app2it
 		} else {
 			target = loc.RequestURI()
 		}
@@ -135,7 +135,7 @@ func TestSSODisabled(t *testing.T) {
 
 func TestDeviceFlow(t *testing.T) {
 	f := newSSOFixture(t)
-	start := decode[models.DeviceStartResponse](t, f.postJSON("/auth/device", models.DeviceStartRequest{ClientName: "appit CLI on laptop"}), http.StatusOK)
+	start := decode[models.DeviceStartResponse](t, f.postJSON("/auth/device", models.DeviceStartRequest{ClientName: "app2it CLI on laptop"}), http.StatusOK)
 	if !regexp.MustCompile(`^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$`).MatchString(start.UserCode) ||
 		start.VerificationURIComplete != "https://api.example.test/auth/device?user_code="+start.UserCode || start.Interval != 5 {
 		t.Fatalf("start = %+v", start)
@@ -172,7 +172,7 @@ func TestDeviceFlow(t *testing.T) {
 		t.Fatalf("SSO token rejected by the API: %d", rec.Code)
 	}
 	tokens, _ := f.st.ListAPITokensByUser(context.Background(), f.ada.ID)
-	if len(tokens) != 2 || tokens[1].Name != "sso:appit CLI on laptop" || tokens[1].ExpiresAt == nil {
+	if len(tokens) != 2 || tokens[1].Name != "sso:app2it CLI on laptop" || tokens[1].ExpiresAt == nil {
 		t.Fatalf("tokens = %+v", tokens)
 	}
 	// The token is issued once.
@@ -228,7 +228,7 @@ func TestSignInMatching(t *testing.T) {
 	}{
 		{"verified email links", sso.Identity{Subject: "sub-ada", Email: "ada@example.com", EmailVerified: true}, nil, http.StatusOK},
 		{"unverified email", sso.Identity{Subject: "sub-ada", Email: "ada@example.com"}, nil, http.StatusForbidden},
-		{"no appit account", sso.Identity{Subject: "sub-eve", Email: "eve@example.com", EmailVerified: true}, nil, http.StatusForbidden},
+		{"no app2it account", sso.Identity{Subject: "sub-eve", Email: "eve@example.com", EmailVerified: true}, nil, http.StatusForbidden},
 		{"linked subject, changed email", sso.Identity{Subject: "sub-ada", Email: "ada.l@example.com"}, func(f *ssoFixture) {
 			_ = f.st.SetUserSSOSubject(context.Background(), f.ada.ID, "sub-ada")
 		}, http.StatusOK},
@@ -251,7 +251,7 @@ func TestSignInMatching(t *testing.T) {
 			if rec.Code != tc.want {
 				t.Fatalf("status %d, want %d\n%s", rec.Code, tc.want, rec.Body)
 			}
-			if tc.want == http.StatusOK && !strings.Contains(rec.Body.String(), "signed in to appit as ada@example.com") {
+			if tc.want == http.StatusOK && !strings.Contains(rec.Body.String(), "signed in to app2it as ada@example.com") {
 				t.Errorf("done page:\n%s", rec.Body)
 			}
 		})

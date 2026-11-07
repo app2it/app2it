@@ -13,7 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/appit-platform/appit/internal/testutil"
+	"github.com/app2it/app2it/internal/testutil"
 )
 
 var ctx = context.Background()

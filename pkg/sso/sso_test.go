@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/appit-platform/appit/internal/testutil"
+	"github.com/app2it/app2it/internal/testutil"
 )
 
 func TestMain(m *testing.M) {
@@ -38,14 +38,14 @@ func keycloak(t *testing.T) *Provider {
 	}
 	ctx := context.Background()
 	const redirect = "https://api.example.test/auth/callback"
-	issuer, err := testutil.KeycloakRealm(ctx, base, "appit-"+random(t), "appit", "client-secret", redirect, []testutil.KeycloakUser{
+	issuer, err := testutil.KeycloakRealm(ctx, base, "appit-"+random(t), "app2it", "client-secret", redirect, []testutil.KeycloakUser{
 		{Username: "ada", Email: "ada@example.com", Password: "pw-ada", EmailVerified: true},
 		{Username: "bob", Email: "bob@example.com", Password: "pw-bob"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := New(ctx, Config{IssuerURL: issuer, ClientID: "appit", ClientSecret: "client-secret", RedirectURL: redirect})
+	p, err := New(ctx, Config{IssuerURL: issuer, ClientID: "app2it", ClientSecret: "client-secret", RedirectURL: redirect})
 	if err != nil {
 		t.Fatal(err)
 	}

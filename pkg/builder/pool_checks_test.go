@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/checks"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/checks"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 type fixedScanner struct {
@@ -151,7 +151,7 @@ func TestPoolPromotionCannotPassTheSignInCheck(t *testing.T) {
 	if d.Status != models.StatusChecksFailed {
 		t.Fatalf("promotion = %s (%s)", d.Status, d.ErrorMessage)
 	}
-	if !strings.Contains(d.BuildLog, "appit protect on") {
+	if !strings.Contains(d.BuildLog, "app2it protect on") {
 		t.Errorf("log = %s", d.BuildLog)
 	}
 }

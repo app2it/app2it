@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/app2it/app2it/pkg/gitengine"
 )
 
 // ErrNotFound is returned by Store.Get for a missing key.

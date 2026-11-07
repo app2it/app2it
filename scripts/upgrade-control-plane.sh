@@ -27,7 +27,7 @@ SCRIPT
 )
 params=$(python3 -c 'import json,sys; print(json.dumps({"commands": [sys.argv[1]], "executionTimeout": ["1800"]}))' "$script")
 id=$(aws ssm send-command --region "$region" --instance-ids "$instance" --document-name AWS-RunShellScript \
-  --comment "appit release ${1:0:12}" --parameters "$params" --query Command.CommandId --output text)
+  --comment "app2it release ${1:0:12}" --parameters "$params" --query Command.CommandId --output text)
 echo "SSM command $id on $instance"
 while :; do
   status=$(aws ssm get-command-invocation --region "$region" --command-id "$id" --instance-id "$instance" --query Status --output text 2>/dev/null || echo Pending)

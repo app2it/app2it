@@ -17,9 +17,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore"
 	kvstypes "github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore/types"
 
-	"github.com/appit-platform/appit/pkg/appauth"
-	"github.com/appit-platform/appit/pkg/deployer"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/appauth"
+	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // Private hosts (D59). The edge function (edge.js) checks the same tokens.
@@ -31,7 +31,7 @@ const (
 	PreviewCookie = "__Host-appit-preview"
 	// MaxLinkTTL bounds how long a shared link stays valid.
 	MaxLinkTTL = 7 * 24 * time.Hour
-	// DefaultLinkTTL is the validity of `appit preview url` links.
+	// DefaultLinkTTL is the validity of `app2it preview url` links.
 	DefaultLinkTTL = 24 * time.Hour
 )
 
@@ -103,8 +103,8 @@ func (r *Router) SignedURL(ctx context.Context, label, path string, ttl time.Dur
 }
 
 // ProbeCookie returns a short-lived Cookie header value for the deployer's
-// first-request probe of label: an appit probe token when the project uses
-// appit sign-in (D86), a preview token for a private host, otherwise "".
+// first-request probe of label: an app2it probe token when the project uses
+// app2it sign-in (D86), a preview token for a private host, otherwise "".
 func (r *Router) ProbeCookie(ctx context.Context, label string, access deployer.RouteAccess) (string, error) {
 	// This reads protection separately from Publish; a change in between only
 	// affects the probe's timing (a 401 or 302 is not treated as unhealthy).

@@ -1,7 +1,7 @@
 # Platform health
 
 The control plane checks its own components every 30 seconds and keeps the
-latest result in memory (DECISIONS.md D90). Nothing is stored, and appit sends
+latest result in memory (DECISIONS.md D90). Nothing is stored, and app2it sends
 no alerts: point your monitoring at `/readyz`.
 
 ## Components
@@ -35,4 +35,4 @@ Each check has a 5-second timeout. A component is **Healthy**, **Degraded**
   require two consecutive failures or allow a 30-second grace period.
 
 The load balancer's target health check stays on `/healthz`, which only says
-the process is up. A degraded `/readyz` never takes appit out of service.
+the process is up. A degraded `/readyz` never takes app2it out of service.

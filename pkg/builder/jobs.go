@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/cron"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/cron"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // Job limits (D60). The timeout cannot exceed the 15-minute request limit.

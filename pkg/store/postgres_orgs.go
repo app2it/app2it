@@ -5,7 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 func (s *Postgres) CreateOrg(ctx context.Context, o *models.Organization, ev *models.AuditEvent) error {

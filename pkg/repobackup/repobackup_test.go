@@ -16,9 +16,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
-	"github.com/appit-platform/appit/internal/testutil"
-	"github.com/appit-platform/appit/pkg/builder"
-	"github.com/appit-platform/appit/pkg/gitengine"
+	"github.com/app2it/app2it/internal/testutil"
+	"github.com/app2it/app2it/pkg/builder"
+	"github.com/app2it/app2it/pkg/gitengine"
 )
 
 func TestMain(m *testing.M) {

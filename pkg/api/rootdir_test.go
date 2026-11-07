@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // fakeTrees hashes apps/web at each commit from a table.

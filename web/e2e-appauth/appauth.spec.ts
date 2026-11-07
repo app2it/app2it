@@ -42,7 +42,7 @@ async function edgeAssertion(request: APIRequestContext, host: string, ts: numbe
   return `${ts}.${createHmac('sha256', key).update(`${host}|${ts}`).digest('base64url')}`;
 }
 // forgedIdentity is shaped like an identity token for shop, with the real
-// key id, but its signature is not appit's.
+// key id, but its signature is not app2it's.
 async function forgedIdentity(request: APIRequestContext) {
   const kid = (await (await request.get(`${controlPlane}/.well-known/appit/jwks.json`)).json()).keys[0].kid;
   const part = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -68,7 +68,7 @@ test('a public host stays public and never sees a forged identity', async ({ pag
   expect(await result(page)).toEqual({ status: 'anonymous' });
 });
 
-test('signing in gives the app the right user and roles, and no appit cookie', async ({ page }) => {
+test('signing in gives the app the right user and roles, and no app2it cookie', async ({ page }) => {
   await open(page, 'shop', 'alice', '/cart?x=1');
   const r = await result(page);
   expect(r.status).toBe('user');
@@ -142,7 +142,7 @@ test('signing out of an app clears only that app', async ({ page }) => {
   expect(await authCookie(page, 'kite')).toBeTruthy();
 });
 
-test('signing out of appit ends app access at the next renewal', async ({ page }) => {
+test('signing out of app2it ends app access at the next renewal', async ({ page }) => {
   await open(page, 'shop', 'alice');
   await page.goto(`${api}/console/`);
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -150,7 +150,7 @@ test('signing out of appit ends app access at the next renewal', async ({ page }
   await page.waitForTimeout(intoRenewal);
   const seen = visits(page);
   await page.goto(app('shop'));
-  // The appit session is gone, so renewal goes back through single sign-on.
+  // The app2it session is gone, so renewal goes back through single sign-on.
   await expect.poll(() => seen.includes('/auth/login')).toBe(true);
 });
 
@@ -162,14 +162,14 @@ test('a disabled user loses access at the next renewal', async ({ page, request 
   const seen = visits(page);
   const response = await page.goto(app('shop'));
   // Renewal goes through /_appit/start to authorize, which refuses the
-  // disabled account while its appit session is still live.
+  // disabled account while its app2it session is still live.
   expect(seen).toContain('/_appit/start');
   expect(seen).toContain('/auth/app/authorize');
   expect(seen).not.toContain('/_appit/callback');
   expect(response?.status()).toBe(403);
   expect(new URL(page.url()).pathname).toBe('/auth/app/authorize');
   await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible();
-  await expect(page.getByText('Your appit account is disabled. Ask your platform admin.')).toBeVisible();
+  await expect(page.getByText('Your app2it account is disabled. Ask your platform admin.')).toBeVisible();
   await expect(page.locator('#result')).toHaveCount(0);
 });
 
@@ -215,7 +215,7 @@ test('the control plane refuses sign-in that bypasses the edge', async ({ reques
   expect((await start(await edgeAssertion(request, host, now))).status()).toBe(302);
 });
 
-test('the app refuses an identity that did not come from appit', async ({ request }) => {
+test('the app refuses an identity that did not come from app2it', async ({ request }) => {
   const response = await request.get(`${fixtureApp}/`, {
     headers: { 'appit-identity': await forgedIdentity(request), 'x-forwarded-host': 'shop.appit.localhost' } });
   expect(response.status()).toBe(200);
@@ -231,7 +231,7 @@ test('the edge replaces a forged identity on a protected host', async ({ page, r
   expect(r.user.email).toBe(fixtures.users.alice.email);
 });
 
-// consoleSignIn signs into the appit console as user through Keycloak.
+// consoleSignIn signs into the app2it console as user through Keycloak.
 async function consoleSignIn(page: Page, user: string, path: string) {
   await page.goto(`${api}${path}`);
   await page.getByRole('link', { name: 'Sign in with SSO' }).click();

@@ -1,4 +1,4 @@
-// The app behind the edge harness in the appit sign-in browser tests. It
+// The app behind the edge harness in the app2it sign-in browser tests. It
 // reports what the Node SDK makes of each request, and which cookies reach
 // it.
 import http from 'node:http';

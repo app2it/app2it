@@ -1,17 +1,17 @@
 # GitHub integration
 
-Projects can deploy from a GitHub repository instead of `git push appit`
-(D59). appit uses one **GitHub App** per installation:
+Projects can deploy from a GitHub repository instead of `git push app2it`
+(D59). app2it uses one **GitHub App** per installation:
 
 - A push to the connected repository's default branch deploys it (or queues it
-  for `appit promote` with verify-first); other branches get private previews,
+  for `app2it promote` with verify-first); other branches get private previews,
   and deleting a branch removes its preview.
-- appit posts a commit status per deploy (`appit`, `appit/next`,
-  `appit/preview`) and keeps one comment on each open pull request naming the
+- app2it posts a commit status per deploy (`app2it`, `app2it/next`,
+  `app2it/preview`) and keeps one comment on each open pull request naming the
   preview host. The comment never contains a signed link.
-- appit fetches the pushed commit into its own repository with a short-lived
+- app2it fetches the pushed commit into its own repository with a short-lived
   installation token, then builds it as usual. While a project is connected,
-  `git push appit` is refused.
+  `git push app2it` is refused.
 - Pull requests from forks get no preview: their pushes do not reach the
   connected repository.
 
@@ -34,7 +34,7 @@ In GitHub: **Settings → Developer settings → GitHub Apps → New GitHub App*
 
 After creating it:
 
-1. Note the **App ID** at the top of the **General** tab. appit needs the App
+1. Note the **App ID** at the top of the **General** tab. app2it needs the App
    ID, not the Client ID.
 2. Scroll to **Private keys** and click **Generate a private key**. GitHub
    creates the key; the browser downloads `<app-name>.<date>.private-key.pem`
@@ -44,10 +44,10 @@ After creating it:
    `openssl rand -hex 32 > webhook-secret.txt`, and paste the same value into
    the App's **Webhook secret** field.
 4. **Install App → your account → Only select repositories**, and pick the
-   repositories appit should deploy. Connecting a project to a repository the
+   repositories app2it should deploy. Connecting a project to a repository the
    App is not installed on fails with "not installed".
 
-## Configure appit
+## Configure app2it
 
 On the host-config machine, with the files from above:
 
@@ -87,28 +87,28 @@ without a valid `X-Hub-Signature-256` are refused.
 A maintainer of the project runs:
 
 ```bash
-appit github connect acme/shop
-appit github                  # show the connection
-appit github disconnect       # back to git push appit
+app2it github connect acme/shop
+app2it github                  # show the connection
+app2it github disconnect       # back to git push app2it
 ```
 
 Connecting checks that the App is installed on the repository and records
 `github.connect` in the audit log. Pushes delivered by GitHub appear in the
 audit log as `git.push` with source `github` and actor `github:<login>`.
 
-## Checking the App without appit
+## Checking the App without app2it
 
 `pkg/github` can be exercised directly: `github.NewApp(id, key, "")` then
 `Installation(ctx, "owner/repo")` and `Token(ctx, id)` confirm the key, the App
-ID and the installation before any appit configuration changes. Your personal
+ID and the installation before any app2it configuration changes. Your personal
 `gh` token cannot list an App's installations (GitHub requires an App
 token for that).
 
 ## Troubleshooting
 
 - **Recent Deliveries** on the App's settings page shows each webhook and
-  appit's response (202 when accepted).
+  app2it's response (202 when accepted).
 - The control-plane journal logs each delivery's outcome:
   `[github] delivery <id>: <project> <branch>: ...`.
-- `401 invalid signature`: the webhook secret on GitHub and in appit differ.
+- `401 invalid signature`: the webhook secret on GitHub and in app2it differ.
 - `not installed` when connecting: install the App on that repository.

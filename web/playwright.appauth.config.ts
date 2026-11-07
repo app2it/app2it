@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Appit sign-in end to end: the control-plane test server, the edge harness
+// App2it sign-in end to end: the control-plane test server, the edge harness
 // running pkg/router/edge.js, and an app using the Node SDK. App hosts are
 // http://<label>.appit.localhost:4191; Chromium resolves *.localhost to
 // loopback and keeps __Host- cookies there.

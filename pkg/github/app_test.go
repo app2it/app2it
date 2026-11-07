@@ -147,7 +147,7 @@ func TestAppInstallationsStatusesAndComments(t *testing.T) {
 
 	long := strings.Repeat("x", 200)
 	for i := 0; i < 2; i++ {
-		if err := app.SetStatus(ctx, 42, "acme/shop", "abc", StateSuccess, "appit/preview", long, "https://shop--x.example.test"); err != nil {
+		if err := app.SetStatus(ctx, 42, "acme/shop", "abc", StateSuccess, "app2it/preview", long, "https://shop--x.example.test"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -155,7 +155,7 @@ func TestAppInstallationsStatusesAndComments(t *testing.T) {
 		t.Fatalf("installation tokens minted = %d, want 1 (cached)", gh.tokens)
 	}
 	s := gh.statuses[0]
-	if s["state"] != "success" || s["context"] != "appit/preview" || len(s["description"]) != 140 || s["target_url"] == "" {
+	if s["state"] != "success" || s["context"] != "app2it/preview" || len(s["description"]) != 140 || s["target_url"] == "" {
 		t.Fatalf("status = %v", s)
 	}
 

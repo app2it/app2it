@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/usage"
+	"github.com/app2it/app2it/pkg/usage"
 )
 
 // fixtureMetrics returns steady, deterministic traffic for the browser suite.

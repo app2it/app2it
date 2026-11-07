@@ -1,5 +1,5 @@
 # Builds, signs and drafts a GitHub release when a version tag is pushed.
-# The repository is private until appit is mature, so releases are drafts in
+# The repository is private until app2it is mature, so releases are drafts in
 # a private repository and signatures are key-based with no public
 # transparency-log entry (DECISIONS.md D30). Requires the repository secrets
 # COSIGN_PRIVATE_KEY and COSIGN_PASSWORD (docs/operators/releases.md).
@@ -63,6 +63,6 @@ jobs:
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag $prerelease \
-            --title "appit $GITHUB_REF_NAME" --notes-file "$dir/NOTES.md" \
-            "$dir"/appit-* "$dir/build-agent-linux-arm64" "$dir/build-proxy-linux-arm64" "$dir/control-plane-linux-arm64.tar.gz" "$dir/log-forwarder.zip" \
+            --title "app2it $GITHUB_REF_NAME" --notes-file "$dir/NOTES.md" \
+            "$dir"/app2it-* "$dir/build-agent-linux-arm64" "$dir/build-proxy-linux-arm64" "$dir/control-plane-linux-arm64.tar.gz" "$dir/log-forwarder.zip" \
             "$dir/install-control-plane.sh" "$dir/sbom.cdx.json" "$dir/SHA256SUMS" "$dir/SHA256SUMS.sig"

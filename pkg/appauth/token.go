@@ -19,8 +19,8 @@ const (
 )
 
 var (
-	ErrInvalidToken = errors.New("invalid appit identity token")
-	ErrExpiredToken = errors.New("expired appit identity token")
+	ErrInvalidToken = errors.New("invalid app2it identity token")
+	ErrExpiredToken = errors.New("expired app2it identity token")
 )
 
 // Audience is the token audience of a project.

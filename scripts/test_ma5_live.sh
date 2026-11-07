@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The dry run touches neither AWS nor appit and shows every grant it would add
+# The dry run touches neither AWS nor app2it and shows every grant it would add
 # and restore.
 set -euo pipefail
 cd "$(dirname "$0")/.."

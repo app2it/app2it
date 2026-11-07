@@ -29,16 +29,16 @@ func TestValidateStoreDriver(t *testing.T) {
 		{"unknown executor", with(dev(), func(c *Config) { c.BuildExecutor = "vm" }), true},
 		{"no deployer in production", with(prod(), func(c *Config) { c.Deployer = "none" }), true},
 		{"sso configured", with(prod(), func(c *Config) {
-			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example/oauth2", "appit", "s", "https://api.example", 12*time.Hour
+			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example/oauth2", "app2it", "s", "https://api.example", 12*time.Hour
 		}), false},
 		{"sso without client secret", with(prod(), func(c *Config) {
-			c.OIDCIssuerURL, c.OIDCClientID, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example", "appit", "https://api.example", time.Hour
+			c.OIDCIssuerURL, c.OIDCClientID, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example", "app2it", "https://api.example", time.Hour
 		}), true},
 		{"sso over http in production", with(prod(), func(c *Config) {
-			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "http://idp.example", "appit", "s", "https://api.example", time.Hour
+			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "http://idp.example", "app2it", "s", "https://api.example", time.Hour
 		}), true},
 		{"sso token lifetime too long", with(prod(), func(c *Config) {
-			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example", "appit", "s", "https://api.example", 30*24*time.Hour
+			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example", "app2it", "s", "https://api.example", 30*24*time.Hour
 		}), true},
 		{"lambdaweb in production", prod(), false},
 		{"lambdaweb without s3", with(prod(), func(c *Config) { c.AppEnv, c.ArtifactStore = "development", "local" }), true},

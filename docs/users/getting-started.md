@@ -1,15 +1,15 @@
 # Getting started
 
-You need git, the `appit` command on your `PATH`, and an API token from the person who runs the platform. Check the CLI with `appit version`. `appit --help` lists every command.
+You need git, the `app2it` command on your `PATH`, and an API token from the person who runs the platform. Check the CLI with `app2it version`. `app2it --help` lists every command.
 
 ## Install the CLI
 
-Each release has a CLI binary for macOS and Linux (`appit-darwin-arm64`, `appit-darwin-amd64`, `appit-linux-arm64`, `appit-linux-amd64`), with `SHA256SUMS` and its signature `SHA256SUMS.sig`. Your platform team tells you where to download releases and gives you the public key, `cosign.pub`. Check the files before installing (this needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
+Each release has a CLI binary for macOS and Linux (`app2it-darwin-arm64`, `app2it-darwin-amd64`, `app2it-linux-arm64`, `app2it-linux-amd64`), with `SHA256SUMS` and its signature `SHA256SUMS.sig`. Your platform team tells you where to download releases and gives you the public key, `cosign.pub`. Check the files before installing (this needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
 
 ```bash
 cosign verify-blob --key cosign.pub --signature SHA256SUMS.sig --insecure-ignore-tlog=true SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS      # Linux: sha256sum --ignore-missing -c SHA256SUMS
-install -m 0755 appit-darwin-arm64 /usr/local/bin/appit
+install -m 0755 app2it-darwin-arm64 /usr/local/bin/app2it
 ```
 
 To upgrade, install the newer binary the same way. To uninstall, delete the binary and `credentials.json` (below). The CLI talks only to the API URL you log in to; it sends no telemetry.
@@ -19,13 +19,13 @@ To upgrade, install the newer binary the same way. To uninstall, delete the bina
 The API is at `https://api.<platform domain>`; ask your platform team for it. With the example domain `apps.example.com`:
 
 ```bash
-appit login --api-url https://api.apps.example.com
+app2it login --api-url https://api.apps.example.com
 ```
 
 If your organization uses single sign-on, sign in through it instead:
 
 ```bash
-appit login --sso --api-url https://api.apps.example.com
+app2it login --sso --api-url https://api.apps.example.com
 ```
 
 The CLI prints a link and a code. Open the link, sign in, check that the code matches, and approve. That login lasts 12 hours; run it again when it expires.
@@ -39,19 +39,19 @@ Otherwise, paste the token when asked, or pass `--token`. The CLI checks the tok
 
 The file mode is `0600`. A later command uses this file. `APPIT_API_URL` and `APPIT_TOKEN` override it, which is the way to run the CLI in CI.
 
-`appit tokens create <name>` prints a new token once. Use that for another machine. `appit tokens revoke <id>` stops a token immediately. Revoke anything that might have leaked.
+`app2it tokens create <name>` prints a new token once. Use that for another machine. `app2it tokens revoke <id>` stops a token immediately. Revoke anything that might have leaked.
 
 ## Create a project
 
 From a git repository (run `git init` first if you do not have one):
 
 ```bash
-appit init
+app2it init
 ```
 
-`appit init` creates the project, adds a remote named `appit`, and points git at the credential helper for that host. The slug comes from the directory name. Override it with `--name` and `--slug`.
+`app2it init` creates the project, adds a remote named `app2it`, and points git at the credential helper for that host. The slug comes from the directory name. Override it with `--name` and `--slug`.
 
-A slug is the subdomain. It is lowercase letters, digits, and hyphens, from 1 to 63 characters, and cannot start or end with a hyphen. `appit init` rejects an empty slug, a slug that does not match that pattern, and these reserved names: `www`, `api`, `app`, `git`, `admin`, `dashboard`, `docs`, `status`, `mail`, `static`, `assets`, `cdn`, `internal`.
+A slug is the subdomain. It is lowercase letters, digits, and hyphens, from 1 to 63 characters, and cannot start or end with a hyphen. `app2it init` rejects an empty slug, a slug that does not match that pattern, and these reserved names: `www`, `api`, `app`, `git`, `admin`, `dashboard`, `docs`, `status`, `mail`, `static`, `assets`, `cdn`, `internal`.
 
 The project's default branch is `main`.
 
@@ -60,22 +60,22 @@ The project's default branch is `main`.
 Commit, then push the default branch:
 
 ```bash
-git push appit main
+git push app2it main
 ```
 
 That push stores the commit and queues a deploy. The reply includes the deployment id. It does not wait for the build.
 
 ```bash
-appit deployments              # recent deploys
-appit logs <deployment-id>     # saved build log
-appit logs -f --source all     # follow the latest deploy; Ctrl-C stops following
+app2it deployments              # recent deploys
+app2it logs <deployment-id>     # saved build log
+app2it logs -f --source all     # follow the latest deploy; Ctrl-C stops following
 ```
 
-`appit deploy` releases a commit that is already pushed. With no arguments that is the tip of `main`. It does not upload uncommitted files. In a terminal it shows progress until the app is live. Press `q`, Esc, or Ctrl-C to leave the view. The deploy keeps running. Outside a terminal the command returns once the deploy is queued. Pass `--wait` in CI so a failed deploy exits non-zero. `--detach` always returns once the deploy is queued.
+`app2it deploy` releases a commit that is already pushed. With no arguments that is the tip of `main`. It does not upload uncommitted files. In a terminal it shows progress until the app is live. Press `q`, Esc, or Ctrl-C to leave the view. The deploy keeps running. Outside a terminal the command returns once the deploy is queued. Pass `--wait` in CI so a failed deploy exits non-zero. `--detach` always returns once the deploy is queued.
 
-`--source build` is the build log. `--source runtime` is what the app prints while it is serving, and it is the default for `appit logs -f`. `--source all` is both.
+`--source build` is the build log. `--source runtime` is what the app prints while it is serving, and it is the default for `app2it logs -f`. `--source all` is both.
 
-A finished deploy is `READY`, and the deployments list includes its URL. `FAILED` leaves the current release in place. That includes a release that builds but doesn't start: if its first request fails (for example, it doesn't listen within about nine seconds), appit puts the previous release back and the deploy ends `FAILED` with the reason. If the project has never gone live, nothing is served yet. `SKIPPED` means a newer push was already waiting, so this push was not built.
+A finished deploy is `READY`, and the deployments list includes its URL. `FAILED` leaves the current release in place. That includes a release that builds but doesn't start: if its first request fails (for example, it doesn't listen within about nine seconds), app2it puts the previous release back and the deploy ends `FAILED` with the reason. If the project has never gone live, nothing is served yet. `SKIPPED` means a newer push was already waiting, so this push was not built.
 
 The first deploy of a new project can answer `Application not found` for about a minute after `READY`. The new subdomain is still reaching every CloudFront edge (the deploy log warns about this). Later deploys of the same project switch over without that gap.
 
@@ -84,9 +84,9 @@ The first deploy of a new project can answer `Application not found` for about a
 Any commit you have pushed can be deployed, including a branch that is not `main`:
 
 ```bash
-git push appit feature
-appit deploy feature
-appit deploy a1b2c3d    # a short SHA works inside the git checkout
+git push app2it feature
+app2it deploy feature
+app2it deploy a1b2c3d    # a short SHA works inside the git checkout
 ```
 
 Pushing a branch other than `main` deploys a private preview of it; see [Previews](previews.md). Only `main` deploys to the live address on push, and only while auto-deploy is on. See [Configuration](configuration.md).
@@ -94,13 +94,13 @@ Pushing a branch other than `main` deploys a private preview of it; see [Preview
 ## Roll back
 
 ```bash
-appit rollback             # the release before the current one
-appit rollback dep_abc123  # a specific READY deployment (from appit deployments)
+app2it rollback             # the release before the current one
+app2it rollback dep_abc123  # a specific READY deployment (from app2it deployments)
 ```
 
 Rollback puts an earlier release's bundle back live without rebuilding, usually within a minute. It runs with the project's **current** environment variables and secrets, not the ones it was first deployed with. Running it again keeps going back one release at a time. It asks for confirmation in a terminal; pass `--yes` in scripts.
 
-Rollback turns auto-deploy off, so a push can't put the release you just undid straight back. When the fix is pushed, deploy it with `appit deploy`, or turn auto-deploy back on with `appit auto-deploy on`.
+Rollback turns auto-deploy off, so a push can't put the release you just undid straight back. When the fix is pushed, deploy it with `app2it deploy`, or turn auto-deploy back on with `app2it auto-deploy on`.
 
 Rollback does not undo database changes. A release that migrated the schema stays migrated, so keep migrations backward compatible: add columns and tables first, and remove old ones only in a later release.
 
@@ -117,12 +117,12 @@ A warning in the build log does not fail the deploy. The line about `process.env
 ## Delete a project
 
 ```bash
-appit db destroy --project my-app --confirm my-app   # first, if it has a database
-appit projects delete my-app --confirm my-app --reason "replaced by my-app-v2"
+app2it db destroy --project my-app --confirm my-app   # first, if it has a database
+app2it projects delete my-app --confirm my-app --reason "replaced by my-app-v2"
 ```
 
 Only the project's owner (or an admin) can delete it. The name is free again
-immediately. Within a few minutes appit removes the app, its previews, scheduled
+immediately. Within a few minutes app2it removes the app, its previews, scheduled
 jobs, environment variables, release bundles and git repository. The deletion,
 with its reason, stays in the audit log. Bundles and the repository's backup
 remain recoverable by your platform team for 30 days.

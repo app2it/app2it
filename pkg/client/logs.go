@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/logger"
+	"github.com/app2it/app2it/pkg/logger"
 )
 
 // FollowLogs consumes SSE until cancellation or a permanent server error.

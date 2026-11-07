@@ -74,7 +74,7 @@ func (f *fakeIdP) sign(t *testing.T) string {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	claims := map[string]any{"iss": f.URL, "aud": "appit", "sub": "user-1", "nonce": "the-nonce", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()}
+	claims := map[string]any{"iss": f.URL, "aud": "app2it", "sub": "user-1", "nonce": "the-nonce", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()}
 	for k, v := range f.idClaims {
 		claims[k] = v
 	}
@@ -92,7 +92,7 @@ func (f *fakeIdP) sign(t *testing.T) string {
 
 func (f *fakeIdP) exchange(t *testing.T) (*Identity, error) {
 	t.Helper()
-	p, err := New(context.Background(), Config{IssuerURL: f.URL, ClientID: "appit", ClientSecret: "secret", RedirectURL: "https://api.example.test/auth/callback"})
+	p, err := New(context.Background(), Config{IssuerURL: f.URL, ClientID: "app2it", ClientSecret: "secret", RedirectURL: "https://api.example.test/auth/callback"})
 	if err != nil {
 		t.Fatal(err)
 	}

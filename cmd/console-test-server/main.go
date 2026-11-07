@@ -19,15 +19,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/internal/testutil"
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/health"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/sso"
-	"github.com/appit-platform/appit/pkg/store"
-	"github.com/appit-platform/appit/pkg/usage"
-	"github.com/appit-platform/appit/web"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/internal/testutil"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/health"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/sso"
+	"github.com/app2it/app2it/pkg/store"
+	"github.com/app2it/app2it/pkg/usage"
+	"github.com/app2it/app2it/web"
 )
 
 const (
@@ -72,7 +72,7 @@ func serve(addr string, ssoOn bool) error {
 			return err
 		}
 		fixtures = seeded
-		if _, err := testutil.KeycloakRealm(ctx, kc, realm, "appit", "console-test-secret", publicURL+"/auth/callback", users); err != nil {
+		if _, err := testutil.KeycloakRealm(ctx, kc, realm, "app2it", "console-test-secret", publicURL+"/auth/callback", users); err != nil {
 			return fmt.Errorf("create keycloak realm: %w", err)
 		}
 		defer func() {
@@ -82,7 +82,7 @@ func serve(addr string, ssoOn bool) error {
 				log.Printf("delete keycloak realm %s: %v", realm, err)
 			}
 		}()
-		identity = api.IdentityInfo{Issuer: kc + "/realms/" + realm, ClientID: "appit"}
+		identity = api.IdentityInfo{Issuer: kc + "/realms/" + realm, ClientID: "app2it"}
 		provider = sso.NewLazy(sso.Config{
 			IssuerURL: identity.Issuer, ClientID: identity.ClientID, ClientSecret: "console-test-secret",
 			RedirectURL: publicURL + "/auth/callback",

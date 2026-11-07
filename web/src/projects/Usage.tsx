@@ -19,7 +19,7 @@ export function ProjectUsage({slug, range}: {slug: string; range: UsageRange}) {
     <section className="usage-cards" aria-label="Totals">
       {t ? <Card label="Requests" value={count(t.totals.requests)} note={t.totals.requests_next ? `${count(t.totals.requests_next)} on the next release` : undefined}/> : null}
       {t ? <Card label="Error rate (5xx)" value={percent(t.totals.error_rate)} note={`${count(t.totals.errors_5xx)} server errors, ${count(t.totals.errors_4xx)} 4xx`}/> : null}
-      {r.people ? <Card label="People" value={count(r.people.distinct)} note="Signed in with appit"/> : null}
+      {r.people ? <Card label="People" value={count(r.people.distinct)} note="Signed in with app2it"/> : null}
       <Card label="Finished deployments" value={count(r.deploys.count)} note={r.deploys.count ? `${percent(r.deploys.failure_rate)} failed` + (r.deploys.median_build_seconds !== null ? `, median build ${Math.round(r.deploys.median_build_seconds)}s` : '') : undefined}/>
       {r.cost ? <Card label="Estimated cost" value={usd(r.cost.total_usd)} note={`Requests ${usd(r.cost.requests_usd)}, CPU ${usd(r.cost.cpu_usd)}, memory ${usd(r.cost.memory_usd)}`}/> : null}
     </section>
@@ -34,7 +34,7 @@ export function ProjectUsage({slug, range}: {slug: string; range: UsageRange}) {
       <h2>People</h2>
       <Bars title="People per day" points={r.people.daily} step="1d" unit="people"/>
       <p>{r.people.recorded_since ? `Counting started ${new Date(r.people.recorded_since).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'})}.` : 'No one has signed in during this period.'} People are counted per UTC day.</p>
-    </section> : <p className="notice">People are counted for apps with appit sign-in.</p>}
+    </section> : <p className="notice">People are counted for apps with app2it sign-in.</p>}
     <section className="card card-body">
       <h2>Deployments</h2>
       <Bars title={`Deployments per ${per}`} points={r.deploys.series} step={r.step} unit="deployments"/>

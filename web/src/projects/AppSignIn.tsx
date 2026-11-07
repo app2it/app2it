@@ -5,7 +5,7 @@ import {Loading, Problem, useResource} from '../shared/Resource';
 import {failure, useLock} from '../shared/operations';
 import {ProtectionBadge} from './ProtectionBadge';
 
-// AppSignIn is the owner's control for appit sign-in (D86, D88): protection
+// AppSignIn is the owner's control for app2it sign-in (D86, D88): protection
 // and app-access grants. Each change shows the policy the API returns and
 // reports the new protection to onChange.
 export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: string; onChange?: (protectedNow: boolean) => void}) {
@@ -67,8 +67,8 @@ export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: st
 
   return <section className="card card-body" aria-labelledby="app-sign-in-title">
     <div className="card-head"><h2 id="app-sign-in-title">App sign-in</h2><ProtectionBadge protected={current.protected}/></div>
-    <p>{current.protected ? 'Visitors must sign in with appit.' : 'Anyone with the link can use this app.'}</p>
-    {!current.available ? <p className="notice warn">This installation cannot enforce appit sign-in: it needs CloudFront routing and the control plane at api.&lt;domain&gt;.</p> : null}
+    <p>{current.protected ? 'Visitors must sign in with app2it.' : 'Anyone with the link can use this app.'}</p>
+    {!current.available ? <p className="notice warn">This installation cannot enforce app2it sign-in: it needs CloudFront routing and the control plane at api.&lt;domain&gt;.</p> : null}
     {message && !confirming ? <p role="alert">{message}</p> : null}
     <p role="status" className="sr-only">{status}</p>
     <div className="form-actions">

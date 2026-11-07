@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 func (h *handler) listPreviews(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +51,7 @@ func (h *handler) previewLink(w http.ResponseWriter, r *http.Request) {
 	}
 	if policy.Protected {
 		// The edge no longer accepts share links on these hosts (D86).
-		writeJSON(w, http.StatusConflict, apiError{p.Slug + " uses appit sign-in: its next and preview hosts admit the people granted access, so share links are not available"})
+		writeJSON(w, http.StatusConflict, apiError{p.Slug + " uses app2it sign-in: its next and preview hosts admit the people granted access, so share links are not available"})
 		return
 	}
 	ttl := time.Duration(req.TTLSeconds) * time.Second
@@ -126,7 +126,7 @@ func (h *handler) promote(w http.ResponseWriter, r *http.Request) {
 		latestReady(deps, (*models.Deployment).Live)
 	switch {
 	case next == nil || next.RevisionID == "":
-		writeJSON(w, http.StatusConflict, apiError{"nothing is waiting to be promoted; deploy with `appit deploy --no-traffic` first"})
+		writeJSON(w, http.StatusConflict, apiError{"nothing is waiting to be promoted; deploy with `app2it deploy --no-traffic` first"})
 		return
 	case live != nil && live.RevisionID == next.RevisionID:
 		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s is already live", next.ID)})

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 type fakeScanner struct {
@@ -124,7 +124,7 @@ func TestSecretFailureTellsYouWhatToDoWithoutTheValue(t *testing.T) {
 	c := &Checker{Policy: Policy{Secrets: Block, SignIn: Off, Owner: Off}, Scanner: fakeScanner{findings: secret}}
 	o := c.Run(context.Background(), &models.Project{}, &models.Deployment{}, "")
 	line := strings.Join(o.Lines(), "\n")
-	for _, want := range []string{"src/config.js:12", "generic-api-key", "appit env set --secret", "rotate"} {
+	for _, want := range []string{"src/config.js:12", "generic-api-key", "app2it env set --secret", "rotate"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("%q missing from %q", want, line)
 		}

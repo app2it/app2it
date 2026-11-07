@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/internal/container"
+	"github.com/app2it/app2it/internal/container"
 )
 
 func containerExecutor(t *testing.T) *ContainerExecutor {

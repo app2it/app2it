@@ -1,13 +1,13 @@
-// Package version is the release version of appit's binaries. Release builds
+// Package version is the release version of app2it's binaries. Release builds
 // set it through the linker (scripts/release.sh):
 //
-//	go build -ldflags "-X github.com/appit-platform/appit/internal/version.Version=v0.2.0"
+//	go build -ldflags "-X github.com/app2it/app2it/internal/version.Version=v0.2.0"
 package version
 
 import "runtime/debug"
 
 // LinkerFlag is the symbol release builds set with -ldflags -X.
-const LinkerFlag = "github.com/appit-platform/appit/internal/version.Version"
+const LinkerFlag = "github.com/app2it/app2it/internal/version.Version"
 
 // Version is "dev" unless the linker set it.
 var Version = "dev"

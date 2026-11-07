@@ -10,8 +10,8 @@ import (
 
 func TestConsoleHandler(t *testing.T) {
 	files := fstest.MapFS{
-		"index.html":         {Data: []byte("<!doctype html><title>appit</title>")},
-		"assets/app-demo.js": {Data: []byte("console.log('appit')")},
+		"index.html":         {Data: []byte("<!doctype html><title>app2it</title>")},
+		"assets/app-demo.js": {Data: []byte("console.log('app2it')")},
 		"favicon.svg":        {Data: []byte("<svg/>")},
 	}
 	h, err := newHandler(files)

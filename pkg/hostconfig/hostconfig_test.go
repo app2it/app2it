@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/internal/config"
+	"github.com/app2it/app2it/internal/config"
 
-	"github.com/appit-platform/appit/pkg/github"
+	"github.com/app2it/app2it/pkg/github"
 )
 
 const terraformEnv = `DEPLOYER=lambdaweb
@@ -187,7 +187,7 @@ func TestRetiredBootstrapAdminStaysRetired(t *testing.T) {
 
 func TestSSOSettings(t *testing.T) {
 	sso := opts
-	sso.OIDCIssuerURL, sso.OIDCClientID, sso.OIDCClientSecret = "https://example.okta.com", "appit", "client-secret"
+	sso.OIDCIssuerURL, sso.OIDCClientID, sso.OIDCClientSecret = "https://example.okta.com", "app2it", "client-secret"
 	sso.SSOBrowserIdleTimeout, sso.SSOBrowserMaxLifetime = "30m", "12h"
 	first, err := Build(parse(t), nil, sso)
 	if err != nil {

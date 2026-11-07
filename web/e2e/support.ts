@@ -28,7 +28,7 @@ export async function signIn(page: Page, fixtures: Fixtures, user: string): Prom
     await signOut.click();
     await expect(signInLink).toBeVisible();
   }
-  // Appit sign-out leaves the Keycloak session. The next SSO redirect would
+  // App2it sign-out leaves the Keycloak session. The next SSO redirect would
   // skip the form and return the previous identity.
   await page.context().clearCookies();
   await signInLink.click();

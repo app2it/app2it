@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/secrets"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/secrets"
 )
 
 // Cipher encrypts values at rest; *secrets.Cipher implements it.

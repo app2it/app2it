@@ -13,18 +13,18 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// Config identifies the appit client at the identity provider.
+// Config identifies the app2it client at the identity provider.
 type Config struct {
 	IssuerURL    string
 	ClientID     string
 	ClientSecret string
-	// RedirectURL is appit's callback, https://api.<domain>/auth/callback.
+	// RedirectURL is app2it's callback, https://api.<domain>/auth/callback.
 	RedirectURL string
 	// HTTPClient is used for discovery, token and key requests (tests).
 	HTTPClient *http.Client
 }
 
-// Identity is what appit learns about a signed-in user.
+// Identity is what app2it learns about a signed-in user.
 type Identity struct {
 	Subject       string
 	Email         string

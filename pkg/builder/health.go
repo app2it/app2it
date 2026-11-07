@@ -3,7 +3,7 @@ package builder
 import (
 	"context"
 
-	"github.com/appit-platform/appit/internal/container"
+	"github.com/app2it/app2it/internal/container"
 )
 
 // Ready reports whether the container runtime answers (platform health, D90).

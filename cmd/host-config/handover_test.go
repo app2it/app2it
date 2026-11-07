@@ -16,11 +16,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/client"
-	"github.com/appit-platform/appit/pkg/hostconfig"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/client"
+	"github.com/app2it/app2it/pkg/hostconfig"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // memSecrets is an in-memory Secrets Manager holding one value per ID.

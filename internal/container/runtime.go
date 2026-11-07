@@ -1,6 +1,6 @@
 // Package container detects and drives a local OCI container CLI: Apple's
 // `container` on macOS, or docker, podman, or nerdctl elsewhere. All of them
-// accept the Docker-style `run` flags appit uses.
+// accept the Docker-style `run` flags app2it uses.
 package container
 
 import (

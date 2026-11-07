@@ -1,9 +1,9 @@
 # Security and ISO 27001
 
-For security teams reviewing an appit installation. ISO 27001 certifies an
-organization's management system, not software: appit supplies controls and
+For security teams reviewing an app2it installation. ISO 27001 certifies an
+organization's management system, not software: app2it supplies controls and
 evidence that support **your** certification. The mapping below says which
-Annex A controls appit provides, which it supports, and which stay yours.
+Annex A controls app2it provides, which it supports, and which stay yours.
 Decisions are in `DECISIONS.md`; the last full review is
 [security-review.md](../design/security-review.md).
 
@@ -12,7 +12,7 @@ Decisions are in `DECISIONS.md`; the last full review is
 ```
 builder ── HTTPS ──▶ WAF + ALB ──▶ control plane (EC2, private subnet, SSM only)
    │  git push (HTTPS)                 ├─ git server (separate unprivileged user)
-   │  appit CLI (bearer token)         ├─ builds: containers, no capabilities,
+   │  app2it CLI (bearer token)         ├─ builds: containers, no capabilities,
    │  SSO in a browser (OIDC)          │    egress firewall (no metadata, VPC or host)
    │                                   ├─▶ Aurora PostgreSQL (metadata + tenant DBs)
 identity provider ── SCIM ──▶ /scim    ├─▶ S3: bundles, repository backups
@@ -26,7 +26,7 @@ end users ── HTTPS ──▶ CloudFront ─────┘      └─▶ Cl
 | Source code | Git repositories on the host's encrypted disk; versioned backups in S3 | The project's roles (D36); the host |
 | Build bundles | S3 (versioned) | Lambda, the control plane |
 | Environment variables, database URLs | Metadata database, envelope-encrypted (D18) | Project builders and up (values of secrets are write-only); the running app |
-| Tenant databases | Aurora, one database and role per project (D17) | The app; maintainers via `appit db info --url` (audited) |
+| Tenant databases | Aurora, one database and role per project (D17) | The app; maintainers via `app2it db info --url` (audited) |
 | Users, tokens, sessions | Metadata database; tokens and session secrets only as SHA-256 hashes | Platform admins (no secrets) |
 | Audit log | Metadata database (append-only, hash-chained) and CloudWatch Logs | Platform admins; your SIEM |
 | App and build logs | CloudWatch Logs, forwarded to the control plane | The project's roles |
@@ -49,10 +49,10 @@ the `AuditLogGroup` statement from `infra/aws/kms.tf` into its key policy.
 
 ## Private previews
 
-Branch previews and releases awaiting `appit promote` are served at
+Branch previews and releases awaiting `app2it promote` are served at
 `<project>--<branch>` and `<project>--next` hosts that the CloudFront edge
 function protects (D59). A visitor needs a signed token for that exact host:
-`<expiry>.<HMAC-SHA256>`, created by `appit preview url` (24 hours by default,
+`<expiry>.<HMAC-SHA256>`, created by `app2it preview url` (24 hours by default,
 at most 7 days) and recorded as a `preview.link` audit event. The signing key
 is 32 random bytes the control plane stores under `_key` in the routes
 CloudFront KeyValueStore, where the edge function reads it. Anyone who can read
@@ -64,21 +64,21 @@ variables, so a preview link grants the same data access as the live app.
 
 ## Shared responsibility
 
-| AWS | appit (the software) | You (the operator) |
+| AWS | app2it (the software) | You (the operator) |
 |---|---|---|
 | Physical security, hypervisor, managed services (Lambda, Aurora, KMS) | Access control, audit, encryption choices, secure defaults, signed releases, vulnerability scanning of its code | Your AWS account and its root/admin access, your identity provider, who is admin, reviewing the audit log, applying releases, backups beyond the defaults, your ISMS |
 
 ## ISO/IEC 27001:2022 Annex A mapping
 
-**Provided:** appit implements the control. **Supports:** appit gives you the
-mechanism or evidence, and you operate it. **Yours:** outside appit.
+**Provided:** app2it implements the control. **Supports:** app2it gives you the
+mechanism or evidence, and you operate it. **Yours:** outside app2it.
 
 | Control | Status | How, and the evidence |
 |---|---|---|
-| A.5.15 Access control | Provided | Organizations, teams and project roles (D36); scoped tokens (D37); 404 for projects without a role. Evidence: `appit org show`, `appit access`, role-matrix tests. |
-| A.5.16 Identity management | Provided | One account per person; service accounts for automation (D37); SCIM provisioning (D35). Evidence: `appit admin users`. |
+| A.5.15 Access control | Provided | Organizations, teams and project roles (D36); scoped tokens (D37); 404 for projects without a role. Evidence: `app2it org show`, `app2it access`, role-matrix tests. |
+| A.5.16 Identity management | Provided | One account per person; service accounts for automation (D37); SCIM provisioning (D35). Evidence: `app2it admin users`. |
 | A.5.17 Authentication information | Provided | SSO via your IdP (D34); 260-bit tokens stored as hashes; SSO CLI tokens expire after 12 hours; tokens can be scoped and expire. |
-| A.5.18 Access rights | Supports | Provisioning and deprovisioning follow your IdP (SCIM, D35); disable and soft delete take effect at once (D31). You review access periodically: `appit admin users --all`, `appit org show`. |
+| A.5.18 Access rights | Supports | Provisioning and deprovisioning follow your IdP (SCIM, D35); disable and soft delete take effect at once (D31). You review access periodically: `app2it admin users --all`, `app2it org show`. |
 | A.5.23 Cloud services | Supports | Runs in your AWS account only; no appit-operated service, no telemetry (D26). |
 | A.5.28 Collection of evidence | Provided | Hash-chained audit log with `--verify` and JSON export (D31, D38). |
 | A.5.33 Protection of records | Provided | Audit log is append-only in the database (triggers) and exported to CloudWatch Logs with retention you set (D38). |
@@ -94,7 +94,7 @@ mechanism or evidence, and you operate it. **Yours:** outside appit.
 | A.8.16 Monitoring activities | Supports | Export to CloudWatch Logs for your SIEM and alarms (D38). Platform metrics and alerts come with E4. |
 | A.8.20–8.22 Network security and segregation | Provided | WAF and rate limits; private subnet; ALB allow-list of paths; builds isolated from metadata, VPC and host. Per-project execution roles are planned (E5, security review S5). |
 | A.8.24 Use of cryptography | Provided | Customer-managed KMS keys (D18, D40); TLS everywhere. |
-| A.8.25–8.29 Secure development and testing | Supports | Every change through review and CI with the race detector; security reviews; mutation-checked tests for access control. Your change approval applies to appit upgrades. |
+| A.8.25–8.29 Secure development and testing | Supports | Every change through review and CI with the race detector; security reviews; mutation-checked tests for access control. Your change approval applies to app2it upgrades. |
 | A.8.32 Change management | Supports | Signed, versioned releases with a changelog and checksum verification (D30); content-addressed upgrades and rollback. |
 
 ## Known gaps (tracked in the roadmap)

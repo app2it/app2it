@@ -27,7 +27,7 @@ type Executor interface {
 // LocalExecutor runs builds as child processes on this machine.
 //
 // It is NOT a sandbox: build scripts run with this process's privileges and
-// network access. It must be replaced by an isolated executor before appit
+// network access. It must be replaced by an isolated executor before app2it
 // builds code from untrusted users (DECISIONS.md D7).
 type LocalExecutor struct {
 	// CacheDir holds the npm cache shared between builds. Optional.

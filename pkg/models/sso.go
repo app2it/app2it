@@ -34,14 +34,14 @@ const (
 	DeviceDenied   = "denied"
 )
 
-// DeviceAuthorization is one CLI sign-in (appit's own device flow): the CLI
+// DeviceAuthorization is one CLI sign-in (app2it's own device flow): the CLI
 // polls with the device code while the user approves the user code in a
 // signed-in browser.
 type DeviceAuthorization struct {
 	ID             string
 	DeviceCodeHash string
 	UserCode       string // e.g. "BCDF-GHJK"
-	ClientName     string // from the CLI, e.g. "appit CLI on ada-laptop"
+	ClientName     string // from the CLI, e.g. "app2it CLI on ada-laptop"
 	Status         string
 	UserID         string // who approved or denied
 	TokenIssued    bool

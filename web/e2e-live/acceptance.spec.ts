@@ -1,11 +1,11 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { api, app, appCookie, appit, clearAppCookie, domain, oktaSignIn, user, type Who } from './live';
+import { api, app, appCookie, app2it, clearAppCookie, domain, oktaSignIn, user, type Who } from './live';
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // signedIn opens label in a fresh context as who, through Okta, and waits
 // for the app. A refused user never reaches the app page, so refusals pass
-// a looser target (the app host or the appit host) and assert the heading.
+// a looser target (the app host or the app2it host) and assert the heading.
 async function signedIn(browser: Browser, who: Who, label = 'auth-demo', target?: RegExp) {
   const context = await browser.newContext();
   try {
@@ -24,12 +24,12 @@ const refusedTarget = (label = 'auth-demo') => new RegExp(`^https://(api|${esc(l
 // grantCarol re-grants without masking an earlier failure; an existing grant is fine.
 function grantCarol() {
   try {
-    appit('protect', 'grant', '--user', user('carol').email, '--role', 'user', '--project', 'auth-demo');
+    app2it('protect', 'grant', '--user', user('carol').email, '--role', 'user', '--project', 'auth-demo');
   } catch (e) {
     if (!/already|exists/i.test(String(e))) console.error('re-grant of carol failed:', e);
   }
 }
-// trackLogin records whether the browser was sent through appit's /auth/login.
+// trackLogin records whether the browser was sent through app2it's /auth/login.
 function trackLogin(page: Page) {
   const seen: string[] = [];
   page.on('request', (r) => { if (r.url().startsWith(`${api()}/auth/login`)) seen.push(r.url()); });
@@ -45,7 +45,7 @@ test('public and protected apps coexist', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`^${esc(app('lantern'))}`));
   expect(login).toHaveLength(0);
   await page.goto(app('auth-demo'));
-  expect(login.length).toBeGreaterThan(0); // protected: sent to appit sign-in
+  expect(login.length).toBeGreaterThan(0); // protected: sent to app2it sign-in
 });
 
 
@@ -82,7 +82,7 @@ test('bob is refused', async ({ browser }) => {
   }
 });
 
-test('signing out of one app keeps the other; signing out of appit needs Okta again', async ({ browser }) => {
+test('signing out of one app keeps the other; signing out of app2it needs Okta again', async ({ browser }) => {
   let context: BrowserContext | undefined;
   try {
     const s = await signedIn(browser, 'alice');
@@ -94,7 +94,7 @@ test('signing out of one app keeps the other; signing out of appit needs Okta ag
     await page.getByRole('button', { name: 'Sign out of this app' }).click();
     await expect(page.getByRole('heading', { name: /signed out/i })).toBeVisible();
     expect((await me(page, 'auth-demo-2')).status()).toBe(200);
-    // appit sign-out: the console's Sign out ends the appit session.
+    // app2it sign-out: the console's Sign out ends the app2it session.
     await page.goto(`${api()}/console/`);
     const out = page.waitForResponse((r) => r.url().endsWith('/auth/logout') && r.ok());
     await page.getByRole('button', { name: 'Sign out' }).click();
@@ -102,7 +102,7 @@ test('signing out of one app keeps the other; signing out of appit needs Okta ag
     await clearAppCookie(context, 'auth-demo');
     const login = trackLogin(page);
     await page.goto(app('auth-demo'));
-    // Without an appit session the app sends her to /auth/login. Okta may keep
+    // Without an app2it session the app sends her to /auth/login. Okta may keep
     // its own session and return her at once; that is fine.
     await expect.poll(() => login.length).toBeGreaterThan(0);
   } finally {
@@ -118,10 +118,10 @@ test('removing a grant refuses at the next renewal', async ({ browser }) => {
     context = s.context;
     const page = s.page;
     expect((await me(page)).status()).toBe(200);
-    appit('protect', 'revoke', '--user', user('carol').email, '--role', 'user', '--project', 'auth-demo');
+    app2it('protect', 'revoke', '--user', user('carol').email, '--role', 'user', '--project', 'auth-demo');
     try {
       // The edge never renews a fresh token, so renewal is forced by deleting
-      // the cookie (the appit session stays). The near-expiry renewal branch
+      // the cookie (the app2it session stays). The near-expiry renewal branch
       // is covered by the local harness, not here.
       // Soft: documents the current window (the token outlives the grant), not a requirement.
       expect.soft((await me(page)).status()).toBe(200);

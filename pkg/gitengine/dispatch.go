@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // DeployPath is the control plane endpoint that receives push events.

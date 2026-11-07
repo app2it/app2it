@@ -45,7 +45,7 @@ it('explains missing traffic and people',async()=>{
  serve(report({traffic:null,traffic_error:'no deployments yet'}));
  render(<ProjectUsage slug="shop" range="7d"/>);
  expect(await screen.findByText('No live deployment yet.')).toBeTruthy();
- expect(screen.getByText('People are counted for apps with appit sign-in.')).toBeTruthy();
+ expect(screen.getByText('People are counted for apps with app2it sign-in.')).toBeTruthy();
 });
 
 it('shows people for protected apps with the counting start',async()=>{

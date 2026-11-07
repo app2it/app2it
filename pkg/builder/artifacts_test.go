@@ -13,7 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 
-	"github.com/appit-platform/appit/internal/testutil"
+	"github.com/app2it/app2it/internal/testutil"
 )
 
 func TestMain(m *testing.M) {

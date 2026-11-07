@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 func testSSOSubject(t *testing.T, s store.Store) {
@@ -77,7 +77,7 @@ func testSessions(t *testing.T, s store.Store) {
 func testDeviceAuthorizations(t *testing.T, s store.Store) {
 	mustCreateUser(t, s, "usr_1", "ada@example.com")
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	d := &models.DeviceAuthorization{ID: "dev_1", DeviceCodeHash: "dc1", UserCode: "BCDF-GHJK", ClientName: "appit CLI",
+	d := &models.DeviceAuthorization{ID: "dev_1", DeviceCodeHash: "dc1", UserCode: "BCDF-GHJK", ClientName: "app2it CLI",
 		Status: models.DevicePending, CreatedAt: now, ExpiresAt: now.Add(10 * time.Minute)}
 	if err := s.CreateDeviceAuthorization(ctx, d); err != nil {
 		t.Fatal(err)

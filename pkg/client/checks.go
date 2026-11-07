@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/url"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // OverrideChecks queues a failed deployment again past its checks. Admin only.

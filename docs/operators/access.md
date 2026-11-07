@@ -21,38 +21,38 @@ DECISIONS.md D36.
 | maintainer | everything a builder can, plus change settings (auto-deploy), create or destroy the database, read its connection URL |
 
 Being in the same organization grants nothing by itself. Without a role, a
-project does not exist for you (404). With too low a role, appit says which
+project does not exist for you (404). With too low a role, app2it says which
 role is needed (403).
 
 ## Setting it up
 
 ```bash
 # Platform admin: create an organization and its first owner.
-appit org create payments --name "Payments"
-appit org add payments lead@example.com --owner
+app2it org create payments --name "Payments"
+app2it org add payments lead@example.com --owner
 
 # Organization owner: members and teams.
-appit org add payments dev@example.com
-appit team create payments checkout
-appit team add payments checkout dev@example.com
-appit org show payments
+app2it org add payments dev@example.com
+app2it team create payments checkout
+app2it team add payments checkout dev@example.com
+app2it org show payments
 
 # Project owner: create the project in the organization, then grant teams.
-appit init --org payments
-appit access grant checkout builder
-appit access                    # who has access
-appit access revoke checkout
+app2it init --org payments
+app2it access grant checkout builder
+app2it access                    # who has access
+app2it access revoke checkout
 
 # Anyone: what can I reach?
-appit projects
-appit orgs
+app2it projects
+app2it orgs
 ```
 
 ## Tokens for CI
 
 Pipelines should not use a person's token. Two options (DECISIONS.md D37):
 
-- **Scoped personal tokens:** `appit tokens create ci --project pay-api
+- **Scoped personal tokens:** `app2it tokens create ci --project pay-api
   --role builder --expires 720h`. The token can only reach those projects,
   at most with that role, and expires.
 - **Service accounts:** non-human members of one organization, created by its
@@ -60,12 +60,12 @@ Pipelines should not use a person's token. Two options (DECISIONS.md D37):
   them; they get roles through teams like people do.
 
 ```bash
-appit sa create payments ci
-appit team add payments deployers ci.payments@service.invalid
-appit access grant deployers builder --project pay-api
-appit sa token payments ci --project pay-api --role builder --expires 2160h
-appit sa list payments
-appit sa delete payments ci          # its tokens stop working
+app2it sa create payments ci
+app2it team add payments deployers ci.payments@service.invalid
+app2it access grant deployers builder --project pay-api
+app2it sa token payments ci --project pay-api --role builder --expires 2160h
+app2it sa list payments
+app2it sa delete payments ci          # its tokens stop working
 ```
 
 A token's scope only ever narrows: a service account can do no more than its
@@ -79,7 +79,7 @@ With [SCIM provisioning](sso.md#provisioning-with-scim), link a team to a
 group your identity provider pushes. The team's members then follow the
 group: adding someone to the group in Okta gives them the team's access,
 and removing them takes it away. A linked team's members cannot be edited
-in appit.
+in app2it.
 
 In the console, open **Organizations → your organization → Teams**, then
 **Link identity provider group** on the team. Select a pushed group and confirm.
@@ -89,9 +89,9 @@ membership; project grants remain in place. The confirmation explains the access
 change before it is applied.
 
 ```bash
-appit team link payments checkout "Checkout Engineers"   # the group's name in Okta
-appit team unlink payments checkout
+app2it team link payments checkout "Checkout Engineers"   # the group's name in Okta
+app2it team unlink payments checkout
 ```
 
 Removing someone from an organization also removes them from its teams.
-Every change above is in the audit log (`appit admin audit`).
+Every change above is in the audit log (`app2it admin audit`).

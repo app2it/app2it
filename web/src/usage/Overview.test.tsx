@@ -105,5 +105,5 @@ it('shows a dash for people when unavailable',async()=>{
  render(<OverviewSections path="/api/admin/usage" range="24h" basePath="/console/admin/usage"/>);
  const card=within(await screen.findByRole('region',{name:'Totals'})).getByText('People').closest('.usage-card') as HTMLElement;
  expect(within(card).getByText('—')).toBeTruthy();
- expect(within(card).getByText('Distinct, signed in with appit')).toBeTruthy();
+ expect(within(card).getByText('Distinct, signed in with app2it')).toBeTruthy();
 });

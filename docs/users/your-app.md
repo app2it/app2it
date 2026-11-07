@@ -1,8 +1,8 @@
 # Your app
 
-appit runs one Node 24 process per project, on arm64. The process is a normal HTTP server. The platform imports your entry file. It does not run a shell command such as `npm start`.
+app2it runs one Node 24 process per project, on arm64. The process is a normal HTTP server. The platform imports your entry file. It does not run a shell command such as `npm start`.
 
-Two other kinds of project run on the same Node process, with an entry file appit adds: [static sites](#static-sites) and [binaries](#binaries) built for linux/arm64 (Go, Rust).
+Two other kinds of project run on the same Node process, with an entry file app2it adds: [static sites](#static-sites) and [binaries](#binaries) built for linux/arm64 (Go, Rust).
 
 ## A server that deploys
 
@@ -21,9 +21,9 @@ server.listen(port, '0.0.0.0');
 
 Three rules make this work in production:
 
-1. Call `listen` while the file is being imported. The platform allows about nine seconds for that import, then gives up. The deploy then fails and the previous release keeps serving. After each release appit requests `/`; a `502` or `504` there counts as a release that did not start, so don't return those codes from `/` on purpose. Do database work after `listen` returns. [Databases](databases.md) shows the order.
+1. Call `listen` while the file is being imported. The platform allows about nine seconds for that import, then gives up. The deploy then fails and the previous release keeps serving. After each release app2it requests `/`; a `502` or `504` there counts as a release that did not start, so don't return those codes from `/` on purpose. Do database work after `listen` returns. [Databases](databases.md) shows the order.
 2. Bind `0.0.0.0`. The platform connects to `0.0.0.0:3000`. A server bound only to `127.0.0.1` never receives traffic.
-3. Read `process.env.PORT`. The platform sets it to `3000`. `appit env set PORT=...` is rejected. A process that listens on any other port receives no traffic.
+3. Read `process.env.PORT`. The platform sets it to `3000`. `app2it env set PORT=...` is rejected. A process that listens on any other port receives no traffic.
 
 `package.json` for that file:
 
@@ -116,7 +116,7 @@ Put large media somewhere the browser can fetch it, and store that URL in your a
 
 A repository with an `index.html` at its root and no `package.json` is served
 as a static site, with no build. With a build (for example Vite), add
-`package.json` as usual and tell appit what to serve:
+`package.json` as usual and tell app2it what to serve:
 
 ```toml
 [static]
@@ -124,7 +124,7 @@ dir = "dist"
 spa = true      # for client-side routing; leave out for multi-page sites
 ```
 
-appit serves `GET` and `HEAD` with content types for common files, answers a
+app2it serves `GET` and `HEAD` with content types for common files, answers a
 directory with its `index.html`, and serves `404.html` (status 404) for missing
 files when there is one. HTML is sent with `cache-control: no-cache`, other
 files with five minutes of caching. Files outside the directory, including
@@ -132,7 +132,7 @@ through symlinks, are never served.
 
 ## Binaries
 
-Web Functions run Node 24 only, so appit starts your binary from a small Node
+Web Functions run Node 24 only, so app2it starts your binary from a small Node
 launcher:
 
 ```toml
@@ -151,6 +151,6 @@ command = "./build.sh"        # optional: whatever produces bin/server
   installation's build network allows it; with the filtering build proxy that
   usually means building in CI instead.
 - `DATABASE_URL` and your environment variables reach the binary unchanged. Its
-  standard output and errors appear in `appit logs -f`.
+  standard output and errors appear in `app2it logs -f`.
 - If the binary exits, the environment stops and the next request starts a new
   one.

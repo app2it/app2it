@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // appAuthState holds MemStore's appit-managed authentication records; it is

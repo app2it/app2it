@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/sso"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/sso"
 )
 
 func TestScopedTokens(t *testing.T) {

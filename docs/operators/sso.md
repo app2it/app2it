@@ -1,22 +1,22 @@
 # Single sign-on
 
-appit signs people in through your OpenID Connect identity provider: Okta
-first, and any standards-compliant OIDC provider by configuration (appit's
+app2it signs people in through your OpenID Connect identity provider: Okta
+first, and any standards-compliant OIDC provider by configuration (app2it's
 tests use Keycloak). Design and decisions: [sso.md](../design/sso.md),
 DECISIONS.md D33–D34.
 
 - **Browser:** `https://api.<domain>/auth/login` sends people to your
   provider and back.
-- **CLI:** `appit login --sso` shows a link and a code. The person opens it,
+- **CLI:** `app2it login --sso` shows a link and a code. The person opens it,
   signs in, checks the code and approves. The CLI then holds a token that
   **expires after 12 hours** (`SSO_CLI_TOKEN_TTL`). Your provider sees only a
   normal browser sign-in, so no extra Okta product is needed.
-- **Who can sign in:** only people who already have an appit account
+- **Who can sign in:** only people who already have an app2it account
   (created by an admin, or by SCIM provisioning once available). The first
   sign-in matches the account by **verified** email address and links the
   provider's user ID to it; later sign-ins use that ID, so a changed email
   address keeps working. Disabled and deleted users are refused.
-- Personal API tokens (`appit tokens create`) keep working for CI.
+- Personal API tokens (`app2it tokens create`) keep working for CI.
 
 ## Set up Okta
 
@@ -24,7 +24,7 @@ DECISIONS.md D33–D34.
    OIDC - OpenID Connect → Web Application**.
 2. **Grant type:** Authorization Code. **Sign-in redirect URI:**
    `https://api.<domain>/auth/callback`. No sign-out redirect is needed.
-3. Assign the people (or groups) who may use appit.
+3. Assign the people (or groups) who may use app2it.
 4. Note the **client ID** and **client secret**. The issuer is your Okta org
    URL, for example `https://example.okta.com` (the org authorization server is
    enough; a custom authorization server works too).
@@ -81,11 +81,11 @@ this release.
 
 ## Provisioning with SCIM
 
-With SCIM 2.0, your identity provider creates, updates and deactivates appit
+With SCIM 2.0, your identity provider creates, updates and deactivates app2it
 accounts itself, so access follows its assignments.
 
 1. Create the provisioning token on the console's **Identity & provisioning**
-   page (Administration), or with `appit admin scim-token --expires <days>`.
+   page (Administration), or with `app2it admin scim-token --expires <days>`.
    - **Lifetime:** 30, 90 (the default), 180 or 365 days, or never (D82).
      An expired token stops working, and the page warns 14 days ahead.
    - **Rotating:** issues a new token, and earlier tokens keep working for
@@ -96,10 +96,10 @@ accounts itself, so access follows its assignments.
 
 2. **Okta:** an OIDC app integration has no **Provisioning** option. Add the
    catalog app **SCIM 2.0 Test App (OAuth Bearer Token)**, named for example
-   "appit provisioning" and hidden from users. On its **Provisioning** tab,
+   "app2it provisioning" and hidden from users. On its **Provisioning** tab,
    choose **Configure API Integration** and enter:
    - **Base URL:** the URL shown on the page, `https://api.<domain>/scim/v2`
-   - **Token:** the SCIM token. The Header Auth variant also works: appit
+   - **Token:** the SCIM token. The Header Auth variant also works: app2it
      accepts the token with or without `Bearer`.
    - Then **Test API Credentials**.
 3. Under **To App**, enable Create Users, Update User Attributes and
@@ -110,12 +110,12 @@ accounts itself, so access follows its assignments.
    `appit-viewers`. Add the provisioned users to these groups, then push them
    from the provisioning app. Do not assign these groups to that app: Okta
    [does not support using one group for both app assignment and Group Push](https://help.okta.com/en-us/Content/topics/users-groups-profiles/app-assignments-group-push.htm).
-   Link the pushed groups to appit teams and grant project roles as described
+   Link the pushed groups to app2it teams and grant project roles as described
    in [Access control](access.md).
 
-What appit does with each request:
+What app2it does with each request:
 
-| From the provider | In appit |
+| From the provider | In app2it |
 |---|---|
 | Create user | Creates the account (never an admin, no tokens). An account that already exists with that email, created by an admin, is **adopted** and keeps its projects. |
 | Update user | Updates the email address and name; the provider's `userName` and IDs are kept alongside. |
@@ -124,14 +124,14 @@ What appit does with each request:
 | Groups | Stored with their members. They grant access once linked to a team ([Organizations, teams and access](access.md)). |
 
 Every change is in the audit log with the actor `scim`.
-**Revoke all tokens** on the page (or `appit admin scim-token --revoke`)
+**Revoke all tokens** on the page (or `app2it admin scim-token --revoke`)
 turns provisioning off.
 
 ## Check it
 
 ```bash
-appit login --sso --api-url https://api.<domain>
-appit admin audit        # user.signin and device.approve events
+app2it login --sso --api-url https://api.<domain>
+app2it admin audit        # user.signin and device.approve events
 ```
 
 ## Limits

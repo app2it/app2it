@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/appauth"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/appauth"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // Appit-managed authentication (DECISIONS.md D86;
@@ -101,7 +101,7 @@ func (h *appAuthHandler) edgeRequest(w http.ResponseWriter, r *http.Request) (st
 		return "", appauth.SealKeys{}, false
 	}
 	if len(hosts) != 1 || len(assertions) != 1 || !appauth.VerifyEdgeAssertion(keys, hosts[0], assertions[0], h.now()) {
-		page(w, http.StatusForbidden, "Forbidden", "This request did not come through appit.", nil)
+		page(w, http.StatusForbidden, "Forbidden", "This request did not come through app2it.", nil)
 		return "", appauth.SealKeys{}, false
 	}
 	return strings.ToLower(hosts[0]), keys, true
@@ -168,7 +168,7 @@ func (h *appAuthHandler) hostProject(w http.ResponseWriter, r *http.Request) (st
 	}
 	p, err := h.protectedProject(r.Context(), host)
 	if errors.Is(err, store.ErrNotFound) {
-		page(w, http.StatusNotFound, "Not found", "This app does not use appit sign-in.", nil)
+		page(w, http.StatusNotFound, "Not found", "This app does not use app2it sign-in.", nil)
 		return "", keys, nil, false
 	}
 	if err != nil {
@@ -212,7 +212,7 @@ func (h *appAuthHandler) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	user, sess, secret, err := h.opts.Browser.resolve(r)
 	if errors.Is(err, auth.ErrUserDisabled) {
-		page(w, http.StatusForbidden, "No access", "Your appit account is disabled. Ask your platform admin.", nil)
+		page(w, http.StatusForbidden, "No access", "Your app2it account is disabled. Ask your platform admin.", nil)
 		return
 	}
 	if err != nil {
@@ -223,7 +223,7 @@ func (h *appAuthHandler) authorize(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/auth/login?return_to="+url.QueryEscape("/auth/app/authorize?txn="+txn), http.StatusFound)
 		return
 	}
-	// Using an app is activity for the appit session's idle timer (D86).
+	// Using an app is activity for the app2it session's idle timer (D86).
 	if _, err := h.store.TouchActiveSession(ctx, hashSecret(secret), h.opts.Browser.now(), h.opts.Browser.opts.IdleTimeout); err != nil {
 		http.Redirect(w, r, "/auth/login?return_to="+url.QueryEscape("/auth/app/authorize?txn="+txn), http.StatusFound)
 		return
@@ -254,7 +254,7 @@ func (h *appAuthHandler) access(w http.ResponseWriter, r *http.Request, user *mo
 	ctx := r.Context()
 	policy, err := h.store.GetAppAuthPolicy(ctx, p.ID)
 	if err != nil || !policy.Protected || p.DeletedAt != nil {
-		page(w, http.StatusNotFound, "Not found", "This app does not use appit sign-in.", nil)
+		page(w, http.StatusNotFound, "Not found", "This app does not use app2it sign-in.", nil)
 		return nil, false
 	}
 	management, err := projectRole(ctx, h.store, user, p)
@@ -376,5 +376,5 @@ func (h *appAuthHandler) logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: appauth.CookieName, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	page(w, http.StatusOK, "Signed out", "You are signed out of "+host+". To sign out of appit everywhere, sign out in the appit console at "+h.opts.PublicURL+"/console/.", nil)
+	page(w, http.StatusOK, "Signed out", "You are signed out of "+host+". To sign out of app2it everywhere, sign out in the app2it console at "+h.opts.PublicURL+"/console/.", nil)
 }

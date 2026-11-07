@@ -68,7 +68,7 @@ async function handler(event) {
         var cookie = request.cookies[cookieName];
         if (!cookie || !validToken(key, slug, cookie.value, now)) return locked();
     }
-    // The app never sees appit cookies (T11), even stale ones.
+    // The app never sees app2it cookies (T11), even stale ones.
     for (var name in request.cookies) if (name.startsWith('__Host-appit-')) delete request.cookies[name];
     request.headers['x-forwarded-host'] = { value: host };
     // Inherit the OAC's always-amz-auth mode: "always" would replace viewer
@@ -77,7 +77,7 @@ async function handler(event) {
     return request;
 }
 // gate admits a protected host's request with its identity, or answers it.
-// The seal proves appit issued the cookie for this host; apps verify ES256.
+// The seal proves app2it issued the cookie for this host; apps verify ES256.
 async function gate(request, host, project, now) {
     var keys = await sealKeys();
     if (!keys) return unavailable();
@@ -166,7 +166,7 @@ function validToken(key, label, token, now) {
 }
 function missing() { return reply(404, 'Not Found', 'missing', 'Application not found\n'); }
 function locked() {
-    return reply(401, 'Unauthorized', 'private', 'This preview is private. Ask a project member for a link (appit preview url).\n');
+    return reply(401, 'Unauthorized', 'private', 'This preview is private. Ask a project member for a link (app2it preview url).\n');
 }
 function unavailable() { return reply(503, 'Service Unavailable', 'protected', 'Sign-in is temporarily unavailable. Try again shortly.\n'); }
 function reply(code, text, route, body, type) {

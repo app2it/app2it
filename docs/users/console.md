@@ -2,14 +2,14 @@
 
 The console is at `https://api.<platform domain>/console/`, on the same origin as the API. Sign in with your organization’s single sign-on. The page has no password form and nowhere to paste an API token. If single sign-on is not configured, it tells you to use the CLI.
 
-The CLI is still how you set up the platform, recover access, push Git, and delete a project (`appit projects delete <slug> --confirm <slug>`). Creating a project in the console does not upload source. Push that project the same way as in [Getting started](getting-started.md).
+The CLI is still how you set up the platform, recover access, push Git, and delete a project (`app2it projects delete <slug> --confirm <slug>`). Creating a project in the console does not upload source. Push that project the same way as in [Getting started](getting-started.md).
 
 ## Finding your way
 
 - **Sidebar:** shows the current organization, your workspace pages (Projects, Organizations, Account) and, for platform administrators, the administration pages.
 - **Project sections:** inside a project, the sidebar and the tabs under its name lead to its sections: Overview, Deployments, Logs, Previews, Environment, Database, Jobs, Access and Settings. Each section has its own address, so you can bookmark or share it.
-- **Project header:** shows whether the project is live and whether its app is **Protected** by appit sign-in or **Public**. It links to the live app and, for builders, to the Deployments tab to deploy.
-- **Access tab:** **Console access** gives teams a role for managing the project. **App sign-in** controls who may use the deployed app: protect it, make it public (after a confirmation), and grant teams or users. Owners change both; other members see whether the app is protected. See [Appit sign-in](app-sign-in.md).
+- **Project header:** shows whether the project is live and whether its app is **Protected** by app2it sign-in or **Public**. It links to the live app and, for builders, to the Deployments tab to deploy.
+- **Access tab:** **Console access** gives teams a role for managing the project. **App sign-in** controls who may use the deployed app: protect it, make it public (after a confirmation), and grant teams or users. Owners change both; other members see whether the app is protected. See [App2it sign-in](app-sign-in.md).
 - **Projects page:** shows each project's protection badge, latest deployment and status, how many projects you own against your allowance, and how many builds are running in the organization.
 - **Recent activity:** a project's Overview lists its last 10 recorded actions, newest first: deployments, promotions and rollbacks, pushes, settings and environment changes, access grants, preview links, job runs and database credential reveals. Each entry shows who acted and when. Anyone who can view the project sees it. Environment values, client addresses and preview hosts are never shown.
 
@@ -61,4 +61,4 @@ Organization owners and platform administrators see a **Usage & limits** summary
 - **Builds:** a build that would exceed a build limit waits in the queue, and the deployment says it is waiting for build capacity. Each project builds production and each preview branch separately, so a preview can build while production does. Releases still go out one at a time per project.
 - **Lowering a limit** keeps existing projects and running builds; it only holds back new ones.
 
-The CLI equivalents are `appit org quota <org>` and `appit admin quota`.
+The CLI equivalents are `app2it org quota <org>` and `app2it admin quota`.

@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// NewInternalHandler returns the API called by other appit services, such as
+// NewInternalHandler returns the API called by other app2it services, such as
 // the git server's push notifications. When token is non-empty every request
 // must present it in InternalTokenHeader.
 func NewInternalHandler(st store.Store, token string, opts ...Option) http.Handler {
@@ -100,7 +100,7 @@ func handlePush(ctx context.Context, st store.Store, o options, project *models.
 	case ev.Branch != branch:
 		return queuePreview(ctx, st, o, project, ev)
 	case project.ManualDeploy:
-		return ignore(fmt.Sprintf("auto-deploy is off; run `appit deploy %s` to deploy", shortSHA(ev.CommitSHA)))
+		return ignore(fmt.Sprintf("auto-deploy is off; run `app2it deploy %s` to deploy", shortSHA(ev.CommitSHA)))
 	}
 
 	target := models.TargetLive
@@ -115,7 +115,7 @@ func handlePush(ctx context.Context, st store.Store, o options, project *models.
 	recordPush(ctx, st, project, ev, models.PushQueued, dep.ID)
 	msg := fmt.Sprintf("deployment %s queued for %s@%s", dep.ID, dep.Branch, shortSHA(dep.CommitSHA))
 	if target == models.TargetNext {
-		msg += fmt.Sprintf("; verify-first is on: it will wait at %s for `appit promote`", o.hostURL(models.NextLabel(project.Slug)))
+		msg += fmt.Sprintf("; verify-first is on: it will wait at %s for `app2it promote`", o.hostURL(models.NextLabel(project.Slug)))
 	}
 	return http.StatusAccepted, models.PushResult{Status: models.PushQueued, DeploymentID: dep.ID, Message: msg}
 }
@@ -160,7 +160,7 @@ func queuePreview(ctx context.Context, st store.Store, o options, project *model
 		if err == nil && len(existing) >= models.MaxPreviews {
 			recordPush(ctx, st, project, ev, models.PushIgnored, "")
 			return http.StatusConflict, models.PushResult{Status: models.PushError, Message: fmt.Sprintf(
-				"%s already has %d previews, the most it can have; remove one with `appit preview rm <branch>` (or delete its branch) and push again",
+				"%s already has %d previews, the most it can have; remove one with `app2it preview rm <branch>` (or delete its branch) and push again",
 				project.Slug, models.MaxPreviews)}
 		}
 	}
@@ -170,7 +170,7 @@ func queuePreview(ctx context.Context, st store.Store, o options, project *model
 		if dep, err = queueDeployment(ctx, st, o, project, ev.CommitSHA, ev.Branch, models.TriggerPush, models.TargetPreview); err == nil {
 			recordPush(ctx, st, project, ev, models.PushQueued, dep.ID)
 			return http.StatusAccepted, models.PushResult{Status: models.PushQueued, DeploymentID: dep.ID,
-				Message: fmt.Sprintf("preview %s queued for %s@%s at %s (private: get a link with `appit preview url %s`)",
+				Message: fmt.Sprintf("preview %s queued for %s@%s at %s (private: get a link with `app2it preview url %s`)",
 					dep.ID, ev.Branch, shortSHA(ev.CommitSHA), o.hostURL(preview.Label), ev.Branch)}
 		}
 	}

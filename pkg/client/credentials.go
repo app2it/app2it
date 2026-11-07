@@ -12,19 +12,27 @@ import (
 // DefaultAPIURL is used when no API URL is configured anywhere.
 const DefaultAPIURL = "http://localhost:4000"
 
-// Credentials are what `appit login` saves.
+// Credentials are what `app2it login` saves.
 type Credentials struct {
 	APIURL string `json:"api_url"`
 	Token  string `json:"token"`
 }
 
-// DefaultCredentialsPath returns <user config dir>/appit/credentials.json.
+// DefaultCredentialsPath returns <user config dir>/app2it/credentials.json. A
+// login saved under the product's earlier name stays in use at that path.
 func DefaultCredentialsPath() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("find config directory: %w", err)
 	}
-	return filepath.Join(dir, "appit", "credentials.json"), nil
+	path := filepath.Join(dir, "app2it", "credentials.json")
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		earlier := filepath.Join(dir, "app2it", "credentials.json")
+		if _, err := os.Stat(earlier); err == nil {
+			return earlier, nil
+		}
+	}
+	return path, nil
 }
 
 // LoadCredentials reads path. A missing file yields empty credentials.

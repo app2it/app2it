@@ -1,4 +1,4 @@
-// appit static site server (DECISIONS.md D59). Serves the files under the
+// app2it static site server (DECISIONS.md D59). Serves the files under the
 // configured directory of this bundle on $PORT. GET and HEAD only.
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';

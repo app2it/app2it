@@ -1,5 +1,5 @@
 // Package client is the Go client for the control plane's public API, used by
-// the appit CLI.
+// the app2it CLI.
 package client
 
 import (
@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // Client calls the control plane API.

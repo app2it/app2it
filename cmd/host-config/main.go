@@ -33,8 +33,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager/types"
 
-	apiclient "github.com/appit-platform/appit/pkg/client"
-	"github.com/appit-platform/appit/pkg/hostconfig"
+	apiclient "github.com/app2it/app2it/pkg/client"
+	"github.com/app2it/app2it/pkg/hostconfig"
 )
 
 type secretsAPI interface {
@@ -58,7 +58,7 @@ func main() {
 	flag.StringVar(&o.LogIngestSecret, "log-ingest-secret", "", "optional ARN of the log forwarder's ingest secret (log_ingest_secret_arn); a token is generated into it if empty")
 	flag.BoolVar(&o.Rotate, "rotate", false, "generate new internal token, metadata password and bootstrap admin token (restart the daemons afterwards)")
 	flag.StringVar(&o.OIDCIssuerURL, "oidc-issuer", "", "single sign-on: the identity provider's issuer URL (kept when omitted)")
-	flag.StringVar(&o.OIDCClientID, "oidc-client-id", "", "single sign-on: appit's client ID at the identity provider")
+	flag.StringVar(&o.OIDCClientID, "oidc-client-id", "", "single sign-on: app2it's client ID at the identity provider")
 	secretFile := flag.String("oidc-client-secret-file", "", "single sign-on: file holding the client secret (never pass it as an argument)")
 	flag.BoolVar(&o.DisableSSO, "disable-sso", false, "remove the single sign-on settings")
 	flag.StringVar(&o.SSOBrowserIdleTimeout, "sso-browser-idle-timeout", "", "browser inactivity timeout (default 1h; kept when omitted)")

@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 // App sign-in (DECISIONS.md D86, D88). Shapes mirror pkg/api's AppAuthInfo

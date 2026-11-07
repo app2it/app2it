@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
 const scimTokenColumns = `id, hash, prefix, created_at, created_by, expires_at, revoked_at, last_used_at`

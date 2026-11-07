@@ -17,13 +17,13 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
-	"github.com/appit-platform/appit/internal/container"
-	"github.com/appit-platform/appit/internal/testutil"
-	"github.com/appit-platform/appit/pkg/api"
-	"github.com/appit-platform/appit/pkg/builder"
-	"github.com/appit-platform/appit/pkg/gitengine"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/container"
+	"github.com/app2it/app2it/internal/testutil"
+	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/builder"
+	"github.com/app2it/app2it/pkg/gitengine"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 var appFiles = map[string]string{

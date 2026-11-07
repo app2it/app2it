@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // DeleteProjectRequest is the optional body of DELETE /api/projects/{slug}.
@@ -20,7 +20,7 @@ type DeleteProjectRequest struct {
 // once, pushes and deploys stop, and the teardown loop removes its resources.
 // The caller must own the project (or be a platform or organization admin)
 // and confirm with ?confirm=<slug>. A project with a database is refused:
-// destroying data is always its own step (`appit db destroy`).
+// destroying data is always its own step (`app2it db destroy`).
 func (h *handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 	p := h.projectAs(w, r, models.RoleOwner)
 	if p == nil {
@@ -43,7 +43,7 @@ func (h *handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 	tomb, err := h.store.SoftDeleteProject(r.Context(), p.ID, CurrentUser(r.Context()).ID, reason, ev)
 	switch {
 	case errors.Is(err, store.ErrHasDatabase):
-		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s still has a database; delete it first with `appit db destroy --project %s --confirm %s`", p.Slug, p.Slug, p.Slug)})
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s still has a database; delete it first with `app2it db destroy --project %s --confirm %s`", p.Slug, p.Slug, p.Slug)})
 		return
 	case errors.Is(err, store.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("project %q not found", p.Slug)})

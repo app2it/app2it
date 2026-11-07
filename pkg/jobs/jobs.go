@@ -1,6 +1,6 @@
 // Package jobs runs projects' scheduled jobs (DECISIONS.md D60): at each
 // schedule the control plane POSTs to a path on the project's live app, signed
-// so the app can tell the call comes from appit.
+// so the app can tell the call comes from app2it.
 package jobs
 
 import (
@@ -19,10 +19,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/appit-platform/appit/internal/ids"
-	"github.com/appit-platform/appit/pkg/cron"
-	"github.com/appit-platform/appit/pkg/models"
-	"github.com/appit-platform/appit/pkg/store"
+	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/cron"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/store"
 )
 
 // Request headers of a job call. The signature is
@@ -169,7 +169,7 @@ func (s *Scheduler) Sweep(ctx context.Context) error {
 // ErrBusy means the job's previous run has not finished.
 var ErrBusy = errors.New("the previous run of this job is still going")
 
-// RunNow starts a job immediately (appit jobs run) and returns its run.
+// RunNow starts a job immediately (app2it jobs run) and returns its run.
 func (s *Scheduler) RunNow(ctx context.Context, projectID, name string) (*models.JobRun, error) {
 	jobs, err := s.Store.ListJobs(ctx, projectID)
 	if err != nil {

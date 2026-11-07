@@ -9,10 +9,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/appit-platform/appit/pkg/models"
+	"github.com/app2it/app2it/pkg/models"
 )
 
-// Static sites and binaries (D59): Web Functions run Node 24 only, so appit
+// Static sites and binaries (D59): Web Functions run Node 24 only, so app2it
 // adds its own entry file that serves the files or starts the binary.
 
 // RuntimeEntry is the bundle file the runtime imports for static sites and
@@ -115,7 +115,7 @@ func cleanRel(p, def string) (string, error) {
 	return clean, nil
 }
 
-// PrepareRuntime adds appit's entry file for static sites and binaries after
+// PrepareRuntime adds app2it's entry file for static sites and binaries after
 // the build, checks what it serves, and makes the binary executable.
 func PrepareRuntime(dir string, plan *Plan) error {
 	if plan.Runtime != "static" && plan.Runtime != "binary" {
