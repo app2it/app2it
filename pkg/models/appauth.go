@@ -72,13 +72,17 @@ type AppAuthKey struct {
 
 // Audit actions of appit-managed authentication.
 const (
-	AuditAppProtect       = "app.protect"
-	AuditAppUnprotect     = "app.unprotect"
-	AuditAppGrantSet      = "app.grant.set"
-	AuditAppGrantRemove   = "app.grant.remove"
-	AuditAppSignIn        = "app.signin"
-	AuditAppSignInDenied  = "app.signin.denied"
-	AuditAppLogout        = "app.logout"
-	AuditAppKeyRotate     = "app.key.rotate"
-	AuditAppSealKeyRotate = "app.sealkey.rotate"
+	AuditDeployChecksFailed     = "deploy.checks_failed"
+	AuditDeployChecksOverridden = "deploy.checks_overridden"
+	AuditProjectPublicAllow     = "project.public_allow"
+	AuditProjectPublicRevoke    = "project.public_revoke"
+	AuditAppProtect             = "app.protect"
+	AuditAppUnprotect           = "app.unprotect"
+	AuditAppGrantSet            = "app.grant.set"
+	AuditAppGrantRemove         = "app.grant.remove"
+	AuditAppSignIn              = "app.signin"
+	AuditAppSignInDenied        = "app.signin.denied"
+	AuditAppLogout              = "app.logout"
+	AuditAppKeyRotate           = "app.key.rotate"
+	AuditAppSealKeyRotate       = "app.sealkey.rotate"
 )

@@ -20,6 +20,10 @@ If you are changing appit itself, use [Developing appit](../DEVELOPMENT.md) inst
 
 Working examples of each shape (a single HTML page, a build step, a todo list with Postgres, and a video page with Postgres) are in the `appit-test-apps` folder next to this repository (`~/Work/code/ai-tools/appit-test-apps`). Each app there is its own Git repository, because appit deploys a whole repository from its root.
 
+## If a deploy check stops your deploy
+
+Your platform team can require checks before an app goes live. If one fails, the deployment shows `CHECKS_FAILED`, and its log says what to fix. For example, a key in your code should move to `appit env set --secret`, and it should be replaced if it was ever shared. Push again once it's fixed. If you think the check is wrong, ask a platform admin.
+
 ## What a deploy does
 
 You push a git commit. appit installs dependencies, runs your build, and publishes one Node process. That process is an ordinary HTTP server. It listens on the port in `PORT`, which the platform sets to `3000`.

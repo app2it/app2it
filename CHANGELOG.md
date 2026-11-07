@@ -7,6 +7,10 @@ to the version when releasing.
 
 ## Unreleased
 
+Deploy checks (D95): a secrets scan, required sign-in and an active owner, run before any app code.
+Each is off, report or block per installation; new installs block, and upgrades stay in report.
+The release now includes gitleaks, so the host installer must be upgraded with it.
+
 V2 track E1 (installable in any AWS account), and the first part of E2/E3
 (user management and the audit log).
 

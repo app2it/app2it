@@ -134,7 +134,7 @@ func unchangedSince(ctx context.Context, st store.Store, o options, project *mod
 	}
 	var previous *models.Deployment
 	for _, d := range deps { // newest first
-		if d.Branch == ev.Branch && d.Status != models.StatusFailed && d.Status != models.StatusSkipped && d.CommitSHA != "" {
+		if d.Branch == ev.Branch && d.Status != models.StatusFailed && d.Status != models.StatusChecksFailed && d.Status != models.StatusSkipped && d.CommitSHA != "" {
 			previous = d
 			break
 		}

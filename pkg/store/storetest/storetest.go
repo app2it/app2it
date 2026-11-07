@@ -49,6 +49,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"ClaimSkipRule", testClaimSkipRule},
 		{"ClaimAcrossProjects", testClaimAcrossProjects},
 		{"FinishBuild", testFinishBuild},
+		{"DeployChecks", testDeployChecks},
 		{"FailStaleBuilds", testFailStaleBuilds},
 		{"ConcurrentClaims", testConcurrentClaims},
 		{"FinishDeploy", testFinishDeploy},
@@ -1192,4 +1193,40 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if got, _ := s.GetProjectByID(ctx, "proj_1"); got.CleanedAt == nil || got.DeletedSlug != "shop" {
 		t.Fatalf("cleaned tombstone = %+v", got)
 	}
+}
+
+func testDeployChecks(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "one")
+	queue(t, s, "proj_1", base, "manual:stopped")
+	claim(t, s)
+	results := []models.CheckResult{{Check: models.CheckSecrets, Result: models.CheckBlocked, Message: "found",
+		Findings: []models.CheckFinding{{File: "a.js", Line: 3, Rule: "aws"}}}}
+	if err := s.FinishBuild(ctx, "stopped", models.BuildResult{Status: models.StatusChecksFailed, Error: "x", Checks: results}); err != nil {
+		t.Fatal(err)
+	}
+	d := status(t, s, "stopped")
+	if d.Status != models.StatusChecksFailed || d.CompletedAt == nil {
+		t.Fatalf("after checks failed: %+v", d)
+	}
+	if len(d.Checks) != 1 || d.Checks[0].Findings[0] != results[0].Findings[0] || d.Checks[0].Result != models.CheckBlocked {
+		t.Fatalf("checks = %+v", d.Checks)
+	}
+
+	over := &models.Deployment{ID: "override", ProjectID: "proj_1", CommitSHA: d.CommitSHA, Trigger: models.TriggerManual,
+		Status: models.StatusQueued, ChecksOverride: "false positive"}
+	if err := s.CreateDeployment(ctx, over); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(t, s, "override"); got.ChecksOverride != "false positive" {
+		t.Fatalf("override = %+v", got)
+	}
+
+	if err := s.SetProjectPublic(ctx, "proj_1", true, "status page", &models.AuditEvent{ID: "aud_public", Action: models.AuditProjectPublicAllow}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.GetProjectByID(ctx, "proj_1")
+	if err != nil || !p.PublicAllowed || p.PublicReason != "status page" {
+		t.Fatalf("project = %+v, %v", p, err)
+	}
+	wantErr(t, s.SetProjectPublic(ctx, "missing", true, "x", &models.AuditEvent{ID: "aud_missing"}), store.ErrNotFound, "missing project")
 }

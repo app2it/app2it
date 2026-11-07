@@ -36,7 +36,7 @@ var statusPoll = 2 * time.Second
 
 func terminal(s models.DeploymentStatus) bool {
 	switch s {
-	case models.StatusReady, models.StatusFailed, models.StatusSkipped, models.StatusBuilt:
+	case models.StatusReady, models.StatusFailed, models.StatusChecksFailed, models.StatusSkipped, models.StatusBuilt:
 		return true
 	}
 	return false
@@ -267,7 +267,7 @@ func (m progressModel) View() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s\n\n", titleStyle.Render("Deploying "+m.slug), dimStyle.Render(m.id))
 	current := m.reached
-	failed := m.dep != nil && (m.dep.Status == models.StatusFailed || m.dep.Status == models.StatusSkipped)
+	failed := m.dep != nil && (m.dep.Status == models.StatusFailed || m.dep.Status == models.StatusChecksFailed || m.dep.Status == models.StatusSkipped)
 	finished := m.dep != nil && terminal(m.dep.Status) && !failed
 	for i, st := range stages {
 		var mark string

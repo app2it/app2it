@@ -53,6 +53,8 @@ type options struct {
 	jobs       JobRunner
 	protection AppProtection
 	usage      *usage.Service
+	// signInRequired is the sign-in deploy check in block mode (D95).
+	signInRequired bool
 }
 
 // TreeResolver reports a directory's tree hash at a commit (the git server),
@@ -84,6 +86,12 @@ type AppProtection interface {
 // (no CloudFront routing, or no control-plane host at api.<domain>) the edge
 // can't enforce it, so turning it on is refused.
 func WithAppProtection(p AppProtection) Option { return func(o *options) { o.protection = p } }
+
+// WithSignInRequired refuses turning off sign-in on an app without an
+// exemption, so it can't be turned off between deploys (D95).
+func WithSignInRequired(required bool) Option {
+	return func(o *options) { o.signInRequired = required }
+}
 
 // hostURL is the address of a host label, or the label alone without routing.
 func (o options) hostURL(label string) string {

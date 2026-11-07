@@ -20,7 +20,8 @@ import (
 
 func newDeployCmd() *cobra.Command {
 	var project string
-	var wait, detach, noTraffic bool
+	var wait, detach, noTraffic, overrideChecks bool
+	var reason string
 	cmd := &cobra.Command{
 		Use:   "deploy [branch | commit-sha]",
 		Short: "Deploy a pushed branch or commit",
@@ -48,14 +49,42 @@ pass --wait to stream progress and exit non-zero if the deployment fails.`,
 			if detach {
 				wait = false
 			}
+			if overrideChecks {
+				if ref == "" || reason == "" {
+					return fmt.Errorf("--override-checks needs a deployment ID and --reason")
+				}
+				return runOverrideChecks(project, ref, reason)
+			}
 			return runDeploy(project, ref, noTraffic, wait, interactive)
 		},
 	}
 	addProjectFlag(cmd, &project)
 	cmd.Flags().BoolVar(&wait, "wait", false, "wait for the deployment to finish (default: on in a terminal)")
 	cmd.Flags().BoolVar(&detach, "detach", false, "return once the deployment is queued")
+	cmd.Flags().BoolVar(&overrideChecks, "override-checks", false, "platform admins: run the deployment with this ID past its failed checks (needs --reason)")
+	cmd.Flags().StringVar(&reason, "reason", "", "why the checks are being overridden; recorded in the audit log")
 	cmd.Flags().BoolVar(&noTraffic, "no-traffic", false, "serve the release only at the private next host until `appit promote`")
 	return cmd
+}
+
+// runOverrideChecks implements `appit deploy <id> --override-checks --reason`.
+func runOverrideChecks(project, id, reason string) error {
+	slug, err := resolveProject(project)
+	if err != nil {
+		return err
+	}
+	api, err := loggedIn()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	dep, err := api.OverrideChecks(ctx, slug, id, reason)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Queued %s past the failed checks of %s. This is recorded in the audit log.\n", dep.ID, id)
+	return nil
 }
 
 // runDeploy implements `appit deploy [--project <slug>] [ref]`.

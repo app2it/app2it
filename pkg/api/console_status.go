@@ -99,7 +99,7 @@ func (h *handler) adminActivity(w http.ResponseWriter, r *http.Request) {
 			switch d.Status {
 			case models.StatusQueued, models.StatusBuilding, models.StatusDeploying:
 				queue = append(queue, item)
-			case models.StatusFailed:
+			case models.StatusFailed, models.StatusChecksFailed:
 				failures = append(failures, item)
 			}
 		}

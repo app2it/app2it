@@ -37,7 +37,7 @@ append-only audit log (appit admin audit).`,
 	_ = createUser.MarkFlagRequired("email")
 	admin.AddCommand(createUser, newAdminUsersCmd(), newAdminUserCmd(), newAdminQuotaCmd(),
 		newAdminSetDisabledCmd(true), newAdminSetDisabledCmd(false), newAdminDeleteCmd(),
-		newAdminResetTokensCmd(), newAdminProjectsCmd(), newAdminTransferCmd(), newAdminAuditCmd(), newAdminSCIMTokenCmd(), newAdminUsagePricesCmd())
+		newAdminResetTokensCmd(), newAdminProjectsCmd(), newAdminTransferCmd(), newAdminAllowPublicCmd(), newAdminAuditCmd(), newAdminSCIMTokenCmd(), newAdminUsagePricesCmd())
 	return admin
 }
 

@@ -152,6 +152,9 @@ type Store interface {
 	// duplicate (ErrAlreadyExists); removing an absent grant is ErrNotFound.
 	GetAppAuthPolicy(ctx context.Context, projectID string) (*models.AppAuthPolicy, error)
 	SetAppProtection(ctx context.Context, projectID string, protected bool, ev *models.AuditEvent) error
+	// SetProjectPublic records or revokes the exemption from the sign-in
+	// deploy check, in one transaction with ev (D95).
+	SetProjectPublic(ctx context.Context, projectID string, allowed bool, reason string, ev *models.AuditEvent) error
 	SetAppGrant(ctx context.Context, g *models.AppGrant, add bool, ev *models.AuditEvent) error
 	// ListAppProtectedProjects returns the IDs of undeleted projects with
 	// protection on, sorted.

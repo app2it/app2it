@@ -84,9 +84,16 @@ type Config struct {
 	// output), e.g. "10G". "0" disables the cap.
 	BuildMaxWorkspace string
 	BuildWorkDir      string // temporary build directories; empty = OS temp dir
-	BuildCacheDir     string // npm cache shared by builds; empty = no shared cache
-	ArtifactStore     string // "local" or "s3"
-	ArtifactDir       string // where the local artifact store writes bundles
+
+	// Deploy checks (D95): off, report or block for the installation. Unset
+	// means report, so an upgrade never starts blocking deploys.
+	CheckSecrets  string
+	CheckSignIn   string
+	CheckOwner    string
+	GitleaksPath  string // the scanner; empty uses gitleaks from PATH
+	BuildCacheDir string // npm cache shared by builds; empty = no shared cache
+	ArtifactStore string // "local" or "s3"
+	ArtifactDir   string // where the local artifact store writes bundles
 
 	// Deployer (Phase 4)
 	Deployer             string // "none" or "lambdaweb"
@@ -156,6 +163,10 @@ func Load() *Config {
 		InternalAPIToken:      getEnv("APPIT_INTERNAL_TOKEN", ""),
 		StoreDriver:           getEnv("STORE_DRIVER", "memory"),
 		DatabaseURL:           getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
+		CheckSecrets:          getEnv("APPIT_CHECK_SECRETS", ""),
+		CheckSignIn:           getEnv("APPIT_CHECK_SIGNIN", ""),
+		CheckOwner:            getEnv("APPIT_CHECK_OWNER", ""),
+		GitleaksPath:          getEnv("APPIT_GITLEAKS_PATH", ""),
 		BuildConcurrency:      getEnvInt("BUILD_CONCURRENCY", 2),
 		BuildTimeout:          getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
 		BuildExecutor:         getEnv("BUILD_EXECUTOR", "container"),
@@ -218,6 +229,14 @@ func (c *Config) Validate() error {
 
 	if _, err := c.BuildMaxWorkspaceBytes(); err != nil {
 		return err
+	}
+	for name, value := range map[string]string{"APPIT_CHECK_SECRETS": c.CheckSecrets, "APPIT_CHECK_SIGNIN": c.CheckSignIn, "APPIT_CHECK_OWNER": c.CheckOwner} {
+		if value != "" && value != "off" && value != "report" && value != "block" {
+			return fmt.Errorf("%s must be off, report or block", name)
+		}
+	}
+	if c.CheckSignIn == "block" && c.OIDCIssuerURL == "" {
+		return errors.New("APPIT_CHECK_SIGNIN=block needs single sign-on: app sign-in depends on it. Configure OIDC, or use report")
 	}
 	if c.AppEnv == "production" {
 		// /internal/ endpoints are unauthenticated without the shared token.

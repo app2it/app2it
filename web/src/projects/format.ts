@@ -60,7 +60,7 @@ export function duration(start?: string, end?: string) {
 export function statusTone(status?: string) {
   switch (status) {
     case 'READY': return 'good';
-    case 'FAILED': return 'bad';
+    case 'FAILED': case 'CHECKS_FAILED': return 'bad';
     case 'QUEUED': case 'BUILDING': case 'DEPLOYING': return 'warn';
     default: return '';
   }

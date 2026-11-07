@@ -240,6 +240,11 @@ After an upgrade, record the new digests in `<env>.tfvars`. The upgrade and
 host-configuration runbooks are in
 [aws-control-plane.md](../design/aws-control-plane.md).
 
+## Deploy checks
+
+New installs stop deploys that contain secrets or have no active owner, and require sign-in when
+single sign-on is configured. See [Deploy checks](deploy-checks.md).
+
 ## Security
 
 [Security and ISO 27001](security.md) covers the architecture, encryption

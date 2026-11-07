@@ -192,13 +192,13 @@ func (s *Postgres) DeleteAPIToken(ctx context.Context, userID, id string) error 
 
 // owner_id is NULL for projects without an owner; the model uses "".
 const projectColumns = `id, COALESCE(owner_id, ''), org_id, slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at, verify_first, github_repo, github_installation_id, root_dir,
-	deleted_at, deleted_by, delete_reason, deleted_slug, cleaned_at`
+	deleted_at, deleted_by, delete_reason, deleted_slug, cleaned_at, public_allowed, public_reason`
 
 func scanProject(row pgx.Row) (*models.Project, error) {
 	var p models.Project
 	err := row.Scan(&p.ID, &p.OwnerID, &p.OrgID, &p.Slug, &p.Name, &p.GitRepoPath, &p.DefaultBranch,
 		&p.DatabaseEnabled, &p.ManualDeploy, &p.CreatedAt, &p.UpdatedAt, &p.VerifyFirst, &p.GitHubRepo, &p.GitHubInstallationID, &p.RootDir,
-		&p.DeletedAt, &p.DeletedBy, &p.DeleteReason, &p.DeletedSlug, &p.CleanedAt)
+		&p.DeletedAt, &p.DeletedBy, &p.DeleteReason, &p.DeletedSlug, &p.CleanedAt, &p.PublicAllowed, &p.PublicReason)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -335,14 +335,14 @@ func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
 
 const deploymentColumns = `id, project_id, commit_sha, branch, trigger, status, build_log,
 	s3_artifact_key, artifact_version, function_arn, deployed_url, error_message, created_at, started_at, completed_at,
-	entry, source_deployment_id, target, revision_id, cold_response_ms, warm_response_ms, jobs`
+	entry, source_deployment_id, target, revision_id, cold_response_ms, warm_response_ms, jobs, checks, checks_override`
 
 func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 	var d models.Deployment
-	var jobs []byte
+	var jobs, checks []byte
 	err := row.Scan(&d.ID, &d.ProjectID, &d.CommitSHA, &d.Branch, &d.Trigger, &d.Status, &d.BuildLog,
 		&d.S3ArtifactKey, &d.ArtifactVersion, &d.FunctionARN, &d.DeployedURL, &d.ErrorMessage, &d.CreatedAt, &d.StartedAt, &d.CompletedAt,
-		&d.Entry, &d.SourceDeploymentID, &d.Target, &d.RevisionID, &d.ColdResponseMS, &d.WarmResponseMS, &jobs)
+		&d.Entry, &d.SourceDeploymentID, &d.Target, &d.RevisionID, &d.ColdResponseMS, &d.WarmResponseMS, &jobs, &checks, &d.ChecksOverride)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -351,6 +351,12 @@ func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 	}
 	if len(d.Jobs) == 0 {
 		d.Jobs = nil
+	}
+	if err := json.Unmarshal(checks, &d.Checks); err != nil {
+		return nil, fmt.Errorf("decode checks of %s: %w", d.ID, err)
+	}
+	if len(d.Checks) == 0 {
+		d.Checks = nil
 	}
 	d.CreatedAt = d.CreatedAt.UTC()
 	d.StartedAt = utcPtr(d.StartedAt)
@@ -367,10 +373,10 @@ func insertDeployment(ctx context.Context, db interface {
 }, d *models.Deployment) error {
 	created := timestamp(d.CreatedAt)
 	_, err := db.Exec(ctx, `INSERT INTO deployments (`+deploymentColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
 		d.ID, d.ProjectID, d.CommitSHA, d.Branch, d.Trigger, d.Status, d.BuildLog,
 		d.S3ArtifactKey, d.ArtifactVersion, d.FunctionARN, d.DeployedURL, d.ErrorMessage, created, d.StartedAt, d.CompletedAt,
-		d.Entry, d.SourceDeploymentID, d.Target, d.RevisionID, d.ColdResponseMS, d.WarmResponseMS, jobsJSON(d.Jobs))
+		d.Entry, d.SourceDeploymentID, d.Target, d.RevisionID, d.ColdResponseMS, d.WarmResponseMS, jobsJSON(d.Jobs), checksJSON(d.Checks), d.ChecksOverride)
 	return mapErr(err)
 }
 
@@ -551,8 +557,35 @@ func (s *Postgres) FinishBuild(ctx context.Context, id string, r models.BuildRes
 		completed = &t
 	}
 	return s.execOne(ctx, `UPDATE deployments SET status = $2, build_log = $3, s3_artifact_key = $4,
-		artifact_version = $5, error_message = $6, completed_at = $7, entry = $8, jobs = $9 WHERE id = $1 AND status = 'BUILDING'`,
-		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed, r.Entry, jobsJSON(r.Jobs))
+		artifact_version = $5, error_message = $6, completed_at = $7, entry = $8, jobs = $9, checks = $10 WHERE id = $1 AND status = 'BUILDING'`,
+		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed, r.Entry, jobsJSON(r.Jobs), checksJSON(r.Checks))
+}
+
+// checksJSON encodes deploy check results for the deployments.checks column.
+func checksJSON(checks []models.CheckResult) []byte {
+	if len(checks) == 0 {
+		return []byte("[]")
+	}
+	b, err := json.Marshal(checks)
+	if err != nil {
+		return []byte("[]")
+	}
+	return b
+}
+
+// SetProjectPublic records or revokes a project's sign-in exemption, with ev.
+func (s *Postgres) SetProjectPublic(ctx context.Context, projectID string, allowed bool, reason string, ev *models.AuditEvent) error {
+	return s.audited(ctx, ev, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE projects SET public_allowed = $2, public_reason = $3, updated_at = $4
+			WHERE id = $1 AND deleted_at IS NULL`, projectID, allowed, reason, now())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 }
 
 func (s *Postgres) FinishDeploy(ctx context.Context, id string, o models.DeployOutcome) error {

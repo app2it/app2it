@@ -13,11 +13,13 @@ const (
 	StatusFailed    DeploymentStatus = "FAILED"
 	StatusSkipped   DeploymentStatus = "SKIPPED" // superseded by a newer queued deployment
 	StatusBuilt     DeploymentStatus = "BUILT"   // artifact built; no deployer configured
+	// StatusChecksFailed means a deploy check blocked the build (D95).
+	StatusChecksFailed DeploymentStatus = "CHECKS_FAILED"
 )
 
 // Terminal reports whether no further transitions happen from this status.
 func (s DeploymentStatus) Terminal() bool {
-	return s == StatusReady || s == StatusFailed || s == StatusSkipped || s == StatusBuilt
+	return s == StatusReady || s == StatusFailed || s == StatusSkipped || s == StatusBuilt || s == StatusChecksFailed
 }
 
 // DeployOutcome is what the deployer records when a release finishes.
@@ -41,6 +43,47 @@ type BuildResult struct {
 	Entry           string // detected entry file, set on success
 	Jobs            []Job  // scheduled jobs from appit.toml, set on success
 	Error           string // set on failure
+	Checks          []CheckResult
+}
+
+// Deploy check names and results (D95).
+const (
+	CheckSecrets = "secrets"
+	CheckSignIn  = "sign-in"
+	CheckOwner   = "owner"
+
+	CheckPassed  = "passed"
+	CheckFailed  = "failed"
+	CheckNotRun  = "not_run"
+	CheckBlocked = "blocked"
+)
+
+// OverrideChecksRequest asks to run a failed deployment past its checks.
+type OverrideChecksRequest struct {
+	Reason string `json:"reason"`
+}
+
+// ProjectPublicRequest grants or revokes the sign-in exemption.
+type ProjectPublicRequest struct {
+	Allowed bool   `json:"allowed"`
+	Reason  string `json:"reason"`
+}
+
+// CheckFinding locates one finding. It never holds the matched text, so a
+// secret cannot reach the database, a log or an API response.
+type CheckFinding struct {
+	File string `json:"file"`
+	Line int    `json:"line"`
+	Rule string `json:"rule"`
+}
+
+// CheckResult is one check's outcome on one deployment. Result is CheckBlocked
+// when it failed in block mode, and CheckFailed when it was only reported.
+type CheckResult struct {
+	Check    string         `json:"check"`
+	Result   string         `json:"result"`
+	Message  string         `json:"message,omitempty"`
+	Findings []CheckFinding `json:"findings,omitempty"`
 }
 
 // User is a developer account. Admins can manage users and access every project.
@@ -127,6 +170,10 @@ type Project struct {
 	// RootDir is the repository subdirectory the project builds from
 	// ("" = the root), so several projects can share one repository (D59).
 	RootDir string `json:"root_dir,omitempty" db:"root_dir"`
+	// PublicAllowed exempts the project from the sign-in check, with a reason
+	// a platform admin gave (D95).
+	PublicAllowed bool   `json:"public_allowed,omitempty" db:"public_allowed"`
+	PublicReason  string `json:"public_reason,omitempty" db:"public_reason"`
 	// DeletedAt, DeletedBy (a user ID), DeleteReason and DeletedSlug record a
 	// deleted project's tombstone; its Slug is then "<slug>--deleted-<id>",
 	// freeing the original. CleanedAt is set once its resources are gone (D62).
@@ -185,6 +232,10 @@ type Deployment struct {
 	// Jobs are the scheduled jobs the build found in appit.toml; they take
 	// effect when the deployment goes live.
 	Jobs []Job `json:"jobs,omitempty" db:"jobs"`
+	// Checks are this deployment's deploy check results (D95).
+	Checks []CheckResult `json:"checks,omitempty" db:"checks"`
+	// ChecksOverride is an admin's reason for running it past failed checks.
+	ChecksOverride string `json:"checks_override,omitempty" db:"checks_override"`
 	// WaitReason says why a QUEUED deployment has not started, when a build
 	// limit holds it back (D68). Filled by the API; not stored.
 	WaitReason     string     `json:"wait_reason,omitempty" db:"-"`

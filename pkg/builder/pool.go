@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/appit-platform/appit/internal/ids"
+	"github.com/appit-platform/appit/pkg/checks"
 	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/jobs"
@@ -46,6 +48,9 @@ type Pool struct {
 	// Databases provisions databases for projects whose appit.toml enables
 	// one. Nil means such builds fail with an explanation.
 	Databases dbprov.Manager
+	// Checks runs the deploy checks before any of the app's code (D95). Nil
+	// runs none.
+	Checks *checks.Checker
 	// MaxWorkspaceBytes stops a build whose workspace (source, dependencies
 	// and output) grows beyond it, so one tenant cannot fill the host's
 	// disk. Zero disables the check.
@@ -228,11 +233,20 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 
 	var art *Artifact
 	var err error
+	var checkResults []models.CheckResult
 	if dep.SourceDeploymentID != "" {
-		art, err = p.reuse(buildCtx, dep, logBuf)
+		// A rollback must always work during an incident, so it skips the
+		// checks. Other reuse still reaches them: a promotion must not get past
+		// the sign-in check a direct live deploy would meet.
+		if dep.Trigger != models.TriggerRollback {
+			err = p.runMetadataChecks(buildCtx, dep, logBuf, &checkResults)
+		}
+		if err == nil {
+			art, err = p.reuse(buildCtx, dep, logBuf)
+		}
 	}
 	if art == nil && err == nil {
-		art, err = p.runBuild(buildCtx, dep, logBuf)
+		art, err = p.runBuild(buildCtx, dep, logBuf, &checkResults)
 	}
 	var result models.BuildResult
 	if err == nil {
@@ -247,12 +261,18 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 		} else if ctx.Err() != nil {
 			err = errors.New("build cancelled: the control plane is shutting down")
 		}
-		fmt.Fprintf(logBuf, "\n# build failed: %v\n", err)
-		result = models.BuildResult{Status: models.StatusFailed, Error: err.Error()}
+		if errors.Is(err, errChecksFailed) {
+			fmt.Fprintf(logBuf, "\n# deploy stopped: %v\n", err)
+			result = models.BuildResult{Status: models.StatusChecksFailed, Error: err.Error()}
+		} else {
+			fmt.Fprintf(logBuf, "\n# build failed: %v\n", err)
+			result = models.BuildResult{Status: models.StatusFailed, Error: err.Error()}
+		}
 	} else if !art.Reused {
 		fmt.Fprintf(logBuf, "\n# build succeeded in %s; artifact %s\n", time.Since(started).Round(time.Second), art.Key)
 	}
 	result.Log = logBuf.String()
+	result.Checks = checkResults
 
 	// Record the outcome even if ctx was cancelled.
 	saveCtx, cancelSave := context.WithTimeout(context.Background(), 10*time.Second)
@@ -260,6 +280,9 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	if err := p.Store.FinishBuild(saveCtx, dep.ID, result); err != nil {
 		log.Printf("[builder] record result of %s: %v", dep.ID, err)
 		return
+	}
+	if result.Status == models.StatusChecksFailed {
+		p.auditChecks(saveCtx, dep, models.AuditDeployChecksFailed, checkResults)
 	}
 	log.Printf("[builder] %s %s in %s", dep.ID, strings.ToLower(string(result.Status)), time.Since(started).Round(100*time.Millisecond))
 	p.event(dep.ID)
@@ -498,7 +521,62 @@ func (p *Pool) releaseEnv(ctx context.Context, projectID string, vars []*models.
 	return vals, err == nil, nil
 }
 
-func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Writer) (*Artifact, error) {
+// errChecksFailed marks a build stopped by a deploy check (D95).
+var errChecksFailed = errors.New("deploy checks failed")
+
+// applyChecks logs an outcome and decides whether it stops the deployment. An
+// admin's override downgrades blocks to warnings for this one deployment.
+func (p *Pool) applyChecks(ctx context.Context, dep *models.Deployment, o checks.Outcome, logw io.Writer, results *[]models.CheckResult) error {
+	overridden := false
+	if dep.ChecksOverride != "" {
+		for i := range o.Results {
+			if o.Results[i].Result == models.CheckBlocked {
+				o.Results[i].Result = models.CheckFailed
+				overridden = true
+			}
+		}
+	}
+	*results = o.Results
+	for _, line := range o.Lines() {
+		fmt.Fprintln(logw, line)
+	}
+	if overridden {
+		fmt.Fprintf(logw, "# checks overridden by a platform admin: %s\n", dep.ChecksOverride)
+	}
+	if o.Blocked() {
+		return fmt.Errorf("%w: %s", errChecksFailed, strings.TrimPrefix(o.Summary(), "deploy checks failed: "))
+	}
+	return nil
+}
+
+// runMetadataChecks runs the checks that need no source.
+func (p *Pool) runMetadataChecks(ctx context.Context, dep *models.Deployment, logw io.Writer, results *[]models.CheckResult) error {
+	if p.Checks == nil {
+		return nil
+	}
+	project, err := p.Store.GetProjectByID(ctx, dep.ProjectID)
+	if err != nil {
+		return fmt.Errorf("load project: %w", err)
+	}
+	return p.applyChecks(ctx, dep, p.Checks.RunMetadata(ctx, project, dep), logw, results)
+}
+
+// auditChecks records which checks failed, by name and location only.
+func (p *Pool) auditChecks(ctx context.Context, dep *models.Deployment, action string, results []models.CheckResult) {
+	var failed []string
+	for _, r := range results {
+		if r.Result == models.CheckBlocked {
+			failed = append(failed, r.Check)
+		}
+	}
+	ev := &models.AuditEvent{ID: ids.New("aud"), ActorEmail: "appit", Action: action, TargetType: "project", TargetID: dep.ProjectID,
+		Detail: map[string]string{"deployment": dep.ID, "commit": dep.CommitSHA, "checks": strings.Join(failed, ",")}}
+	if err := p.Store.AppendAuditEvent(ctx, ev); err != nil {
+		log.Printf("[builder] ERROR: audit %s of %s: %v", action, dep.ID, err)
+	}
+}
+
+func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Writer, results *[]models.CheckResult) (*Artifact, error) {
 	project, err := p.Store.GetProjectByID(ctx, dep.ProjectID)
 	if err != nil {
 		return nil, fmt.Errorf("load project: %w", err)
@@ -527,6 +605,13 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	archive.Close()
 	if err != nil {
 		return nil, err
+	}
+	// Before anything from the repository is read for the build or run: a
+	// failure costs seconds, and no app code has executed.
+	if p.Checks != nil {
+		if err := p.applyChecks(ctx, dep, p.Checks.Run(ctx, project, dep, src), logw, results); err != nil {
+			return nil, err
+		}
 	}
 	app, err := appDir(src, project.RootDir)
 	if err != nil {

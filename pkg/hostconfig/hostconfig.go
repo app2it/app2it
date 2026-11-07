@@ -201,6 +201,7 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	if err := setSSO(cp, existing[ControlPlane], opts); err != nil {
 		return nil, err
 	}
+	setChecks(cp, existing)
 	if opts.LogIngestToken != "" {
 		cp["LOG_INGEST_TOKEN"] = opts.LogIngestToken
 	} else {
@@ -358,4 +359,26 @@ func setBrowserPolicy(cp, old map[string]string, opts Options) error {
 		return errors.New("browser sessions require 1s <= idle <= maximum <= 168h")
 	}
 	return nil
+}
+
+// setChecks keeps an installation's deploy check settings. A first install
+// starts blocking; an existing one keeps what it has, and with no setting stays
+// in report mode, so an upgrade never starts blocking deploys (D95).
+func setChecks(cp map[string]string, existing Config) {
+	keys := []string{"APPIT_CHECK_SECRETS", "APPIT_CHECK_SIGNIN", "APPIT_CHECK_OWNER"}
+	if existing != nil {
+		for _, k := range keys {
+			if v := existing[ControlPlane][k]; v != "" {
+				cp[k] = v
+			}
+		}
+		return
+	}
+	cp["APPIT_CHECK_SECRETS"] = "block"
+	cp["APPIT_CHECK_OWNER"] = "block"
+	if cp["OIDC_ISSUER_URL"] != "" { // sign-in protection depends on single sign-on
+		cp["APPIT_CHECK_SIGNIN"] = "block"
+	} else {
+		cp["APPIT_CHECK_SIGNIN"] = "report"
+	}
 }

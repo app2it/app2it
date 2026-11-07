@@ -465,11 +465,12 @@ func deploys(deps []*models.Deployment, from, to time.Time, step time.Duration) 
 			continue
 		}
 		perBucket[dep.CreatedAt.UTC().Truncate(step)]++
-		if dep.Status != models.StatusReady && dep.Status != models.StatusFailed {
+		failed := dep.Status == models.StatusFailed || dep.Status == models.StatusChecksFailed
+		if dep.Status != models.StatusReady && !failed {
 			continue
 		}
 		d.Count++
-		if dep.Status == models.StatusFailed {
+		if failed {
 			d.Failed++
 		}
 		if dep.Status == models.StatusReady && dep.StartedAt != nil && dep.CompletedAt != nil {

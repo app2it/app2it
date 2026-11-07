@@ -1,0 +1,70 @@
+# Deploy checks
+
+Deploy checks stop common mistakes before an app goes live (DECISIONS.md D95). They
+run before any of the app's code, inside your own account, with no external service.
+
+These are basic checks. A pass means these specific mistakes weren't found. It doesn't
+mean an app is secure or compliant.
+
+| Check | Passes when | Runs on | Setting |
+|---|---|---|---|
+| Secrets | gitleaks finds nothing in the commit's files | Every build, previews included | `APPIT_CHECK_SECRETS` |
+| Sign-in | The app uses appit sign-in, or an admin exempted it | Live deploys and promotions | `APPIT_CHECK_SIGNIN` |
+| Owner | The project has an active owning user or organization | Every build and promotion | `APPIT_CHECK_OWNER` |
+
+## Modes
+
+Each setting is `off`, `report` or `block`, for the whole installation.
+
+- `report` records the result and lets the deploy continue.
+- `block` stops the deploy with the status `CHECKS_FAILED`.
+
+**New installs** start with secrets and owner in `block`. Sign-in is `block` only if single
+sign-on was configured at install, because app sign-in depends on it; otherwise it's `report`.
+
+**Upgrades** keep what you have. With no setting, a check runs in `report`, so upgrading never
+starts blocking deploys. Look at what `report` finds before switching to `block`.
+
+`APPIT_CHECK_SIGNIN=block` without single sign-on stops the control plane at startup.
+
+## Limits
+
+- **Current files only.** The scan covers the commit being deployed, not Git history. An old
+  secret that was removed from the code isn't detected, and it should still be rotated.
+- **Common secret patterns only.** gitleaks finds known formats and likely keys. It misses some
+  secrets and sometimes flags things that aren't secrets.
+- **Rollbacks skip every check,** so a rollback always works during an incident. The audit log
+  still records it.
+- **A failed scanner:** in `block` it stops the deploy; in `report` it records "not run" and
+  continues.
+- **The repository can't turn it off.** The scan ignores any `.gitleaks.toml`, `.gitleaksignore`
+  and `gitleaks:allow` comment in the source.
+
+## When a check is wrong
+
+A platform admin can run one stopped deployment past its checks. It needs a reason and covers
+that deployment only, and the next push is checked as normal:
+
+```bash
+appit deploy <deployment-id> --override-checks --reason "test key, not a real credential"
+```
+
+To let an app be public under the sign-in check:
+
+```bash
+appit admin allow-public <project> --reason "public status page"
+appit admin allow-public <project> --revoke
+```
+
+While the sign-in check is in `block`, `appit protect off` is refused for a project without this
+exemption.
+
+Overrides, exemptions and failed checks are all in the audit log (`appit admin audit`), as
+`deploy.checks_overridden`, `project.public_allow`, `project.public_revoke` and
+`deploy.checks_failed`. Secret values are never stored or logged: results hold only the file, line
+and rule.
+
+## The scanner
+
+Releases include gitleaks 8.30.1, pinned by checksum, next to the control plane.
+`APPIT_GITLEAKS_PATH` overrides it; without either, the control plane uses `gitleaks` from `PATH`.

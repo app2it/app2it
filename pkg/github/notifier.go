@@ -72,6 +72,8 @@ func (n *Notifier) report(dep *models.Deployment) {
 		state, description = StateError, "Skipped: a newer push replaced it"
 	case models.StatusFailed:
 		state, description = StateFailure, "Failed: "+dep.ErrorMessage
+	case models.StatusChecksFailed:
+		state, description = StateFailure, "Stopped: "+dep.ErrorMessage
 	default:
 		return
 	}

@@ -200,3 +200,24 @@ func TestBrowserPolicyEnvironment(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateDeployChecks(t *testing.T) {
+	tests := []struct {
+		name    string
+		cfg     Config
+		wantErr bool
+	}{
+		{"unset", dev(), false},
+		{"all block without sign-in", with(dev(), func(c *Config) { c.CheckSecrets, c.CheckOwner = "block", "block" }), false},
+		{"unknown mode", with(dev(), func(c *Config) { c.CheckSecrets = "Block" }), true},
+		{"sign-in block without SSO", with(dev(), func(c *Config) { c.CheckSignIn = "block" }), true},
+		{"sign-in report without SSO", with(dev(), func(c *Config) { c.CheckSignIn = "report" }), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.cfg.Validate(); (err != nil) != tt.wantErr {
+				t.Errorf("Validate() = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}

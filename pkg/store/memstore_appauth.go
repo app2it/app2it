@@ -60,6 +60,24 @@ func (s *MemStore) GetAppAuthPolicy(_ context.Context, projectID string) (*model
 	return p, nil
 }
 
+// SetProjectPublic records or revokes a project's sign-in exemption (D95).
+func (s *MemStore) SetProjectPublic(_ context.Context, projectID string, allowed bool, reason string, ev *models.AuditEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.liveProject(projectID)
+	if !ok {
+		return ErrNotFound
+	}
+	if ev != nil && s.auditIDs[ev.ID] {
+		return ErrAlreadyExists
+	}
+	p.PublicAllowed, p.PublicReason = allowed, reason
+	if ev != nil {
+		return s.appendAudit(ev)
+	}
+	return nil
+}
+
 func (s *MemStore) SetAppProtection(_ context.Context, projectID string, protected bool, ev *models.AuditEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

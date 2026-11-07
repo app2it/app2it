@@ -241,6 +241,32 @@ func newAdminTransferCmd() *cobra.Command {
 	return cmd
 }
 
+func newAdminAllowPublicCmd() *cobra.Command {
+	var reason string
+	var revoke bool
+	cmd := &cobra.Command{
+		Use:   "allow-public <project> --reason <text>",
+		Short: "Exempt a project from the sign-in deploy check, or revoke it with --revoke",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				if err := api.SetProjectPublic(ctx, args[0], !revoke, reason); err != nil {
+					return err
+				}
+				if revoke {
+					fmt.Printf("%s must use sign-in again.\n", args[0])
+				} else {
+					fmt.Printf("%s may be public.\n", args[0])
+				}
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringVar(&reason, "reason", "", "why this app may be public (required unless revoking)")
+	cmd.Flags().BoolVar(&revoke, "revoke", false, "remove the exemption")
+	return cmd
+}
+
 // auditPage is how many events each request fetches.
 const auditPage = 1000
 

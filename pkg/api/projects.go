@@ -104,6 +104,8 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("DELETE /api/projects/{slug}", h.deleteProject)
 	mux.HandleFunc("POST /api/projects/{slug}/deployments", h.createDeployment)
 	mux.HandleFunc("POST /api/projects/{slug}/rollback", h.rollback)
+	mux.HandleFunc("POST /api/projects/{slug}/deployments/{id}/override-checks", h.overrideChecks)
+	mux.HandleFunc("POST /api/admin/projects/{slug}/public", h.setProjectPublic)
 	mux.HandleFunc("POST /api/projects/{slug}/promote", h.promote)
 	mux.HandleFunc("GET /api/projects/{slug}/previews", h.listPreviews)
 	mux.HandleFunc("POST /api/projects/{slug}/previews/link", h.previewLink)

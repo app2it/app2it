@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -27,6 +28,7 @@ import (
 	"github.com/appit-platform/appit/pkg/auth"
 	"github.com/appit-platform/appit/pkg/builder"
 	"github.com/appit-platform/appit/pkg/buildvm"
+	"github.com/appit-platform/appit/pkg/checks"
 	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/gitengine"
@@ -159,6 +161,12 @@ func main() {
 		WorkDir:     cfg.BuildWorkDir,
 	}
 	pool.MaxWorkspaceBytes, _ = cfg.BuildMaxWorkspaceBytes() // checked by Validate
+	secretsMode, _ := checks.ParseMode(cfg.CheckSecrets)     // checked by Validate
+	signInMode, _ := checks.ParseMode(cfg.CheckSignIn)
+	ownerMode, _ := checks.ParseMode(cfg.CheckOwner)
+	pool.Checks = &checks.Checker{Policy: checks.Policy{Secrets: secretsMode, SignIn: signInMode, Owner: ownerMode},
+		Scanner: &checks.Gitleaks{Path: gitleaksPath(cfg.GitleaksPath)}, Store: st}
+	log.Printf("[appit-control-plane] Deploy checks: secrets %s, sign-in %s, owner %s", secretsMode, signInMode, ownerMode)
 	log.Printf("[appit-control-plane] Builder: %d worker(s), %s timeout, %s artifacts, %s workspace cap", cfg.BuildConcurrency, cfg.BuildTimeout, cfg.ArtifactStore, cfg.BuildMaxWorkspace)
 	routeRunCtx, stopRouting := context.WithCancel(context.Background())
 	defer stopRouting()
@@ -232,7 +240,8 @@ func main() {
 	}
 	ingest := api.NewLogIngestionHandler(st, logs, cfg.LogIngestToken, cfg.LogOwnerAccount, cfg.AWSRegion)
 	apiOpts := []api.Option{api.WithOnQueued(pool.Notify), api.WithLogs(logs), api.WithTrees(gitServer),
-		api.WithIdentity(api.IdentityInfo{Issuer: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID})}
+		api.WithIdentity(api.IdentityInfo{Issuer: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID}),
+		api.WithSignInRequired(signInMode == checks.Block)}
 	if links != nil {
 		apiOpts = append(apiOpts, api.WithPreviewLinks(links))
 	}
@@ -528,4 +537,19 @@ func newProvisioner(cfg *config.Config) (*dbprov.Provisioner, error) {
 	}
 	prov.Admin = admin
 	return prov, nil
+}
+
+// gitleaksPath picks the secrets scanner: the configured path, the one shipped
+// beside this binary in a release, or gitleaks from PATH.
+func gitleaksPath(configured string) string {
+	if configured != "" {
+		return configured
+	}
+	if self, err := os.Executable(); err == nil {
+		beside := filepath.Join(filepath.Dir(self), "gitleaks")
+		if _, err := os.Stat(beside); err == nil {
+			return beside
+		}
+	}
+	return "gitleaks"
 }

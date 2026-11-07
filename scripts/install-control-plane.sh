@@ -107,7 +107,7 @@ if hashlib.sha256(Path(artifact).read_bytes()).hexdigest() != expected:
     raise SystemExit('Release checksum mismatch')
 with tarfile.open(artifact, 'r:gz') as archive:
     members = archive.getmembers()
-    if {member.name for member in members} != {'control-plane', 'git-server', 'SHA256SUMS'} or len(members) != 3:
+    if {member.name for member in members} not in ({'control-plane', 'git-server', 'SHA256SUMS'}, {'control-plane', 'git-server', 'gitleaks', 'SHA256SUMS'}) or len(members) != 3:
         raise SystemExit('Unexpected release members')
     if any(not member.isfile() or member.size > 128 * 1024 * 1024 for member in members):
         raise SystemExit('Unsafe release member')
@@ -123,7 +123,7 @@ with tarfile.open(artifact, 'r:gz') as archive:
         os.replace(staged, target)
     for line in (root / 'SHA256SUMS').read_text().splitlines():
         checksum, name = line.split('  ', 1)
-        if name not in {'control-plane', 'git-server'} or hashlib.sha256((root / name).read_bytes()).hexdigest() != checksum:
+        if name not in {'control-plane', 'git-server', 'gitleaks'} or hashlib.sha256((root / name).read_bytes()).hexdigest() != checksum:
             raise SystemExit('Binary checksum mismatch')
 PY
 # The config secret is written by cmd/host-config. The control plane's

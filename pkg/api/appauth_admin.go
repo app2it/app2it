@@ -113,6 +113,10 @@ func (h *handler) setAppAuth(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{"appit sign-in needs CloudFront routing and the control-plane host at api.<domain>, which this installation does not have"})
 		return
 	}
+	if !*req.Enabled && h.opts.signInRequired && !p.PublicAllowed {
+		writeJSON(w, http.StatusConflict, apiError{"this installation requires sign-in on every app; ask a platform admin to allow this one to be public"})
+		return
+	}
 	action := models.AuditAppUnprotect
 	if *req.Enabled {
 		action = models.AuditAppProtect

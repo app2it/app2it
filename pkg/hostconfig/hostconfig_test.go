@@ -360,3 +360,42 @@ func TestBrowserPolicyWithoutSSO(t *testing.T) {
 		}
 	}
 }
+
+func TestDeployCheckSettings(t *testing.T) {
+	opts := Options{PublicURL: "https://api.example.net", AdminEmail: "ops@example.com"}
+	first, err := Build(parse(t), nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := first[ControlPlane]
+	if cp["APPIT_CHECK_SECRETS"] != "block" || cp["APPIT_CHECK_OWNER"] != "block" {
+		t.Errorf("first install = %v, %v", cp["APPIT_CHECK_SECRETS"], cp["APPIT_CHECK_OWNER"])
+	}
+	if cp["APPIT_CHECK_SIGNIN"] != "report" {
+		t.Errorf("sign-in without SSO = %q, want report", cp["APPIT_CHECK_SIGNIN"])
+	}
+
+	// A rerun keeps what an admin chose.
+	first[ControlPlane]["APPIT_CHECK_SECRETS"] = "off"
+	again, err := Build(parse(t), first, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again[ControlPlane]["APPIT_CHECK_SECRETS"]; got != "off" {
+		t.Errorf("rerun = %q, want off", got)
+	}
+
+	// An existing installation with no setting stays in report mode.
+	for _, k := range []string{"APPIT_CHECK_SECRETS", "APPIT_CHECK_SIGNIN", "APPIT_CHECK_OWNER"} {
+		delete(first[ControlPlane], k)
+	}
+	upgraded, err := Build(parse(t), first, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"APPIT_CHECK_SECRETS", "APPIT_CHECK_SIGNIN", "APPIT_CHECK_OWNER"} {
+		if v, ok := upgraded[ControlPlane][k]; ok {
+			t.Errorf("upgrade set %s = %q", k, v)
+		}
+	}
+}
