@@ -31,9 +31,9 @@ stopped.
 - A clone of this repository. The installer builds the control-plane release
   and the log forwarder from it.
 
-**Cost.** A minimal installation costs about $100–150 a month before usage: an
-`m7g.large` host, an ALB, WAF, a NAT gateway, VPC endpoints and Aurora
-Serverless v2 at 0.5 ACU minimum. See
+**Cost.** A minimal installation costs as little as about $7 a day (about $200 a
+month) before usage: an `m7g.large` host, an ALB, WAF, a NAT gateway, a VPC
+endpoint and Aurora Serverless v2 at 0.5 ACU minimum. See
 [aws-hosting-costs.md](../design/aws-hosting-costs.md) for the breakdown.
 
 ## Bootstrap with Terraform (restricted installer)
