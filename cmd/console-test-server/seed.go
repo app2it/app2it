@@ -56,7 +56,7 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 	people := []account{
 		{"owner", "owner", "owner@appit.test", "Owner", false, true},
 		{"viewer", "viewer", "viewer@appit.test", "Viewer", false, true},
-		{"developer", "developer", "developer@appit.test", "Developer", false, true},
+		{"builder", "builder", "builder@appit.test", "Builder", false, true},
 		{"maintainer", "maintainer", "maintainer@appit.test", "Maintainer", false, true},
 		{"orgowner", "orgowner", "orgowner@appit.test", "Org Owner", false, true},
 		{"admin", "admin", "admin@appit.test", "Platform Admin", true, true},
@@ -97,7 +97,7 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 	memberships := []struct{ org, user, role string }{
 		{"org_harbor", "owner", models.OrgRoleMember},
 		{"org_harbor", "viewer", models.OrgRoleMember},
-		{"org_harbor", "developer", models.OrgRoleMember},
+		{"org_harbor", "builder", models.OrgRoleMember},
 		{"org_harbor", "maintainer", models.OrgRoleMember},
 		{"org_harbor", "orgowner", models.OrgRoleOwner},
 		{"org_harbor", "admin", models.OrgRoleMember},
@@ -116,7 +116,7 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 	}
 	teams := []struct{ id, org, slug, name string }{
 		{"team_viewers", "org_harbor", "viewers", "Viewers"},
-		{"team_developers", "org_harbor", "developers", "Developers"},
+		{"team_builders", "org_harbor", "builders", "Builders"},
 		{"team_maintainers", "org_harbor", "maintainers", "Maintainers"},
 	}
 	for _, team := range teams {
@@ -127,7 +127,7 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 	members := []struct{ team, user string }{
 		{"team_viewers", "viewer"},
 		{"team_viewers", "member"},
-		{"team_developers", "developer"},
+		{"team_builders", "builder"},
 		{"team_maintainers", "maintainer"},
 	}
 	for _, member := range members {
@@ -170,7 +170,7 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 	}
 	grants := []struct{ project, team, role string }{
 		{"prj_lantern", "team_viewers", "viewer"},
-		{"prj_lantern", "team_developers", "developer"},
+		{"prj_lantern", "team_builders", "builder"},
 		{"prj_lantern", "team_maintainers", "maintainer"},
 	}
 	for _, grant := range grants {

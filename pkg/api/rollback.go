@@ -14,7 +14,7 @@ import (
 // with the project's current environment, and pauses auto-deploy so the next
 // push does not redeploy the release being undone (D58).
 func (h *handler) rollback(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleDeveloper)
+	p := h.projectAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}

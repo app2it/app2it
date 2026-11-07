@@ -23,8 +23,8 @@ func TestQuotasEndToEnd(t *testing.T) {
 	mux.Handle("/api/", api.NewHandler(st, nil, ""))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	as := func(token string) *developer {
-		d := newDeveloper(t, bin, server.URL)
+	as := func(token string) *builder {
+		d := newBuilder(t, bin, server.URL)
 		d.env = append(d.env, "APPIT_TOKEN="+token)
 		return d
 	}

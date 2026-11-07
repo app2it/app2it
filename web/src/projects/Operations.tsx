@@ -93,7 +93,7 @@ export function ReleaseActions({slug, deployments}: {slug: string; deployments?:
 
 export function EnvironmentSection({slug, role}: {slug: string; role?: string}) {
   const {data, error} = useResource<EnvVar[]>('/api/projects/' + encodeURIComponent(slug) + '/env');
-  const canEdit = roleAtLeast(role, 'developer');
+  const canEdit = roleAtLeast(role, 'builder');
   if (error) return <Problem error={error}/>;
   if (!data) return <Loading/>;
   return <section className="card">
@@ -201,7 +201,7 @@ function GrantForm({slug, orgSlug}: {slug: string; orgSlug: string}) {
     <label htmlFor="grant-role">Role</label>
     <select id="grant-role" value={role} onChange={event => setRole(event.target.value)}>
       <option value="viewer">viewer</option>
-      <option value="developer">developer</option>
+      <option value="builder">builder</option>
       <option value="maintainer">maintainer</option>
     </select>
     <div className="form-actions"><button type="submit" disabled={lock.pending}>{lock.pending ? 'Granting…' : 'Grant access'}</button></div>
@@ -378,7 +378,7 @@ export function JobsPanel({slug, role, canRun}: {slug: string; role?: string; ca
   return <section className="card card-body">
     <h2>Jobs</h2>
     {message ? <p role="alert">{message}</p> : null}
-    {jobs.length === 0 ? <p>No jobs.</p> : <ul>{jobs.map(job => <li key={job.name}>{job.name}{canRun && roleAtLeast(role, 'developer') ? <button type="button" disabled={pending !== ''} onClick={() => { void run(job.name); }}>Run job {job.name}</button> : null}</li>)}</ul>}
+    {jobs.length === 0 ? <p>No jobs.</p> : <ul>{jobs.map(job => <li key={job.name}>{job.name}{canRun && roleAtLeast(role, 'builder') ? <button type="button" disabled={pending !== ''} onClick={() => { void run(job.name); }}>Run job {job.name}</button> : null}</li>)}</ul>}
     {canRun ? null : <p>This installation does not run jobs.</p>}
   </section>;
 }

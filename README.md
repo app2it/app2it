@@ -25,14 +25,14 @@ Guides for shipping an application are in [docs/users](docs/users/README.md): th
 
 `appit` compiles into three primary binaries:
 
-1. **`cmd/appit`**: The developer CLI tool (`appit init`, `appit deploy`, `appit logs -f`, `appit env`).
+1. **`cmd/appit`**: The builder CLI tool (`appit init`, `appit deploy`, `appit logs -f`, `appit env`).
 2. **`cmd/control-plane`**: Central API orchestrator managing projects, deployments, AWS SDK invocations, and database provisioning.
 3. **`cmd/git-server`**: Git Smart HTTP server handling pushes and dispatching build events (HTTPS only; D23).
 
 ```
 appit/
 ├── cmd/
-│   ├── appit/                 # Developer CLI binary (Cobra + Bubbletea)
+│   ├── appit/                 # Builder CLI binary (Cobra + Bubbletea)
 │   ├── control-plane/         # Central orchestration API daemon
 │   └── git-server/            # Git Smart HTTP daemon
 ├── pkg/

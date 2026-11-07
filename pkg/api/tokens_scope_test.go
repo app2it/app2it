@@ -89,7 +89,7 @@ func TestServiceAccounts(t *testing.T) {
 		t.Fatalf("list = %+v", list)
 	}
 	tok := decode[models.CreateTokenResponse](t, do(other, http.MethodPost, "/api/orgs/payments/service-accounts/ci/tokens",
-		`{"projects":["pay-api"],"role":"developer"}`), http.StatusCreated)
+		`{"projects":["pay-api"],"role":"builder"}`), http.StatusCreated)
 	if tok.APIToken.Name != "ci" || !tok.APIToken.Scoped() {
 		t.Fatalf("token = %+v", tok.APIToken)
 	}
@@ -108,7 +108,7 @@ func TestServiceAccounts(t *testing.T) {
 		t.Fatalf("service account deploy: %d", c)
 	}
 	if c := do(ci, http.MethodPatch, "/api/projects/pay-api", `{"manual_deploy":true}`).Code; c != http.StatusForbidden {
-		t.Fatalf("developer-capped settings change: %d", c)
+		t.Fatalf("builder-capped settings change: %d", c)
 	}
 	if c := do(ci, http.MethodGet, "/api/projects/pay-web", "").Code; c != http.StatusNotFound {
 		t.Fatalf("project outside the token's scope: %d", c)

@@ -74,7 +74,7 @@ func (h *handler) listEnv(w http.ResponseWriter, r *http.Request) {
 // setEnv creates or replaces one or more variables. The whole request is
 // validated before anything is written. Changes apply on the next deploy.
 func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleDeveloper)
+	p := h.projectAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}
@@ -159,7 +159,7 @@ func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
 
 // deleteEnv removes one variable. Changes apply on the next deploy.
 func (h *handler) deleteEnv(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleDeveloper)
+	p := h.projectAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}

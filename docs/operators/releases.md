@@ -94,7 +94,7 @@ APPIT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha2
 ```
 
 Both verify the signature and checksums before using any file. Record the
-printed digests in `infra/aws/<env>.tfvars`. Developers install the CLI as
+printed digests in `infra/aws/<env>.tfvars`. Builders install the CLI as
 described in [Getting started](../users/getting-started.md#install-the-cli).
 
 **Rollback:** run the upgrade again with the previous release's digests. Its

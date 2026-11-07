@@ -92,7 +92,7 @@ func (h *handler) previewLink(w http.ResponseWriter, r *http.Request) {
 
 // removePreview asks the reaper to tear a branch's preview down.
 func (h *handler) removePreview(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleDeveloper)
+	p := h.projectAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}
@@ -113,7 +113,7 @@ func (h *handler) removePreview(w http.ResponseWriter, r *http.Request) {
 // promote moves live traffic to the release waiting at the next host: the
 // exact revision that was tested there, without rebuilding (D59).
 func (h *handler) promote(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleDeveloper)
+	p := h.projectAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}

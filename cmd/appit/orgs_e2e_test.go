@@ -28,8 +28,8 @@ func TestOrganizationsEndToEnd(t *testing.T) {
 	mux.Handle("/api/", api.NewHandler(st, nil, ""))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	as := func(token string) *developer {
-		d := newDeveloper(t, bin, server.URL)
+	as := func(token string) *builder {
+		d := newBuilder(t, bin, server.URL)
 		d.env = append(d.env, "APPIT_TOKEN="+token)
 		return d
 	}
@@ -58,14 +58,14 @@ func TestOrganizationsEndToEnd(t *testing.T) {
 	if out := dev.run(dir, "appit", "projects"); strings.Contains(out, "pay-api") {
 		t.Fatalf("dev sees the project before any grant:\n%s", out)
 	}
-	if out := lead.run(dir, "appit", "access", "grant", "checkout", "developer", "--project", "pay-api"); !strings.Contains(out, "checkout") {
+	if out := lead.run(dir, "appit", "access", "grant", "checkout", "builder", "--project", "pay-api"); !strings.Contains(out, "checkout") {
 		t.Fatalf("grant:\n%s", out)
 	}
-	if out := dev.run(dir, "appit", "projects"); !strings.Contains(out, "pay-api") || !strings.Contains(out, "developer") {
+	if out := dev.run(dir, "appit", "projects"); !strings.Contains(out, "pay-api") || !strings.Contains(out, "builder") {
 		t.Fatalf("dev projects after grant:\n%s", out)
 	}
 	if out, err := dev.try(dir, "appit", "access", "grant", "checkout", "maintainer", "--project", "pay-api"); err == nil || !strings.Contains(out, "needs owner") {
-		t.Fatalf("developer changing access: %v\n%s", err, out)
+		t.Fatalf("builder changing access: %v\n%s", err, out)
 	}
 	// A service account for CI, with a scoped token.
 	lead.run(dir, "appit", "sa", "create", "payments", "ci")

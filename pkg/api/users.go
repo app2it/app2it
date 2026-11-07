@@ -42,11 +42,12 @@ const maxTokenLifetime = 366 * 24 * time.Hour
 func (h *handler) issueToken(w http.ResponseWriter, r *http.Request, u *models.User, name string, req models.CreateTokenRequest, orgID string) {
 	plaintext, tok := auth.NewTokenRecord(u.ID, name)
 	if req.Role != "" {
-		if _, ok := models.ParseGrantRole(req.Role); !ok {
-			writeJSON(w, http.StatusBadRequest, apiError{"role must be viewer, developer or maintainer"})
+		limit, ok := models.ParseGrantRole(req.Role)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, apiError{"role must be viewer, builder or maintainer"})
 			return
 		}
-		tok.ScopeRole = req.Role
+		tok.ScopeRole = limit.String() // stores "builder" for the old name
 	}
 	for _, slug := range req.Projects {
 		p, err := h.store.GetProjectBySlug(r.Context(), strings.TrimSpace(slug))

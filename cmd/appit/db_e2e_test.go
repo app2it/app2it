@@ -140,19 +140,19 @@ func TestDatabaseBinariesEndToEnd(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	dev := newDeveloper(t, cli, apiURL)
+	dev := newBuilder(t, cli, apiURL)
 	dev.run("", "appit", "login", "--token", token)
-	createdUser := dev.run("", "appit", "admin", "create-user", "--email", "developer@example.com", "--name", "Developer")
+	createdUser := dev.run("", "appit", "admin", "create-user", "--email", "builder@example.com", "--name", "Builder")
 	var userToken string
 	for _, field := range strings.Fields(createdUser) {
 		if strings.HasPrefix(field, "appit_") {
 			userToken = field
 		}
 	}
-	if userToken == "" || !strings.Contains(createdUser, "Created user developer@example.com") {
+	if userToken == "" || !strings.Contains(createdUser, "Created user builder@example.com") {
 		t.Fatalf("admin create-user output: %s", createdUser)
 	}
-	other := newDeveloper(t, cli, apiURL)
+	other := newBuilder(t, cli, apiURL)
 	other.run("", "appit", "login", "--token", userToken)
 	if out, err := other.try("", "appit", "admin", "create-user", "--email", "forbidden@example.com"); err == nil || !strings.Contains(out, "admin access required") {
 		t.Fatalf("non-admin user creation: err=%v, output=%s", err, out)

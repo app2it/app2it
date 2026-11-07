@@ -33,7 +33,7 @@ as soon as it may have leaked; it stops working immediately.`,
 		Use:   "create <name>",
 		Short: "Create a token (shown once), e.g. for CI or another machine",
 		Long: `Create a token, shown once. Limit what it can do with --project (repeat for
-several), --role (viewer, developer or maintainer) and --expires (e.g. 720h).
+several), --role (viewer, builder or maintainer) and --expires (e.g. 720h).
 A scoped token works only with those projects, at most with that role, and
 cannot manage tokens or anything outside projects.`,
 		Args: cobra.ExactArgs(1),
@@ -88,7 +88,7 @@ func tokensList() error {
 // addScopeFlags registers --project, --role and --expires (DECISIONS.md D37).
 func addScopeFlags(cmd *cobra.Command, req *models.CreateTokenRequest) {
 	cmd.Flags().StringArrayVar(&req.Projects, "project", nil, "limit the token to this project (repeat for several)")
-	cmd.Flags().StringVar(&req.Role, "role", "", "most the token may do: viewer, developer or maintainer")
+	cmd.Flags().StringVar(&req.Role, "role", "", "most the token may do: viewer, builder or maintainer")
 	cmd.Flags().StringVar(&req.ExpiresIn, "expires", "", "lifetime, e.g. 720h (default: never)")
 }
 

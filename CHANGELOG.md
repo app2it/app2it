@@ -7,6 +7,10 @@ to the version when releasing.
 
 ## Unreleased
 
+The project role `developer` is now `builder` (D96). Existing grants and scoped tokens migrate
+automatically, and commands still accept `developer`. To roll back past this release, change `builder`
+values back first.
+
 Deploy checks (D95): a secrets scan, required sign-in and an active owner, run before any app code.
 Each is off, report or block per installation; new installs block, and upgrades stay in report.
 The release now includes gitleaks, so upgrade the host installer with it.

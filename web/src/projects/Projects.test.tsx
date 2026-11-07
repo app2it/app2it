@@ -216,20 +216,20 @@ it('saves settings without clearing the root directory and withholds a database 
  expect(assign).toHaveBeenCalled();
 });
 
-it('keeps deploy and settings controls off a developer and a viewer',async()=>{
+it('keeps deploy and settings controls off a builder and a viewer',async()=>{
  const page=async(role:string,tab:'deployments'|'environment'|'settings'|'access')=>{
   cleanup();
   vi.stubGlobal('fetch',vi.fn(async(path:string)=>ownerPage(String(path),{...ownerProject,role})));
   render(<ProjectPage slug="lantern" tab={tab} organization="org_harbor"/>);
   await screen.findByRole('heading',{name:'Lantern'});
  };
- await page('developer','deployments');
+ await page('builder','deployments');
  expect(await screen.findByRole('button',{name:'Deploy'})).toBeTruthy();
- await page('developer','environment');
+ await page('builder','environment');
  expect(await screen.findByRole('button',{name:'Save variable'})).toBeTruthy();
- await page('developer','settings');
+ await page('builder','settings');
  expect(screen.queryByRole('button',{name:'Save settings'})).toBeNull();
- await page('developer','access');
+ await page('builder','access');
  expect(screen.queryByRole('button',{name:'Grant access'})).toBeNull();
  await page('viewer','deployments');
  expect(screen.queryByRole('button',{name:'Deploy'})).toBeNull();

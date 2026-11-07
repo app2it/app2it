@@ -30,7 +30,7 @@ type Config struct {
 	GitBackupDir    string
 	ControlPlaneURL string // Where the git server sends push events
 	GitServerURL    string // Where the control plane resolves commits
-	GitPublicURL    string // Git server origin developers push to, used in remote URLs
+	GitPublicURL    string // Git server origin builders push to, used in remote URLs
 
 	// Shared secret for internal service-to-service calls (empty disables the check)
 	InternalAPIToken string

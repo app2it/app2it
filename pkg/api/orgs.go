@@ -478,11 +478,12 @@ func (h *handler) setAccess(grant bool) http.HandlerFunc {
 			if !decodeBody(w, r, &req) {
 				return
 			}
-			if _, ok := models.ParseGrantRole(req.Role); !ok {
-				writeJSON(w, http.StatusBadRequest, apiError{"role must be viewer, developer or maintainer"})
+			parsed, ok := models.ParseGrantRole(req.Role)
+			if !ok {
+				writeJSON(w, http.StatusBadRequest, apiError{"role must be viewer, builder or maintainer"})
 				return
 			}
-			role = req.Role
+			role = parsed.String() // stores "builder" for the old name
 		}
 		t, err := h.store.GetTeam(r.Context(), p.OrgID, r.PathValue("team"))
 		if errors.Is(err, store.ErrNotFound) {

@@ -26,7 +26,7 @@ export function AccountPage({session}: {session: Session}) {
       <dt>Maximum session lifetime</dt><dd>{session.max_lifetime_seconds / 60} minutes</dd>
       <dt>Idle deadline</dt><dd><time dateTime={session.idle_expires_at}>{new Date(session.idle_expires_at).toLocaleString()}</time></dd>
       <dt>Absolute deadline</dt><dd><time dateTime={session.expires_at}>{new Date(session.expires_at).toLocaleString()}</time></dd>
-      <dt>Platform role</dt><dd>{session.can_administer_platform ? 'Administrator' : 'Developer'}</dd>
+      <dt>Platform role</dt><dd>{session.can_administer_platform ? 'Administrator' : 'Builder'}</dd>
     </dl></section>
     <Tokens/>
   </>;

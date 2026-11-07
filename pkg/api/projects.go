@@ -30,9 +30,9 @@ type ProjectSettings struct {
 	RootDir      *string `json:"root_dir,omitempty"` // "" builds from the repository root
 }
 
-// NewHandler returns the developer-facing API used by the appit CLI. Every
+// NewHandler returns the builder-facing API used by the appit CLI. Every
 // route requires a bearer token. gitPublicURL is the git server origin that
-// developers push to, e.g. https://git.appit.dev.
+// builders push to, e.g. https://git.appit.dev.
 func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opts ...Option) http.Handler {
 	h := &handler{store: st, commits: commits, gitURL: strings.TrimSuffix(gitPublicURL, "/"), opts: buildOptions(opts)}
 	if h.opts.usage == nil {
@@ -388,7 +388,7 @@ func (h *handler) updateProject(w http.ResponseWriter, r *http.Request) {
 // auto-deploy setting. It serves `appit deploy`, redeploys after config
 // changes, and rollbacks to an earlier commit.
 func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleDeveloper)
+	p := h.projectAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}

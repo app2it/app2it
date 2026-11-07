@@ -121,7 +121,7 @@ func TestProjectUsageCostByRole(t *testing.T) {
 	for _, tc := range []struct {
 		role     string
 		wantCost bool
-	}{{"developer", false}, {"maintainer", false}} {
+	}{{"builder", false}, {"maintainer", false}} {
 		f := newFixture(t, &fakeResolver{})
 		liveProject(t, f)
 		other, _ := f.st.GetUserByEmail(ctx, "other@example.com")

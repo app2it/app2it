@@ -10,7 +10,7 @@ Decisions are in `DECISIONS.md`; the last full review is
 ## Architecture and data flows
 
 ```
-developer ── HTTPS ──▶ WAF + ALB ──▶ control plane (EC2, private subnet, SSM only)
+builder ── HTTPS ──▶ WAF + ALB ──▶ control plane (EC2, private subnet, SSM only)
    │  git push (HTTPS)                 ├─ git server (separate unprivileged user)
    │  appit CLI (bearer token)         ├─ builds: containers, no capabilities,
    │  SSO in a browser (OIDC)          │    egress firewall (no metadata, VPC or host)
@@ -25,7 +25,7 @@ end users ── HTTPS ──▶ CloudFront ─────┘      └─▶ Cl
 |---|---|---|
 | Source code | Git repositories on the host's encrypted disk; versioned backups in S3 | The project's roles (D36); the host |
 | Build bundles | S3 (versioned) | Lambda, the control plane |
-| Environment variables, database URLs | Metadata database, envelope-encrypted (D18) | Project developers and up (values of secrets are write-only); the running app |
+| Environment variables, database URLs | Metadata database, envelope-encrypted (D18) | Project builders and up (values of secrets are write-only); the running app |
 | Tenant databases | Aurora, one database and role per project (D17) | The app; maintainers via `appit db info --url` (audited) |
 | Users, tokens, sessions | Metadata database; tokens and session secrets only as SHA-256 hashes | Platform admins (no secrets) |
 | Audit log | Metadata database (append-only, hash-chained) and CloudWatch Logs | Platform admins; your SIEM |
@@ -90,7 +90,7 @@ mechanism or evidence, and you operate it. **Yours:** outside appit.
 | A.8.10 Information deletion | Supports | Projects' databases are deleted on request with confirmation; users are soft-deleted. A logged hard-delete path for data-protection requests is still to come. |
 | A.8.12 Data leakage prevention | Supports | Build egress firewall; no secret values, tokens or URLs in audit events or logs. |
 | A.8.13 Information backup | Supports | Aurora PITR (7 days); versioned, KMS-encrypted repository backups (D21, D40). Restore drills are yours (E4 adds tooling). |
-| A.8.15 Logging | Provided | Audit log of admin and developer actions, sign-ins and provisioning (D31–D35, D38). |
+| A.8.15 Logging | Provided | Audit log of admin and builder actions, sign-ins and provisioning (D31–D35, D38). |
 | A.8.16 Monitoring activities | Supports | Export to CloudWatch Logs for your SIEM and alarms (D38). Platform metrics and alerts come with E4. |
 | A.8.20–8.22 Network security and segregation | Provided | WAF and rate limits; private subnet; ALB allow-list of paths; builds isolated from metadata, VPC and host. Per-project execution roles are planned (E5, security review S5). |
 | A.8.24 Use of cryptography | Provided | Customer-managed KMS keys (D18, D40); TLS everywhere. |

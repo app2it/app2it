@@ -48,12 +48,12 @@ type ProjectRole int
 const (
 	RoleNone ProjectRole = iota
 	RoleViewer
-	RoleDeveloper
+	RoleBuilder
 	RoleMaintainer
 	RoleOwner
 )
 
-var roleNames = []string{"none", "viewer", "developer", "maintainer", "owner"}
+var roleNames = []string{"none", "viewer", "builder", "maintainer", "owner"}
 
 func (r ProjectRole) String() string {
 	if int(r) < len(roleNames) {
@@ -67,8 +67,8 @@ func ParseGrantRole(s string) (ProjectRole, bool) {
 	switch s {
 	case "viewer":
 		return RoleViewer, true
-	case "developer":
-		return RoleDeveloper, true
+	case "builder", "developer": // the role's earlier name, for existing scripts (D96)
+		return RoleBuilder, true
 	case "maintainer":
 		return RoleMaintainer, true
 	}

@@ -118,3 +118,59 @@ func TestPostgresAuditLogIsAppendOnly(t *testing.T) {
 		t.Fatalf("audit log changed: %+v, %v", events, err)
 	}
 }
+
+// TestPostgresBuilderRoleMigration: grants and scoped tokens saved under the
+// role's old name keep their access (D96). Rows are written with the old value
+// after migrating, then migration 024 runs again as it did on upgrade.
+func TestPostgresBuilderRoleMigration(t *testing.T) {
+	s, dbURL := newPostgresURL(t)
+	defer s.Close()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+
+	if err := s.CreateUser(ctx, &models.User{ID: "usr_a", Email: "a@example.com", Name: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	ev := func(id string) *models.AuditEvent {
+		return &models.AuditEvent{ID: id, Action: models.AuditAccessGrant, TargetType: "project", TargetID: "prj_a"}
+	}
+	if err := s.CreateOrg(ctx, &models.Organization{ID: "org_a", Slug: "a", Name: "A"}, ev("aud_org")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateTeam(ctx, &models.Team{ID: "team_a", OrgID: "org_a", Slug: "a", Name: "A"}, ev("aud_team")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateProject(ctx, &models.Project{ID: "prj_a", Slug: "a", Name: "A", OrgID: "org_a", OwnerID: "usr_a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetProjectGrant(ctx, "prj_a", "team_a", "developer", ev("aud_grant")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateAPIToken(ctx, &models.APIToken{ID: "tok_a", UserID: "usr_a", Name: "ci", TokenHash: "h", ScopeRole: "developer"}); err != nil {
+		t.Fatal(err)
+	}
+	migration, err := os.ReadFile("migrations/024_builder_role.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, string(migration)); err != nil {
+		t.Fatalf("migration: %v", err)
+	}
+	var grant, scope string
+	if err := conn.QueryRow(ctx, `SELECT role FROM project_grants WHERE project_id = 'prj_a'`).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryRow(ctx, `SELECT scope_role FROM api_tokens WHERE id = 'tok_a'`).Scan(&scope); err != nil {
+		t.Fatal(err)
+	}
+	if grant != "builder" || scope != "builder" {
+		t.Errorf("grant = %q, scope = %q", grant, scope)
+	}
+	if role, ok := models.ParseGrantRole(grant); !ok || role != models.RoleBuilder {
+		t.Errorf("stored role doesn't parse: %v, %v", role, ok)
+	}
+}

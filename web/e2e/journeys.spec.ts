@@ -86,8 +86,8 @@ test('viewer can open a granted project and cannot see a hidden one or admin dat
   expect(adminCalls).toEqual([]);
 });
 
-test('developer and maintainer can read Lantern only', async ({ page }) => {
-  for (const user of ['developer', 'maintainer']) {
+test('builder and maintainer can read Lantern only', async ({ page }) => {
+  for (const user of ['builder', 'maintainer']) {
     await signIn(page, fixtures, user);
     await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Vault' })).toHaveCount(0);
@@ -347,11 +347,11 @@ test('organization owner grants a team and a SCIM membership is read-only', asyn
   await page.goto('/console/projects/lantern/access');
   const grant = page.getByRole('form', { name: 'Grant project access' });
   await grant.getByLabel('Team').selectOption({ label: 'Pilots' });
-  await grant.getByLabel('Role').selectOption('developer');
+  await grant.getByLabel('Role').selectOption('builder');
   await grant.getByRole('button', { name: 'Grant access', exact: true }).click();
-  await expect(page.getByText('pilots · developer')).toBeVisible();
+  await expect(page.getByText('pilots · builder')).toBeVisible();
   await page.reload();
-  await expect(page.getByText('pilots · developer')).toBeVisible();
+  await expect(page.getByText('pilots · builder')).toBeVisible();
 });
 
 test('a personal token and a service-account token are shown once', async ({ page }) => {

@@ -59,5 +59,5 @@ Answer `401` when it returns false.
 ```bash
 appit jobs                 # jobs, next and last run
 appit jobs runs [job]      # recent runs: trigger, duration, HTTP status, error
-appit jobs run <job>       # run one now (developer role); audited as job.run
+appit jobs run <job>       # run one now (builder role); audited as job.run
 ```

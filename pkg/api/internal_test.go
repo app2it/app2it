@@ -96,7 +96,7 @@ func TestDeployIgnoresPushWhenManualDeploy(t *testing.T) {
 		t.Fatalf("got %d %+v", rec.Code, res)
 	}
 	if !strings.Contains(res.Message, "appit deploy 0123456") {
-		t.Errorf("message should tell the developer how to deploy, got %q", res.Message)
+		t.Errorf("message should tell the builder how to deploy, got %q", res.Message)
 	}
 	if deps, _ := st.ListDeploymentsByProject(context.Background(), "prj_3"); len(deps) != 0 {
 		t.Fatalf("expected no deployments, got %d", len(deps))

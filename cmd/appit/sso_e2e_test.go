@@ -54,7 +54,7 @@ func TestSSOLoginEndToEnd(t *testing.T) {
 	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: server.URL}))
 	mux.Handle("/api/", api.NewHandler(st, nil, ""))
 
-	dev := newDeveloper(t, bin, server.URL)
+	dev := newBuilder(t, bin, server.URL)
 	cmd := exec.Command(bin, "login", "--sso", "--no-browser")
 	cmd.Env = dev.env
 	stdout, err := cmd.StdoutPipe()

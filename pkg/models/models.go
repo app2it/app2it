@@ -86,7 +86,7 @@ type CheckResult struct {
 	Findings []CheckFinding `json:"findings,omitempty"`
 }
 
-// User is a developer account. Admins can manage users and access every project.
+// User is a builder account. Admins can manage users and access every project.
 // Users are never removed: a disabled user can be enabled again, and a
 // soft-deleted one keeps its record (who deleted it, when and why).
 type User struct {
@@ -371,7 +371,7 @@ type CreateUserResponse struct {
 type CreateTokenRequest struct {
 	Name string `json:"name"`
 	// Optional scope (DECISIONS.md D37): project slugs, a role cap (viewer,
-	// developer or maintainer), and a lifetime such as "720h".
+	// builder or maintainer), and a lifetime such as "720h".
 	Projects  []string `json:"projects,omitempty"`
 	Role      string   `json:"role,omitempty"`
 	ExpiresIn string   `json:"expires_in,omitempty"`

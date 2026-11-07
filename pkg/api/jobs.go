@@ -44,7 +44,7 @@ func (h *handler) listJobs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) runJob(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleDeveloper)
+	p := h.projectAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}

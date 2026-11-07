@@ -13,7 +13,7 @@ import (
 
 	"github.com/appit-platform/appit/pkg/api"
 	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/builder"
+	appbuilder "github.com/appit-platform/appit/pkg/builder"
 	"github.com/appit-platform/appit/pkg/checks"
 	"github.com/appit-platform/appit/pkg/gitengine"
 	"github.com/appit-platform/appit/pkg/models"
@@ -64,7 +64,7 @@ func TestDeployChecksEndToEnd(t *testing.T) {
 	t.Cleanup(gitServer.Close)
 	source := &gitengine.Client{BaseURL: gitServer.URL, Token: internalToken}
 
-	pool := &builder.Pool{Store: st, Source: source, Executor: &builder.LocalExecutor{}, Artifacts: &builder.LocalArtifacts{Dir: t.TempDir()},
+	pool := &appbuilder.Pool{Store: st, Source: source, Executor: &appbuilder.LocalExecutor{}, Artifacts: &appbuilder.LocalArtifacts{Dir: t.TempDir()},
 		Concurrency: 1, Timeout: 30 * time.Second, PollInterval: 50 * time.Millisecond, WorkDir: t.TempDir(),
 		Checks: &checks.Checker{Policy: checks.Policy{Secrets: checks.Block, SignIn: checks.Off, Owner: checks.Block},
 			Scanner: &checks.Gitleaks{Path: scanner}, Store: st}}
@@ -81,7 +81,7 @@ func TestDeployChecksEndToEnd(t *testing.T) {
 	cpMux.Handle("/internal/", api.NewInternalHandler(st, internalToken, api.WithOnQueued(pool.Notify)))
 	cpMux.Handle("/api/", api.NewHandler(st, source, gitServer.URL, api.WithOnQueued(pool.Notify)))
 
-	alice := newDeveloper(t, bin, cp.URL)
+	alice := newBuilder(t, bin, cp.URL)
 	alice.run("", "appit", "login", "--token", aliceToken)
 	repo := alice.newRepo("Tracker")
 	alice.run(repo, "appit", "init")
@@ -149,7 +149,7 @@ func TestDeployChecksEndToEnd(t *testing.T) {
 	if out, err := alice.try(repo, "appit", "deploy", stopped.ID, "--override-checks", "--reason", "mine"); err == nil {
 		t.Errorf("a member overrode the checks:\n%s", out)
 	}
-	admin := newDeveloper(t, bin, cp.URL)
+	admin := newBuilder(t, bin, cp.URL)
 	admin.run("", "appit", "login", "--token", adminToken)
 	out := admin.run(repo, "appit", "deploy", stopped.ID, "--override-checks", "--reason", "test fixture")
 	if !strings.Contains(out, "recorded in the audit log") {

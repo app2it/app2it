@@ -136,19 +136,19 @@ func TestOrganizationRoles(t *testing.T) {
 		t.Fatalf("listed = %+v", listed)
 	}
 
-	// developer: deploys, env and pushes; not settings.
-	grant("developer")
+	// builder: deploys, env and pushes; not settings.
+	grant("builder")
 	if c := status(dev, http.MethodPost, "/api/projects/pay-api/deployments", `{}`); c != http.StatusAccepted {
-		t.Fatalf("developer deploy: %d", c)
+		t.Fatalf("builder deploy: %d", c)
 	}
 	if c := status(dev, http.MethodPost, "/api/projects/pay-api/env", `[{"key":"A","value":"1"}]`); c != http.StatusOK {
-		t.Fatalf("developer env: %d", c)
+		t.Fatalf("builder env: %d", c)
 	}
 	if c := gitAuth(models.GitWrite); c != http.StatusOK {
-		t.Fatalf("developer git push: %d", c)
+		t.Fatalf("builder git push: %d", c)
 	}
 	if c := status(dev, http.MethodPatch, "/api/projects/pay-api", `{"manual_deploy":true}`); c != http.StatusForbidden {
-		t.Fatalf("developer settings: %d", c)
+		t.Fatalf("builder settings: %d", c)
 	}
 
 	// maintainer: settings, not access.
@@ -224,5 +224,15 @@ func TestDefaultOrganizationKeepsV1Behavior(t *testing.T) {
 	mine := decode[[]models.ProjectInfo](t, do(withToken(f.h, f.adminToken), http.MethodGet, "/api/projects", ""), http.StatusOK)
 	if len(all) != 2 || len(mine) != 0 {
 		t.Fatalf("admin lists: all %d, own %d", len(all), len(mine))
+	}
+}
+
+// The role's earlier name keeps working in scripts, and is stored as builder.
+func TestDeveloperIsAnAliasForBuilder(t *testing.T) {
+	if role, ok := models.ParseGrantRole("developer"); !ok || role != models.RoleBuilder {
+		t.Fatalf("ParseGrantRole(developer) = %v, %v", role, ok)
+	}
+	if got := models.RoleBuilder.String(); got != "builder" {
+		t.Errorf("String() = %q", got)
 	}
 }

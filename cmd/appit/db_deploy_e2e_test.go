@@ -16,7 +16,7 @@ import (
 	"github.com/appit-platform/appit/internal/testutil"
 	"github.com/appit-platform/appit/pkg/api"
 	"github.com/appit-platform/appit/pkg/auth"
-	"github.com/appit-platform/appit/pkg/builder"
+	appbuilder "github.com/appit-platform/appit/pkg/builder"
 	"github.com/appit-platform/appit/pkg/dbprov"
 	"github.com/appit-platform/appit/pkg/deployer"
 	"github.com/appit-platform/appit/pkg/gitengine"
@@ -102,7 +102,7 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	t.Cleanup(gitServer.Close)
 	source := &gitengine.Client{BaseURL: gitServer.URL, Token: internalToken}
 	rel := &databaseRelease{requests: make(chan deployer.Request, 4)}
-	pool := &builder.Pool{Store: st, Source: source, Executor: &builder.LocalExecutor{}, Artifacts: &builder.LocalArtifacts{Dir: t.TempDir()},
+	pool := &appbuilder.Pool{Store: st, Source: source, Executor: &appbuilder.LocalExecutor{}, Artifacts: &appbuilder.LocalArtifacts{Dir: t.TempDir()},
 		Databases: prov, Releaser: rel, Concurrency: 2, Timeout: time.Minute, PollInterval: 10 * time.Millisecond}
 	opts := []api.Option{api.WithDatabases(prov), api.WithOnQueued(pool.Notify)}
 	cpMux.Handle("/internal/", api.NewInternalHandler(st, internalToken, opts...))
@@ -112,7 +112,7 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	go func() { pool.Run(poolCtx); close(done) }()
 	t.Cleanup(func() { stop(); <-done })
 	bin := buildCLI(t)
-	dev := newDeveloper(t, bin, cp.URL)
+	dev := newBuilder(t, bin, cp.URL)
 	dev.run("", "appit", "login", "--token", token)
 	repo := dev.newRepo("database-deploy")
 	files := map[string]string{
@@ -214,7 +214,7 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	if out := dev.run(repo, "appit", "logs", third.ID); !strings.Contains(out, "tenant connection succeeded") {
 		t.Fatalf("CLI logs: %s", out)
 	}
-	other := newDeveloper(t, bin, cp.URL)
+	other := newBuilder(t, bin, cp.URL)
 	other.run("", "appit", "login", "--token", otherToken)
 	for _, args := range [][]string{{"db", "info", "--url"}, {"db", "create"}, {"db", "destroy", "--confirm", "database-deploy"}} {
 		args = append(args, "--project", "database-deploy")

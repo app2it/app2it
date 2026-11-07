@@ -2,7 +2,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {cleanup,render,screen} from '@testing-library/react';
 import {Shell} from './Shell';
 import type {Session} from '../api/types';
-const session:Session={user:{id:'u',name:'Developer',email:'dev@example.test',is_admin:false,created_at:''},csrf_token:'csrf',idle_expires_at:'2026-12-01T12:00:00Z',expires_at:'2026-12-01T14:00:00Z',idle_timeout_seconds:1800,max_lifetime_seconds:7200,organizations:[],can_administer_platform:false};
+const session:Session={user:{id:'u',name:'Builder',email:'dev@example.test',is_admin:false,created_at:''},csrf_token:'csrf',idle_expires_at:'2026-12-01T12:00:00Z',expires_at:'2026-12-01T14:00:00Z',idle_timeout_seconds:1800,max_lifetime_seconds:7200,organizations:[],can_administer_platform:false};
 beforeEach(()=>{HTMLDialogElement.prototype.close=vi.fn();HTMLDialogElement.prototype.showModal=vi.fn();history.replaceState({},'', '/console/projects');});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 it('renders the projects alias, loading state and CLI empty state',async()=>{let finish!:(response:Response)=>void;vi.stubGlobal('fetch',vi.fn().mockImplementation(()=>new Promise(resolve=>finish=resolve)));render(<Shell session={session}/>);expect(screen.getByRole('status').textContent).toBe('Loading…');finish(new Response('[]'));await screen.findByText('No projects yet');expect(screen.getByRole('searchbox',{name:'Search projects'})).toBeTruthy();});

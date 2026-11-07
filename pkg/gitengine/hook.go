@@ -13,7 +13,7 @@ import (
 
 // PushHook runs after a push successfully creates or updates a branch. It is
 // the in-process equivalent of a git post-receive hook. The returned message
-// is shown to the developer as a "remote:" line.
+// is shown to the builder as a "remote:" line.
 type PushHook interface {
 	OnPush(ctx context.Context, ev models.PushEvent) (string, error)
 }

@@ -211,7 +211,7 @@ func (r *receivePackResult) reportStatus() *packp.ReportStatus {
 }
 
 // receivePackCapabilities extends go-git's receive-pack capabilities with
-// sideband support so push hooks can print messages to the developer.
+// sideband support so push hooks can print messages to the builder.
 func receivePackCapabilities(c *capability.List) error {
 	if err := c.Set(capability.Sideband64k); err != nil {
 		return err

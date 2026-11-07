@@ -30,7 +30,7 @@ func TestEdgeAppAuth(t *testing.T) {
 		// CloudFront instruction limit in the former byte-by-byte decoder.
 		body, _ := json.Marshal(appauth.Claims{
 			Issuer: "https://api.example.test", Audience: appauth.Audience(project),
-			Host: host, Subject: "usr_267c0624fbfc9f05", Email: "developer@example.test",
+			Host: host, Subject: "usr_267c0624fbfc9f05", Email: "builder@example.test",
 			Name: name, Roles: []string{"admin"}, IssuedAt: issued.Unix(), Expiry: exp.Unix(),
 			ID: "ati_0123456789abcdef", SessionID: "asi_0123456789abcdef", Version: 1,
 		})

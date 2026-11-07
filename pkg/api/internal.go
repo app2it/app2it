@@ -225,10 +225,10 @@ func (h *internalHandler) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Reading needs any role; pushing needs developer (DECISIONS.md D36).
+	// Reading needs any role; pushing needs builder (DECISIONS.md D36).
 	need := models.RoleViewer
 	if req.Action == models.GitWrite {
-		need = models.RoleDeveloper
+		need = models.RoleBuilder
 	}
 	project, err := h.store.GetProjectBySlug(ctx, req.Slug)
 	role := models.RoleNone
@@ -240,7 +240,7 @@ func (h *internalHandler) authorize(w http.ResponseWriter, r *http.Request) {
 		err = store.ErrNotFound
 	}
 	if err == nil && role < need {
-		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("your role on %s is %s; pushing needs developer", req.Slug, role)})
+		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("your role on %s is %s; pushing needs builder", req.Slug, role)})
 		return
 	}
 	if err == nil && req.Action == models.GitWrite && project.GitHubRepo != "" {

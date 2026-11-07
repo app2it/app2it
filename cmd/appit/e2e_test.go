@@ -33,14 +33,14 @@ func buildCLI(t *testing.T) string {
 	return bin
 }
 
-// developer is one person's machine: their own HOME, git config, and appit login.
-type developer struct {
+// builder is one person's machine: their own HOME, git config, and appit login.
+type builder struct {
 	t   *testing.T
 	bin string
 	env []string
 }
 
-func newDeveloper(t *testing.T, bin, apiURL string) *developer {
+func newBuilder(t *testing.T, bin, apiURL string) *builder {
 	t.Helper()
 	home := t.TempDir()
 	// A global helper that hands out a wrong password: appit init must make
@@ -53,10 +53,10 @@ func newDeveloper(t *testing.T, bin, apiURL string) *developer {
 	}
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
 		"GIT_CONFIG_GLOBAL=" + gitconfig, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "APPIT_API_URL=" + apiURL}
-	return &developer{t: t, bin: bin, env: env}
+	return &builder{t: t, bin: bin, env: env}
 }
 
-func (d *developer) try(dir, name string, args ...string) (string, error) {
+func (d *builder) try(dir, name string, args ...string) (string, error) {
 	d.t.Helper()
 	if name == "appit" {
 		name = d.bin
@@ -68,7 +68,7 @@ func (d *developer) try(dir, name string, args ...string) (string, error) {
 	return string(out), err
 }
 
-func (d *developer) run(dir, name string, args ...string) string {
+func (d *builder) run(dir, name string, args ...string) string {
 	d.t.Helper()
 	out, err := d.try(dir, name, args...)
 	if err != nil {
@@ -78,7 +78,7 @@ func (d *developer) run(dir, name string, args ...string) string {
 }
 
 // newRepo creates a git repository with one commit in a directory named dirName.
-func (d *developer) newRepo(dirName string) string {
+func (d *builder) newRepo(dirName string) string {
 	d.t.Helper()
 	dir := filepath.Join(d.t.TempDir(), dirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -134,7 +134,7 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 	cpMux.Handle("/api/", api.NewHandler(st, &gitengine.Client{BaseURL: gitServer.URL, Token: internalToken}, gitServer.URL))
 
 	// Alice logs in, creates a project from her repo, and pushes.
-	alice := newDeveloper(t, bin, cp.URL)
+	alice := newBuilder(t, bin, cp.URL)
 	alice.run("", "appit", "login", "--token", aliceToken)
 	repo := alice.newRepo("My App")
 
@@ -269,7 +269,7 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 	}
 
 	// Bob cannot push to or clone Alice's project, or push to unregistered slugs.
-	bob := newDeveloper(t, bin, cp.URL)
+	bob := newBuilder(t, bin, cp.URL)
 	bob.run("", "appit", "login", "--token", bobToken)
 	bobRepo := bob.newRepo("bobs-app")
 	bob.run(bobRepo, "appit", "init")
@@ -295,8 +295,8 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 		t.Fatalf("Alice's project should have exactly her 2 deployments, got %d", len(deps))
 	}
 
-	// Logged-out developers get a clear hint instead of a hang.
-	carol := newDeveloper(t, bin, cp.URL)
+	// Logged-out builders get a clear hint instead of a hang.
+	carol := newBuilder(t, bin, cp.URL)
 	carolRepo := carol.newRepo("carol")
 	carol.run(carolRepo, "git", "remote", "add", "appit", gitServer.URL+"/git/my-app.git")
 	if err := configureHelperFor(carol, carolRepo, gitServer.URL); err != nil {
@@ -391,8 +391,8 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 }
 
 // configureHelperFor installs the appit credential helper the way init does,
-// for a developer who has not logged in.
-func configureHelperFor(d *developer, repo, gitURL string) error {
+// for a builder who has not logged in.
+func configureHelperFor(d *builder, repo, gitURL string) error {
 	key := "credential." + gitURL + ".helper"
 	if _, err := d.try(repo, "git", "config", "--local", "--add", key, ""); err != nil {
 		return err

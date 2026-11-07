@@ -140,7 +140,7 @@ function RuntimeLogs({path}: {path: string}) {
 // ProjectHeader is the shared head of every project page: name, live state,
 // actions and the section tabs (approved mockup).
 function ProjectHeader({project, tab}: {project: Project; tab: ProjectTab}) {
-  const developer = roleAtLeast(project.role, 'developer');
+  const builder = roleAtLeast(project.role, 'builder');
   return <>
     <header className="pagehead">
       <div><div className="eyebrow">{project.slug} / {project.role || 'Platform admin'}</div><h1>{project.name}</h1><p>{project.slug}</p></div>
@@ -148,7 +148,7 @@ function ProjectHeader({project, tab}: {project: Project; tab: ProjectTab}) {
         <ProtectionBadge protected={project.app_protected}/>
         {project.live_url ? <span className="badge good"><span className="dot" aria-hidden="true"/>Live</span> : <span className="badge"><span className="dot" aria-hidden="true"/>Not live</span>}
         {project.live_url ? <a className="button" href={project.live_url} target="_blank" rel="noreferrer">Visit app <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a> : null}
-        {developer && tab !== 'deployments' ? <a className="button primary" href={projectHref(project.slug, 'deployments') + '#deploy'}>Deploy</a> : null}
+        {builder && tab !== 'deployments' ? <a className="button primary" href={projectHref(project.slug, 'deployments') + '#deploy'}>Deploy</a> : null}
       </div>
     </header>
     <nav className="tabs" aria-label="Project sections">{projectTabs.map(item => <a key={item.id} href={projectHref(project.slug, item.id)} aria-current={item.id === tab ? 'page' : undefined} className={item.id === tab ? 'selected' : ''}>{item.label}</a>)}</nav>
@@ -188,8 +188,8 @@ export function ProjectPage({slug, tab, organization}: {slug: string; tab: Proje
   switch (tab) {
     case 'overview': body = <Overview project={current} deployments={deployments.data} error={deployments.error}/>; break;
     case 'deployments': body = <>
-      {roleAtLeast(role, 'developer') ? <div id="deploy"><DeployForm slug={current.slug}/></div> : null}
-      {roleAtLeast(role, 'developer') ? <section className="card card-body" aria-labelledby="release-title"><h2 id="release-title">Release</h2><p>Promote a no-traffic release to live, or roll back to an earlier live release.</p><ReleaseActions slug={current.slug} deployments={deployments.data}/></section> : null}
+      {roleAtLeast(role, 'builder') ? <div id="deploy"><DeployForm slug={current.slug}/></div> : null}
+      {roleAtLeast(role, 'builder') ? <section className="card card-body" aria-labelledby="release-title"><h2 id="release-title">Release</h2><p>Promote a no-traffic release to live, or roll back to an earlier live release.</p><ReleaseActions slug={current.slug} deployments={deployments.data}/></section> : null}
       <Deployments slug={slug} data={deployments.data} error={deployments.error}/>
     </>; break;
     case 'logs': body = <LatestLogs slug={slug} deployments={deployments.data} error={deployments.error}/>; break;

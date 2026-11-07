@@ -239,7 +239,7 @@ func (h *Handler) serveReceivePack(w http.ResponseWriter, r *http.Request) {
 }
 
 // afterReceive logs a push, schedules its backup and runs the push hook,
-// returning the messages to show the developer.
+// returning the messages to show the builder.
 func (h *Handler) afterReceive(ctx context.Context, slug, pushedBy string, res *receivePackResult) []string {
 	logUpdates(slug, res)
 	if h.opts.AfterPush != nil {
@@ -254,7 +254,7 @@ func (h *Handler) afterReceive(ctx context.Context, slug, pushedBy string, res *
 }
 
 // runHook dispatches push events for the updated branches and collects the
-// messages to show the developer. Refs are already updated at this point, so
+// messages to show the builder. Refs are already updated at this point, so
 // hook failures are reported but never reject the push.
 func (h *Handler) runHook(ctx context.Context, slug, pushedBy string, updates []RefUpdate) []string {
 	if h.opts.Hook == nil {
@@ -304,7 +304,7 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, slug, action
 	case errors.Is(err, ErrNoAccess):
 		http.Error(w, "repository not found", http.StatusNotFound)
 	case errors.Is(err, ErrReadOnly):
-		http.Error(w, ErrReadOnly.Error()+"; ask the project's owner for the developer role", http.StatusForbidden)
+		http.Error(w, ErrReadOnly.Error()+"; ask the project's owner for the builder role", http.StatusForbidden)
 	default:
 		log.Printf("[gitengine] authorize %s %s: %v", action, slug, err)
 		http.Error(w, "authorization service unavailable", http.StatusBadGateway)

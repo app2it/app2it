@@ -307,7 +307,7 @@ func newAccessCmd() *cobra.Command {
 	access := &cobra.Command{
 		Use:   "access",
 		Short: "Show or change which teams can access a project: access | grant | revoke",
-		Long: `Teams get a role on a project: viewer (read), developer (also push, deploy,
+		Long: `Teams get a role on a project: viewer (read), builder (also push, deploy,
 change environment variables) or maintainer (also settings and the database).
 The project's owner and its organization's owners can change access.`,
 		Args: cobra.NoArgs,
@@ -318,7 +318,7 @@ The project's owner and its organization's owners can change access.`,
 		},
 	}
 	grant := &cobra.Command{
-		Use:   "grant <team> <viewer|developer|maintainer>",
+		Use:   "grant <team> <viewer|builder|maintainer>",
 		Short: "Give a team a role on the project",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {

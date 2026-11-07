@@ -1,6 +1,6 @@
 import type {Capabilities} from '../api/types';
 
-const ranks = ['none', 'viewer', 'developer', 'maintainer', 'owner'];
+const ranks = ['none', 'viewer', 'builder', 'maintainer', 'owner'];
 
 export function roleAtLeast(role: string | undefined, min: string) {
   return ranks.indexOf(role ?? '') >= ranks.indexOf(min);

@@ -9,10 +9,10 @@ import (
 	"github.com/appit-platform/appit/pkg/models"
 )
 
-// TestDeveloperActionsAreAudited: project, deploy, env, token and push
-// actions land in the audit log, attributed to the developer, without
+// TestBuilderActionsAreAudited: project, deploy, env, token and push
+// actions land in the audit log, attributed to the builder, without
 // secret values or tokens.
-func TestDeveloperActionsAreAudited(t *testing.T) {
+func TestBuilderActionsAreAudited(t *testing.T) {
 	f := newFixture(t, &fakeResolver{})
 	owner := withToken(f.h, f.owner)
 	admin := withToken(f.h, f.adminToken)

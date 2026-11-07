@@ -65,7 +65,7 @@ The browser session cookie is `appit_browser_session` (host-only, HttpOnly,
 SameSite=Lax, and Secure on HTTPS). The console is served at `/console/` on
 the same origin. When SSO is not configured, that page tells the operator to
 use the CLI and offers no password or token form. Signed in, the console
-follows the caller’s role. Developers deploy, promote, and roll back.
+follows the caller’s role. Builders deploy, promote, and roll back.
 Maintainers change project settings. Organization owners manage teams,
 grants, and service accounts. Platform administrators list users and
 projects, transfer ownership, and read the audit log, the build queue,
@@ -106,7 +106,7 @@ accounts itself, so access follows its assignments.
    Deactivate Users. Assign people and groups to this app to provision them,
    and to the OIDC app so they can sign in. For example, assign an
    `example-access` group to both apps and wait for its users to be provisioned.
-4. Use separate groups for **Push Groups**, such as `example-developers` and
+4. Use separate groups for **Push Groups**, such as `appit-builders` and
    `appit-viewers`. Add the provisioned users to these groups, then push them
    from the provisioning app. Do not assign these groups to that app: Okta
    [does not support using one group for both app assignment and Group Push](https://help.okta.com/en-us/Content/topics/users-groups-profiles/app-assignments-group-push.htm).

@@ -58,7 +58,7 @@ projects you name, at most with the role you give it, and cannot manage tokens
 or anything outside those projects. It can also expire:
 
 ```bash
-appit tokens create ci --project my-app --role developer --expires 720h
+appit tokens create ci --project my-app --role builder --expires 720h
 ```
 
 For a team's shared pipeline, ask an organization owner for a **service

@@ -9,7 +9,7 @@ with permanent keys. Keep installation and daily operation separate.
 
 | Identity | Used for | Permission scope |
 |---|---|---|
-| Customer security/bootstrap admin | Establish trusted roles, state bucket, KMS policy and boundaries | Customer controlled; never given to appit developers or stored in appit |
+| Customer security/bootstrap admin | Establish trusted roles, state bucket, KMS policy and boundaries | Customer controlled; never given to appit builders or stored in appit |
 | Installation/upgrade role | Reviewed Terraform changes | Required service actions on this installation's resource names, region, network, buckets, hosted zone and IAM namespace |
 | Controller instance role | Deploy apps, provision logical databases, transfer bundles, launch build VMs | Appit Web Functions only, installation buckets/secrets/keys, approved build parameters, bounded runtime roles |
 | Project runtime role | Running one app | Its two home-region log groups; no resource provisioning |

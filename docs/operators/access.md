@@ -17,8 +17,8 @@ DECISIONS.md D36.
 | Role | Can |
 |---|---|
 | viewer | see the project, deployments, logs, environment keys and database info; `git clone` |
-| developer | everything a viewer can, plus `git push`, deploy and roll back, set and unset environment variables |
-| maintainer | everything a developer can, plus change settings (auto-deploy), create or destroy the database, read its connection URL |
+| builder (formerly developer; the old name still works in commands) | everything a viewer can, plus `git push`, deploy and roll back, set and unset environment variables |
+| maintainer | everything a builder can, plus change settings (auto-deploy), create or destroy the database, read its connection URL |
 
 Being in the same organization grants nothing by itself. Without a role, a
 project does not exist for you (404). With too low a role, appit says which
@@ -39,7 +39,7 @@ appit org show payments
 
 # Project owner: create the project in the organization, then grant teams.
 appit init --org payments
-appit access grant checkout developer
+appit access grant checkout builder
 appit access                    # who has access
 appit access revoke checkout
 
@@ -53,7 +53,7 @@ appit orgs
 Pipelines should not use a person's token. Two options (DECISIONS.md D37):
 
 - **Scoped personal tokens:** `appit tokens create ci --project pay-api
-  --role developer --expires 720h`. The token can only reach those projects,
+  --role builder --expires 720h`. The token can only reach those projects,
   at most with that role, and expires.
 - **Service accounts:** non-human members of one organization, created by its
   owners. They never sign in with single sign-on and provisioning ignores
@@ -62,8 +62,8 @@ Pipelines should not use a person's token. Two options (DECISIONS.md D37):
 ```bash
 appit sa create payments ci
 appit team add payments deployers ci.payments@service.invalid
-appit access grant deployers developer --project pay-api
-appit sa token payments ci --project pay-api --role developer --expires 2160h
+appit access grant deployers builder --project pay-api
+appit sa token payments ci --project pay-api --role builder --expires 2160h
 appit sa list payments
 appit sa delete payments ci          # its tokens stop working
 ```

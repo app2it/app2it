@@ -138,7 +138,7 @@ type Store interface {
 	// ListUserTeams returns the teams a user is an effective member of.
 	ListUserTeams(ctx context.Context, userID string) ([]*models.Team, error)
 	// SetProjectGrant gives a team of the project's organization a role on
-	// it (viewer, developer or maintainer); role "" revokes (ErrNotFound if
+	// it (viewer, builder or maintainer); role "" revokes (ErrNotFound if
 	// there was none).
 	SetProjectGrant(ctx context.Context, projectID, teamID, role string, ev *models.AuditEvent) error
 	ListProjectGrants(ctx context.Context, projectID string) ([]*models.ProjectGrant, error)

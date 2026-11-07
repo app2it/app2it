@@ -504,11 +504,11 @@ func testAPITokens(t *testing.T, s store.Store) {
 	if got, err := s.GetAPITokenByHash(ctx, "hashexp"); err != nil || got.ExpiresAt == nil || !got.ExpiresAt.Equal(expires) {
 		t.Fatalf("expiring token = %+v, %v", got, err)
 	}
-	scoped := &models.APIToken{ID: "tok_sc", UserID: "usr_2", TokenHash: "hashsc", ScopeProjects: []string{"prj_a", "prj_b"}, ScopeRole: "developer"}
+	scoped := &models.APIToken{ID: "tok_sc", UserID: "usr_2", TokenHash: "hashsc", ScopeProjects: []string{"prj_a", "prj_b"}, ScopeRole: "builder"}
 	if err := s.CreateAPIToken(ctx, scoped); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.GetAPITokenByHash(ctx, "hashsc"); !reflect.DeepEqual(got.ScopeProjects, []string{"prj_a", "prj_b"}) || got.ScopeRole != "developer" || !got.Scoped() {
+	if got, _ := s.GetAPITokenByHash(ctx, "hashsc"); !reflect.DeepEqual(got.ScopeProjects, []string{"prj_a", "prj_b"}) || got.ScopeRole != "builder" || !got.Scoped() {
 		t.Fatalf("scoped token = %+v", got)
 	}
 	if got, _ := s.GetAPITokenByHash(ctx, "hashexp"); got.Scoped() || got.ScopeProjects != nil {

@@ -2,7 +2,7 @@
 
 This guide is for the platform team that runs appit. appit is single-tenant:
 each installation lives in your own AWS account, and nothing depends on a
-service run by anyone else. Developers who deploy apps should read
+service run by anyone else. Builders who deploy apps should read
 [Using appit](../users/README.md) instead.
 
 One run of `scripts/install.sh` takes an empty account to a working platform.
@@ -188,7 +188,7 @@ to generate the grant and create the same resources with your own tooling.
    rm ~/appit-prod-admin-token
    ```
 
-4. Create accounts for your developers. Each gets a token, shown once:
+4. Create accounts for your builders. Each gets a token, shown once:
 
    ```bash
    appit admin create-user --email dev@example.com

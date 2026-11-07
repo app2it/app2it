@@ -29,7 +29,7 @@ type ControlPlane struct {
 	Client *http.Client
 }
 
-// OnPush posts ev to the control plane and returns its message for the developer.
+// OnPush posts ev to the control plane and returns its message for the builder.
 func (d *ControlPlane) OnPush(ctx context.Context, ev models.PushEvent) (string, error) {
 	payload, err := json.Marshal(ev)
 	if err != nil {

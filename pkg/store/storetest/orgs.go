@@ -104,7 +104,7 @@ func testTeamsAndGrants(t *testing.T, s store.Store) {
 	}
 
 	// Grants: only within the team's org.
-	if err := s.SetProjectGrant(ctx, "prj_d", "team_1", "developer", event(models.AuditAccessGrant, "project", "prj_d")); err != nil {
+	if err := s.SetProjectGrant(ctx, "prj_d", "team_1", "builder", event(models.AuditAccessGrant, "project", "prj_d")); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetProjectGrant(ctx, "prj_d", "team_1", "maintainer", event(models.AuditAccessGrant, "project", "prj_d")); err != nil {

@@ -40,9 +40,9 @@ func TestAdminUserManagementEndToEnd(t *testing.T) {
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 
-	admin := newDeveloper(t, bin, server.URL)
+	admin := newBuilder(t, bin, server.URL)
 	admin.env = append(admin.env, "APPIT_TOKEN="+adminToken)
-	leaverDev := newDeveloper(t, bin, server.URL)
+	leaverDev := newBuilder(t, bin, server.URL)
 	leaverDev.env = append(leaverDev.env, "APPIT_TOKEN="+leaverToken)
 	dir := t.TempDir()
 
@@ -94,7 +94,7 @@ func TestAdminUserManagementEndToEnd(t *testing.T) {
 	if !strings.Contains(out, "Revoked 1 token(s)") || issued == "" {
 		t.Fatalf("reset-tokens:\n%s", out)
 	}
-	heir := newDeveloper(t, bin, server.URL)
+	heir := newBuilder(t, bin, server.URL)
 	heir.env = append(heir.env, "APPIT_TOKEN="+issued)
 	heir.run(dir, "appit", "tokens", "list")
 
