@@ -84,22 +84,22 @@ responses (`GET /api/projects` and `GET /api/projects/<slug>`) include
   and comes back to the same page. People already signed in to app2it don't see
   a form. People without a grant see a page that says to ask the app's owner.
 - **Background requests:** a `fetch` or API call whose sign-in has lapsed
-  gets `401` with `{"error":"appit_auth_required"}` instead of a redirect.
+  gets `401` with `{"error":"app2it_auth_required"}` instead of a redirect.
   The browser helper below reloads the page to sign in again.
-- **Signing out:** a `POST` to `/_appit/logout` from the app's own page (the
+- **Signing out:** a `POST` to `/_app2it/logout` from the app's own page (the
   browser helper's `logout()`) signs out of the app. Signing
   out of app2it (in the console) ends access to every app within 15 minutes.
 - **Revocation:** removing a grant, disabling a user and expired sessions take
   effect within 15 minutes.
 - **Hosts:** the next host and branch previews need sign-in too, and
   [share links](previews.md) are refused while it's on.
-- **Platform paths:** paths under `/_appit/` belong to the platform on every
+- **Platform paths:** paths under `/_app2it/` belong to the platform on every
   host. Your app never receives them.
 - **Caching:** responses are never shared between users.
 
 ## Reading the user in your app
 
-Your app receives the user in the `Appit-Identity` header, a token signed by
+Your app receives the user in the `App2it-Identity` header, a token signed by
 app2it. **Never trust that header without verifying it.** The app2it SDK for
 Node verifies it for you. It has no dependencies and needs Node 24, the
 runtime app2it deploys.

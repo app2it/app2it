@@ -20,7 +20,7 @@ func newJobsCmd() *cobra.Command {
 		Short: "Scheduled jobs: list | runs [job] | run <job>",
 		Long: `Jobs are declared in app2it.toml ([[jobs]] with name, schedule, path) and take
 effect when a release goes live. At each schedule (cron, UTC) app2it POSTs to
-the path on the live app with an X-Appit-Job-Signature header the app should
+the path on the live app with an X-App2it-Job-Signature header the app should
 verify with $APP2IT_JOB_SECRET. See docs/users/jobs.md.`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error { return jobsList(project) },

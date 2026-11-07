@@ -33,8 +33,8 @@ Your app's job paths are public URLs, so verify each call. app2it sets
 `APP2IT_JOB_SECRET` for every release and signs each call:
 
 ```
-X-Appit-Job: nightly-report
-X-Appit-Job-Signature: t=1792360000,v1=<hex HMAC-SHA256(APP2IT_JOB_SECRET, "<t>.<job>.<path>")>
+X-App2it-Job: nightly-report
+X-App2it-Job-Signature: t=1792360000,v1=<hex HMAC-SHA256(APP2IT_JOB_SECRET, "<t>.<job>.<path>")>
 ```
 
 In Node:
@@ -43,8 +43,8 @@ In Node:
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export function fromAppit(req, path) {
-  const job = req.headers['x-appit-job'] || '';
-  const sig = Object.fromEntries((req.headers['x-appit-job-signature'] || '').split(',').map((p) => p.split('=')));
+  const job = req.headers['x-app2it-job'] || '';
+  const sig = Object.fromEntries((req.headers['x-app2it-job-signature'] || '').split(',').map((p) => p.split('=')));
   const t = Number(sig.t);
   if (!t || Math.abs(Date.now() / 1000 - t) > 300) return false;
   const want = createHmac('sha256', process.env.APP2IT_JOB_SECRET).update(`${sig.t}.${job}.${path}`).digest('hex');

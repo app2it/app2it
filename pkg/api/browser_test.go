@@ -46,7 +46,7 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 			r.Header.Set("Origin", origin)
 		}
 		if csrf != "" {
-			r.Header.Set("X-Appit-CSRF", csrf)
+			r.Header.Set("X-App2it-CSRF", csrf)
 		}
 		out := httptest.NewRecorder()
 		b.Handler().ServeHTTP(out, r)
@@ -137,7 +137,7 @@ func TestBrowserAuthenticationParity(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+tc.bearer)
 		}
 		if tc.csrf != "" {
-			r.Header.Set("X-Appit-CSRF", tc.csrf)
+			r.Header.Set("X-App2it-CSRF", tc.csrf)
 		}
 		out := httptest.NewRecorder()
 		h.ServeHTTP(out, r)

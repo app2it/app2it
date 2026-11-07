@@ -21,7 +21,7 @@ const sandbox = { cf, crypto: require('crypto'), Buffer, Date };
 vm.createContext(sandbox);
 const source = fs.readFileSync(process.argv[2], 'utf8');
 vm.runInContext(source.replace("import cf from 'cloudfront';", '').replace("import crypto from 'crypto';", '')
-    .replace('__APPIT_DOMAIN__', JSON.stringify('example.test')), sandbox);
+    .replace('__APP2IT_DOMAIN__', JSON.stringify('example.test')), sandbox);
 
 const page = { 'sec-fetch-mode': { value: 'navigate' } };
 const background = { 'sec-fetch-mode': { value: 'cors' } };
@@ -38,29 +38,46 @@ const shop = 'shop.example.test';
 (async () => {
     // T1, T5: a valid cookie reaches the app with the edge's identity only,
     // and no app2it cookie.
-    let r = req(shop, { headers: Object.assign({ 'appit-identity': { value: 'forged' } }, page),
-        cookies: { '__Host-appit-auth': env.VALID, '__Host-appit-preview': 'x', session: 's' } });
+    let r = req(shop, { headers: Object.assign({ 'app2it-identity': { value: 'forged' } }, page),
+        cookies: { '__Host-app2it-auth': env.VALID, '__Host-app2it-preview': 'x', session: 's' } });
     let out = await run(r);
     assert.equal(out, r);
-    assert.equal(out.headers['appit-identity'].value, env.VALID_JWT);
+    assert.equal(out.headers['app2it-identity'].value, env.VALID_JWT);
     assert.equal(out.headers['x-forwarded-host'].value, shop);
     assert.equal(origin.domainName, app);
     assert.deepEqual(Object.keys(out.cookies), ['session']);
-    // The previous seal key still works during a rotation.
-    out = await run(req(shop, { headers: background, cookies: { '__Host-appit-auth': env.OLDKEY } }));
+    // Names from before the rename. Older SDK copies read Appit-Identity, so a
+    // viewer's copy must never reach the app, and the edge sets the real value.
+    out = await run(req(shop, { headers: Object.assign({ 'appit-identity': { value: 'forged' }, 'x-appit-edge': { value: 'forged' } }, page),
+        cookies: { '__Host-app2it-auth': env.VALID, '__Host-appit-auth': 'old', session: 's' } }));
     assert.equal(out.headers['appit-identity'].value, env.VALID_JWT);
+    assert.equal(out.headers['app2it-identity'].value, env.VALID_JWT);
+    assert.equal(out.headers['x-appit-edge'], undefined);
+    assert.deepEqual(Object.keys(out.cookies), ['session']);
+    // A forged identity gets no further without a valid session.
+    out = await run(req(shop, { headers: Object.assign({ 'appit-identity': { value: 'forged' } }, background) }));
+    assert.equal(out.statusCode, 401);
+    // An earlier path reaches the same sign-in, and the old prefix stays closed.
+    out = await run(req(shop, { uri: '/_appit/start', headers: page }));
+    assert.equal(out.uri, '/_app2it/start');
+    assert.ok(out.headers['x-app2it-edge']);
+    out = await run(req(shop, { uri: '/_appit/probe', headers: background, cookies: { '__Host-app2it-auth': env.VALID } }));
+    assert.equal(out.statusCode, 404);
+    // The previous seal key still works during a rotation.
+    out = await run(req(shop, { headers: background, cookies: { '__Host-app2it-auth': env.OLDKEY } }));
+    assert.equal(out.headers['app2it-identity'].value, env.VALID_JWT);
 
     // T4, T5, T13: a missing or bad cookie never reaches the app.
     for (const value of [undefined, env.EXPIRED, env.OTHERHOST, env.HOSTSWAP, env.OTHERAPP, env.WRONGKEY, env.TAMPERED, 'garbage', '.', 'a.b.c.d']) {
-        const cookies = value === undefined ? {} : { '__Host-appit-auth': value };
+        const cookies = value === undefined ? {} : { '__Host-app2it-auth': value };
         out = await run(req(shop, { headers: page, uri: '/cart', querystring: { x: { value: '1' } }, cookies }));
         assert.equal(out.statusCode, 302, String(value));
-        assert.equal(out.headers.location.value, '/_appit/start?next=%2Fcart%3Fx%3D1');
+        assert.equal(out.headers.location.value, '/_app2it/start?next=%2Fcart%3Fx%3D1');
         assert.equal(out.headers['cache-control'].value, 'no-store');
         assert.equal(origin, null);
         out = await run(req(shop, { headers: background, cookies }));
         assert.equal(out.statusCode, 401, String(value));
-        assert.equal(out.body, '{"error":"appit_auth_required"}\n');
+        assert.equal(out.body, '{"error":"app2it_auth_required"}\n');
         assert.equal(out.headers['content-type'].value, 'application/json');
         assert.equal(origin, null);
     }
@@ -71,66 +88,66 @@ const shop = 'shop.example.test';
 
     // Renewal: a page load with under five minutes left signs in again;
     // background requests still pass until expiry.
-    assert.equal((await run(req(shop, { headers: page, cookies: { '__Host-appit-auth': env.RENEW } }))).statusCode, 302);
-    out = await run(req(shop, { headers: background, cookies: { '__Host-appit-auth': env.RENEW } }));
-    assert.ok(out.headers['appit-identity']);
+    assert.equal((await run(req(shop, { headers: page, cookies: { '__Host-app2it-auth': env.RENEW } }))).statusCode, 302);
+    out = await run(req(shop, { headers: background, cookies: { '__Host-app2it-auth': env.RENEW } }));
+    assert.ok(out.headers['app2it-identity']);
     // A token issued under five minutes ago is used until it expires: a
     // session-capped token must not loop through sign-in.
-    out = await run(req(shop, { headers: page, cookies: { '__Host-appit-auth': env.CAPPED } }));
+    out = await run(req(shop, { headers: page, cookies: { '__Host-app2it-auth': env.CAPPED } }));
     assert.equal(out.statusCode, undefined);
-    assert.ok(out.headers['appit-identity']);
+    assert.ok(out.headers['app2it-identity']);
 
     // The deployer's probe passes without an identity, for its host and briefly only.
-    out = await run(req(shop, { cookies: { '__Host-appit-probe': env.PROBE } }));
-    assert.equal(out.headers['appit-identity'], undefined);
+    out = await run(req(shop, { cookies: { '__Host-app2it-probe': env.PROBE } }));
+    assert.equal(out.headers['app2it-identity'], undefined);
     assert.equal(origin.domainName, app);
     assert.deepEqual(Object.keys(out.cookies), []);
     for (const value of [env.PROBE_OTHER, env.PROBE_LONG, env.PROBE_EXPIRED, 'garbage']) {
-        assert.equal((await run(req(shop, { cookies: { '__Host-appit-probe': value } }))).statusCode, 401, value);
+        assert.equal((await run(req(shop, { cookies: { '__Host-app2it-probe': value } }))).statusCode, 401, value);
     }
 
     // T12: share links never open a protected host, or a public one.
     for (const host of ['shop--next.example.test', 'demo.example.test']) {
-        out = await run(req(host, { headers: page, uri: '/_appit/auth', querystring: { t: { value: 'x' } } }));
+        out = await run(req(host, { headers: page, uri: '/_app2it/auth', querystring: { t: { value: 'x' } } }));
         assert.equal(out.statusCode, 404, host);
         assert.equal(origin, null);
     }
     // A private host's share link still works as before (TestEdgeRouting covers the rest).
-    assert.equal((await run(req('demo--next.example.test', { uri: '/_appit/auth' }))).statusCode, 401);
+    assert.equal((await run(req('demo--next.example.test', { uri: '/_app2it/auth' }))).statusCode, 401);
 
     // Corrupt origin data is refused on protected hosts too.
-    assert.equal((await run(req('evil.example.test', { cookies: { '__Host-appit-auth': env.VALID } }))).statusCode, 404);
+    assert.equal((await run(req('evil.example.test', { cookies: { '__Host-app2it-auth': env.VALID } }))).statusCode, 404);
 
     // Sign-in paths are signed for the control plane and never routed to an app.
-    for (const uri of ['/_appit/start', '/_appit/callback', '/_appit/logout']) {
-        out = await run(req(shop, { uri, method: uri === '/_appit/logout' ? 'POST' : 'GET',
-            headers: { 'x-forwarded-host': { value: 'evil.example.test' }, 'x-appit-edge': { value: 'forged' } },
-            cookies: { '__Host-appit-state': 's', session: 'app' } }));
+    for (const uri of ['/_app2it/start', '/_app2it/callback', '/_app2it/logout']) {
+        out = await run(req(shop, { uri, method: uri === '/_app2it/logout' ? 'POST' : 'GET',
+            headers: { 'x-forwarded-host': { value: 'evil.example.test' }, 'x-app2it-edge': { value: 'forged' } },
+            cookies: { '__Host-app2it-state': 's', session: 'app' } }));
         assert.equal(origin, null, uri);
         assert.equal(out.headers['x-forwarded-host'].value, shop);
-        assert.equal(out.cookies['__Host-appit-state'].value, 's'); // the control plane needs it
-        assert.deepEqual(Object.keys(out.cookies), ['__Host-appit-state']); // the app's never reach it
-        console.log('EDGE ' + out.headers['x-appit-edge'].value);
+        assert.equal(out.cookies['__Host-app2it-state'].value, 's'); // the control plane needs it
+        assert.deepEqual(Object.keys(out.cookies), ['__Host-app2it-state']); // the app's never reach it
+        console.log('EDGE ' + out.headers['x-app2it-edge'].value);
     }
-    // Every other /_appit/ path belongs to the platform: 404, never the app.
-    for (const uri of ['/_appit/', '/_appit/start/x', '/_appit/probe', '/_appit/callbackx', '/_appit/logout/']) {
+    // Every other /_app2it/ path belongs to the platform: 404, never the app.
+    for (const uri of ['/_app2it/', '/_app2it/start/x', '/_app2it/probe', '/_app2it/callbackx', '/_app2it/logout/']) {
         out = await run(req('demo.example.test', { uri }));
         assert.equal(out.statusCode, 404, uri);
         assert.equal(origin, null);
     }
     // Viewer copies of the edge's headers never reach a public app.
     // A stale app2it cookie (protection turned off) never reaches it either (T11).
-    out = await run(req('demo.example.test', { headers: { 'appit-identity': { value: 'forged' }, 'x-appit-edge': { value: 'forged' } },
-        cookies: { '__Host-appit-auth': env.VALID, session: 's' } }));
-    assert.equal(out.headers['appit-identity'], undefined);
-    assert.equal(out.headers['x-appit-edge'], undefined);
+    out = await run(req('demo.example.test', { headers: { 'app2it-identity': { value: 'forged' }, 'x-app2it-edge': { value: 'forged' } },
+        cookies: { '__Host-app2it-auth': env.VALID, session: 's' } }));
+    assert.equal(out.headers['app2it-identity'], undefined);
+    assert.equal(out.headers['x-app2it-edge'], undefined);
     assert.equal(origin.domainName, app);
     assert.deepEqual(Object.keys(out.cookies), ['session']);
 
     // T13: without the seal key, protected hosts and sign-in fail closed; public hosts work.
     delete routes._authkey;
-    for (const uri of ['/', '/_appit/start']) {
-        out = await run(req(shop, { uri, headers: page, cookies: { '__Host-appit-auth': env.VALID } }));
+    for (const uri of ['/', '/_app2it/start']) {
+        out = await run(req(shop, { uri, headers: page, cookies: { '__Host-app2it-auth': env.VALID } }));
         assert.equal(out.statusCode, 503, uri);
         assert.equal(out.headers['cache-control'].value, 'no-store');
         assert.equal(origin, null);

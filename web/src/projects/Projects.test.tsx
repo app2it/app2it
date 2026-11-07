@@ -81,7 +81,7 @@ it('creates a project in the selected organization and keeps the typed name afte
  const post=fetcher.mock.calls.find(call=>call[1]?.method==='POST');
  expect(post?.[0]).toBe('/api/projects');
  expect(JSON.parse(String(post?.[1]?.body))).toEqual({name:'Signal',org:'harbor'});
- expect(post?.[1]?.headers).toMatchObject({'X-Appit-CSRF':'csrf-value'});
+ expect(post?.[1]?.headers).toMatchObject({'X-App2it-CSRF':'csrf-value'});
  fetcher.mockImplementation(async(_path:string,init?:RequestInit)=>{
   if(init?.method==='POST')return new Response(JSON.stringify(createdProject('signal-2')),{status:201});
   return new Response('[]');

@@ -28,8 +28,8 @@ import (
 // Request headers of a job call. The signature is
 // "t=<unix seconds>,v1=<hex HMAC-SHA256(APP2IT_JOB_SECRET, "<t>.<job>.<path>")>".
 const (
-	JobHeader       = "X-Appit-Job"
-	SignatureHeader = "X-Appit-Job-Signature"
+	JobHeader       = "X-App2it-Job"
+	SignatureHeader = "X-App2it-Job-Signature"
 	// SecretEnv is the release environment variable holding the project's
 	// verification secret.
 	SecretEnv = "APP2IT_JOB_SECRET"
@@ -243,8 +243,12 @@ func (s *Scheduler) call(job models.Job) (int, string) {
 	if err != nil {
 		return 0, err.Error()
 	}
+	signature := Sign(secret, s.now(), job.Name, job.Path)
 	req.Header.Set(JobHeader, job.Name)
-	req.Header.Set(SignatureHeader, Sign(secret, s.now(), job.Name, job.Path))
+	req.Header.Set(SignatureHeader, signature)
+	// Apps written before the rename check these names.
+	req.Header.Set("X-Appit-Job", job.Name)
+	req.Header.Set("X-Appit-Job-Signature", signature)
 	req.Header.Set("User-Agent", "appit-jobs")
 	client := s.HTTP
 	if client == nil {

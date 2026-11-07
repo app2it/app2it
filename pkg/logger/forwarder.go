@@ -45,7 +45,7 @@ func (f *Forwarder) Handle(ctx context.Context, payload json.RawMessage) (any, e
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Appit-Internal-Token", f.Token)
+	req.Header.Set("X-App2it-Internal-Token", f.Token)
 	client := &http.Client{}
 	if f.HTTP != nil {
 		copy := *f.HTTP

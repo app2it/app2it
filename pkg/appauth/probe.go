@@ -9,7 +9,7 @@ import (
 // without an identity (D86). edge.js accepts this cookie for at most two
 // minutes and forwards the request anonymously.
 const (
-	ProbeCookieName = "__Host-appit-probe"
+	ProbeCookieName = "__Host-app2it-probe"
 	ProbeTokenTTL   = time.Minute
 )
 

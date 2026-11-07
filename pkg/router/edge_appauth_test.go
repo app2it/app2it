@@ -72,7 +72,7 @@ func TestEdgeAppAuth(t *testing.T) {
 		if value, ok := strings.CutPrefix(line, "EDGE "); ok {
 			assertions++
 			if !appauth.VerifyEdgeAssertion(keys, host, value, time.Now()) {
-				t.Errorf("X-Appit-Edge %q does not verify", value)
+				t.Errorf("X-App2it-Edge %q does not verify", value)
 			}
 		}
 	}

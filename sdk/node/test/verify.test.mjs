@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { appitAuth } from '../dist/index.js';
 
 const fx = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url)));
-const jwksUrl = 'https://api.example.test/.well-known/appit/jwks.json';
+const jwksUrl = 'https://api.example.test/.well-known/app2it/jwks.json';
 
 // jwks serves the given key sets in order (the last repeats); an Error
 // entry makes that fetch fail.
@@ -24,7 +24,7 @@ function setup(fetchImpl) {
   const auth = appitAuth({ issuer: fx.issuer, projectId: fx.project_id, jwksUrl, fetch: fetchImpl, now: () => clock.seconds * 1000 });
   return { auth, clock };
 }
-const request = (token, host = fx.host) => ({ 'appit-identity': token, 'x-forwarded-host': host });
+const request = (token, host = fx.host) => ({ 'app2it-identity': token, 'x-forwarded-host': host });
 
 test('a valid token is the user', async () => {
   const { auth } = setup(jwks(JSON.parse(JSON.stringify(fx.jwks))));
@@ -35,7 +35,7 @@ test('a valid token is the user', async () => {
     { id: 'usr_ada', email: 'ada@example.test', name: 'Ada Lovelace', roles: ['admin', 'user'] });
   assert.equal(result.user.expiresAt.getTime(), (fx.now + 900) * 1000);
   // A Headers object works too, as do mixed-case host values.
-  const headers = new Headers({ 'Appit-Identity': fx.tokens.valid, 'X-Forwarded-Host': fx.host.toUpperCase() });
+  const headers = new Headers({ 'App2it-Identity': fx.tokens.valid, 'X-Forwarded-Host': fx.host.toUpperCase() });
   assert.equal((await auth.verify(headers)).status, 'user');
 });
 
@@ -54,8 +54,8 @@ test('tokens that are not for this app, or altered, are invalid', async () => {
   for (const headers of [
     request('not-a-token'),
     request(fx.tokens.valid, 'kite.example.test'),
-    { 'appit-identity': fx.tokens.valid },
-    { 'appit-identity': [fx.tokens.valid, fx.tokens.valid], 'x-forwarded-host': fx.host },
+    { 'app2it-identity': fx.tokens.valid },
+    { 'app2it-identity': [fx.tokens.valid, fx.tokens.valid], 'x-forwarded-host': fx.host },
   ]) {
     assert.deepEqual(await auth.verify(headers), { status: 'invalid' }, JSON.stringify(headers).slice(0, 80));
   }
@@ -111,7 +111,7 @@ test('middleware sets req.appitUser or answers 401 or 503', async () => {
   assert.equal(ok.req.appitUser.id, 'usr_ada');
   const none = await run(setup(jwks(fx.jwks)).auth, {});
   assert.equal(none.res.statusCode, 401);
-  assert.deepEqual(JSON.parse(none.body), { error: 'appit_auth_required' });
+  assert.deepEqual(JSON.parse(none.body), { error: 'app2it_auth_required' });
   const down = await run(setup(jwks(new Error('down'))).auth, request(fx.tokens.valid));
   assert.equal(down.res.statusCode, 503);
 });
@@ -125,10 +125,10 @@ test('a malformed key in the set does not hide the others', async () => {
 test('a repeated identity header is invalid, not anonymous', async () => {
   const { auth } = setup(jwks(fx.jwks));
   const headers = new Headers({ 'x-forwarded-host': fx.host });
-  headers.append('appit-identity', fx.tokens.valid);
-  headers.append('appit-identity', fx.tokens.valid);
+  headers.append('app2it-identity', fx.tokens.valid);
+  headers.append('app2it-identity', fx.tokens.valid);
   assert.deepEqual(await auth.verify(headers), { status: 'invalid' });
-  assert.deepEqual(await auth.verify({ 'appit-identity': 42, 'x-forwarded-host': fx.host }), { status: 'invalid' });
+  assert.deepEqual(await auth.verify({ 'app2it-identity': 42, 'x-forwarded-host': fx.host }), { status: 'invalid' });
 });
 
 test('keys older than 10 minutes are refetched, so a revoked key stops verifying', async () => {

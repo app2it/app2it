@@ -17,7 +17,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-const browserSessionCookie = "appit_browser_session"
+const browserSessionCookie = "app2it_browser_session"
 
 // BrowserOptions configure SSO browser sessions independently of CLI tokens.
 type BrowserOptions struct {
@@ -90,7 +90,7 @@ func (b *BrowserSessions) issue(w http.ResponseWriter, r *http.Request, u *model
 	if err := b.store.CreateSession(r.Context(), s); err != nil {
 		return fmt.Errorf("create browser session: %w", err)
 	}
-	http.SetCookie(w, &http.Cookie{Name: "appit_session", Path: "/auth", Value: "", MaxAge: -1, HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: "app2it_session", Path: "/auth", Value: "", MaxAge: -1, HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: browserSessionCookie, Path: "/", Value: secret, MaxAge: int(b.opts.MaxLifetime.Seconds()), HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode})
 	return nil
 }
@@ -153,7 +153,7 @@ func (b *BrowserSessions) validOrigin(r *http.Request) bool {
 }
 
 func (b *BrowserSessions) validCSRF(r *http.Request, secret string) bool {
-	values := r.Header.Values("X-Appit-CSRF")
+	values := r.Header.Values("X-App2it-CSRF")
 	return b.validOrigin(r) && len(values) == 1 && subtle.ConstantTimeCompare([]byte(values[0]), []byte(csrfToken(secret))) == 1
 }
 

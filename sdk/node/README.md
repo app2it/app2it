@@ -4,7 +4,7 @@ Reads the signed-in appit user in a Node app hosted on appit, on hosts
 protected by appit sign-in. See [Sign-in for your app](../../docs/users/app-sign-in.md).
 
 The SDK has no runtime dependencies and targets Node 24. It verifies the
-ES256 `Appit-Identity` token that appit's edge adds, using Node's built-in
+ES256 `App2it-Identity` token that appit's edge adds, using Node's built-in
 `fetch` and `crypto`. It reads `APP2IT_ISSUER`, `APP2IT_PROJECT_ID` and
 `APP2IT_JWKS_URL`, which appit sets on every deployment.
 
@@ -27,7 +27,7 @@ app.use(auth.middleware()); // sets req.appitUser; 401 without a user, 503 witho
 | Status | Meaning |
 |---|---|
 | `user` | A valid token; `result.user` has `id`, `email`, `name`, `roles` and `expiresAt`. |
-| `anonymous` | No `Appit-Identity` header. |
+| `anonymous` | No `App2it-Identity` header. |
 | `invalid` | A bad signature, type, version, issuer, audience or host, an unknown key, or a repeated header. |
 | `expired` | The token expired more than 60 seconds ago. |
 | `unavailable` | No signing keys could be fetched. |

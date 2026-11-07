@@ -27,7 +27,7 @@ npm --prefix "$app" install --silent --no-audit --no-fund --offline "$work/$tarb
 cat > "$app/check.ts" <<'TS'
 import { app2itAuth } from '@app2it/auth';
 import { app2itFetch } from '@app2it/auth/browser';
-const auth = app2itAuth({ issuer: 'https://api.example.test', projectId: 'prj_x', jwksUrl: 'https://api.example.test/.well-known/appit/jwks.json' });
+const auth = app2itAuth({ issuer: 'https://api.example.test', projectId: 'prj_x', jwksUrl: 'https://api.example.test/.well-known/app2it/jwks.json' });
 export const types: [typeof auth.verify, typeof app2itFetch] = [auth.verify, app2itFetch];
 TS
 cat > "$app/tsconfig.json" <<'JSON'

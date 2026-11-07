@@ -161,7 +161,7 @@ func TestBrowserLogStreamRevalidates(t *testing.T) {
 					logout := httptest.NewRequest("POST", "/auth/logout", nil)
 					logout.AddCookie(cookie)
 					logout.Header.Set("Origin", "https://api.example.test")
-					logout.Header.Set("X-Appit-CSRF", csrfToken(cookie.Value))
+					logout.Header.Set("X-App2it-CSRF", csrfToken(cookie.Value))
 					w := httptest.NewRecorder()
 					b.Handler().ServeHTTP(w, logout)
 					if w.Code != 204 {

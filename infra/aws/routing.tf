@@ -8,9 +8,9 @@ locals {
   # Appit-managed authentication (D86): the sign-in paths reach the control
   # plane through their own behaviors; the route function signs them.
   app_auth_routing = var.enable_routing && var.enable_control_plane_host
-  app_auth_paths   = ["/_appit/start", "/_appit/callback", "/_appit/logout"]
+  app_auth_paths   = ["/_app2it/start", "/_app2it/callback", "/_app2it/logout", "/_appit/start", "/_appit/callback", "/_appit/logout"]
   # The viewer-request route function with the platform domain filled in.
-  route_function_code = replace(file("${path.module}/../../pkg/router/edge.js"), "__APPIT_DOMAIN__", jsonencode(var.app_domain))
+  route_function_code = replace(file("${path.module}/../../pkg/router/edge.js"), "__APP2IT_DOMAIN__", jsonencode(var.app_domain))
 }
 
 resource "aws_acm_certificate" "apps" {
@@ -74,7 +74,7 @@ resource "aws_cloudfront_function" "route" {
 }
 
 # Default TTL is zero; explicit app caching is capped at one second. Include Authorization,
-# X-Forwarded-Host and Appit-Identity explicitly so viewer auth survives OAC and cache entries
+# X-Forwarded-Host and App2it-Identity explicitly so viewer auth survives OAC and cache entries
 # remain tenant- and user-scoped (the edge removes the sign-in cookie, D86). Cookies and query
 # strings reach the origin.
 resource "aws_cloudfront_cache_policy" "apps" {
@@ -90,7 +90,7 @@ resource "aws_cloudfront_cache_policy" "apps" {
     query_strings_config { query_string_behavior = "all" }
     headers_config {
       header_behavior = "whitelist"
-      headers { items = ["Authorization", "X-Forwarded-Host", "Appit-Identity"] }
+      headers { items = ["Authorization", "X-Forwarded-Host", "App2it-Identity", "Appit-Identity"] }
     }
   }
 }

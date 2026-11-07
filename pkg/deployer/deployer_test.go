@@ -517,7 +517,7 @@ func (r *testRoutes) ProbeCookie(_ context.Context, label string, access RouteAc
 	if !access.Private {
 		return "", nil
 	}
-	return "__Host-appit-preview=token-for-" + label, nil
+	return "__Host-app2it-preview=token-for-" + label, nil
 }
 
 func TestDeploymentPublishesProtectedRoute(t *testing.T) {
@@ -567,7 +567,7 @@ func TestProbeWaitsForRoutePropagation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		if calls == 1 {
-			w.Header().Set("X-Appit-Route", "missing")
+			w.Header().Set("X-App2it-Route", "missing")
 			w.WriteHeader(404)
 			return
 		}
@@ -632,7 +632,7 @@ func TestLiveDeployWarmsAtNextBeforeSwitching(t *testing.T) {
 	if api.weightsOf(NextEndpointName) != "rev-2=100" || api.weights() != "rev-2=100" {
 		t.Fatalf("weights next=%s production=%s", api.weightsOf(NextEndpointName), api.weights())
 	}
-	if len(cookies) != 2 || cookies[0] != "__Host-appit-preview=token-for-shop--next" || cookies[1] != "" {
+	if len(cookies) != 2 || cookies[0] != "__Host-app2it-preview=token-for-shop--next" || cookies[1] != "" {
 		t.Fatalf("probe cookies = %q", cookies)
 	}
 	if res.ColdResponse <= 0 || res.FirstResponse <= 0 {
@@ -821,7 +821,7 @@ func TestRevisionSetsAppitSignInVariables(t *testing.T) {
 	d.Config.AppAuthIssuer = "https://api.example.test"
 	env := d.revisionConfig(req, "arn:aws:iam::1:role/appit").ServiceConfig.EnvironmentVariables
 	if env["APP2IT_ISSUER"] != "https://api.example.test" || env["APP2IT_PROJECT_ID"] != "prj_abc" ||
-		env["APP2IT_JWKS_URL"] != "https://api.example.test/.well-known/appit/jwks.json" || env["API_URL"] != "https://x" {
+		env["APP2IT_JWKS_URL"] != "https://api.example.test/.well-known/app2it/jwks.json" || env["API_URL"] != "https://x" {
 		t.Fatalf("env = %v", env)
 	}
 }

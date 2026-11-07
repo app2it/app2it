@@ -180,7 +180,7 @@ test('logout revokes the browser cookie and leaves the CLI token working', async
   await signIn(page, fixtures, 'owner');
   await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();
   const cookies = await page.context().cookies();
-  const session = cookies.find((cookie) => cookie.name === 'appit_browser_session');
+  const session = cookies.find((cookie) => cookie.name === 'app2it_browser_session');
   expect(session).toBeTruthy();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in to app2it' })).toBeVisible();
@@ -208,15 +208,15 @@ test('a signed-in browser cannot mutate without the CSRF token and its own origi
     page.request.post('/api/projects', { headers, data: { name: 'Forged', org: 'harbor' } });
 
   expect((await create({ Origin: origin })).status()).toBe(403);
-  expect((await create({ Origin: origin, 'X-Appit-CSRF': 'wrong' })).status()).toBe(403);
-  expect((await create({ Origin: 'https://attacker.example', 'X-Appit-CSRF': csrf })).status()).toBe(403);
-  expect((await create({ 'X-Appit-CSRF': csrf })).status()).toBe(403);
-  const both = await create({ Origin: origin, 'X-Appit-CSRF': csrf, Authorization: `Bearer ${fixtures.cli_token}` });
+  expect((await create({ Origin: origin, 'X-App2it-CSRF': 'wrong' })).status()).toBe(403);
+  expect((await create({ Origin: 'https://attacker.example', 'X-App2it-CSRF': csrf })).status()).toBe(403);
+  expect((await create({ 'X-App2it-CSRF': csrf })).status()).toBe(403);
+  const both = await create({ Origin: origin, 'X-App2it-CSRF': csrf, Authorization: `Bearer ${fixtures.cli_token}` });
   expect(both.status()).toBe(400);
 
   const projects = await page.request.get('/api/projects');
   expect(JSON.stringify(await projects.json())).not.toContain('Forged');
-  const renewed = await page.request.post('/auth/browser/activity', { headers: { Origin: origin, 'X-Appit-CSRF': csrf } });
+  const renewed = await page.request.post('/auth/browser/activity', { headers: { Origin: origin, 'X-App2it-CSRF': csrf } });
   expect(renewed.ok()).toBeTruthy();
 });
 

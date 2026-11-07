@@ -36,7 +36,7 @@ func TestDecodeCloudWatchLimits(t *testing.T) {
 func TestForwarderHTTPSAuthAndFailures(t *testing.T) {
 	status := 204
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Appit-Internal-Token") != "dedicated" {
+		if r.Header.Get("X-App2it-Internal-Token") != "dedicated" {
 			t.Error("missing credential")
 		}
 		var batch CloudBatch

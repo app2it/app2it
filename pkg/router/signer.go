@@ -28,7 +28,7 @@ const (
 	// host label, so it is never routable.
 	signingKeyName = "_key"
 	// PreviewCookie carries a token for one private host.
-	PreviewCookie = "__Host-appit-preview"
+	PreviewCookie = "__Host-app2it-preview"
 	// MaxLinkTTL bounds how long a shared link stays valid.
 	MaxLinkTTL = 7 * 24 * time.Hour
 	// DefaultLinkTTL is the validity of `app2it preview url` links.
@@ -99,7 +99,7 @@ func (r *Router) SignedURL(ctx context.Context, label, path string, ttl time.Dur
 	if path == "" || path[0] != '/' {
 		path = "/"
 	}
-	return "https://" + label + "." + r.Domain + "/_appit/auth?t=" + token + "&next=" + url.QueryEscape(path), nil
+	return "https://" + label + "." + r.Domain + "/_app2it/auth?t=" + token + "&next=" + url.QueryEscape(path), nil
 }
 
 // ProbeCookie returns a short-lived Cookie header value for the deployer's

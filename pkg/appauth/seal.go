@@ -12,12 +12,14 @@ import (
 
 // Cookie and header names shared with the edge function.
 const (
-	CookieName      = "__Host-appit-auth"
-	StateCookieName = "__Host-appit-state"
-	EdgeHeader      = "X-Appit-Edge"
-	IdentityHeader  = "Appit-Identity"
+	CookieName      = "__Host-app2it-auth"
+	StateCookieName = "__Host-app2it-state"
+	EdgeHeader      = "X-App2it-Edge"
+	// EarlierEdgeHeader is the same signed assertion under its earlier name.
+	EarlierEdgeHeader = "X-Appit-Edge"
+	IdentityHeader    = "App2it-Identity"
 	// EdgeAssertionMaxAge bounds the clock difference and replay window of
-	// an X-Appit-Edge value.
+	// an X-App2it-Edge value.
 	EdgeAssertionMaxAge = 60 * time.Second
 )
 
@@ -58,7 +60,7 @@ func Unseal(keys SealKeys, host, value string) (string, bool) {
 	return "", false
 }
 
-// EdgeAssertion is the X-Appit-Edge value the edge adds to a /_appit/
+// EdgeAssertion is the X-App2it-Edge value the edge adds to a /_app2it/
 // request for host at t.
 func EdgeAssertion(keys SealKeys, host string, t time.Time) string {
 	ts := strconv.FormatInt(t.Unix(), 10)

@@ -46,7 +46,7 @@ type appAuthHandler struct {
 	now   func() time.Time
 }
 
-// NewAppAuthHandler serves /_appit/ on app hosts (through the edge),
+// NewAppAuthHandler serves /_app2it/ on app hosts (through the edge),
 // /auth/app/authorize on the API host, and the JWKS.
 func NewAppAuthHandler(st store.Store, opts AppAuthOptions) http.Handler {
 	opts.PublicURL = strings.TrimSuffix(opts.PublicURL, "/")
@@ -58,13 +58,18 @@ func NewAppAuthHandler(st store.Store, opts AppAuthOptions) http.Handler {
 	}
 	h := &appAuthHandler{store: st, opts: opts, now: time.Now}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /.well-known/app2it/jwks.json", h.jwks)
+	mux.HandleFunc("GET /_app2it/start", h.start)
+	mux.HandleFunc("GET /_app2it/callback", h.callback)
+	mux.HandleFunc("POST /_app2it/logout", h.logout)
+	// The earlier paths, for edge functions and SDK copies from before the rename.
 	mux.HandleFunc("GET /.well-known/appit/jwks.json", h.jwks)
 	mux.HandleFunc("GET /_appit/start", h.start)
 	mux.HandleFunc("GET /_appit/callback", h.callback)
 	mux.HandleFunc("POST /_appit/logout", h.logout)
 	mux.HandleFunc("GET /auth/app/authorize", h.authorize)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/.well-known/appit/jwks.json" {
+		if r.URL.Path != "/.well-known/app2it/jwks.json" && r.URL.Path != "/.well-known/appit/jwks.json" {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		mux.ServeHTTP(w, r)
@@ -94,6 +99,10 @@ func (h *appAuthHandler) edgeRequest(w http.ResponseWriter, r *http.Request) (st
 	}
 	hosts := r.Header.Values("X-Forwarded-Host")
 	assertions := r.Header.Values(appauth.EdgeHeader)
+	if len(assertions) == 0 {
+		// An edge function from before the rename, until it's redeployed.
+		assertions = r.Header.Values(appauth.EarlierEdgeHeader)
+	}
 	keys, err := h.opts.Seals.AppAuthSealKeys(r.Context())
 	if err != nil {
 		log.Printf("[appauth] seal keys: %v", err)
@@ -160,7 +169,7 @@ func (h *appAuthHandler) protectedProject(ctx context.Context, host string) (*mo
 	return project, nil
 }
 
-// hostProject combines edgeRequest and protectedProject for /_appit/ routes.
+// hostProject combines edgeRequest and protectedProject for /_app2it/ routes.
 func (h *appAuthHandler) hostProject(w http.ResponseWriter, r *http.Request) (string, appauth.SealKeys, *models.Project, bool) {
 	host, keys, ok := h.edgeRequest(w, r)
 	if !ok {
@@ -245,7 +254,7 @@ func (h *appAuthHandler) authorize(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusBadRequest, "Sign-in expired", "This sign-in expired or was already used. Go back to the app and try again.", nil)
 		return
 	}
-	http.Redirect(w, r, h.opts.AppOrigin(req.Host)+"/_appit/callback?code="+url.QueryEscape(code), http.StatusFound)
+	http.Redirect(w, r, h.opts.AppOrigin(req.Host)+"/_app2it/callback?code="+url.QueryEscape(code), http.StatusFound)
 }
 
 // access returns user's app roles on protected project p. With no access it

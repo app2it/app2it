@@ -396,9 +396,11 @@ func main() {
 	}
 	appAuth := api.NewAppAuthHandler(st, api.AppAuthOptions{Domain: cfg.CloudFrontWildcardDomain, PublicURL: cfg.PublicURL,
 		Seals: seals, Keys: appKeys, Browser: browserSessions, SSO: provider != nil})
+	mux.Handle("/_app2it/", appAuth)
 	mux.Handle("/_appit/", appAuth)
-	mux.Handle("/auth/app/", appAuth)
 	mux.Handle("GET /.well-known/appit/jwks.json", appAuth)
+	mux.Handle("/auth/app/", appAuth)
+	mux.Handle("GET /.well-known/app2it/jwks.json", appAuth)
 	go func() {
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()

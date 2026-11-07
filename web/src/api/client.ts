@@ -7,7 +7,7 @@ export async function request<T>(path:string, options:{method?:string;body?:unkn
   if(url.origin!==window.location.origin || !/^\/(api|auth)(\/|$)/.test(url.pathname)) throw new Error('Invalid API path');
   const method=options.method??'GET';
   const headers:Record<string,string>={Accept:'application/json'};
-  if(!['GET','HEAD'].includes(method)) { if(!csrf) throw new Error('Session has no CSRF token'); headers['X-Appit-CSRF']=csrf; }
+  if(!['GET','HEAD'].includes(method)) { if(!csrf) throw new Error('Session has no CSRF token'); headers['X-App2it-CSRF']=csrf; }
   if(options.body!==undefined) headers['Content-Type']='application/json';
   const response=await fetch(path,{method,headers,body:options.body===undefined?undefined:JSON.stringify(options.body),signal:options.signal,credentials:'same-origin',cache:'no-store',redirect:'error'});
   let data:unknown; if(response.status!==204) { try { data=await response.json(); } catch { data=undefined; } }

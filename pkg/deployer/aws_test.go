@@ -285,7 +285,7 @@ func TestRealLambdaWebFunctions(t *testing.T) {
 				t.Fatal(err)
 			}
 			unknown.Body.Close()
-			if unknown.StatusCode != 404 || unknown.Header.Get("X-Appit-Route") != "missing" {
+			if unknown.StatusCode != 404 || unknown.Header.Get("X-App2it-Route") != "missing" {
 				t.Fatalf("unknown route status %d headers %v", unknown.StatusCode, unknown.Header)
 			}
 			if i == 2 && databaseURL == "" {
@@ -331,7 +331,7 @@ func TestRealLambdaWebFunctions(t *testing.T) {
 						t.Fatal(err)
 					}
 					old.Body.Close()
-					if renamed.StatusCode == 200 && readErr == nil && string(data) == want && old.StatusCode == 404 && old.Header.Get("X-Appit-Route") == "missing" {
+					if renamed.StatusCode == 200 && readErr == nil && string(data) == want && old.StatusCode == 404 && old.Header.Get("X-App2it-Route") == "missing" {
 						break
 					}
 					if time.Now().After(deadline) {

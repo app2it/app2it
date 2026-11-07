@@ -61,7 +61,7 @@ can renew the idle deadline, at most once a minute. Signing out revokes the
 browser session and leaves CLI tokens unchanged. Setup and recovery continue
 through the CLI.
 
-The browser session cookie is `appit_browser_session` (host-only, HttpOnly,
+The browser session cookie is `app2it_browser_session` (host-only, HttpOnly,
 SameSite=Lax, and Secure on HTTPS). The console is served at `/console/` on
 the same origin. When SSO is not configured, that page tells the operator to
 use the CLI and offers no password or token form. Signed in, the console

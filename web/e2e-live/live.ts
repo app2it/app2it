@@ -34,10 +34,10 @@ export async function oktaSignIn(page: Page, who: Who, target: RegExp) {
 }
 
 export async function appCookie(context: BrowserContext, label: string) {
-  return (await context.cookies(app(label))).find((c) => c.name === '__Host-appit-auth');
+  return (await context.cookies(app(label))).find((c) => c.name === '__Host-app2it-auth');
 }
 export async function clearAppCookie(context: BrowserContext, label: string) {
-  const keep = (await context.cookies()).filter((c) => !(c.name === '__Host-appit-auth' && c.domain === `${label}.${domain()}`));
+  const keep = (await context.cookies()).filter((c) => !(c.name === '__Host-app2it-auth' && c.domain === `${label}.${domain()}`));
   await context.clearCookies();
   await context.addCookies(keep);
 }

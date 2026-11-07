@@ -7,7 +7,7 @@ import { appitAuth } from '../../sdk/node/dist/index.js';
 
 const port = Number(process.env.APP_PORT ?? 4192);
 const issuer = process.env.APP2IT_ISSUER ?? 'http://api.appit.localhost:4193';
-const jwksUrl = process.env.APP2IT_JWKS_URL ?? 'http://127.0.0.1:4193/.well-known/appit/jwks.json';
+const jwksUrl = process.env.APP2IT_JWKS_URL ?? 'http://127.0.0.1:4193/.well-known/app2it/jwks.json';
 const projects = { shop: 'prj_shop', kite: 'prj_kite', demo: 'prj_demo', gate: 'prj_gate' };
 const auths = Object.fromEntries(Object.entries(projects).map(([label, projectId]) => [label, appitAuth({ issuer, projectId, jwksUrl })]));
 const helper = readFileSync(new URL('../../sdk/node/dist/browser.js', import.meta.url));
@@ -26,7 +26,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/api/me') {
     const status = result.status === 'user' ? 200 : 401;
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    return void res.end(JSON.stringify(result.status === 'user' ? result.user : { error: 'appit_auth_required' }));
+    return void res.end(JSON.stringify(result.status === 'user' ? result.user : { error: 'app2it_auth_required' }));
   }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
   res.end(`<!doctype html><title>${escape(host)}</title><h1>${escape(host)}</h1>

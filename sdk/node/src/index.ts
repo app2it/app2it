@@ -1,4 +1,4 @@
-// Reads the appit user from the Appit-Identity header that appit's edge adds
+// Reads the appit user from the App2it-Identity header that appit's edge adds
 // on hosts protected by appit sign-in (docs/users/app-sign-in.md). No
 // dependencies: Node 24's fetch and crypto verify the ES256 token.
 import { createPublicKey, verify as verifySignature, type JsonWebKey, type KeyObject } from 'node:crypto';
@@ -108,7 +108,7 @@ export function app2itAuth(options: AppitAuthOptions = {}): AppitAuth {
   }
 
   async function verify(headers: HeaderBag): Promise<AppitResult> {
-    const token = header(headers, 'appit-identity');
+    const token = header(headers, 'app2it-identity') ?? header(headers, 'appit-identity');
     if (token === undefined) return { status: 'anonymous' };
     if (token === repeated) return { status: 'invalid' };
     const parts = token.split('.');
@@ -147,7 +147,7 @@ export function app2itAuth(options: AppitAuthOptions = {}): AppitAuth {
         res.statusCode = unavailable ? 503 : 401;
         res.setHeader('content-type', 'application/json');
         res.setHeader('cache-control', 'no-store');
-        res.end(JSON.stringify({ error: unavailable ? 'appit_auth_unavailable' : 'appit_auth_required' }) + '\n');
+        res.end(JSON.stringify({ error: unavailable ? 'appit_auth_unavailable' : 'app2it_auth_required' }) + '\n');
       }, (error: unknown) => next(error));
     };
   }

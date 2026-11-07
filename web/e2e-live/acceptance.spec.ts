@@ -61,8 +61,8 @@ test('alice signs in with her email and admin role; a forged identity is replace
     expect(body.email).toBe(user('alice').email);
     expect(body.roles).toContain('admin');
     const names = (await context.cookies(app('auth-demo'))).map((c) => c.name).filter((n) => /appit/i.test(n));
-    expect(names).toEqual(['__Host-appit-auth']);
-    const forged = await page.request.get(app('auth-demo', '/api/me'), { headers: { 'appit-identity': 'forged.claims.bob' } });
+    expect(names).toEqual(['__Host-app2it-auth']);
+    const forged = await page.request.get(app('auth-demo', '/api/me'), { headers: { 'app2it-identity': 'forged.claims.bob' } });
     expect((await forged.json()).email).toBe(user('alice').email);
   } finally {
     await context?.close();
@@ -181,7 +181,7 @@ test("one app's cookie doesn't open another", async ({ browser }) => {
     ctxs.push(stranger);
     const cookie = await appCookie(context, 'auth-demo');
     expect(cookie).toBeTruthy();
-    const headers = { cookie: `__Host-appit-auth=${cookie!.value}` };
+    const headers = { cookie: `__Host-app2it-auth=${cookie!.value}` };
     // Positive control: the hand-built header works on the app it was issued for.
     const own = await stranger.request.get(app('auth-demo', '/api/me'), { headers, failOnStatusCode: false });
     expect(own.status()).toBe(200);

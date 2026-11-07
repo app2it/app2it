@@ -97,7 +97,7 @@ func newAppAuthFixtureWrapped(t *testing.T, configure func(*AppAuthOptions), wra
 }
 
 // edge sends a request as the edge would for host: with X-Forwarded-Host and
-// a fresh X-Appit-Edge.
+// a fresh X-App2it-Edge.
 func (f *appAuthFixture) edge(method, host, target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, target, nil)
 	for _, c := range cookies {
@@ -136,7 +136,7 @@ func cookieNamed(w *httptest.ResponseRecorder, name string) *http.Cookie {
 
 func TestAppAuthRefusesRequestsWithoutTheEdge(t *testing.T) {
 	f := newAppAuthFixture(t)
-	r := httptest.NewRequest("GET", "/_appit/start?next=/", nil)
+	r := httptest.NewRequest("GET", "/_app2it/start?next=/", nil)
 	r.Header.Set("X-Forwarded-Host", "lantern.example.test")
 	w := httptest.NewRecorder()
 	f.h.ServeHTTP(w, r)
@@ -149,20 +149,20 @@ func TestAppAuthRefusesRequestsWithoutTheEdge(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("assertion for another host: %d", w.Code)
 	}
-	if w := f.edge("GET", "kite.example.test", "/_appit/start?next=/"); w.Code != http.StatusNotFound {
+	if w := f.edge("GET", "kite.example.test", "/_app2it/start?next=/"); w.Code != http.StatusNotFound {
 		t.Fatalf("unprotected project: %d", w.Code)
 	}
-	if w := f.edge("GET", "nowhere.example.test", "/_appit/start?next=/"); w.Code != http.StatusNotFound {
+	if w := f.edge("GET", "nowhere.example.test", "/_app2it/start?next=/"); w.Code != http.StatusNotFound {
 		t.Fatalf("unknown host: %d", w.Code)
 	}
-	if w := f.edge("GET", "lantern.other.test", "/_appit/start?next=/"); w.Code != http.StatusNotFound {
+	if w := f.edge("GET", "lantern.other.test", "/_app2it/start?next=/"); w.Code != http.StatusNotFound {
 		t.Fatalf("host outside the platform domain: %d", w.Code)
 	}
 }
 
 func TestAppAuthJWKS(t *testing.T) {
 	f := newAppAuthFixture(t)
-	w := f.api("GET", "/.well-known/appit/jwks.json")
+	w := f.api("GET", "/.well-known/app2it/jwks.json")
 	var set jose.JSONWebKeySet
 	if err := json.Unmarshal(w.Body.Bytes(), &set); w.Code != 200 || err != nil || len(set.Keys) != 1 || !set.Keys[0].IsPublic() {
 		t.Fatalf("jwks: %d %s", w.Code, w.Body)
@@ -182,18 +182,18 @@ func TestAppAuthResolvesNextAndPreviewHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, host := range []string{"lantern.example.test", "lantern--next.example.test", "lantern--feature-x.example.test"} {
-		if w := f.edge("GET", host, "/_appit/start?next=/"); w.Code != http.StatusFound {
+		if w := f.edge("GET", host, "/_app2it/start?next=/"); w.Code != http.StatusFound {
 			t.Errorf("%s: %d %s", host, w.Code, w.Body)
 		}
 	}
-	if w := f.edge("GET", "lantern--nope.example.test", "/_appit/start?next=/"); w.Code != http.StatusNotFound {
+	if w := f.edge("GET", "lantern--nope.example.test", "/_app2it/start?next=/"); w.Code != http.StatusNotFound {
 		t.Errorf("unknown preview: %d", w.Code)
 	}
 }
 
 func TestAppAuthStart(t *testing.T) {
 	f := newAppAuthFixture(t)
-	w := f.edge("GET", "lantern.example.test", "/_appit/start?next=%2Fcart%3Fx%3D1")
+	w := f.edge("GET", "lantern.example.test", "/_app2it/start?next=%2Fcart%3Fx%3D1")
 	if w.Code != http.StatusFound {
 		t.Fatalf("start: %d %s", w.Code, w.Body)
 	}
@@ -215,7 +215,7 @@ func TestAppAuthStart(t *testing.T) {
 	}
 	// A foreign or malformed next falls back to "/".
 	for _, bad := range []string{"https%3A%2F%2Fevil.example", "%2F%2Fevil.example", "%2F%5Cevil"} {
-		w := f.edge("GET", "lantern.example.test", "/_appit/start?next="+bad)
+		w := f.edge("GET", "lantern.example.test", "/_app2it/start?next="+bad)
 		loc, _ := url.Parse(w.Header().Get("Location"))
 		if req, err := f.st.GetAppAuthRequest(context.Background(), loc.Query().Get("txn")); err != nil || req.Next != "/" {
 			t.Fatalf("next %s kept: %+v, %v", bad, req, err)
@@ -223,10 +223,10 @@ func TestAppAuthStart(t *testing.T) {
 	}
 }
 
-// startTxn runs /_appit/start for host and returns the transaction ID and
+// startTxn runs /_app2it/start for host and returns the transaction ID and
 // the state cookie.
 func (f *appAuthFixture) startTxn(host, next string) (string, *http.Cookie) {
-	w := f.edge("GET", host, "/_appit/start?next="+url.QueryEscape(next))
+	w := f.edge("GET", host, "/_app2it/start?next="+url.QueryEscape(next))
 	loc, _ := url.Parse(w.Header().Get("Location"))
 	return loc.Query().Get("txn"), cookieNamed(w, appauth.StateCookieName)
 }
@@ -243,7 +243,7 @@ func TestAppAuthAuthorize(t *testing.T) {
 
 	w = f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
 	loc, _ := url.Parse(w.Header().Get("Location"))
-	if w.Code != http.StatusFound || loc.Scheme != "https" || loc.Host != "lantern.example.test" || loc.Path != "/_appit/callback" || loc.Query().Get("code") == "" {
+	if w.Code != http.StatusFound || loc.Scheme != "https" || loc.Host != "lantern.example.test" || loc.Path != "/_app2it/callback" || loc.Query().Get("code") == "" {
 		t.Fatalf("authorize: %d %s", w.Code, loc)
 	}
 	// The transaction is used up.
@@ -286,7 +286,7 @@ func (f *appAuthFixture) signIn(host, next string) *httptest.ResponseRecorder {
 	txn, state := f.startTxn(host, next)
 	w := f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
 	loc, _ := url.Parse(w.Header().Get("Location"))
-	return f.edge("GET", host, "/_appit/callback?code="+url.QueryEscape(loc.Query().Get("code")), state)
+	return f.edge("GET", host, "/_app2it/callback?code="+url.QueryEscape(loc.Query().Get("code")), state)
 }
 
 func TestAppAuthCallbackIssuesTheSealedToken(t *testing.T) {
@@ -385,7 +385,7 @@ func TestAppAuthCallbackRejectsReplayAndMismatch(t *testing.T) {
 	w := f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
 	loc, _ := url.Parse(w.Header().Get("Location"))
 	code := loc.Query().Get("code")
-	callback := "/_appit/callback?code=" + url.QueryEscape(code)
+	callback := "/_app2it/callback?code=" + url.QueryEscape(code)
 
 	// Login CSRF: no state cookie, or someone else's.
 	if w := f.edge("GET", "lantern.example.test", callback); w.Code != http.StatusBadRequest {
@@ -395,7 +395,7 @@ func TestAppAuthCallbackRejectsReplayAndMismatch(t *testing.T) {
 	txn, state = f.startTxn("lantern.example.test", "/")
 	w = f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
 	loc, _ = url.Parse(w.Header().Get("Location"))
-	callback = "/_appit/callback?code=" + url.QueryEscape(loc.Query().Get("code"))
+	callback = "/_app2it/callback?code=" + url.QueryEscape(loc.Query().Get("code"))
 	wrong := &http.Cookie{Name: appauth.StateCookieName, Value: "someone-else"}
 	if w := f.edge("GET", "lantern.example.test", callback, wrong); w.Code != http.StatusBadRequest {
 		t.Fatalf("wrong state: %d", w.Code)
@@ -405,7 +405,7 @@ func TestAppAuthCallbackRejectsReplayAndMismatch(t *testing.T) {
 	txn, state = f.startTxn("lantern.example.test", "/")
 	w = f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
 	loc, _ = url.Parse(w.Header().Get("Location"))
-	callback = "/_appit/callback?code=" + url.QueryEscape(loc.Query().Get("code"))
+	callback = "/_app2it/callback?code=" + url.QueryEscape(loc.Query().Get("code"))
 	if _, err := f.st.TouchPreview(context.Background(), "prj_1", "lantern", "b", time.Now()); err != nil { // label lantern--b
 		t.Fatal(err)
 	}
@@ -417,7 +417,7 @@ func TestAppAuthCallbackRejectsReplayAndMismatch(t *testing.T) {
 	txn, state = f.startTxn("lantern.example.test", "/")
 	w = f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
 	loc, _ = url.Parse(w.Header().Get("Location"))
-	callback = "/_appit/callback?code=" + url.QueryEscape(loc.Query().Get("code"))
+	callback = "/_app2it/callback?code=" + url.QueryEscape(loc.Query().Get("code"))
 	if w := f.edge("GET", "lantern.example.test", callback, state); w.Code != http.StatusFound {
 		t.Fatalf("first use: %d %s", w.Code, w.Body)
 	}
@@ -436,7 +436,7 @@ func TestAppAuthCallbackRechecksAccess(t *testing.T) {
 	if err := f.st.SetAppGrant(ctx, &models.AppGrant{ProjectID: "prj_1", SubjectType: models.AppGrantUser, SubjectID: f.ada.ID, Role: "admin"}, false, nil); err != nil {
 		t.Fatal(err)
 	}
-	w = f.edge("GET", "lantern.example.test", "/_appit/callback?code="+url.QueryEscape(loc.Query().Get("code")), state)
+	w = f.edge("GET", "lantern.example.test", "/_app2it/callback?code="+url.QueryEscape(loc.Query().Get("code")), state)
 	if w.Code != http.StatusForbidden || cookieNamed(w, appauth.CookieName) != nil {
 		t.Fatalf("callback after removal: %d", w.Code)
 	}
@@ -446,7 +446,7 @@ func TestAppAuthLogout(t *testing.T) {
 	f := newAppAuthFixture(t)
 	signedIn := cookieNamed(f.signIn("lantern.example.test", "/"), appauth.CookieName)
 	post := func(origin string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/_appit/logout", nil)
+		r := httptest.NewRequest("POST", "/_app2it/logout", nil)
 		r.Header.Set("X-Forwarded-Host", "lantern.example.test")
 		r.Header.Set(appauth.EdgeHeader, appauth.EdgeAssertion(f.seals, "lantern.example.test", time.Now()))
 		if origin != "" {
@@ -473,7 +473,7 @@ func TestAppAuthLogout(t *testing.T) {
 	if len(events) == 0 || events[0].Action != models.AuditAppLogout || events[0].ActorID != f.ada.ID {
 		t.Fatalf("logout audit: %+v", events)
 	}
-	if w := f.edge("GET", "lantern.example.test", "/_appit/logout"); w.Code != http.StatusMethodNotAllowed {
+	if w := f.edge("GET", "lantern.example.test", "/_app2it/logout"); w.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET logout: %d", w.Code)
 	}
 }
@@ -487,7 +487,7 @@ func TestAppAuthTestHooks(t *testing.T) {
 	txn, state := f.startTxn(host, "/")
 	w := f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
 	loc := w.Header().Get("Location")
-	if w.Code != http.StatusFound || !strings.HasPrefix(loc, "http://"+host+":4191/_appit/callback?code=") {
+	if w.Code != http.StatusFound || !strings.HasPrefix(loc, "http://"+host+":4191/_app2it/callback?code=") {
 		t.Fatalf("authorize: %d %s", w.Code, loc)
 	}
 	cb := f.edge("GET", host, strings.TrimPrefix(loc, "http://"+host+":4191"), state)
@@ -506,7 +506,7 @@ func TestAppAuthTestHooks(t *testing.T) {
 	}
 	// Logout accepts the configured origin and refuses https://<host>.
 	for origin, want := range map[string]int{"http://" + host + ":4191": http.StatusOK, "https://" + host: http.StatusForbidden} {
-		req := httptest.NewRequest("POST", "/_appit/logout", nil)
+		req := httptest.NewRequest("POST", "/_app2it/logout", nil)
 		req.Header.Set("Origin", origin)
 		req.AddCookie(auth)
 		if code := f.edgeRequest(req, host).Code; code != want {
@@ -524,7 +524,7 @@ func TestAppAuthTokenLifetimeCap(t *testing.T) {
 	w := f.api("GET", "/auth/app/authorize?txn="+txn, f.cookie)
 	loc := w.Header().Get("Location")
 	prefix := "https://" + host
-	if w.Code != http.StatusFound || !strings.HasPrefix(loc, prefix+"/_appit/callback?code=") {
+	if w.Code != http.StatusFound || !strings.HasPrefix(loc, prefix+"/_app2it/callback?code=") {
 		t.Fatalf("authorize: %d %s", w.Code, loc)
 	}
 	auth := cookieNamed(f.edge("GET", host, strings.TrimPrefix(loc, prefix), state), appauth.CookieName)

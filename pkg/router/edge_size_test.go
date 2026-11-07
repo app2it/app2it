@@ -16,7 +16,7 @@ const cloudFrontFunctionLimit = 10 * 1024
 
 // domainPlaceholder is what Terraform replaces with the quoted app_domain
 // (infra/aws/routing.tf, local.route_function_code).
-const domainPlaceholder = "__APPIT_DOMAIN__"
+const domainPlaceholder = "__APP2IT_DOMAIN__"
 
 // maxAppDomain reads the app_domain length bound from infra/aws/variables.tf,
 // so this test and the Terraform validation can't drift apart.

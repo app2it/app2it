@@ -21,7 +21,7 @@ func TestProbeToken(t *testing.T) {
 	if ProbeToken(keys, "other.example.test", exp) == token {
 		t.Fatal("token is not bound to the host")
 	}
-	if ProbeCookieName != "__Host-appit-probe" || ProbeTokenTTL != time.Minute {
+	if ProbeCookieName != "__Host-app2it-probe" || ProbeTokenTTL != time.Minute {
 		t.Fatal("probe constants changed; edge.js depends on them")
 	}
 }

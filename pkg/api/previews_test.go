@@ -16,7 +16,7 @@ type fakeLinks struct{ labels []string }
 
 func (f *fakeLinks) SignedURL(_ context.Context, label, path string, ttl time.Duration) (string, error) {
 	f.labels = append(f.labels, label)
-	return fmt.Sprintf("https://%s.example.test/_appit/auth?ttl=%d&next=%s", label, int(ttl.Seconds()), path), nil
+	return fmt.Sprintf("https://%s.example.test/_app2it/auth?ttl=%d&next=%s", label, int(ttl.Seconds()), path), nil
 }
 func (f *fakeLinks) HostURL(label string) string { return "https://" + label + ".example.test" }
 
@@ -40,7 +40,7 @@ func TestPreviewEndpoints(t *testing.T) {
 	rec = do(h, http.MethodPost, "/api/projects/demo/previews/link", `{"branch":"feature/x","path":"/cart","ttl_seconds":3600}`)
 	var link models.PreviewLink
 	if err := json.Unmarshal(rec.Body.Bytes(), &link); rec.Code != http.StatusOK || err != nil ||
-		link.URL != "https://demo--feature-x.example.test/_appit/auth?ttl=3600&next=/cart" || time.Until(link.Expires) > time.Hour {
+		link.URL != "https://demo--feature-x.example.test/_app2it/auth?ttl=3600&next=/cart" || time.Until(link.Expires) > time.Hour {
 		t.Fatalf("link: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(h, http.MethodPost, "/api/projects/demo/previews/link", `{"next":true}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "demo--next") {

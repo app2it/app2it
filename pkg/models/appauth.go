@@ -42,9 +42,9 @@ type AppAuthPolicy struct {
 	Grants    []*AppGrant `json:"grants"`
 }
 
-// AppAuthRequest is one sign-in to a protected host. /_appit/start creates
+// AppAuthRequest is one sign-in to a protected host. /_app2it/start creates
 // it; /auth/app/authorize binds it to a user and a one-time code;
-// /_appit/callback consumes the code. Only hashes of the state value and
+// /_app2it/callback consumes the code. Only hashes of the state value and
 // the code are stored.
 type AppAuthRequest struct {
 	ID               string

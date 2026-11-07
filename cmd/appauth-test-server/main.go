@@ -127,9 +127,11 @@ func serve(addr string, edgePort int, lifetime time.Duration) error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	mux.Handle("/_app2it/", appAuth)
 	mux.Handle("/_appit/", appAuth)
-	mux.Handle("/auth/app/", appAuth)
 	mux.Handle("GET /.well-known/appit/jwks.json", appAuth)
+	mux.Handle("/auth/app/", appAuth)
+	mux.Handle("GET /.well-known/app2it/jwks.json", appAuth)
 	mux.Handle("/console", console)
 	mux.Handle("/console/", console)
 	mux.Handle("/api/", api.NewHandler(st, noCommits{}, publicURL, api.WithBrowserSessions(browser), api.WithIdentity(identity), api.WithAppProtection(routesFromStore{})))

@@ -1,12 +1,12 @@
 import cf from 'cloudfront';
 import crypto from 'crypto';
-const rootDomain = __APPIT_DOMAIN__;
+const rootDomain = __APP2IT_DOMAIN__;
 const kvs = cf.kvs();
-const cookieName = '__Host-appit-preview';
+const cookieName = '__Host-app2it-preview';
 // Appit-managed authentication (D86); pkg/appauth is the Go side.
-const authCookie = '__Host-appit-auth';
-const probeCookie = '__Host-appit-probe';
-const signInPaths = { '/_appit/start': true, '/_appit/callback': true, '/_appit/logout': true };
+const authCookie = '__Host-app2it-auth';
+const probeCookie = '__Host-app2it-probe';
+const signInPaths = { '/_app2it/start': true, '/_app2it/callback': true, '/_app2it/logout': true };
 const renewBefore = 300; // seconds left when a page load renews the sign-in
 const originPattern = /^[a-z0-9.-]+\.lambda-web\.[a-z0-9-]+\.on\.aws$/;
 
@@ -18,8 +18,11 @@ async function handler(event) {
     var slug = host.slice(0, -suffix.length);
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) return missing();
     // Only the edge sets these; a viewer's copy never passes.
-    delete request.headers['appit-identity'];
+    delete request.headers['app2it-identity'];
+    delete request.headers['appit-identity']; // the earlier name, read by older SDK copies
+    delete request.headers['x-app2it-edge'];
     delete request.headers['x-appit-edge'];
+    if (request.uri.startsWith('/_appit/')) request.uri = '/_app2it/' + request.uri.slice(8);
     var now = Math.floor(Date.now() / 1000);
     if (signInPaths[request.uri]) {
         // Their cache behaviors send these to the control plane, which trusts
@@ -27,13 +30,13 @@ async function handler(event) {
         var keys = await sealKeys();
         if (!keys) return unavailable();
         request.headers['x-forwarded-host'] = { value: host };
-        request.headers['x-appit-edge'] = { value: now + '.' + mac(keys[0], host + '|' + now) };
+        request.headers['x-app2it-edge'] = { value: now + '.' + mac(keys[0], host + '|' + now) };
         // The control plane never gets the app's cookies.
-        for (var c in request.cookies) if (!c.startsWith('__Host-appit-')) delete request.cookies[c];
+        for (var c in request.cookies) if (!c.startsWith('__Host-app2it-')) delete request.cookies[c];
         return request;
     }
-    // Every other /_appit/ path belongs to the platform, never the app.
-    if (request.uri.startsWith('/_appit/') && request.uri !== '/_appit/auth') return missing();
+    // Every other /_app2it/ path belongs to the platform, never the app.
+    if (request.uri.startsWith('/_app2it/') && request.uri !== '/_app2it/auth') return missing();
     var domain;
     try { domain = await kvs.get(slug); } catch (error) { return missing(); }
     // Protected hosts are stored as "a:<project ID>:<domain>"; private ones
@@ -45,14 +48,14 @@ async function handler(event) {
     // Route data is written only by the control plane. Check it here too so
     // corrupt data can never turn this into an arbitrary outbound proxy.
     if (!originPattern.test(domain)) return missing();
-    if (request.uri === '/_appit/auth' && !isPrivate) return missing();
+    if (request.uri === '/_app2it/auth' && !isPrivate) return missing();
     if (project) {
         var refused = await gate(request, host, project[1], now);
         if (refused) return refused;
     } else if (isPrivate) {
         var key;
         try { key = await kvs.get('_key'); } catch (error) { return locked(); }
-        if (request.uri === '/_appit/auth') {
+        if (request.uri === '/_app2it/auth') {
             var token = request.querystring.t ? request.querystring.t.value : '';
             if (!validToken(key, slug, token, now)) return locked();
             var next = '/';
@@ -69,7 +72,7 @@ async function handler(event) {
         if (!cookie || !validToken(key, slug, cookie.value, now)) return locked();
     }
     // The app never sees app2it cookies (T11), even stale ones.
-    for (var name in request.cookies) if (name.startsWith('__Host-appit-')) delete request.cookies[name];
+    for (var name in request.cookies) if (/^__Host-app(2)?it-/.test(name)) delete request.cookies[name];
     request.headers['x-forwarded-host'] = { value: host };
     // Inherit the OAC's always-amz-auth mode: "always" would replace viewer
     // authorization and WebFunction origins don't support it.
@@ -88,12 +91,12 @@ async function gate(request, host, project, now) {
     var page = navigation(request);
     // A fresh token is never renewed: one capped at session end would loop.
     if (claims && !(page && claims.exp - now < renewBefore && now - claims.iat >= renewBefore)) {
-        request.headers['appit-identity'] = { value: claims.jwt };
+        request.headers['app2it-identity'] = request.headers['appit-identity'] = { value: claims.jwt };
         return null;
     }
     if (probe) return null; // the deployer's warm-up request, with no identity
     if (page) return signIn(request);
-    return reply(401, 'Unauthorized', 'protected', '{"error":"appit_auth_required"}\n', 'application/json');
+    return reply(401, 'Unauthorized', 'protected', '{"error":"app2it_auth_required"}\n', 'application/json');
 }
 // sealKeys is [current, previous if any], or null without a current key.
 async function sealKeys() {
@@ -144,7 +147,7 @@ function signIn(request) {
     }
     var next = request.uri + (query.length ? '?' + query.join('&') : '');
     return { statusCode: 302, statusDescription: 'Found',
-        headers: { location: { value: '/_appit/start?next=' + encodeURIComponent(next) }, 'cache-control': { value: 'no-store' } } };
+        headers: { location: { value: '/_app2it/start?next=' + encodeURIComponent(next) }, 'cache-control': { value: 'no-store' } } };
 }
 // mac is unpadded base64url(HMAC-SHA256(key, message)), as in pkg/appauth.
 function mac(key, message) {
@@ -172,5 +175,5 @@ function unavailable() { return reply(503, 'Service Unavailable', 'protected', '
 function reply(code, text, route, body, type) {
     return { statusCode: code, statusDescription: text,
         headers: { 'content-type': { value: type || 'text/plain; charset=utf-8' },
-            'cache-control': { value: 'no-store' }, 'x-appit-route': { value: route } }, body: body };
+            'cache-control': { value: 'no-store' }, 'x-app2it-route': { value: route } }, body: body };
 }
