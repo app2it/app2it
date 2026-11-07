@@ -80,7 +80,7 @@ func TestBuildProducesValidProductionConfig(t *testing.T) {
 	if git["GIT_BACKUP_BUCKET"] != "example-dev-repos-1" || cp["GIT_BACKUP_BUCKET"] != "" {
 		t.Error("backup bucket not given to the git server only")
 	}
-	if git["APPIT_INTERNAL_TOKEN"] != cp["APPIT_INTERNAL_TOKEN"] || len(git["APPIT_INTERNAL_TOKEN"]) < 32 {
+	if git["APP2IT_INTERNAL_TOKEN"] != cp["APP2IT_INTERNAL_TOKEN"] || len(git["APP2IT_INTERNAL_TOKEN"]) < 32 {
 		t.Error("daemons do not share a strong internal token")
 	}
 	for k := range git {
@@ -99,7 +99,7 @@ func TestBuildPreservesGeneratedCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"DATABASE_URL", "APPIT_INTERNAL_TOKEN", "APPIT_BOOTSTRAP_ADMIN_TOKEN"} {
+	for _, k := range []string{"DATABASE_URL", "APP2IT_INTERNAL_TOKEN", "APP2IT_BOOTSTRAP_ADMIN_TOKEN"} {
 		if again[ControlPlane][k] != first[ControlPlane][k] {
 			t.Errorf("%s changed on regeneration", k)
 		}
@@ -116,17 +116,17 @@ func TestBuildPreservesGeneratedCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"DATABASE_URL", "APPIT_INTERNAL_TOKEN", "APPIT_BOOTSTRAP_ADMIN_TOKEN"} {
+	for _, k := range []string{"DATABASE_URL", "APP2IT_INTERNAL_TOKEN", "APP2IT_BOOTSTRAP_ADMIN_TOKEN"} {
 		if rotated[ControlPlane][k] == first[ControlPlane][k] {
 			t.Errorf("%s kept despite Rotate", k)
 		}
 	}
-	if rotated[GitServer]["APPIT_INTERNAL_TOKEN"] != rotated[ControlPlane]["APPIT_INTERNAL_TOKEN"] {
+	if rotated[GitServer]["APP2IT_INTERNAL_TOKEN"] != rotated[ControlPlane]["APP2IT_INTERNAL_TOKEN"] {
 		t.Error("rotated daemons do not share the internal token")
 	}
 
 	other, _ := Build(parse(t), nil, opts)
-	if other[ControlPlane]["APPIT_INTERNAL_TOKEN"] == first[ControlPlane]["APPIT_INTERNAL_TOKEN"] {
+	if other[ControlPlane]["APP2IT_INTERNAL_TOKEN"] == first[ControlPlane]["APP2IT_INTERNAL_TOKEN"] {
 		t.Error("fresh configurations share a token")
 	}
 }
@@ -164,7 +164,7 @@ func TestRetiredBootstrapAdminStaysRetired(t *testing.T) {
 	if HasBootstrapAdmin(retired) || !HasBootstrapAdmin(first) {
 		t.Fatal("Retire did not remove the bootstrap admin from a copy")
 	}
-	if retired[ControlPlane]["APPIT_INTERNAL_TOKEN"] != first[ControlPlane]["APPIT_INTERNAL_TOKEN"] {
+	if retired[ControlPlane]["APP2IT_INTERNAL_TOKEN"] != first[ControlPlane]["APP2IT_INTERNAL_TOKEN"] {
 		t.Error("Retire changed other settings")
 	}
 	loadsAs(t, retired[ControlPlane])
@@ -179,7 +179,7 @@ func TestRetiredBootstrapAdminStaysRetired(t *testing.T) {
 		if HasBootstrapAdmin(again) {
 			t.Errorf("rotate=%v: bootstrap admin regenerated after retirement", rotate)
 		}
-		if _, ok := again[ControlPlane]["APPIT_BOOTSTRAP_ADMIN_EMAIL"]; ok {
+		if _, ok := again[ControlPlane]["APP2IT_BOOTSTRAP_ADMIN_EMAIL"]; ok {
 			t.Errorf("rotate=%v: bootstrap email regenerated after retirement", rotate)
 		}
 	}
@@ -194,7 +194,7 @@ func TestSSOSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	cp := first[ControlPlane]
-	if cp["OIDC_ISSUER_URL"] != "https://example.okta.com" || cp["OIDC_CLIENT_SECRET"] != "client-secret" || cp["APPIT_PUBLIC_URL"] != "https://api.example.net" {
+	if cp["OIDC_ISSUER_URL"] != "https://example.okta.com" || cp["OIDC_CLIENT_SECRET"] != "client-secret" || cp["APP2IT_PUBLIC_URL"] != "https://api.example.net" {
 		t.Fatalf("control plane = %v", cp)
 	}
 	if _, ok := first[GitServer]["OIDC_CLIENT_SECRET"]; ok {
@@ -368,34 +368,67 @@ func TestDeployCheckSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	cp := first[ControlPlane]
-	if cp["APPIT_CHECK_SECRETS"] != "block" || cp["APPIT_CHECK_OWNER"] != "block" {
-		t.Errorf("first install = %v, %v", cp["APPIT_CHECK_SECRETS"], cp["APPIT_CHECK_OWNER"])
+	if cp["APP2IT_CHECK_SECRETS"] != "block" || cp["APP2IT_CHECK_OWNER"] != "block" {
+		t.Errorf("first install = %v, %v", cp["APP2IT_CHECK_SECRETS"], cp["APP2IT_CHECK_OWNER"])
 	}
-	if cp["APPIT_CHECK_SIGNIN"] != "report" {
-		t.Errorf("sign-in without SSO = %q, want report", cp["APPIT_CHECK_SIGNIN"])
+	if cp["APP2IT_CHECK_SIGNIN"] != "report" {
+		t.Errorf("sign-in without SSO = %q, want report", cp["APP2IT_CHECK_SIGNIN"])
 	}
 
 	// A rerun keeps what an admin chose.
-	first[ControlPlane]["APPIT_CHECK_SECRETS"] = "off"
+	first[ControlPlane]["APP2IT_CHECK_SECRETS"] = "off"
 	again, err := Build(parse(t), first, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := again[ControlPlane]["APPIT_CHECK_SECRETS"]; got != "off" {
+	if got := again[ControlPlane]["APP2IT_CHECK_SECRETS"]; got != "off" {
 		t.Errorf("rerun = %q, want off", got)
 	}
 
 	// An existing installation with no setting stays in report mode.
-	for _, k := range []string{"APPIT_CHECK_SECRETS", "APPIT_CHECK_SIGNIN", "APPIT_CHECK_OWNER"} {
+	for _, k := range []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"} {
 		delete(first[ControlPlane], k)
 	}
 	upgraded, err := Build(parse(t), first, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"APPIT_CHECK_SECRETS", "APPIT_CHECK_SIGNIN", "APPIT_CHECK_OWNER"} {
+	for _, k := range []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"} {
 		if v, ok := upgraded[ControlPlane][k]; ok {
 			t.Errorf("upgrade set %s = %q", k, v)
 		}
+	}
+}
+
+func TestRebuildKeepsCredentialsStoredUnderEarlierNames(t *testing.T) {
+	opts := Options{PublicURL: "https://api.example.net", AdminEmail: "ops@example.com"}
+	first, err := Build(parse(t), nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := first[ControlPlane]["APP2IT_INTERNAL_TOKEN"]
+	stored := Config{}
+	for daemon, values := range first {
+		stored[daemon] = map[string]string{}
+		for k, v := range values {
+			stored[daemon][strings.Replace(k, "APP2IT_", "APPIT_", 1)] = v
+		}
+	}
+	stored[ControlPlane]["APPIT_CHECK_SECRETS"] = "off"
+	again, err := Build(parse(t), stored, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again[ControlPlane]["APP2IT_INTERNAL_TOKEN"]; got != token {
+		t.Error("the internal token was regenerated")
+	}
+	if got := again[ControlPlane]["APP2IT_CHECK_SECRETS"]; got != "off" {
+		t.Errorf("check setting = %q", got)
+	}
+	if !HasBootstrapAdmin(stored) {
+		t.Error("didn't see a bootstrap admin stored under the earlier name")
+	}
+	if HasBootstrapAdmin(Retire(stored)) {
+		t.Error("Retire left the earlier bootstrap admin keys")
 	}
 }

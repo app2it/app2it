@@ -142,7 +142,7 @@ func main() {
 	for _, daemon := range []string{hostconfig.ControlPlane, hostconfig.GitServer} {
 		fmt.Printf("  %s: %v\n", daemon, keys[daemon])
 	}
-	if slices.Contains(keys[hostconfig.ControlPlane], "APPIT_BOOTSTRAP_ADMIN_TOKEN") {
+	if slices.Contains(keys[hostconfig.ControlPlane], "APP2IT_BOOTSTRAP_ADMIN_TOKEN") {
 		fmt.Println("After the first start, run host-config --retire-bootstrap-admin to give the first admin their own token.")
 	}
 }

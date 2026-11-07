@@ -21,7 +21,10 @@ import (
 var ErrUnsupported = errors.New("unsupported project")
 
 // ManifestFile is the optional project configuration file (DECISIONS.md D11).
-const ManifestFile = "appit.toml"
+const ManifestFile = "app2it.toml"
+
+// EarlierManifestFile is the name used before the rename. It is still read.
+const EarlierManifestFile = "appit.toml"
 
 // Step is one build command, run in the source directory.
 type Step struct {
@@ -132,11 +135,14 @@ func detect(dir string, manifest *models.AppitManifest) (*Plan, error) {
 	return plan, nil
 }
 
-// LoadManifest reads appit.toml from dir. A missing file yields an empty
+// LoadManifest reads app2it.toml, or the earlier appit.toml, from dir. A missing file yields an empty
 // manifest; unknown keys are errors, so typos don't silently do nothing.
 func LoadManifest(dir string) (*models.AppitManifest, error) {
 	var m models.AppitManifest
 	md, err := toml.DecodeFile(filepath.Join(dir, ManifestFile), &m)
+	if errors.Is(err, fs.ErrNotExist) {
+		md, err = toml.DecodeFile(filepath.Join(dir, EarlierManifestFile), &m)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return &m, nil
 	}

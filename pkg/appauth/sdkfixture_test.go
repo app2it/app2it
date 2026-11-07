@@ -18,7 +18,7 @@ import (
 // sdkFixturePath holds tokens and keys for the Node SDK tests
 // (sdk/node/test). Regenerate with:
 //
-//	APPIT_UPDATE_SDK_FIXTURE=1 go test ./pkg/appauth -run TestSDKFixture
+//	APP2IT_UPDATE_SDK_FIXTURE=1 go test ./pkg/appauth -run TestSDKFixture
 const sdkFixturePath = "../../sdk/node/test/fixtures.json"
 
 type sdkFixture struct {
@@ -41,12 +41,12 @@ var (
 )
 
 func TestSDKFixture(t *testing.T) {
-	if os.Getenv("APPIT_UPDATE_SDK_FIXTURE") == "1" {
+	if os.Getenv("APP2IT_UPDATE_SDK_FIXTURE") == "1" {
 		writeSDKFixture(t)
 	}
 	raw, err := os.ReadFile(sdkFixturePath)
 	if err != nil {
-		t.Fatalf("%v (regenerate: APPIT_UPDATE_SDK_FIXTURE=1 go test ./pkg/appauth -run TestSDKFixture)", err)
+		t.Fatalf("%v (regenerate: APP2IT_UPDATE_SDK_FIXTURE=1 go test ./pkg/appauth -run TestSDKFixture)", err)
 	}
 	var fx sdkFixture
 	if err := json.Unmarshal(raw, &fx); err != nil {

@@ -25,10 +25,10 @@ cat > "$app/package.json" <<'JSON'
 JSON
 npm --prefix "$app" install --silent --no-audit --no-fund --offline "$work/$tarball" >/dev/null
 cat > "$app/check.ts" <<'TS'
-import { appitAuth } from '@appit/auth';
-import { appitFetch } from '@appit/auth/browser';
-const auth = appitAuth({ issuer: 'https://api.example.test', projectId: 'prj_x', jwksUrl: 'https://api.example.test/.well-known/appit/jwks.json' });
-export const types: [typeof auth.verify, typeof appitFetch] = [auth.verify, appitFetch];
+import { app2itAuth } from '@app2it/auth';
+import { app2itFetch } from '@app2it/auth/browser';
+const auth = app2itAuth({ issuer: 'https://api.example.test', projectId: 'prj_x', jwksUrl: 'https://api.example.test/.well-known/appit/jwks.json' });
+export const types: [typeof auth.verify, typeof app2itFetch] = [auth.verify, app2itFetch];
 TS
 cat > "$app/tsconfig.json" <<'JSON'
 {"compilerOptions":{"target":"es2023","module":"nodenext","moduleResolution":"nodenext","strict":true,"noEmit":true,"skipLibCheck":false,"lib":["es2023","dom"],"types":[]},"files":["check.ts"]}
@@ -37,8 +37,8 @@ sdk/node/node_modules/.bin/tsc -p "$app/tsconfig.json"
 # The browser entry only touches window, document and sessionStorage inside
 # functions, so importing it in Node is safe.
 (cd "$app" && node --input-type=module -e "
-const a = await import('@appit/auth');
-const b = await import('@appit/auth/browser');
-if (typeof a.appitAuth !== 'function' || typeof b.appitFetch !== 'function') process.exit(1);
+const a = await import('@app2it/auth');
+const b = await import('@app2it/auth/browser');
+if (typeof a.app2itAuth !== 'function' || typeof b.app2itFetch !== 'function') process.exit(1);
 ")
 echo "sdk-pack-check: ok ($tarball)"

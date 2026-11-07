@@ -20,8 +20,8 @@ import (
 // TestRealEC2Build creates a billable instance only on explicit opt-in. It
 // requires a reviewed network, baked AMI and least-privilege controller role.
 func TestRealEC2Build(t *testing.T) {
-	if os.Getenv("APPIT_TEST_EC2") != "1" {
-		t.Skip("set APPIT_TEST_EC2=1 with BUILD_EC2_* settings for the billable AWS test")
+	if os.Getenv("APP2IT_TEST_EC2") != "1" {
+		t.Skip("set APP2IT_TEST_EC2=1 with BUILD_EC2_* settings for the billable AWS test")
 	}
 	disk, err := strconv.Atoi(os.Getenv("BUILD_EC2_DISK_GIB"))
 	if err != nil {

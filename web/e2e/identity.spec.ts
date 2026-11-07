@@ -41,12 +41,12 @@ test('a platform admin creates, rotates and revokes SCIM tokens in the console',
   const shown = scim.getByRole('region', { name: 'New SCIM token' });
   await expect(shown).toContainText('shown only once');
   const first = (await shown.locator('pre').textContent())!.trim();
-  expect(first).toMatch(/^appit_scim_/);
+  expect(first).toMatch(/^app2it_scim_/);
   expect(await scimStatus(idp, first)).toBe(200);
   await shown.getByRole('button', { name: 'Done' }).click();
-  await expect(scim.getByRole('row', { name: /appit_scim_/ })).toHaveCount(1);
-  await expect(scim.getByRole('row', { name: /appit_scim_/ })).toContainText('Active');
-  await expect(scim.getByRole('row', { name: /appit_scim_/ })).toContainText(fixtures.users.admin.email);
+  await expect(scim.getByRole('row', { name: /app2it_scim_/ })).toHaveCount(1);
+  await expect(scim.getByRole('row', { name: /app2it_scim_/ })).toContainText('Active');
+  await expect(scim.getByRole('row', { name: /app2it_scim_/ })).toContainText(fixtures.users.admin.email);
 
   // Rotation keeps the earlier token working during the overlap.
   await scim.getByLabel('Token lifetime').selectOption({ label: 'Never expires' });
@@ -58,7 +58,7 @@ test('a platform admin creates, rotates and revokes SCIM tokens in the console',
   expect(await scimStatus(idp, second)).toBe(200);
   expect(await scimStatus(idp, first)).toBe(200);
   await rotated.getByRole('button', { name: 'Done' }).click();
-  await expect(scim.getByRole('row', { name: /appit_scim_/ })).toHaveCount(2);
+  await expect(scim.getByRole('row', { name: /app2it_scim_/ })).toHaveCount(2);
   await expect(page.getByText(second)).toHaveCount(0);
 
   // Revoking stops every token at once.

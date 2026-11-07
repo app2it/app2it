@@ -52,7 +52,7 @@ After creating it:
 On the host-config machine, with the files from above:
 
 ```bash
-. scripts/tf-env.sh      # with APPIT_ENV=<env>; provides tf_out
+. scripts/tf-env.sh      # with APP2IT_ENV=<env>; provides tf_out
 tf_out control_plane_env | go run ./cmd/host-config \
   --secret-id "$(tf_out control_plane_config_secret_arn)" \
   --public-url "$(tf_out control_plane_public_url)" \

@@ -6,7 +6,7 @@ import { loadFixtures, signIn, type Fixtures } from './support';
 // Captures console and approved-mockup screenshots side by side for a human
 // structural review. It asserts nothing about pixels: the mockups use sample
 // data and screens the console does not have yet (quotas, health).
-// Run with APPIT_E2E_MOCKUP_SCREENSHOTS=1.
+// Run with APP2IT_E2E_MOCKUP_SCREENSHOTS=1.
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const shots = path.join(repo, 'output', 'playwright', 'mockup-compare');
@@ -27,7 +27,7 @@ const pairs: { name: string; user: string; console: string; mockup: string }[] =
 
 let fixtures: Fixtures;
 
-test.skip(!process.env.APPIT_E2E_MOCKUP_SCREENSHOTS, 'set APPIT_E2E_MOCKUP_SCREENSHOTS=1 to capture comparison screenshots');
+test.skip(!process.env.APP2IT_E2E_MOCKUP_SCREENSHOTS, 'set APP2IT_E2E_MOCKUP_SCREENSHOTS=1 to capture comparison screenshots');
 
 test.beforeAll(async ({ request }) => {
   fixtures = await loadFixtures(request);

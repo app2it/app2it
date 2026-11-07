@@ -21,7 +21,7 @@ import (
 
 // TestKeycloakEnv points SSO tests at a running Keycloak (admin/admin)
 // instead of starting a container, e.g. http://localhost:8080.
-const TestKeycloakEnv = "APPIT_TEST_KEYCLOAK_URL"
+const TestKeycloakEnv = "APP2IT_TEST_KEYCLOAK_URL"
 
 // KeycloakImage is pinned; Keycloak changes its admin API and login pages
 // between releases.

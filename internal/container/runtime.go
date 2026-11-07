@@ -15,7 +15,7 @@ import (
 )
 
 // RuntimeEnv overrides detection, e.g. "docker" or "podman".
-const RuntimeEnv = "APPIT_CONTAINER_RUNTIME"
+const RuntimeEnv = "APP2IT_CONTAINER_RUNTIME"
 
 // Detect returns the container CLI to use, or "" when none is available. On
 // macOS Apple's `container` is preferred; elsewhere the first of docker,

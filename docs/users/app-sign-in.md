@@ -43,7 +43,7 @@ app2it protect revoke --user ada@example.com --role admin   # use the same role
 app2it protect off                                  # asks first; --yes in scripts
 ```
 
-Each command acts on the current project: `--project`, `$APPIT_PROJECT` or
+Each command acts on the current project: `--project`, `$APP2IT_PROJECT` or
 the `app2it` Git remote.
 
 Turning sign-in on fails with an explanation when the installation can't
@@ -57,7 +57,7 @@ Use an API token: `app2it tokens create app-auth --expires 1h` prints one
 
 ```bash
 API=https://api.apps.example.com
-AUTH="Authorization: Bearer $APPIT_TOKEN"
+AUTH="Authorization: Bearer $APP2IT_TOKEN"
 
 # Who has access; whether it's on; whether this installation can enforce it.
 # Each grant includes a readable "name": the team's slug or the user's email.
@@ -114,9 +114,9 @@ cp -R <app2it checkout>/sdk/node/dist vendor/appit-auth
 Then:
 
 ```js
-import { appitAuth } from './vendor/appit-auth/index.js';
+import { app2itAuth } from './vendor/appit-auth/index.js';
 
-const auth = appitAuth(); // configured by app2it (see below)
+const auth = app2itAuth(); // configured by app2it (see below)
 
 const result = await auth.verify(req.headers);
 if (result.status === 'user') {
@@ -145,15 +145,15 @@ through a team. Project members who reach the app only through their project
 role get `["user"]`.
 
 app2it sets three variables on every deployment, so the SDK needs no
-configuration: `APPIT_PROJECT_ID`, `APPIT_ISSUER` and `APPIT_JWKS_URL`. Names
+configuration: `APP2IT_PROJECT_ID`, `APP2IT_ISSUER` and `APP2IT_JWKS_URL`. Names
 starting with `APPIT_` are reserved ([Configuration](configuration.md)).
 
 ### In the browser
 
 ```html
 <script type="module">
-  import { appitFetch, logout } from '/appit-auth-browser.js'; // serve vendor/appit-auth/browser.js here
-  const response = await appitFetch('/api/orders'); // reloads once to sign in again after a lapse
+  import { app2itFetch, logout } from '/appit-auth-browser.js'; // serve vendor/appit-auth/browser.js here
+  const response = await app2itFetch('/api/orders'); // reloads once to sign in again after a lapse
   document.querySelector('#sign-out').onclick = () => logout();
 </script>
 ```

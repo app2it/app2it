@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.join(root, 'output', 'playwright');
-const baseURL = process.env.APPIT_E2E_BASE_URL ?? 'http://127.0.0.1:4173';
+const baseURL = process.env.APP2IT_E2E_BASE_URL ?? 'http://127.0.0.1:4173';
 const sso = new URL(baseURL);
 if (sso.hostname !== '127.0.0.1' && sso.hostname !== 'localhost') {
   throw new Error('Browser acceptance must target a loopback URL');

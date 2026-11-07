@@ -26,14 +26,16 @@ import (
 )
 
 // Request headers of a job call. The signature is
-// "t=<unix seconds>,v1=<hex HMAC-SHA256(APPIT_JOB_SECRET, "<t>.<job>.<path>")>".
+// "t=<unix seconds>,v1=<hex HMAC-SHA256(APP2IT_JOB_SECRET, "<t>.<job>.<path>")>".
 const (
 	JobHeader       = "X-Appit-Job"
 	SignatureHeader = "X-Appit-Job-Signature"
 	// SecretEnv is the release environment variable holding the project's
 	// verification secret.
-	SecretEnv  = "APPIT_JOB_SECRET"
-	keySetting = "jobs.signing_key"
+	SecretEnv = "APP2IT_JOB_SECRET"
+	// EarlierSecretEnv is the same value under the name used before the rename.
+	EarlierSecretEnv = "APPIT_JOB_SECRET"
+	keySetting       = "jobs.signing_key"
 )
 
 // Keys derives per-project job secrets from one installation key kept in the

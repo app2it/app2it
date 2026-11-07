@@ -144,7 +144,9 @@ for daemon in ('control-plane', 'git-server'):
     values = config[daemon]
     if not isinstance(values, dict):
         raise SystemExit('Invalid daemon configuration')
-    required = {'APPIT_INTERNAL_TOKEN'}
+    # An installation configured before the rename keeps its APPIT_ keys.
+    internal_token = values.get('APP2IT_INTERNAL_TOKEN') or values.get('APPIT_INTERNAL_TOKEN') or ''
+    required = set()
     if daemon == 'git-server':
         required |= {'GIT_BACKUP_BUCKET', 'AWS_REGION'}
         if values.get('GIT_REPOS_ROOT') != '/var/lib/appit-git/repos':
@@ -160,7 +162,7 @@ for daemon in ('control-plane', 'git-server'):
             required |= {'BUILD_EC2_INSTALLATION', 'BUILD_EC2_AMI', 'BUILD_EC2_INSTANCE_TYPE', 'BUILD_EC2_SUBNET_ID', 'BUILD_EC2_SECURITY_GROUP_ID', 'BUILD_EC2_DISK_GIB', 'BUILD_EC2_PROXY_URL'}
         if any(values.get(key) != value for key, value in expected.items()):
             raise SystemExit('Hosted control-plane configuration has unsafe defaults')
-    if any(not values.get(key) for key in required) or len(values.get('APPIT_INTERNAL_TOKEN', '')) < 32:
+    if any(not values.get(key) for key in required) or len(internal_token) < 32:
         raise SystemExit('Hosted daemon configuration is incomplete')
     lines = []
     for name, value in values.items():

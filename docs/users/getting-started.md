@@ -37,7 +37,7 @@ Otherwise, paste the token when asked, or pass `--token`. The CLI checks the tok
 * macOS: `~/Library/Application Support/appit/credentials.json`
 * Linux: `~/.config/appit/credentials.json`
 
-The file mode is `0600`. A later command uses this file. `APPIT_API_URL` and `APPIT_TOKEN` override it, which is the way to run the CLI in CI.
+The file mode is `0600`. A later command uses this file. `APP2IT_API_URL` and `APP2IT_TOKEN` override it, which is the way to run the CLI in CI.
 
 `app2it tokens create <name>` prints a new token once. Use that for another machine. `app2it tokens revoke <id>` stops a token immediately. Revoke anything that might have leaked.
 

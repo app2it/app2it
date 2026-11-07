@@ -197,3 +197,28 @@ func TestLocalExecutorFailureAndTimeout(t *testing.T) {
 		t.Fatalf("cancellation took %s; the process tree was not killed", elapsed)
 	}
 }
+
+func TestLoadManifestPrefersTheNewName(t *testing.T) {
+	write := func(dir, name, branch string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("[build]\ncommand = \""+branch+"\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	write(dir, EarlierManifestFile, "old")
+	m, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Build.Command; got != "old" {
+		t.Errorf("earlier file: command = %q", got)
+	}
+	write(dir, ManifestFile, "new")
+	if m, err = LoadManifest(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Build.Command; got != "new" {
+		t.Errorf("both files: command = %q", got)
+	}
+}

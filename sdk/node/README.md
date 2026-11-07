@@ -5,15 +5,15 @@ protected by appit sign-in. See [Sign-in for your app](../../docs/users/app-sign
 
 The SDK has no runtime dependencies and targets Node 24. It verifies the
 ES256 `Appit-Identity` token that appit's edge adds, using Node's built-in
-`fetch` and `crypto`. It reads `APPIT_ISSUER`, `APPIT_PROJECT_ID` and
-`APPIT_JWKS_URL`, which appit sets on every deployment.
+`fetch` and `crypto`. It reads `APP2IT_ISSUER`, `APP2IT_PROJECT_ID` and
+`APP2IT_JWKS_URL`, which appit sets on every deployment.
 
 ## Server
 
 ```ts
-import { appitAuth } from "./vendor/appit-auth/index.js";
+import { app2itAuth } from "./vendor/appit-auth/index.js";
 
-const auth = appitAuth();                      // reads the APPIT_* variables
+const auth = app2itAuth();                      // reads the APP2IT_* variables
 const result = await auth.verify(req.headers); // Node, Express, Fastify or fetch headers
 if (result.status === "user") {
   console.log(result.user.id, result.user.email, result.user.name, result.user.roles);
@@ -34,7 +34,7 @@ app.use(auth.middleware()); // sets req.appitUser; 401 without a user, 503 witho
 
 Only `user` means someone is signed in. An unverified token is never a user.
 
-Signing keys are fetched from `APPIT_JWKS_URL` and refreshed every 10 minutes,
+Signing keys are fetched from `APP2IT_JWKS_URL` and refreshed every 10 minutes,
 so a key appit withdraws stops working within that time. An unknown key
 triggers a refetch at most once a minute. A fetch gives up after 3 seconds.
 A failed fetch, or one with no usable keys, keeps the keys already loaded.
@@ -42,9 +42,9 @@ A failed fetch, or one with no usable keys, keeps the keys already loaded.
 ## Browser
 
 ```ts
-import { appitFetch, logout } from "./vendor/appit-auth/browser.js";
+import { app2itFetch, logout } from "./vendor/appit-auth/browser.js";
 
-const response = await appitFetch("/api/items"); // reloads the page once if sign-in has lapsed
+const response = await app2itFetch("/api/items"); // reloads the page once if sign-in has lapsed
 logout();                                       // signs out of this app
 ```
 
@@ -62,4 +62,4 @@ npm --prefix sdk/node test
 
 The tests use `test/fixtures.json`, which `pkg/appauth` generates so the Go and
 Node checks can't drift. Regenerate it with
-`APPIT_UPDATE_SDK_FIXTURE=1 go test ./pkg/appauth -run TestSDKFixture`.
+`APP2IT_UPDATE_SDK_FIXTURE=1 go test ./pkg/appauth -run TestSDKFixture`.

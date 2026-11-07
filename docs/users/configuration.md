@@ -1,6 +1,6 @@
 # Configuration
 
-Project settings travel with the project, not with a single deploy. Changing them does not affect the app that is already live. Run `app2it deploy` after a change. Most commands accept `--project <slug>`. From a checkout whose `app2it` remote points at the project, you can leave it off. `APPIT_PROJECT` is the other way to choose a project.
+Project settings travel with the project, not with a single deploy. Changing them does not affect the app that is already live. Run `app2it deploy` after a change. Most commands accept `--project <slug>`. From a checkout whose `app2it` remote points at the project, you can leave it off. `APP2IT_PROJECT` is the other way to choose a project.
 
 ## Environment variables
 
@@ -19,7 +19,7 @@ Names are letters, digits, and underscores, and cannot start with a digit. Limit
 
 `PORT` is reserved. The platform sets it to `3000`. Names that start with `AWS_` are reserved for Lambda.
 
-Names that start with `APPIT_` are reserved too. app2it sets `APPIT_PROJECT_ID`, `APPIT_ISSUER` and `APPIT_JWKS_URL` on every deployment, so an app using [app2it sign-in](app-sign-in.md) needs no configuration.
+Names that start with `APPIT_` are reserved too. app2it sets `APP2IT_PROJECT_ID`, `APP2IT_ISSUER` and `APP2IT_JWKS_URL` on every deployment, so an app using [app2it sign-in](app-sign-in.md) needs no configuration.
 
 `NODE_ENV` is set to `production` for you. Set it yourself only when you want a different value. That value replaces the default.
 
@@ -67,8 +67,8 @@ account** instead of using a personal token ([Organizations, teams and access](.
 In CI, export the token instead of writing the credentials file:
 
 ```bash
-export APPIT_API_URL=https://api.apps.example.com
-export APPIT_TOKEN=appit_...
+export APP2IT_API_URL=https://api.apps.example.com
+export APP2IT_TOKEN=appit_...
 app2it deploy --wait
 ```
 

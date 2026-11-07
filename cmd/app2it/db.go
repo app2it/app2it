@@ -3,11 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/app2it/app2it/pkg/client"
 	"github.com/app2it/app2it/pkg/models"
 )
 
@@ -17,13 +17,13 @@ func newDBCmd() *cobra.Command {
 		Use:   "db",
 		Short: "Manage the project's Postgres database: db create | info [--url] | destroy --confirm <slug>",
 		Long: `Manage the project's Postgres database. DATABASE_URL is set for your app on
-the next deploy. You can also enable a database in appit.toml with:
+the next deploy. You can also enable a database in app2it.toml with:
   [database]
   enabled = true`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	db.PersistentFlags().StringVar(&project, "project", os.Getenv("APPIT_PROJECT"), "project slug (default: from the \"app2it\" git remote)")
+	db.PersistentFlags().StringVar(&project, "project", client.Getenv("APP2IT_PROJECT"), "project slug (default: from the \"app2it\" git remote)")
 
 	db.AddCommand(&cobra.Command{
 		Use:   "create",

@@ -54,7 +54,7 @@ jobs:
           terraform_wrapper: false
       - name: Test (race detector)
         env:
-          APPIT_CONTAINER_RUNTIME: docker
+          APP2IT_CONTAINER_RUNTIME: docker
         run: make test
       - name: Build
         run: make build

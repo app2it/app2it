@@ -1,8 +1,8 @@
 # Sourced by scripts that act on one installed environment. Sets appit_env
-# (from APPIT_ENV, default dev) and defines tf_out NAME, which prints one
+# (from APP2IT_ENV, default dev) and defines tf_out NAME, which prints one
 # Terraform output for it, and require_account, which stops unless the current
 # AWS credentials belong to that environment's account.
-appit_env="${APPIT_ENV:-dev}"
+appit_env="${APP2IT_ENV:-${APPIT_ENV:-dev}}"
 tf_out() { scripts/tf.sh "$appit_env" output -raw "$1"; }
 require_account() {
   _want=$(sed -n 's/^[[:space:]]*account_id[[:space:]]*=[[:space:]]*"\([0-9]*\)".*/\1/p' "infra/aws/$appit_env.tfvars" | tail -n 1)

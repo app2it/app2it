@@ -121,7 +121,7 @@ As the **installer**, follow the steps of `scripts/install.sh` in order:
    again and rerun it. This happened once in acceptance, with no permission
    error.
 
-8. Upload the release (`APPIT_ENV=prod scripts/upload-control-plane-release.sh`).
+8. Upload the release (`APP2IT_ENV=prod scripts/upload-control-plane-release.sh`).
    Set its digests, `enable_control_plane_host = true` and
    `control_plane_ami_id` in `infra/aws/prod.tfvars`, then apply. **Expect this
    to stop at the host launch** with `ec2:DescribeImages` denied. The grant can't
@@ -232,8 +232,8 @@ See [infra/aws/README.md](../../infra/aws/README.md#environments).
 
 ```bash
 scripts/tf.sh prod plan                        # should show no changes
-APPIT_ENV=prod scripts/upload-control-plane-release.sh
-APPIT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
+APP2IT_ENV=prod scripts/upload-control-plane-release.sh
+APP2IT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
 ```
 
 After an upgrade, record the new digests in `<env>.tfvars`. The upgrade and

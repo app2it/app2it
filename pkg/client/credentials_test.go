@@ -35,8 +35,8 @@ func TestResolvePrecedence(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("APPIT_API_URL", "")
-	t.Setenv("APPIT_TOKEN", "")
+	t.Setenv("APP2IT_API_URL", "")
+	t.Setenv("APP2IT_TOKEN", "")
 
 	c, err := Resolve("")
 	if err != nil || c.BaseURL != DefaultAPIURL || c.Token != "" {
@@ -51,8 +51,8 @@ func TestResolvePrecedence(t *testing.T) {
 		t.Fatalf("saved: %+v", c)
 	}
 
-	t.Setenv("APPIT_API_URL", "http://env")
-	t.Setenv("APPIT_TOKEN", "appit_env")
+	t.Setenv("APP2IT_API_URL", "http://env")
+	t.Setenv("APP2IT_TOKEN", "appit_env")
 	if c, _ := Resolve(""); c.BaseURL != "http://env" || c.Token != "appit_env" {
 		t.Fatalf("env: %+v", c)
 	}

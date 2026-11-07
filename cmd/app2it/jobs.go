@@ -18,10 +18,10 @@ func newJobsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "jobs",
 		Short: "Scheduled jobs: list | runs [job] | run <job>",
-		Long: `Jobs are declared in appit.toml ([[jobs]] with name, schedule, path) and take
+		Long: `Jobs are declared in app2it.toml ([[jobs]] with name, schedule, path) and take
 effect when a release goes live. At each schedule (cron, UTC) app2it POSTs to
 the path on the live app with an X-Appit-Job-Signature header the app should
-verify with $APPIT_JOB_SECRET. See docs/users/jobs.md.`,
+verify with $APP2IT_JOB_SECRET. See docs/users/jobs.md.`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error { return jobsList(project) },
 	}
@@ -75,7 +75,7 @@ func jobsList(project string) error {
 		return err
 	}
 	if len(info.Jobs) == 0 {
-		fmt.Printf("%s has no scheduled jobs. Declare [[jobs]] in appit.toml and deploy.\n", slug)
+		fmt.Printf("%s has no scheduled jobs. Declare [[jobs]] in app2it.toml and deploy.\n", slug)
 		return nil
 	}
 	last := map[string]*models.JobRun{}

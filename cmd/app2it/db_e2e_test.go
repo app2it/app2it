@@ -100,7 +100,7 @@ func TestDatabaseBinariesEndToEnd(t *testing.T) {
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir,
 		fmt.Sprintf("HTTP_PORT=%d", port), "STORE_DRIVER=postgres", "DATABASE_URL=" + metadataURL, "BUILD_EXECUTOR=local",
-		"APPIT_BOOTSTRAP_ADMIN_EMAIL=db-test@example.com", "APPIT_BOOTSTRAP_ADMIN_TOKEN=" + token,
+		"APP2IT_BOOTSTRAP_ADMIN_EMAIL=db-test@example.com", "APP2IT_BOOTSTRAP_ADMIN_TOKEN=" + token,
 		"TENANT_DB_ADMIN_URL=" + adminURL, "TENANT_DB_CONNECTION_LIMIT=7"}
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	if err := cmd.Start(); err != nil {
@@ -145,7 +145,7 @@ func TestDatabaseBinariesEndToEnd(t *testing.T) {
 	createdUser := dev.run("", "app2it", "admin", "create-user", "--email", "builder@example.com", "--name", "Builder")
 	var userToken string
 	for _, field := range strings.Fields(createdUser) {
-		if strings.HasPrefix(field, "appit_") {
+		if strings.HasPrefix(field, "app2it_") {
 			userToken = field
 		}
 	}

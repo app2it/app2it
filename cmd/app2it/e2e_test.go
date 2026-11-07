@@ -52,7 +52,7 @@ func newBuilder(t *testing.T, bin, apiURL string) *builder {
 		t.Fatal(err)
 	}
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
-		"GIT_CONFIG_GLOBAL=" + gitconfig, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "APPIT_API_URL=" + apiURL}
+		"GIT_CONFIG_GLOBAL=" + gitconfig, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "APP2IT_API_URL=" + apiURL}
 	return &builder{t: t, bin: bin, env: env}
 }
 
@@ -179,7 +179,7 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 	// The notice goes to stderr (merged here); the token is the last line.
 	created := strings.Split(strings.TrimSpace(alice.run(repo, "app2it", "tokens", "create", "ci")), "\n")
 	ciToken := created[len(created)-1]
-	if !strings.HasPrefix(ciToken, "appit_") {
+	if !strings.HasPrefix(ciToken, "app2it_") {
 		t.Fatalf("tokens create printed %q", ciToken)
 	}
 	out = alice.run(repo, "app2it", "tokens", "list")

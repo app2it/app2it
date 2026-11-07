@@ -673,7 +673,7 @@ The installer then needs object access rather than bucket administration:
 
 ```sh
 python3 scripts/state-policy.py --bucket customer-appit-state --environment prod > state-policy.json
-APPIT_STATE_BUCKET=customer-appit-state scripts/install.sh prod
+APP2IT_STATE_BUCKET=customer-appit-state scripts/install.sh prod
 ```
 
 The generator prints a reviewable identity-policy **fragment**, makes no AWS
@@ -683,14 +683,14 @@ its `.tflock`. It grants no state deletion, bucket creation or bucket-policy
 changes. Terraform workspace creation is deliberately outside this fragment;
 use separate environment backend files with the default workspace.
 
-Set `APPIT_STATE_PREFIX` (default `app2it`) to match `--name-prefix` if needed.
+Set `APP2IT_STATE_PREFIX` (default `app2it`) to match `--name-prefix` if needed.
 For SSE-KMS, pass the same explicit key ARN using the generator's
-`--kms-key-arn` and installer's `APPIT_STATE_KMS_KEY_ARN`. Its policy fragment
+`--kms-key-arn` and installer's `APP2IT_STATE_KMS_KEY_ARN`. Its policy fragment
 permits encrypt/decrypt/data-key operations on that key only through S3 in
 the key's region; the customer must also authorize the role in the key policy.
 These tools currently target the commercial AWS partition.
 
-With `APPIT_STATE_BUCKET`, bootstrap only writes the local backend settings;
+With `APP2IT_STATE_BUCKET`, bootstrap only writes the local backend settings;
 it does not inspect, create or change the bucket. The customer must ensure
 ownership, region, versioning, encryption, blocked public access, TLS-only
 access and recovery retention. A conflicting local backend file is rejected.

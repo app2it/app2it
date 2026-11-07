@@ -813,15 +813,15 @@ func TestDeleteProjectFunction(t *testing.T) {
 func TestRevisionSetsAppitSignInVariables(t *testing.T) {
 	d, _ := newDeployer(t, ok)
 	req := request()
-	req.Env["APPIT_ISSUER"] = "https://evil.example" // a project value never wins
+	req.Env["APP2IT_ISSUER"] = "https://evil.example" // a project value never wins
 	cfg := d.revisionConfig(req, "arn:aws:iam::1:role/appit")
-	if env := cfg.ServiceConfig.EnvironmentVariables; env["APPIT_PROJECT_ID"] != "prj_abc" || env["APPIT_ISSUER"] != "" || env["APPIT_JWKS_URL"] != "" {
+	if env := cfg.ServiceConfig.EnvironmentVariables; env["APP2IT_PROJECT_ID"] != "prj_abc" || env["APP2IT_ISSUER"] != "" || env["APP2IT_JWKS_URL"] != "" {
 		t.Fatalf("without an issuer: %v", env)
 	}
 	d.Config.AppAuthIssuer = "https://api.example.test"
 	env := d.revisionConfig(req, "arn:aws:iam::1:role/appit").ServiceConfig.EnvironmentVariables
-	if env["APPIT_ISSUER"] != "https://api.example.test" || env["APPIT_PROJECT_ID"] != "prj_abc" ||
-		env["APPIT_JWKS_URL"] != "https://api.example.test/.well-known/appit/jwks.json" || env["API_URL"] != "https://x" {
+	if env["APP2IT_ISSUER"] != "https://api.example.test" || env["APP2IT_PROJECT_ID"] != "prj_abc" ||
+		env["APP2IT_JWKS_URL"] != "https://api.example.test/.well-known/appit/jwks.json" || env["API_URL"] != "https://x" {
 		t.Fatalf("env = %v", env)
 	}
 }

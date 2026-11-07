@@ -7,6 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/app2it/app2it/pkg/client"
+
 	"github.com/app2it/app2it/internal/version"
 )
 
@@ -79,7 +81,7 @@ func newVersionCmd() *cobra.Command {
 	}
 }
 
-// addProjectFlag registers --project, defaulting to $APPIT_PROJECT.
+// addProjectFlag registers --project, defaulting to $APP2IT_PROJECT.
 func addProjectFlag(cmd *cobra.Command, project *string) {
-	cmd.Flags().StringVar(project, "project", os.Getenv("APPIT_PROJECT"), "project slug (default: from the \"app2it\" git remote)")
+	cmd.Flags().StringVar(project, "project", client.Getenv("APP2IT_PROJECT"), "project slug (default: from the \"app2it\" git remote)")
 }

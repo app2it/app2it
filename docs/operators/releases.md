@@ -81,16 +81,16 @@ scripts/verify-release.sh app2it-vX.Y.Z --key release/cosign.pub
 Install the platform from it, instead of building from the checkout:
 
 ```bash
-APPIT_RELEASE_DIR=app2it-vX.Y.Z APPIT_RELEASE_KEY=release/cosign.pub \
+APP2IT_RELEASE_DIR=app2it-vX.Y.Z APP2IT_RELEASE_KEY=release/cosign.pub \
   scripts/install.sh prod --admin-email platform-team@example.com
 ```
 
 Upgrade a running installation the same way:
 
 ```bash
-APPIT_ENV=prod APPIT_RELEASE_DIR=app2it-vX.Y.Z APPIT_RELEASE_KEY=release/cosign.pub \
+APP2IT_ENV=prod APP2IT_RELEASE_DIR=app2it-vX.Y.Z APP2IT_RELEASE_KEY=release/cosign.pub \
   scripts/upload-control-plane-release.sh
-APPIT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
+APP2IT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
 ```
 
 Both verify the signature and checksums before using any file. Record the

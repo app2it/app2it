@@ -8,9 +8,9 @@ mean an app is secure or compliant.
 
 | Check | Passes when | Runs on | Setting |
 |---|---|---|---|
-| Secrets | gitleaks finds nothing in the commit's files | Every build, previews included | `APPIT_CHECK_SECRETS` |
-| Sign-in | The app uses app2it sign-in, or an admin exempted it | Live deploys and promotions | `APPIT_CHECK_SIGNIN` |
-| Owner | The project has an active owning user or organization | Every build and promotion | `APPIT_CHECK_OWNER` |
+| Secrets | gitleaks finds nothing in the commit's files | Every build, previews included | `APP2IT_CHECK_SECRETS` |
+| Sign-in | The app uses app2it sign-in, or an admin exempted it | Live deploys and promotions | `APP2IT_CHECK_SIGNIN` |
+| Owner | The project has an active owning user or organization | Every build and promotion | `APP2IT_CHECK_OWNER` |
 
 ## Modes
 
@@ -25,7 +25,7 @@ sign-on was configured at install, because app sign-in depends on it; otherwise 
 **Upgrades** keep what you have. With no setting, a check runs in `report`, so upgrading never
 starts blocking deploys. Look at what `report` finds before switching to `block`.
 
-`APPIT_CHECK_SIGNIN=block` without single sign-on stops the control plane at startup.
+`APP2IT_CHECK_SIGNIN=block` without single sign-on stops the control plane at startup.
 
 ## Limits
 
@@ -67,4 +67,4 @@ and rule.
 ## The scanner
 
 Releases include gitleaks 8.30.1, pinned by checksum, next to the control plane.
-`APPIT_GITLEAKS_PATH` overrides it; without either, the control plane uses `gitleaks` from `PATH`.
+`APP2IT_GITLEAKS_PATH` overrides it; without either, the control plane uses `gitleaks` from `PATH`.

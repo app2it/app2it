@@ -34,17 +34,17 @@ import (
 // cold start (DECISIONS.md D14). It costs money and needs credentials, so it
 // runs only when opted in:
 //
-//	APPIT_TEST_LAMBDAWEB=1
-//	APPIT_TEST_LAMBDAWEB_BUCKET=<versioned bucket that lambda.amazonaws.com can read>
-//	APPIT_TEST_LAMBDAWEB_ROLE_ARN=<execution role>
+//	APP2IT_TEST_LAMBDAWEB=1
+//	APP2IT_TEST_LAMBDAWEB_BUCKET=<versioned bucket that lambda.amazonaws.com can read>
+//	APP2IT_TEST_LAMBDAWEB_ROLE_ARN=<execution role>
 //	AWS_REGION=<a launch region>, plus the usual AWS credentials
 func TestRealLambdaWebFunctions(t *testing.T) {
-	if os.Getenv("APPIT_TEST_LAMBDAWEB") != "1" {
-		t.Skip("set APPIT_TEST_LAMBDAWEB=1 (and bucket/role/region) to deploy to real AWS")
+	if os.Getenv("APP2IT_TEST_LAMBDAWEB") != "1" {
+		t.Skip("set APP2IT_TEST_LAMBDAWEB=1 (and bucket/role/region) to deploy to real AWS")
 	}
-	bucket, role, region := os.Getenv("APPIT_TEST_LAMBDAWEB_BUCKET"), os.Getenv("APPIT_TEST_LAMBDAWEB_ROLE_ARN"), os.Getenv("AWS_REGION")
+	bucket, role, region := os.Getenv("APP2IT_TEST_LAMBDAWEB_BUCKET"), os.Getenv("APP2IT_TEST_LAMBDAWEB_ROLE_ARN"), os.Getenv("AWS_REGION")
 	if bucket == "" || role == "" || region == "" {
-		t.Fatal("APPIT_TEST_LAMBDAWEB_BUCKET, APPIT_TEST_LAMBDAWEB_ROLE_ARN, and AWS_REGION are required")
+		t.Fatal("APP2IT_TEST_LAMBDAWEB_BUCKET, APP2IT_TEST_LAMBDAWEB_ROLE_ARN, and AWS_REGION are required")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
@@ -68,8 +68,8 @@ func TestRealLambdaWebFunctions(t *testing.T) {
 	}
 	projectSlug := strings.ReplaceAll(projectID, "_", "-")
 	var routes *router.Router
-	if kvs := os.Getenv("APPIT_TEST_ROUTING_KVS_ARN"); kvs != "" {
-		routes, err = router.New(ctx, region, kvs, os.Getenv("APPIT_TEST_ROUTING_DISTRIBUTION_ARN"), os.Getenv("APPIT_TEST_ROUTING_DOMAIN"))
+	if kvs := os.Getenv("APP2IT_TEST_ROUTING_KVS_ARN"); kvs != "" {
+		routes, err = router.New(ctx, region, kvs, os.Getenv("APP2IT_TEST_ROUTING_DISTRIBUTION_ARN"), os.Getenv("APP2IT_TEST_ROUTING_DOMAIN"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,13 +82,13 @@ func TestRealLambdaWebFunctions(t *testing.T) {
 			}
 		})
 	}
-	databaseURL := os.Getenv("APPIT_TEST_LAMBDAWEB_DATABASE_URL")
+	databaseURL := os.Getenv("APP2IT_TEST_LAMBDAWEB_DATABASE_URL")
 	if databaseURL != "" {
-		d.Config.NetworkConnectorARN = os.Getenv("APPIT_TEST_LAMBDAWEB_NETWORK_CONNECTOR_ARN")
+		d.Config.NetworkConnectorARN = os.Getenv("APP2IT_TEST_LAMBDAWEB_NETWORK_CONNECTOR_ARN")
 		if d.Config.NetworkConnectorARN == "" {
 			t.Fatal("database test requires a network connector")
 		}
-		binary, err := os.ReadFile(os.Getenv("APPIT_TEST_LAMBDAWEB_DB_CHECK_BINARY"))
+		binary, err := os.ReadFile(os.Getenv("APP2IT_TEST_LAMBDAWEB_DB_CHECK_BINARY"))
 		if err != nil {
 			t.Fatal(err)
 		}

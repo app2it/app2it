@@ -11,9 +11,12 @@ import (
 )
 
 // TokenPrefix starts every app2it token, making leaked tokens easy to recognize.
-const TokenPrefix = "appit_"
+const TokenPrefix = "app2it_"
 
-// displayPrefixLen is how much of a token is kept for listings ("appit_ABCDEF").
+// EarlierTokenPrefix starts tokens issued before the rename. They stay valid.
+const EarlierTokenPrefix = "appit_"
+
+// displayPrefixLen is how much of a token is kept for listings ("app2it_ABCDE").
 const displayPrefixLen = 12
 
 // minTokenLen rejects weak operator-supplied tokens, such as a bootstrap token.
@@ -21,7 +24,7 @@ const minTokenLen = len(TokenPrefix) + 32
 
 var tokenEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-// NewToken returns a new random token: "appit_" followed by 52 base32
+// NewToken returns a new random token: "app2it_" followed by 52 base32
 // characters (32 random bytes).
 func NewToken() string {
 	b := make([]byte, 32)
@@ -48,11 +51,16 @@ func DisplayPrefix(token string) string {
 
 // ValidateToken checks that token has the app2it format and enough length.
 func ValidateToken(token string) error {
-	if !strings.HasPrefix(token, TokenPrefix) {
+	if !HasTokenPrefix(token) {
 		return fmt.Errorf("token must start with %q", TokenPrefix)
 	}
 	if len(token) < minTokenLen {
 		return fmt.Errorf("token must be at least %d characters", minTokenLen)
 	}
 	return nil
+}
+
+// HasTokenPrefix reports whether token carries the current or earlier prefix.
+func HasTokenPrefix(token string) bool {
+	return strings.HasPrefix(token, TokenPrefix) || strings.HasPrefix(token, EarlierTokenPrefix)
 }

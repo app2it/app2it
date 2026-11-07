@@ -62,7 +62,7 @@ Git, because they hold installation-specific values.
 `account_id` is required. The AWS providers set `allowed_account_ids` to it, so
 Terraform refuses to run with credentials for any other account. The scripts
 that read outputs (`aws-real-test.sh`, `aws-db-test.py`, `aws-routing-test.py`,
-and the release upload and upgrade scripts) act on `APPIT_ENV`, default `dev`.
+and the release upload and upgrade scripts) act on `APP2IT_ENV`, default `dev`.
 The upload and upgrade scripts also check that your credentials are for that
 environment's account before changing anything.
 

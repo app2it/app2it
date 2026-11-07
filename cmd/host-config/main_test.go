@@ -113,7 +113,7 @@ func TestRunOnFloci(t *testing.T) {
 	if len(generated) < 32 || read()[hostconfig.ControlPlane]["LOG_INGEST_TOKEN"] != generated {
 		t.Error("generated ingest token not shared with the control plane")
 	}
-	for _, k := range []string{"DATABASE_URL", "APPIT_INTERNAL_TOKEN", "APPIT_BOOTSTRAP_ADMIN_TOKEN"} {
+	for _, k := range []string{"DATABASE_URL", "APP2IT_INTERNAL_TOKEN", "APP2IT_BOOTSTRAP_ADMIN_TOKEN"} {
 		if first[hostconfig.ControlPlane][k] != second[hostconfig.ControlPlane][k] {
 			t.Errorf("%s changed on regeneration", k)
 		}

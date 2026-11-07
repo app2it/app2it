@@ -72,14 +72,17 @@ func NewSCIMHandler(st store.Store, publicURL string) http.Handler {
 }
 
 // SCIMTokenPrefix marks provisioning tokens, which are not user tokens.
-const SCIMTokenPrefix = "appit_scim_"
+const SCIMTokenPrefix = "app2it_scim_"
+
+// earlierSCIMTokenPrefix starts provisioning tokens issued before the rename.
+const earlierSCIMTokenPrefix = "appit_scim_"
 
 func (h *scimHandler) authorized(r *http.Request) bool {
 	// Okta's catalog SCIM apps send the token either as a bearer token or as
 	// the bare header value ("Header Auth"); accept both.
 	header := strings.TrimSpace(r.Header.Get("Authorization"))
 	token, _ := strings.CutPrefix(header, "Bearer ")
-	if !strings.HasPrefix(token, SCIMTokenPrefix) {
+	if !strings.HasPrefix(token, SCIMTokenPrefix) && !strings.HasPrefix(token, earlierSCIMTokenPrefix) {
 		return false
 	}
 	// The hash lookup is exact; stored hashes are of high-entropy tokens.

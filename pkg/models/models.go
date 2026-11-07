@@ -41,7 +41,7 @@ type BuildResult struct {
 	ArtifactKey     string // set on success
 	ArtifactVersion string // S3 object version, when the store is versioned
 	Entry           string // detected entry file, set on success
-	Jobs            []Job  // scheduled jobs from appit.toml, set on success
+	Jobs            []Job  // scheduled jobs from app2it.toml, set on success
 	Error           string // set on failure
 	Checks          []CheckResult
 }
@@ -229,7 +229,7 @@ type Deployment struct {
 	RevisionID string `json:"revision_id,omitempty" db:"revision_id"`
 	// ColdResponseMS and WarmResponseMS time the first request to the new
 	// revision before traffic moved, and the first one after (0 = unknown).
-	// Jobs are the scheduled jobs the build found in appit.toml; they take
+	// Jobs are the scheduled jobs the build found in app2it.toml; they take
 	// effect when the deployment goes live.
 	Jobs []Job `json:"jobs,omitempty" db:"jobs"`
 	// Checks are this deployment's deploy check results (D95).
@@ -489,7 +489,7 @@ type AuthorizeResponse struct {
 	Email  string `json:"email"`
 }
 
-// AppitManifest models the optional `appit.toml` project manifest file
+// AppitManifest models the optional `app2it.toml` project manifest file
 // (DECISIONS.md D11).
 type AppitManifest struct {
 	Project struct {

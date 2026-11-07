@@ -8,7 +8,7 @@ If you are changing app2it itself, use [Developing app2it](../DEVELOPMENT.md) in
 | --- | --- |
 | [Getting started](getting-started.md) | Install the CLI, log in, create a project, push, and open the app |
 | [Web console](console.md) | Sign in with SSO and manage projects, deploys, access, and administration in the browser |
-| [Your app](your-app.md) | The Node server the platform runs, `package.json`, and `appit.toml` |
+| [Your app](your-app.md) | The Node server the platform runs, `package.json`, and `app2it.toml` |
 | [Databases](databases.md) | The project Postgres database, TLS, and how to migrate and seed |
 | [Configuration](configuration.md) | Environment variables, tokens, and when a push deploys |
 | [Previews](previews.md) | Branch previews, private links, and verify-before-switch with `app2it promote` |

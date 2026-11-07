@@ -11,7 +11,7 @@ import (
 
 // TestFlociEnv points AWS-emulation tests at a running Floci instead of
 // starting a container, e.g. http://localhost:4566.
-const TestFlociEnv = "APPIT_TEST_FLOCI_URL"
+const TestFlociEnv = "APP2IT_TEST_FLOCI_URL"
 
 // FlociImage is the Floci image used for container-backed tests.
 const FlociImage = "docker.io/floci/floci:latest"

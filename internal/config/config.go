@@ -145,12 +145,12 @@ func Load() *Config {
 		SecretsKMSKeyID:       getEnv("SECRETS_KMS_KEY_ID", ""),
 		SecretsKey:            getEnv("SECRETS_KEY", ""),
 		SecretsKeyFile:        getEnv("SECRETS_KEY_FILE", "./data/secrets.key"),
-		BootstrapAdminEmail:   getEnv("APPIT_BOOTSTRAP_ADMIN_EMAIL", ""),
-		BootstrapAdminToken:   getEnv("APPIT_BOOTSTRAP_ADMIN_TOKEN", ""),
+		BootstrapAdminEmail:   getEnv("APP2IT_BOOTSTRAP_ADMIN_EMAIL", ""),
+		BootstrapAdminToken:   getEnv("APP2IT_BOOTSTRAP_ADMIN_TOKEN", ""),
 		OIDCIssuerURL:         getEnv("OIDC_ISSUER_URL", ""),
 		OIDCClientID:          getEnv("OIDC_CLIENT_ID", ""),
 		OIDCClientSecret:      getEnv("OIDC_CLIENT_SECRET", ""),
-		PublicURL:             getEnv("APPIT_PUBLIC_URL", getEnv("GIT_PUBLIC_URL", "http://localhost:4000")),
+		PublicURL:             getEnv("APP2IT_PUBLIC_URL", getEnv("GIT_PUBLIC_URL", "http://localhost:4000")),
 		SSOCLITokenTTL:        getEnvDuration("SSO_CLI_TOKEN_TTL", 12*time.Hour),
 		SSOBrowserIdleTimeout: getEnvBrowserDuration("SSO_BROWSER_IDLE_TIMEOUT", time.Hour),
 		SSOBrowserMaxLifetime: getEnvBrowserDuration("SSO_BROWSER_MAX_LIFETIME", 24*time.Hour),
@@ -160,13 +160,13 @@ func Load() *Config {
 		GitHubWebhookSecret:   getEnv("GITHUB_WEBHOOK_SECRET", ""),
 		GitHubAPIURL:          getEnv("GITHUB_API_URL", "https://api.github.com"),
 		GitHubWebURL:          getEnv("GITHUB_WEB_URL", "https://github.com"),
-		InternalAPIToken:      getEnv("APPIT_INTERNAL_TOKEN", ""),
+		InternalAPIToken:      getEnv("APP2IT_INTERNAL_TOKEN", ""),
 		StoreDriver:           getEnv("STORE_DRIVER", "memory"),
 		DatabaseURL:           getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
-		CheckSecrets:          getEnv("APPIT_CHECK_SECRETS", ""),
-		CheckSignIn:           getEnv("APPIT_CHECK_SIGNIN", ""),
-		CheckOwner:            getEnv("APPIT_CHECK_OWNER", ""),
-		GitleaksPath:          getEnv("APPIT_GITLEAKS_PATH", ""),
+		CheckSecrets:          getEnv("APP2IT_CHECK_SECRETS", ""),
+		CheckSignIn:           getEnv("APP2IT_CHECK_SIGNIN", ""),
+		CheckOwner:            getEnv("APP2IT_CHECK_OWNER", ""),
+		GitleaksPath:          getEnv("APP2IT_GITLEAKS_PATH", ""),
 		BuildConcurrency:      getEnvInt("BUILD_CONCURRENCY", 2),
 		BuildTimeout:          getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
 		BuildExecutor:         getEnv("BUILD_EXECUTOR", "container"),
@@ -230,18 +230,18 @@ func (c *Config) Validate() error {
 	if _, err := c.BuildMaxWorkspaceBytes(); err != nil {
 		return err
 	}
-	for name, value := range map[string]string{"APPIT_CHECK_SECRETS": c.CheckSecrets, "APPIT_CHECK_SIGNIN": c.CheckSignIn, "APPIT_CHECK_OWNER": c.CheckOwner} {
+	for name, value := range map[string]string{"APP2IT_CHECK_SECRETS": c.CheckSecrets, "APP2IT_CHECK_SIGNIN": c.CheckSignIn, "APP2IT_CHECK_OWNER": c.CheckOwner} {
 		if value != "" && value != "off" && value != "report" && value != "block" {
 			return fmt.Errorf("%s must be off, report or block", name)
 		}
 	}
 	if c.CheckSignIn == "block" && c.OIDCIssuerURL == "" {
-		return errors.New("APPIT_CHECK_SIGNIN=block needs single sign-on: app sign-in depends on it. Configure OIDC, or use report")
+		return errors.New("APP2IT_CHECK_SIGNIN=block needs single sign-on: app sign-in depends on it. Configure OIDC, or use report")
 	}
 	if c.AppEnv == "production" {
 		// /internal/ endpoints are unauthenticated without the shared token.
 		if len(c.InternalAPIToken) < 32 {
-			return errors.New("APPIT_INTERNAL_TOKEN of at least 32 characters is required when APP_ENV=production")
+			return errors.New("APP2IT_INTERNAL_TOKEN of at least 32 characters is required when APP_ENV=production")
 		}
 		// One npm cache mounted into every tenant's builds lets a build
 		// poison packages that other projects then install.
@@ -430,15 +430,27 @@ func (c *Config) TenantSSLMode() string {
 	}
 }
 
-func getEnv(key, defaultVal string) string {
+// lookupEnv reads a setting. An installation configured before the rename to
+// app2it keeps working: APP2IT_X falls back to APPIT_X (D94).
+func lookupEnv(key string) string {
 	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	if rest, ok := strings.CutPrefix(key, "APP2IT_"); ok {
+		return os.Getenv("APPIT_" + rest)
+	}
+	return ""
+}
+
+func getEnv(key, defaultVal string) string {
+	if val := lookupEnv(key); val != "" {
 		return val
 	}
 	return defaultVal
 }
 
 func getEnvInt(key string, defaultVal int) int {
-	if val := os.Getenv(key); val != "" {
+	if val := lookupEnv(key); val != "" {
 		if i, err := strconv.Atoi(val); err == nil {
 			return i
 		}
@@ -447,7 +459,7 @@ func getEnvInt(key string, defaultVal int) int {
 }
 
 func getEnvDuration(key string, defaultVal time.Duration) time.Duration {
-	if val := os.Getenv(key); val != "" {
+	if val := lookupEnv(key); val != "" {
 		if d, err := time.ParseDuration(val); err == nil {
 			return d
 		}
@@ -456,7 +468,7 @@ func getEnvDuration(key string, defaultVal time.Duration) time.Duration {
 }
 
 func getEnvSlice(key string, defaultVal []string) []string {
-	if val := os.Getenv(key); val != "" {
+	if val := lookupEnv(key); val != "" {
 		parts := strings.Split(val, ",")
 		var cleaned []string
 		for _, p := range parts {
@@ -473,7 +485,7 @@ func getEnvSlice(key string, defaultVal []string) []string {
 
 // Invalid explicit browser policy fails validation instead of silently weakening it.
 func getEnvBrowserDuration(key string, defaultVal time.Duration) time.Duration {
-	value := os.Getenv(key)
+	value := lookupEnv(key)
 	if value == "" {
 		return defaultVal
 	}

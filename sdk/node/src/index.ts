@@ -16,9 +16,9 @@ export type AppitResult =
   | { status: 'anonymous' | 'invalid' | 'expired' | 'unavailable' };
 
 export interface AppitAuthOptions {
-  issuer?: string; // default: process.env.APPIT_ISSUER
-  projectId?: string; // default: process.env.APPIT_PROJECT_ID
-  jwksUrl?: string; // default: process.env.APPIT_JWKS_URL
+  issuer?: string; // default: process.env.APP2IT_ISSUER
+  projectId?: string; // default: process.env.APP2IT_PROJECT_ID
+  jwksUrl?: string; // default: process.env.APP2IT_JWKS_URL
   fetch?: typeof fetch;
   now?: () => number; // milliseconds since the epoch; for tests
 }
@@ -49,12 +49,12 @@ const refetchAfter = 60_000; // milliseconds between key fetches
 const maxKeyAge = 10 * 60_000; // milliseconds before loaded keys are refetched, so a revoked key stops verifying
 const fetchTimeout = 3_000; // milliseconds a key fetch may take
 
-export function appitAuth(options: AppitAuthOptions = {}): AppitAuth {
-  const issuer = options.issuer ?? process.env.APPIT_ISSUER;
-  const projectId = options.projectId ?? process.env.APPIT_PROJECT_ID;
-  const jwksUrl = options.jwksUrl ?? process.env.APPIT_JWKS_URL;
+export function app2itAuth(options: AppitAuthOptions = {}): AppitAuth {
+  const issuer = options.issuer ?? process.env.APP2IT_ISSUER ?? process.env.APPIT_ISSUER;
+  const projectId = options.projectId ?? process.env.APP2IT_PROJECT_ID ?? process.env.APPIT_PROJECT_ID;
+  const jwksUrl = options.jwksUrl ?? process.env.APP2IT_JWKS_URL ?? process.env.APPIT_JWKS_URL;
   if (!issuer || !projectId || !jwksUrl) {
-    throw new Error('appit sign-in needs APPIT_ISSUER, APPIT_PROJECT_ID and APPIT_JWKS_URL; appit sets them on every deployment');
+    throw new Error('app2it sign-in needs APP2IT_ISSUER, APP2IT_PROJECT_ID and APP2IT_JWKS_URL; appit sets them on every deployment');
   }
   const audience = `appit:project:${projectId}`;
   const fetchKeys = options.fetch ?? fetch;
@@ -180,3 +180,6 @@ function decode(part: string): Record<string, any> | undefined {
 function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
+
+/** The name before the rename to app2it. */
+export const appitAuth = app2itAuth;

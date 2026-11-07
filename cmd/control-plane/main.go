@@ -115,7 +115,7 @@ func main() {
 	case created:
 		log.Printf("[appit-control-plane] Created bootstrap admin %s", cfg.BootstrapAdminEmail)
 	case cfg.BootstrapAdminEmail != "":
-		log.Printf("[appit-control-plane] Users already exist; ignoring APPIT_BOOTSTRAP_ADMIN_* settings")
+		log.Printf("[appit-control-plane] Users already exist; ignoring APP2IT_BOOTSTRAP_ADMIN_* settings")
 	}
 
 	artifacts, err := builder.OpenArtifactStore(context.Background(), cfg.ArtifactStore, cfg.ArtifactDir,
@@ -367,7 +367,7 @@ func main() {
 		fmt.Fprintf(w, `{"status":"ok","time":"%s"}`+"\n", time.Now().UTC().Format(time.RFC3339))
 	})
 	if cfg.InternalAPIToken == "" {
-		log.Printf("[appit-control-plane] WARNING: APPIT_INTERNAL_TOKEN is not set; /internal/ endpoints are unauthenticated")
+		log.Printf("[appit-control-plane] WARNING: APP2IT_INTERNAL_TOKEN is not set; /internal/ endpoints are unauthenticated")
 	}
 	mux.Handle("GET /readyz", api.NewReadyzHandler(monitor))
 	mux.Handle("POST /internal/logs", ingest)

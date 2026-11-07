@@ -56,7 +56,7 @@ func handover(ctx context.Context, secrets secretsAPI, newAPI func(token string)
 		fmt.Fprintln(out, "The bootstrap admin token is already retired.")
 		return nil
 	}
-	bootstrap := existing[hostconfig.ControlPlane]["APPIT_BOOTSTRAP_ADMIN_TOKEN"]
+	bootstrap := existing[hostconfig.ControlPlane]["APP2IT_BOOTSTRAP_ADMIN_TOKEN"]
 
 	personal, err := adminToken(ctx, newAPI, bootstrap, o, out)
 	if err != nil {

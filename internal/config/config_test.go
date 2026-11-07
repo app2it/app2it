@@ -221,3 +221,15 @@ func TestValidateDeployChecks(t *testing.T) {
 		})
 	}
 }
+
+func TestSettingsFallBackToEarlierNames(t *testing.T) {
+	t.Setenv("APP2IT_CHECK_SECRETS", "")
+	t.Setenv("APPIT_CHECK_SECRETS", "block")
+	if got := lookupEnv("APP2IT_CHECK_SECRETS"); got != "block" {
+		t.Errorf("earlier name only: %q", got)
+	}
+	t.Setenv("APP2IT_CHECK_SECRETS", "report")
+	if got := lookupEnv("APP2IT_CHECK_SECRETS"); got != "report" {
+		t.Errorf("both names: %q", got)
+	}
+}

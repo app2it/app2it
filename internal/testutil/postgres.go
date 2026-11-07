@@ -12,7 +12,7 @@ import (
 
 // TestDatabaseEnv points Postgres tests at an existing server instead of a
 // container. The URL must allow CREATE DATABASE.
-const TestDatabaseEnv = "APPIT_TEST_DATABASE_URL"
+const TestDatabaseEnv = "APP2IT_TEST_DATABASE_URL"
 
 // PostgresImage is the image used for container-backed Postgres tests.
 const PostgresImage = "docker.io/library/postgres:18-alpine"

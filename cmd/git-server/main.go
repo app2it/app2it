@@ -29,10 +29,10 @@ func main() {
 		log.Fatalf("[appit-git-server] Failed to open repo root: %v", err)
 	}
 	if cfg.AppEnv == "production" && len(cfg.InternalAPIToken) < 32 {
-		log.Fatalf("[appit-git-server] APPIT_INTERNAL_TOKEN of at least 32 characters is required when APP_ENV=production")
+		log.Fatalf("[appit-git-server] APP2IT_INTERNAL_TOKEN of at least 32 characters is required when APP_ENV=production")
 	}
 	if cfg.InternalAPIToken == "" {
-		log.Printf("[appit-git-server] WARNING: APPIT_INTERNAL_TOKEN is not set; control plane calls are unauthenticated")
+		log.Printf("[appit-git-server] WARNING: APP2IT_INTERNAL_TOKEN is not set; control plane calls are unauthenticated")
 	}
 
 	backups, err := openBackups(cfg, repos)

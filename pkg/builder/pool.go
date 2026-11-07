@@ -45,7 +45,7 @@ type Pool struct {
 	// Releaser deploys successful builds. Nil means builds end as BUILT.
 	Releaser  Releaser
 	LogOutput func(projectID, deploymentID string, fragment []byte)
-	// Databases provisions databases for projects whose appit.toml enables
+	// Databases provisions databases for projects whose app2it.toml enables
 	// one. Nil means such builds fail with an explanation.
 	Databases dbprov.Manager
 	// Checks runs the deploy checks before any of the app's code (D95). Nil
@@ -59,7 +59,7 @@ type Pool struct {
 	// projects with a database, with NODE_EXTRA_CA_CERTS and PGSSLROOTCERT
 	// pointing at it (dbprov.RDSCABundle on Aurora).
 	DatabaseCA []byte
-	// JobKeys, when set, gives releases APPIT_JOB_SECRET and registers a live
+	// JobKeys, when set, gives releases APP2IT_JOB_SECRET and registers a live
 	// release's scheduled jobs (D60).
 	JobKeys *jobs.Keys
 	// Events, when set, is told about each deployment state change (claimed,
@@ -500,7 +500,8 @@ func (p *Pool) releaseEnv(ctx context.Context, projectID string, vars []*models.
 		if err != nil {
 			return nil, false, err
 		}
-		vals[jobs.SecretEnv] = secret // set after project variables: not overridable
+		vals[jobs.SecretEnv] = secret        // set after project variables: not overridable
+		vals[jobs.EarlierSecretEnv] = secret // for apps built before the rename
 	}
 	db, err := p.Store.GetDatabaseResourceByProject(ctx, projectID)
 	switch {
@@ -628,14 +629,14 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	fmt.Fprintf(logw, "# detected %s app (%s); entry file: %s\n", plan.Runtime, plan.PackageManager, plan.Entry)
 	if plan.Database {
 		if p.Databases == nil {
-			return nil, errors.New("appit.toml enables a database, but this app2it server has no database provisioner configured")
+			return nil, errors.New("app2it.toml enables a database, but this app2it server has no database provisioner configured")
 		}
 		db, created, err := dbprov.Ensure(ctx, p.Store, p.Databases, project)
 		if err != nil {
 			return nil, err
 		}
 		if created {
-			fmt.Fprintf(logw, "# provisioned database %s (from [database] enabled in appit.toml)\n", db.DBName)
+			fmt.Fprintf(logw, "# provisioned database %s (from [database] enabled in app2it.toml)\n", db.DBName)
 		}
 	}
 	for _, w := range plan.Warnings {

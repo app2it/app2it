@@ -128,8 +128,8 @@ func TestEnvRequiresAccess(t *testing.T) {
 }
 
 func TestEnvRefusesAppitPrefix(t *testing.T) {
-	for _, key := range []string{"APPIT_ISSUER", "appit_project_id", "APPIT_ANYTHING"} {
-		if err := validateEnvKey(key); err == nil || !strings.Contains(err.Error(), "APPIT_") {
+	for _, key := range []string{"APP2IT_ISSUER", "appit_project_id", "APP2IT_ANYTHING"} {
+		if err := validateEnvKey(key); err == nil || !strings.Contains(err.Error(), "APP2IT_") {
 			t.Errorf("%s: %v", key, err)
 		}
 	}

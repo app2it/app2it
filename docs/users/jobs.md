@@ -1,7 +1,7 @@
 # Scheduled jobs
 
 app2it can call your app on a schedule, for nightly reports, syncs or cleanup.
-Declare jobs in `appit.toml`:
+Declare jobs in `app2it.toml`:
 
 ```toml
 [[jobs]]
@@ -30,11 +30,11 @@ Schedules also accept `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly`.
 ## Check that the call comes from app2it
 
 Your app's job paths are public URLs, so verify each call. app2it sets
-`APPIT_JOB_SECRET` for every release and signs each call:
+`APP2IT_JOB_SECRET` for every release and signs each call:
 
 ```
 X-Appit-Job: nightly-report
-X-Appit-Job-Signature: t=1792360000,v1=<hex HMAC-SHA256(APPIT_JOB_SECRET, "<t>.<job>.<path>")>
+X-Appit-Job-Signature: t=1792360000,v1=<hex HMAC-SHA256(APP2IT_JOB_SECRET, "<t>.<job>.<path>")>
 ```
 
 In Node:
@@ -47,7 +47,7 @@ export function fromAppit(req, path) {
   const sig = Object.fromEntries((req.headers['x-appit-job-signature'] || '').split(',').map((p) => p.split('=')));
   const t = Number(sig.t);
   if (!t || Math.abs(Date.now() / 1000 - t) > 300) return false;
-  const want = createHmac('sha256', process.env.APPIT_JOB_SECRET).update(`${sig.t}.${job}.${path}`).digest('hex');
+  const want = createHmac('sha256', process.env.APP2IT_JOB_SECRET).update(`${sig.t}.${job}.${path}`).digest('hex');
   return want.length === (sig.v1 || '').length && timingSafeEqual(Buffer.from(want), Buffer.from(sig.v1));
 }
 ```

@@ -105,6 +105,7 @@ var emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
 // Terraform environment, and credentials from existing (a previous
 // configuration, possibly nil) or newly generated ones.
 func Build(tf map[string]string, existing Config, opts Options) (Config, error) {
+	existing = withCurrentKeys(existing)
 	for _, key := range []string{"AWS_ARTIFACT_BUCKET", "AWS_EXECUTION_ROLE_ARN", "SECRETS_KMS_KEY_ID", "TENANT_DB_HOST", "AURORA_MASTER_SECRET_ARN", "LAMBDA_NETWORK_CONNECTOR_ARN", "GIT_BACKUP_BUCKET"} {
 		if tf[key] == "" {
 			return nil, fmt.Errorf("terraform environment lacks %s (enable databases, hosting and the operator policy)", key)
@@ -131,8 +132,8 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	if opts.Rotate {
 		old = nil
 	}
-	internal := keep(old["APPIT_INTERNAL_TOKEN"], 32, randomSecret)
-	adminToken := old["APPIT_BOOTSTRAP_ADMIN_TOKEN"]
+	internal := keep(old["APP2IT_INTERNAL_TOKEN"], 32, randomSecret)
+	adminToken := old["APP2IT_BOOTSTRAP_ADMIN_TOKEN"]
 	if !retired && auth.ValidateToken(adminToken) != nil {
 		adminToken = auth.NewToken()
 	}
@@ -157,27 +158,27 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 		}
 	}
 	for k, v := range map[string]string{
-		"APP_ENV":                     "production",
-		"STORE_DRIVER":                "postgres",
-		"BUILD_EXECUTOR":              "container",
-		"DEPLOYER":                    "lambdaweb",
-		"ARTIFACT_STORE":              "s3",
-		"BUILD_CONCURRENCY":           "1",
-		"BUILD_WORK_DIR":              "/var/lib/appit/builds",
-		"HTTP_PORT":                   "4000",
-		"GIT_SERVER_URL":              "http://127.0.0.1:8080",
-		"GIT_PUBLIC_URL":              origin,
-		"TENANT_DB_SSLMODE":           "require",
-		"DATABASE_URL":                dsn.String(),
-		"APPIT_INTERNAL_TOKEN":        internal,
-		"APPIT_BOOTSTRAP_ADMIN_EMAIL": opts.AdminEmail,
-		"APPIT_BOOTSTRAP_ADMIN_TOKEN": adminToken,
+		"APP_ENV":                      "production",
+		"STORE_DRIVER":                 "postgres",
+		"BUILD_EXECUTOR":               "container",
+		"DEPLOYER":                     "lambdaweb",
+		"ARTIFACT_STORE":               "s3",
+		"BUILD_CONCURRENCY":            "1",
+		"BUILD_WORK_DIR":               "/var/lib/appit/builds",
+		"HTTP_PORT":                    "4000",
+		"GIT_SERVER_URL":               "http://127.0.0.1:8080",
+		"GIT_PUBLIC_URL":               origin,
+		"TENANT_DB_SSLMODE":            "require",
+		"DATABASE_URL":                 dsn.String(),
+		"APP2IT_INTERNAL_TOKEN":        internal,
+		"APP2IT_BOOTSTRAP_ADMIN_EMAIL": opts.AdminEmail,
+		"APP2IT_BOOTSTRAP_ADMIN_TOKEN": adminToken,
 	} {
 		cp[k] = v
 	}
 	if retired {
-		delete(cp, "APPIT_BOOTSTRAP_ADMIN_EMAIL")
-		delete(cp, "APPIT_BOOTSTRAP_ADMIN_TOKEN")
+		delete(cp, "APP2IT_BOOTSTRAP_ADMIN_EMAIL")
+		delete(cp, "APP2IT_BOOTSTRAP_ADMIN_TOKEN")
 	}
 	if tf["BUILD_EXECUTOR"] != "" && tf["BUILD_EXECUTOR"] != "container" && tf["BUILD_EXECUTOR"] != "ec2" {
 		return nil, errors.New("hosted builds must use container or ec2")
@@ -194,7 +195,7 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 		}
 		cp["BUILD_EXECUTOR"] = "ec2"
 	}
-	cp["APPIT_PUBLIC_URL"] = origin
+	cp["APP2IT_PUBLIC_URL"] = origin
 	if err := setGitHub(cp, existing[ControlPlane], opts); err != nil {
 		return nil, err
 	}
@@ -210,13 +211,13 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	return Config{
 		ControlPlane: cp,
 		GitServer: {
-			"APP_ENV":              "production",
-			"GIT_HTTP_PORT":        "8080",
-			"GIT_REPOS_ROOT":       "/var/lib/appit-git/repos",
-			"CONTROL_PLANE_URL":    "http://127.0.0.1:4000",
-			"APPIT_INTERNAL_TOKEN": internal,
-			"AWS_REGION":           tf["AWS_REGION"],
-			"GIT_BACKUP_BUCKET":    tf["GIT_BACKUP_BUCKET"],
+			"APP_ENV":               "production",
+			"GIT_HTTP_PORT":         "8080",
+			"GIT_REPOS_ROOT":        "/var/lib/appit-git/repos",
+			"CONTROL_PLANE_URL":     "http://127.0.0.1:4000",
+			"APP2IT_INTERNAL_TOKEN": internal,
+			"AWS_REGION":            tf["AWS_REGION"],
+			"GIT_BACKUP_BUCKET":     tf["GIT_BACKUP_BUCKET"],
 		},
 	}, nil
 }
@@ -290,7 +291,7 @@ func setGitHub(cp, old map[string]string, opts Options) error {
 // HasBootstrapAdmin reports whether c still carries the bootstrap admin
 // token, which the control plane uses to create the first admin.
 func HasBootstrapAdmin(c Config) bool {
-	return c[ControlPlane]["APPIT_BOOTSTRAP_ADMIN_TOKEN"] != ""
+	return c[ControlPlane]["APP2IT_BOOTSTRAP_ADMIN_TOKEN"] != "" || c[ControlPlane]["APPIT_BOOTSTRAP_ADMIN_TOKEN"] != ""
 }
 
 // Retire returns a copy of c without the bootstrap admin email and token.
@@ -305,6 +306,8 @@ func Retire(c Config) Config {
 		}
 		out[daemon] = copied
 	}
+	delete(out[ControlPlane], "APP2IT_BOOTSTRAP_ADMIN_EMAIL")
+	delete(out[ControlPlane], "APP2IT_BOOTSTRAP_ADMIN_TOKEN")
 	delete(out[ControlPlane], "APPIT_BOOTSTRAP_ADMIN_EMAIL")
 	delete(out[ControlPlane], "APPIT_BOOTSTRAP_ADMIN_TOKEN")
 	return out
@@ -365,7 +368,7 @@ func setBrowserPolicy(cp, old map[string]string, opts Options) error {
 // starts blocking; an existing one keeps what it has, and with no setting stays
 // in report mode, so an upgrade never starts blocking deploys (D95).
 func setChecks(cp map[string]string, existing Config) {
-	keys := []string{"APPIT_CHECK_SECRETS", "APPIT_CHECK_SIGNIN", "APPIT_CHECK_OWNER"}
+	keys := []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"}
 	if existing != nil {
 		for _, k := range keys {
 			if v := existing[ControlPlane][k]; v != "" {
@@ -374,11 +377,31 @@ func setChecks(cp map[string]string, existing Config) {
 		}
 		return
 	}
-	cp["APPIT_CHECK_SECRETS"] = "block"
-	cp["APPIT_CHECK_OWNER"] = "block"
+	cp["APP2IT_CHECK_SECRETS"] = "block"
+	cp["APP2IT_CHECK_OWNER"] = "block"
 	if cp["OIDC_ISSUER_URL"] != "" { // sign-in protection depends on single sign-on
-		cp["APPIT_CHECK_SIGNIN"] = "block"
+		cp["APP2IT_CHECK_SIGNIN"] = "block"
 	} else {
-		cp["APPIT_CHECK_SIGNIN"] = "report"
+		cp["APP2IT_CHECK_SIGNIN"] = "report"
 	}
+}
+
+// withCurrentKeys returns c with settings stored before the rename under their
+// current names, so rebuilding a configuration keeps its generated credentials.
+func withCurrentKeys(c Config) Config {
+	if c == nil {
+		return nil
+	}
+	out := Config{}
+	for daemon, values := range c {
+		renamed := make(map[string]string, len(values))
+		for k, v := range values {
+			if rest, ok := strings.CutPrefix(k, "APPIT_"); ok {
+				k = "APP2IT_" + rest
+			}
+			renamed[k] = v
+		}
+		out[daemon] = renamed
+	}
+	return out
 }

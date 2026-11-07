@@ -75,7 +75,7 @@ func newHandoverFixture(t *testing.T) *handoverFixture {
 
 	st := store.NewMemStore()
 	cp := cfg[hostconfig.ControlPlane]
-	if ok, err := auth.Bootstrap(ctx, st, cp["APPIT_BOOTSTRAP_ADMIN_EMAIL"], cp["APPIT_BOOTSTRAP_ADMIN_TOKEN"]); err != nil || !ok {
+	if ok, err := auth.Bootstrap(ctx, st, cp["APP2IT_BOOTSTRAP_ADMIN_EMAIL"], cp["APP2IT_BOOTSTRAP_ADMIN_TOKEN"]); err != nil || !ok {
 		t.Fatalf("bootstrap: %v %v", ok, err)
 	}
 	server := httptest.NewServer(api.NewHandler(st, nil, ""))
@@ -85,7 +85,7 @@ func newHandoverFixture(t *testing.T) *handoverFixture {
 		newAPI: func(token string) adminAPI {
 			return &client.Client{BaseURL: server.URL, Token: token, HTTP: server.Client()}
 		},
-		bootstrap: cp["APPIT_BOOTSTRAP_ADMIN_TOKEN"],
+		bootstrap: cp["APP2IT_BOOTSTRAP_ADMIN_TOKEN"],
 		opts:      handoverOptions{SecretID: "host", TokenFile: filepath.Join(t.TempDir(), "admin-token"), TokenName: "ops-laptop"},
 	}
 }

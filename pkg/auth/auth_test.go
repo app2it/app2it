@@ -16,7 +16,7 @@ var ctx = context.Background()
 
 func TestNewToken(t *testing.T) {
 	tok := NewToken()
-	if !regexp.MustCompile(`^appit_[A-Z2-7]{52}$`).MatchString(tok) {
+	if !regexp.MustCompile(`^app2it_[A-Z2-7]{52}$`).MatchString(tok) {
 		t.Fatalf("unexpected token format %q", tok)
 	}
 	if NewToken() == tok {
@@ -200,5 +200,35 @@ func TestAuthenticateRejectsDisabledUser(t *testing.T) {
 	}
 	if _, _, err := Authenticate(ctx, st, token); err != nil {
 		t.Fatalf("enabled user: %v", err)
+	}
+}
+
+func TestTokenPrefixes(t *testing.T) {
+	if got := NewToken(); !strings.HasPrefix(got, "app2it_") {
+		t.Errorf("new token = %q", got[:8])
+	}
+	earlier := "appit_" + strings.Repeat("A", 52)
+	if err := ValidateToken(earlier); err != nil {
+		t.Errorf("a token from before the rename: %v", err)
+	}
+	if err := ValidateToken("other_" + strings.Repeat("A", 52)); err == nil {
+		t.Error("accepted an unknown prefix")
+	}
+}
+
+// A token issued before the rename still signs its owner in.
+func TestEarlierTokenAuthenticates(t *testing.T) {
+	st := store.NewMemStore()
+	user, _, err := CreateUser(ctx, st, "old@example.com", "Old", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier := "appit_" + strings.Repeat("B", 52)
+	if err := st.CreateAPIToken(ctx, &models.APIToken{ID: "tok_old", UserID: user.ID, Name: "old", TokenHash: HashToken(earlier)}); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := Authenticate(ctx, st, earlier)
+	if err != nil || got.ID != user.ID {
+		t.Fatalf("Authenticate = %+v, %v", got, err)
 	}
 }

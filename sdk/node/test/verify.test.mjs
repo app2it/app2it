@@ -91,9 +91,9 @@ test('no keys at all is unavailable, never a user', async () => {
 test('configuration comes from the APPIT_ variables', () => {
   const saved = { ...process.env };
   try {
-    delete process.env.APPIT_ISSUER;
-    assert.throws(() => appitAuth(), /APPIT_ISSUER/);
-    Object.assign(process.env, { APPIT_ISSUER: fx.issuer, APPIT_PROJECT_ID: fx.project_id, APPIT_JWKS_URL: jwksUrl });
+    delete process.env.APP2IT_ISSUER;
+    assert.throws(() => appitAuth(), /APP2IT_ISSUER/);
+    Object.assign(process.env, { APP2IT_ISSUER: fx.issuer, APP2IT_PROJECT_ID: fx.project_id, APP2IT_JWKS_URL: jwksUrl });
     assert.ok(appitAuth());
   } finally {
     process.env = saved;

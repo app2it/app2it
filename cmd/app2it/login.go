@@ -31,7 +31,7 @@ func newLoginCmd() *cobra.Command {
 	cmd.Flags().StringVar(&token, "token", "", "API token (prompted for when omitted)")
 	cmd.Flags().BoolVar(&useSSO, "sso", false, "sign in through your organization's single sign-on in a browser")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "with --sso: print the link instead of opening a browser")
-	cmd.Flags().StringVar(&apiURL, "api-url", "", "control plane URL (default: APPIT_API_URL, saved value, or "+client.DefaultAPIURL+")")
+	cmd.Flags().StringVar(&apiURL, "api-url", "", "control plane URL (default: APP2IT_API_URL, saved value, or "+client.DefaultAPIURL+")")
 	return cmd
 }
 

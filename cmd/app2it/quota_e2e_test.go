@@ -25,7 +25,7 @@ func TestQuotasEndToEnd(t *testing.T) {
 	t.Cleanup(server.Close)
 	as := func(token string) *builder {
 		d := newBuilder(t, bin, server.URL)
-		d.env = append(d.env, "APPIT_TOKEN="+token)
+		d.env = append(d.env, "APP2IT_TOKEN="+token)
 		return d
 	}
 	admin, lead, dev := as(adminTok), as(leadTok), as(devTok)

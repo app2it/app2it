@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/app2it/app2it/pkg/client"
 	"github.com/app2it/app2it/pkg/models"
 )
 
@@ -24,7 +25,7 @@ run "app2it deploy" to redeploy now.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	env.PersistentFlags().StringVar(&project, "project", os.Getenv("APPIT_PROJECT"), "project slug (default: from the \"app2it\" git remote)")
+	env.PersistentFlags().StringVar(&project, "project", client.Getenv("APP2IT_PROJECT"), "project slug (default: from the \"app2it\" git remote)")
 
 	env.AddCommand(&cobra.Command{
 		Use:     "list",

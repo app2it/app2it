@@ -37,7 +37,7 @@ def invoke(action, **extra):
     return value
 
 
-outputs = json.loads(command(["scripts/tf.sh", os.environ.get("APPIT_ENV", "dev"), "output", "-json"]).stdout)
+outputs = json.loads(command(["scripts/tf.sh", os.environ.get("APP2IT_ENV", "dev"), "output", "-json"]).stdout)
 config = {key: value["value"] for key, value in outputs.items()}
 required = ["tenant_db_host", "aurora_master_secret_arn", "network_connector_arn", "database_test_role_arn"]
 if any(not config.get(key) for key in required):
@@ -87,12 +87,12 @@ with tempfile.TemporaryDirectory(prefix="appit-aurora-") as tmp:
         connection_url = tenants["a"]["connection_url"]
         assert invoke("check", connection_url=connection_url)["marker"] == "persisted"
         print("Aurora: isolated roles, CREATE DATABASE, SCRAM login, role limits and persistent data verified.")
-        test_env = {**os.environ, "APPIT_TEST_LAMBDAWEB": "1", "AWS_REGION": region,
-                    "APPIT_TEST_LAMBDAWEB_BUCKET": config["artifact_bucket"],
-                    "APPIT_TEST_LAMBDAWEB_ROLE_ARN": config["execution_role_arn"],
-                    "APPIT_TEST_LAMBDAWEB_DATABASE_URL": connection_url,
-                    "APPIT_TEST_LAMBDAWEB_NETWORK_CONNECTOR_ARN": config["network_connector_arn"],
-                    "APPIT_TEST_LAMBDAWEB_DB_CHECK_BINARY": str(binary)}
+        test_env = {**os.environ, "APP2IT_TEST_LAMBDAWEB": "1", "AWS_REGION": region,
+                    "APP2IT_TEST_LAMBDAWEB_BUCKET": config["artifact_bucket"],
+                    "APP2IT_TEST_LAMBDAWEB_ROLE_ARN": config["execution_role_arn"],
+                    "APP2IT_TEST_LAMBDAWEB_DATABASE_URL": connection_url,
+                    "APP2IT_TEST_LAMBDAWEB_NETWORK_CONNECTOR_ARN": config["network_connector_arn"],
+                    "APP2IT_TEST_LAMBDAWEB_DB_CHECK_BINARY": str(binary)}
         # The URL travels only in the subprocess environment, never command args.
         subprocess.run(["go", "test", "-count=1", "-v", "-timeout", "20m", "-run", "TestRealLambdaWebFunctions", "./pkg/deployer"],
                        cwd=ROOT, env=test_env, check=True)

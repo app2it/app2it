@@ -20,7 +20,7 @@
 #
 # Each apply shows its plan and asks for approval unless --yes is given.
 # By default the release is built from this checkout. To install a published
-# release, set APPIT_RELEASE_DIR (and APPIT_RELEASE_KEY, its cosign public
+# release, set APP2IT_RELEASE_DIR (and APP2IT_RELEASE_KEY, its cosign public
 # key); it is verified before anything from it is used.
 set -eu
 export LC_ALL=C
@@ -51,8 +51,8 @@ esac
 [ -n "$token_file" ] || token_file="$HOME/appit-$env-admin-token"
 
 cd "$(dirname "$0")/.."
-APPIT_ENV="$env"
-export APPIT_ENV
+APP2IT_ENV="$env"
+export APP2IT_ENV
 . scripts/tf-env.sh
 tfvars="infra/aws/$env.tfvars"
 
@@ -137,7 +137,7 @@ try:
     c = json.load(sys.stdin)
 except ValueError:
     print("0 0"); raise SystemExit
-print("1", "0" if c.get("control-plane", {}).get("APPIT_BOOTSTRAP_ADMIN_TOKEN") else "1")' || echo "0 0")
+print("1", "0" if c.get("control-plane", {}).get("APP2IT_BOOTSTRAP_ADMIN_TOKEN") else "1")' || echo "0 0")
       configured=${answer% *}
       retired=${answer#* }
       ;;
@@ -157,25 +157,25 @@ print("1", "0" if c.get("control-plane", {}).get("APPIT_BOOTSTRAP_ADMIN_TOKEN") 
 fi
 
 step "1/6 Terraform state"
-if [ -n "${APPIT_STATE_BUCKET:-}" ]; then
+if [ -n "${APP2IT_STATE_BUCKET:-}" ]; then
   scripts/bootstrap-state.sh --region "$region" --environment "$env" \
-    --existing-bucket --bucket "$APPIT_STATE_BUCKET" \
-    --name-prefix "${APPIT_STATE_PREFIX:-appit}" \
-    --kms-key-arn "${APPIT_STATE_KMS_KEY_ARN:-}" >/dev/null
+    --existing-bucket --bucket "$APP2IT_STATE_BUCKET" \
+    --name-prefix "${APP2IT_STATE_PREFIX:-appit}" \
+    --kms-key-arn "${APP2IT_STATE_KMS_KEY_ARN:-}" >/dev/null
 else
   scripts/bootstrap-state.sh --region "$region" --environment "$env" >/dev/null
 fi
 echo "State backend: infra/aws/$env.tfbackend"
 
 step "2/6 Base stack (databases, routing, log forwarder)"
-if [ -n "${APPIT_RELEASE_DIR:-}" ]; then
-  if [ -n "${APPIT_RELEASE_KEY:-}" ]; then
-    scripts/verify-release.sh "$APPIT_RELEASE_DIR" --key "$APPIT_RELEASE_KEY"
+if [ -n "${APP2IT_RELEASE_DIR:-}" ]; then
+  if [ -n "${APP2IT_RELEASE_KEY:-}" ]; then
+    scripts/verify-release.sh "$APP2IT_RELEASE_DIR" --key "$APP2IT_RELEASE_KEY"
   else
-    scripts/verify-release.sh "$APPIT_RELEASE_DIR" --checksums-only
+    scripts/verify-release.sh "$APP2IT_RELEASE_DIR" --checksums-only
   fi
   mkdir -p dist
-  cp "$APPIT_RELEASE_DIR/log-forwarder.zip" dist/log-forwarder.zip
+  cp "$APP2IT_RELEASE_DIR/log-forwarder.zip" dist/log-forwarder.zip
 else
   scripts/build-log-forwarder.sh
 fi

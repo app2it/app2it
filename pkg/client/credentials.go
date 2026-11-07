@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // DefaultAPIURL is used when no API URL is configured anywhere.
@@ -72,7 +73,7 @@ func SaveCredentials(path string, c Credentials) error {
 }
 
 // Resolve builds a Client from, in order of precedence: apiURL (a flag),
-// the APPIT_API_URL and APPIT_TOKEN environment variables, the saved
+// the APP2IT_API_URL and APP2IT_TOKEN environment variables, the saved
 // credentials file, and DefaultAPIURL.
 func Resolve(apiURL string) (*Client, error) {
 	path, err := DefaultCredentialsPath()
@@ -83,8 +84,8 @@ func Resolve(apiURL string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{BaseURL: firstNonEmpty(apiURL, os.Getenv("APPIT_API_URL"), saved.APIURL, DefaultAPIURL)}
-	c.Token = firstNonEmpty(os.Getenv("APPIT_TOKEN"), saved.Token)
+	c := &Client{BaseURL: firstNonEmpty(apiURL, Getenv("APP2IT_API_URL"), saved.APIURL, DefaultAPIURL)}
+	c.Token = firstNonEmpty(Getenv("APP2IT_TOKEN"), saved.Token)
 	return c, nil
 }
 
@@ -93,6 +94,18 @@ func firstNonEmpty(vals ...string) string {
 		if v != "" {
 			return v
 		}
+	}
+	return ""
+}
+
+// Getenv reads a CLI setting. APP2IT_X falls back to the earlier APPIT_X, so
+// existing scripts keep working.
+func Getenv(key string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	if rest, ok := strings.CutPrefix(key, "APP2IT_"); ok {
+		return os.Getenv("APPIT_" + rest)
 	}
 	return ""
 }

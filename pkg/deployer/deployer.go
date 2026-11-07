@@ -163,8 +163,8 @@ type Config struct {
 	// ProbeClient times the first request after a deploy (D14). Optional.
 	ProbeClient *http.Client
 	// AppAuthIssuer is the control plane's public origin, the app2it sign-in
-	// token issuer (D86). When set, every function gets APPIT_ISSUER and
-	// APPIT_JWKS_URL; APPIT_PROJECT_ID is always set.
+	// token issuer (D86). When set, every function gets APP2IT_ISSUER and
+	// APP2IT_JWKS_URL; APP2IT_PROJECT_ID is always set.
 	AppAuthIssuer string
 }
 
@@ -498,12 +498,16 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 	env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = req.Entry
 	// What the app2it sign-in SDK needs to verify Appit-Identity (D86). Not
 	// secret, and set on every function, so apps need no configuration.
-	env["APPIT_PROJECT_ID"] = req.ProjectID
+	// Each is also set under its earlier name, for apps built before the rename.
+	env["APP2IT_PROJECT_ID"], env["APPIT_PROJECT_ID"] = req.ProjectID, req.ProjectID
+	delete(env, "APP2IT_ISSUER")
+	delete(env, "APP2IT_JWKS_URL")
 	delete(env, "APPIT_ISSUER")
 	delete(env, "APPIT_JWKS_URL")
 	if d.Config.AppAuthIssuer != "" {
-		env["APPIT_ISSUER"] = d.Config.AppAuthIssuer
-		env["APPIT_JWKS_URL"] = d.Config.AppAuthIssuer + "/.well-known/appit/jwks.json"
+		env["APP2IT_ISSUER"] = d.Config.AppAuthIssuer
+		env["APP2IT_JWKS_URL"] = d.Config.AppAuthIssuer + "/.well-known/appit/jwks.json"
+		env["APPIT_ISSUER"], env["APPIT_JWKS_URL"] = env["APP2IT_ISSUER"], env["APP2IT_JWKS_URL"]
 	}
 
 	svc := &types.ServiceConfig{

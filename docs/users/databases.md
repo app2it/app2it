@@ -120,7 +120,7 @@ app2it db destroy --confirm <slug>
 
 `<slug>` has to be the project slug. This terminates connections and deletes the data. Then deploy so the running app loses `DATABASE_URL`.
 
-If `appit.toml` still says `enabled = true`, the next build creates a new empty database. Remove that setting when you mean for the database to stay gone.
+If `app2it.toml` still says `enabled = true`, the next build creates a new empty database. Remove that setting when you mean for the database to stay gone.
 
 ## Size and connections
 

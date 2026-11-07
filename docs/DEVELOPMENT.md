@@ -39,7 +39,7 @@ Tests and local services run OCI images (Postgres today; Floci later) through a 
 | **macOS** | Apple [`container`](https://github.com/apple/container) | Preferred on Mac. Each container is a lightweight VM; no Docker Desktop needed. |
 | **Linux / other** | `docker`, then `podman`, then `nerdctl` | The first one on `PATH` whose daemon is reachable. |
 
-Override detection with `APPIT_CONTAINER_RUNTIME=<cli>` (e.g. `docker` on a Mac that has both). All supported CLIs accept the same `run -d --rm --name -e -p` flags, so anything Docker-compatible works.
+Override detection with `APP2IT_CONTAINER_RUNTIME=<cli>` (e.g. `docker` on a Mac that has both). All supported CLIs accept the same `run -d --rm --name -e -p` flags, so anything Docker-compatible works.
 
 ### macOS: Apple `container`
 
@@ -66,7 +66,7 @@ Install Docker Engine (or Podman / nerdctl) and make sure the daemon is running 
 
 ### Skipping or reusing a server
 
-Set `APPIT_TEST_DATABASE_URL` to a URL for a role that can create databases (for a Homebrew `postgresql@18` started with `brew services start postgresql@18`, that's `postgres://$USER@localhost:5432/postgres?sslmode=disable`) to run Postgres tests against an existing server instead of starting a container. Each test creates and drops its own database, so the server must allow `CREATE DATABASE`.
+Set `APP2IT_TEST_DATABASE_URL` to a URL for a role that can create databases (for a Homebrew `postgresql@18` started with `brew services start postgresql@18`, that's `postgres://$USER@localhost:5432/postgres?sslmode=disable`) to run Postgres tests against an existing server instead of starting a container. Each test creates and drops its own database, so the server must allow `CREATE DATABASE`.
 
 ## Running the services locally
 
@@ -90,11 +90,11 @@ Migrations in `pkg/store/migrations/` apply automatically on startup.
 Every `/api/` call needs a token. To create the first admin, set a token of your own when starting the control plane. It is used only when the store has no users yet:
 
 ```bash
-export APPIT_BOOTSTRAP_ADMIN_EMAIL=you@example.com
-export APPIT_BOOTSTRAP_ADMIN_TOKEN="appit_$(openssl rand -hex 32)"   # keep this; it's the admin's token
+export APP2IT_BOOTSTRAP_ADMIN_EMAIL=you@example.com
+export APP2IT_BOOTSTRAP_ADMIN_TOKEN="appit_$(openssl rand -hex 32)"   # keep this; it's the admin's token
 make run-control-plane
 
-app2it login --token "$APPIT_BOOTSTRAP_ADMIN_TOKEN"     # saves to <config dir>/appit/credentials.json (0600)
+app2it login --token "$APP2IT_BOOTSTRAP_ADMIN_TOKEN"     # saves to <config dir>/appit/credentials.json (0600)
 app2it admin create-user --email dev@example.com        # prints the new user's token once
 ```
 
@@ -179,18 +179,18 @@ app2it env unset KEY
 | `CONTROL_PLANE_URL` | `http://localhost:4000` | git server → control plane |
 | `GIT_SERVER_URL` | `http://localhost:8080` | control plane → git server |
 | `GIT_PUBLIC_URL` | `http://localhost:8080` | control plane — git server origin used in remote URLs shown to developers |
-| `APPIT_INTERNAL_TOKEN` | *(empty: unauthenticated)* | both — shared secret for internal calls |
+| `APP2IT_INTERNAL_TOKEN` | *(empty: unauthenticated)* | both — shared secret for internal calls |
 | `SECRETS_KMS_KEY_ID` | *(none)* | control plane — KMS key wrapping secret data keys; required in production (D18) |
 | `SECRETS_KEY`, `SECRETS_KEY_FILE` | *(none)*, `./data/secrets.key` | control plane — development key (base64, 32 bytes); the file is created if neither is set. **Back it up**: losing it makes stored secrets unreadable |
-| `APPIT_BOOTSTRAP_ADMIN_EMAIL`, `APPIT_BOOTSTRAP_ADMIN_TOKEN` | *(unset)* | control plane — first admin, only when no users exist; set both or neither |
+| `APP2IT_BOOTSTRAP_ADMIN_EMAIL`, `APP2IT_BOOTSTRAP_ADMIN_TOKEN` | *(unset)* | control plane — first admin, only when no users exist; set both or neither |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | *(unset: SSO off)* | control plane — single sign-on ([operators/sso.md](operators/sso.md)) |
-| `APPIT_PUBLIC_URL` | `GIT_PUBLIC_URL` | control plane — public origin for sign-in callbacks and device links |
+| `APP2IT_PUBLIC_URL` | `GIT_PUBLIC_URL` | control plane — public origin for sign-in callbacks and device links |
 | `SSO_CLI_TOKEN_TTL` | `12h` | control plane — lifetime of `app2it login --sso` tokens (max `168h`) |
 | `SSO_BROWSER_IDLE_TIMEOUT` | `1h` | control plane — browser inactivity timeout; reads and log streams do not renew it |
 | `SSO_BROWSER_MAX_LIFETIME` | `24h` | control plane — absolute browser session lifetime, at most `168h` |
-| `APPIT_TEST_KEYCLOAK_URL` | *(unset: start a container)* | tests — use a running Keycloak (admin/admin) for SSO tests |
-| `APPIT_API_URL`, `APPIT_TOKEN` | saved by `app2it login`, else `http://localhost:4000` | CLI — override the credentials file |
-| `APPIT_PROJECT` | from the `app2it` git remote | CLI |
+| `APP2IT_TEST_KEYCLOAK_URL` | *(unset: start a container)* | tests — use a running Keycloak (admin/admin) for SSO tests |
+| `APP2IT_API_URL`, `APP2IT_TOKEN` | saved by `app2it login`, else `http://localhost:4000` | CLI — override the credentials file |
+| `APP2IT_PROJECT` | from the `app2it` git remote | CLI |
 | `BUILD_CONCURRENCY` | `2` | control plane — builds run at once |
 | `BUILD_TIMEOUT` | `15m` | control plane — per build, including packaging and upload |
 | `BUILD_EXECUTOR` | `container` | control plane — `container` (Linux arm64, isolated) or `local` (host, unsandboxed; refused in production) |
@@ -207,9 +207,9 @@ app2it env unset KEY
 | `LAMBDA_TIMEOUT_SECONDS`, `LAMBDA_MAX_CONCURRENCY` | `30`, `64` | control plane — per-request timeout (3–900) and requests per environment (1–128) |
 | `LAMBDA_NETWORK_CONNECTOR_ARN` | *(none)* | control plane — VPC access for Web Functions (Phase 5) |
 | `LAMBDAWEB_ENDPOINT_URL` | *(AWS)* | control plane — point the deployer at an emulator (e.g. a Floci fork) |
-| `APPIT_CONTAINER_RUNTIME` | auto-detect | tests |
-| `APPIT_TEST_DATABASE_URL` | *(unset: start a container)* | tests |
-| `APPIT_TEST_FLOCI_URL` | *(unset: start a container)* | tests — use a running Floci, e.g. `http://localhost:4566` |
+| `APP2IT_CONTAINER_RUNTIME` | auto-detect | tests |
+| `APP2IT_TEST_DATABASE_URL` | *(unset: start a container)* | tests |
+| `APP2IT_TEST_FLOCI_URL` | *(unset: start a container)* | tests — use a running Floci, e.g. `http://localhost:4566` |
 
 ## Builds
 
@@ -243,7 +243,7 @@ With `ARTIFACT_STORE=local`, bundles land in `ARTIFACT_DIR`. To use S3 against F
 controller needs no local container runtime in this mode. See
 [operators/builds.md](operators/builds.md) for the AMI, proxy, configuration
 and AWS acceptance gates. Local tests use a fake EC2 API and real SSH sockets;
-`APPIT_TEST_EC2=1 go test -race ./pkg/buildvm -run TestRealEC2Build -count=1 -v`
+`APP2IT_TEST_EC2=1 go test -race ./pkg/buildvm -run TestRealEC2Build -count=1 -v`
 is a **billable AWS test**, requiring the documented `BUILD_EC2_*` settings
 and explicit permission to launch instances. It is skipped by default.
 
@@ -264,9 +264,9 @@ Requirements:
 * an execution role
 * a launch region: us-east-1, us-east-2, us-west-2, ap-northeast-1, or eu-west-1
 
-`infra/aws` (Terraform) creates all three, plus an IAM policy for the control plane's credentials. See [`infra/aws/README.md`](../infra/aws/README.md). `scripts/tf.sh dev output -raw control_plane_env` prints the settings, and `scripts/aws-real-test.sh` (for `APPIT_ENV`, default `dev`) runs the real-AWS test against them.
+`infra/aws` (Terraform) creates all three, plus an IAM policy for the control plane's credentials. See [`infra/aws/README.md`](../infra/aws/README.md). `scripts/tf.sh dev output -raw control_plane_env` prints the settings, and `scripts/aws-real-test.sh` (for `APP2IT_ENV`, default `dev`) runs the real-AWS test against them.
 
-Floci doesn't emulate Web Functions yet, so the deployer is tested against a fake. `pkg/deployer/aws_test.go` deploys to real AWS when `APPIT_TEST_LAMBDAWEB=1`, `APPIT_TEST_LAMBDAWEB_BUCKET`, `APPIT_TEST_LAMBDAWEB_ROLE_ARN`, and `AWS_REGION` are set. It verifies a first and subsequent revision at the same endpoint, then deletes the function and its test bundle versions. This test passed in us-east-1; see the [research record](research/lambda-web-functions.md#real-aws-verification-october-13-2026).
+Floci doesn't emulate Web Functions yet, so the deployer is tested against a fake. `pkg/deployer/aws_test.go` deploys to real AWS when `APP2IT_TEST_LAMBDAWEB=1`, `APP2IT_TEST_LAMBDAWEB_BUCKET`, `APP2IT_TEST_LAMBDAWEB_ROLE_ARN`, and `AWS_REGION` are set. It verifies a first and subsequent revision at the same endpoint, then deletes the function and its test bundle versions. This test passed in us-east-1; see the [research record](research/lambda-web-functions.md#real-aws-verification-october-13-2026).
 
 ### `appit.toml`
 
@@ -287,8 +287,8 @@ enabled = true                # provision once on the first build
 
 S3 (and, in later phases, Lambda and RDS) is tested against [Floci](https://floci.io/).
 
-* **Tests** start their own Floci container on a random port with the detected runtime. It takes about 15s to start, and is skipped when no runtime is available. Set `APPIT_TEST_FLOCI_URL` to reuse a running instance instead.
-* **floci-service** (`../floci-service`, in progress) runs Floci in an Apple container as a launchd service on `http://localhost:${FLOCI_PORT:-4566}`, and exports `AWS_ENDPOINT_URL`, which the control plane reads. With it running, use `APPIT_TEST_FLOCI_URL=http://localhost:4566`.
+* **Tests** start their own Floci container on a random port with the detected runtime. It takes about 15s to start, and is skipped when no runtime is available. Set `APP2IT_TEST_FLOCI_URL` to reuse a running instance instead.
+* **floci-service** (`../floci-service`, in progress) runs Floci in an Apple container as a launchd service on `http://localhost:${FLOCI_PORT:-4566}`, and exports `AWS_ENDPOINT_URL`, which the control plane reads. With it running, use `APP2IT_TEST_FLOCI_URL=http://localhost:4566`.
 * **Manually:** `container run -d --rm --name floci -p 127.0.0.1:4566:4566 docker.io/floci/floci:latest` (or `docker run …` elsewhere).
 
 S3 on Floci 2.2.0 under Apple `container` is verified, including multipart uploads. Floci's RDS emulation launches Postgres containers of its own; whether that works under Apple `container` is still unverified (Phase 5).
@@ -335,7 +335,7 @@ the local release boundary across three deployments. Run it with:
 go test -race ./cmd/app2it -run TestDatabase -v
 ```
 
-It uses `APPIT_TEST_DATABASE_URL` or starts a throwaway Postgres container, and
+It uses `APP2IT_TEST_DATABASE_URL` or starts a throwaway Postgres container, and
 skips when neither is available.
 
 ## Squash merges and stacked pull requests

@@ -31,7 +31,7 @@ const touchInterval = time.Minute
 
 // Authenticate resolves a token to its user.
 func Authenticate(ctx context.Context, st store.Store, token string) (*models.User, *models.APIToken, error) {
-	if !strings.HasPrefix(token, TokenPrefix) {
+	if !HasTokenPrefix(token) {
 		return nil, nil, ErrInvalidToken
 	}
 	tok, err := st.GetAPITokenByHash(ctx, HashToken(token))
@@ -145,14 +145,14 @@ func Bootstrap(ctx context.Context, st store.Store, email, token string) (bool, 
 		return false, nil
 	}
 	if email == "" || token == "" {
-		return false, errors.New("APPIT_BOOTSTRAP_ADMIN_EMAIL and APPIT_BOOTSTRAP_ADMIN_TOKEN must be set together")
+		return false, errors.New("APP2IT_BOOTSTRAP_ADMIN_EMAIL and APP2IT_BOOTSTRAP_ADMIN_TOKEN must be set together")
 	}
 	if err := ValidateToken(token); err != nil {
-		return false, fmt.Errorf("APPIT_BOOTSTRAP_ADMIN_TOKEN: %w", err)
+		return false, fmt.Errorf("APP2IT_BOOTSTRAP_ADMIN_TOKEN: %w", err)
 	}
 	email, err := NormalizeEmail(email)
 	if err != nil {
-		return false, fmt.Errorf("APPIT_BOOTSTRAP_ADMIN_EMAIL: %w", err)
+		return false, fmt.Errorf("APP2IT_BOOTSTRAP_ADMIN_EMAIL: %w", err)
 	}
 
 	n, err := st.CountUsers(ctx)

@@ -47,7 +47,7 @@ scripts/tf.sh prod output -raw control_plane_env |
     --oidc-issuer https://example.okta.com --oidc-client-id <client id> \
     --oidc-client-secret-file /tmp/oidc-secret
 rm /tmp/oidc-secret
-APPIT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
+APP2IT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
 ```
 
 Later `host-config` runs keep the settings; `--disable-sso` removes them.

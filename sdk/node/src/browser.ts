@@ -5,8 +5,8 @@
 const reloadMarker = 'appit-auth-reload';
 const reloadEvery = 30_000; // milliseconds; never reload in a loop
 
-// appitFetch is fetch that reloads the page once when sign-in has lapsed.
-export async function appitFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+// app2itFetch is fetch that reloads the page once when sign-in has lapsed.
+export async function app2itFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const response = await fetch(input, { credentials: 'same-origin', ...init });
   if (response.status === 401 && (await authRequired(response.clone()))) reloadOnce();
   return response;
@@ -45,3 +45,6 @@ function reloadOnce(): void {
   }
   location.reload();
 }
+
+/** The name before the rename to app2it. */
+export const appitFetch = app2itFetch;

@@ -37,11 +37,11 @@ Three rules make this work in production:
 }
 ```
 
-`"start"` must be exactly `node <file>`. `next start`, `npm run migrate && node server.js`, and a start script with a shell pipe all fail the build. Flags such as `node --watch server.js` are ignored, and the build log says so. When the file you want is produced by the build, set it in `appit.toml` instead of `start`.
+`"start"` must be exactly `node <file>`. `next start`, `npm run migrate && node server.js`, and a start script with a shell pipe all fail the build. Flags such as `node --watch server.js` are ignored, and the build log says so. When the file you want is produced by the build, set it in `app2it.toml` instead of `start`.
 
 The entry is chosen in this order:
 
-1. `[run] entry` in `appit.toml`
+1. `[run] entry` in `app2it.toml`
 2. `"start": "node <file>"`
 3. `"main"` in `package.json`
 4. `server.js`, then `index.js`, then `app.js`
@@ -61,9 +61,9 @@ The platform picks npm, pnpm, or yarn from the `packageManager` field or from th
 
 Yarn 2+ needs `nodeLinker: node-modules` in `.yarnrc.yml`. Plug'n'Play fails the build.
 
-There is no build step when `package.json` has no `build` script and `appit.toml` sets no build command. A TypeScript compiler, or anything else used only while building, belongs in `devDependencies` for npm and pnpm. Those are removed before the app is published. A package the running server imports belongs in `dependencies`.
+There is no build step when `package.json` has no `build` script and `app2it.toml` sets no build command. A TypeScript compiler, or anything else used only while building, belongs in `devDependencies` for npm and pnpm. Those are removed before the app is published. A package the running server imports belongs in `dependencies`.
 
-## appit.toml
+## app2it.toml
 
 Optional. It lives at the repository root. A key the file does not recognize fails the build, so a typo does not silently do nothing.
 

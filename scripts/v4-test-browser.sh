@@ -11,7 +11,7 @@ if [[ ! -f web/package-lock.json || ! -f web/playwright.config.ts ]]; then
   echo "NOT READY: browser acceptance harness has not been created. No checks passed."
   exit 2
 fi
-export APPIT_E2E_BASE_URL=http://127.0.0.1:4173
+export APP2IT_E2E_BASE_URL=http://127.0.0.1:4173
 export APP_ENV=test
 cd web
 npm ci --ignore-scripts --no-audit --no-fund

@@ -41,9 +41,9 @@ func TestAdminUserManagementEndToEnd(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	admin := newBuilder(t, bin, server.URL)
-	admin.env = append(admin.env, "APPIT_TOKEN="+adminToken)
+	admin.env = append(admin.env, "APP2IT_TOKEN="+adminToken)
 	leaverDev := newBuilder(t, bin, server.URL)
-	leaverDev.env = append(leaverDev.env, "APPIT_TOKEN="+leaverToken)
+	leaverDev.env = append(leaverDev.env, "APP2IT_TOKEN="+leaverToken)
 	dir := t.TempDir()
 
 	out := admin.run(dir, "app2it", "admin", "users")
@@ -95,7 +95,7 @@ func TestAdminUserManagementEndToEnd(t *testing.T) {
 		t.Fatalf("reset-tokens:\n%s", out)
 	}
 	heir := newBuilder(t, bin, server.URL)
-	heir.env = append(heir.env, "APPIT_TOKEN="+issued)
+	heir.env = append(heir.env, "APP2IT_TOKEN="+issued)
 	heir.run(dir, "app2it", "tokens", "list")
 
 	out = admin.run(dir, "app2it", "admin", "audit")
