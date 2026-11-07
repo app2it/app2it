@@ -30,14 +30,18 @@ func NewLocalKey(key []byte) (*LocalKey, error) {
 	return &LocalKey{key: append([]byte(nil), key...)}, nil
 }
 
+// localKeyBinding is bound to every locally wrapped data key. Like kmsContext,
+// it keeps the earlier name on purpose, because stored data keys depend on it.
+var localKeyBinding = []byte("appit:data-key")
+
 func (l *LocalKey) Name() string { return "local" }
 
 func (l *LocalKey) Wrap(_ context.Context, dataKey []byte) ([]byte, error) {
-	return seal(l.key, dataKey, []byte("app2it:data-key"))
+	return seal(l.key, dataKey, localKeyBinding)
 }
 
 func (l *LocalKey) Unwrap(_ context.Context, wrapped []byte) ([]byte, error) {
-	k, err := open(l.key, wrapped, []byte("app2it:data-key"))
+	k, err := open(l.key, wrapped, localKeyBinding)
 	if err != nil {
 		return nil, errors.New("data key was not wrapped with this secrets key")
 	}
@@ -103,8 +107,10 @@ type KMSKey struct {
 	KeyID  string
 }
 
-// kmsContext is the encryption context bound to every wrapped data key.
-var kmsContext = map[string]string{"app2it:purpose": "secrets-data-key"}
+// kmsContext is the encryption context bound to every wrapped data key. It
+// keeps the product's earlier name on purpose: KMS can't decrypt a stored data
+// key under a different context.
+var kmsContext = map[string]string{"appit:purpose": "secrets-data-key"}
 
 // NewKMSKey returns a KMS wrapper using AWS configuration from the
 // environment. endpoint, when set, targets an emulator such as Floci.

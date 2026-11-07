@@ -28,7 +28,7 @@ func DefaultCredentialsPath() (string, error) {
 	}
 	path := filepath.Join(dir, "app2it", "credentials.json")
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		earlier := filepath.Join(dir, "app2it", "credentials.json")
+		earlier := filepath.Join(dir, "appit", "credentials.json")
 		if _, err := os.Stat(earlier); err == nil {
 			return earlier, nil
 		}

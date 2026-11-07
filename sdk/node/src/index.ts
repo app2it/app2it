@@ -147,7 +147,7 @@ export function app2itAuth(options: AppitAuthOptions = {}): AppitAuth {
         res.statusCode = unavailable ? 503 : 401;
         res.setHeader('content-type', 'application/json');
         res.setHeader('cache-control', 'no-store');
-        res.end(JSON.stringify({ error: unavailable ? 'appit_auth_unavailable' : 'app2it_auth_required' }) + '\n');
+        res.end(JSON.stringify({ error: unavailable ? 'app2it_auth_unavailable' : 'app2it_auth_required' }) + '\n');
       }, (error: unknown) => next(error));
     };
   }

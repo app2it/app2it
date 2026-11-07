@@ -24,7 +24,9 @@ export function logout(): void {
 
 async function authRequired(response: Response): Promise<boolean> {
   try {
-    return ((await response.json()) as { error?: unknown }).error === 'app2it_auth_required';
+    const { error } = (await response.json()) as { error?: unknown };
+    // An edge from before the rename still sends the earlier code.
+    return error === 'app2it_auth_required' || error === 'appit_auth_required';
   } catch {
     return false;
   }

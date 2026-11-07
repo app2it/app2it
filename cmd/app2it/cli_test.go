@@ -118,7 +118,7 @@ func TestVersionForms(t *testing.T) {
 }
 
 func TestSlugFromRemoteFindsEitherName(t *testing.T) {
-	for _, remote := range []string{"app2it", "app2it"} {
+	for _, remote := range []string{"app2it", "appit"} {
 		t.Run(remote, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			for _, args := range [][]string{{"init", "-q"}, {"remote", "add", remote, "https://api.example.com/git/my-app.git"}} {

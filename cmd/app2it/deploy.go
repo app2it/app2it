@@ -193,7 +193,7 @@ func slugFromRemote() string {
 	out, err := exec.Command("git", "remote", "get-url", "app2it").Output()
 	if err != nil {
 		// A repository set up under the product's earlier name.
-		if out, err = exec.Command("git", "remote", "get-url", "app2it").Output(); err != nil {
+		if out, err = exec.Command("git", "remote", "get-url", "appit").Output(); err != nil {
 			return ""
 		}
 	}

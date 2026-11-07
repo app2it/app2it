@@ -73,7 +73,7 @@ func TestDefaultCredentialsPathKeepsAnEarlierLogin(t *testing.T) {
 	if got, err := DefaultCredentialsPath(); err != nil || got != want {
 		t.Fatalf("fresh machine: %q, %v", got, err)
 	}
-	earlier := filepath.Join(base, "app2it", "credentials.json")
+	earlier := filepath.Join(base, "appit", "credentials.json")
 	if err := os.MkdirAll(filepath.Dir(earlier), 0o700); err != nil {
 		t.Fatal(err)
 	}
