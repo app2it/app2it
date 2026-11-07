@@ -22,7 +22,13 @@ variable "account_id" {
 variable "name_prefix" {
   description = "Prefix for resource names."
   type        = string
-  default     = "appit"
+  default     = "app2it"
+}
+
+variable "function_prefix" {
+  description = "Starts project Web Function names. Keep the prefix an installation was created with: changing it would strand its apps."
+  type        = string
+  default     = "app2it-"
 }
 
 variable "environment" {

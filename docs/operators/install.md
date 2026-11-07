@@ -184,8 +184,8 @@ to generate the grant and create the same resources with your own tooling.
    `~/appit-<env>-admin-token`, mode 0600), then delete the file:
 
    ```bash
-   app2it login --api-url https://api.apps.example.com < ~/appit-prod-admin-token
-   rm ~/appit-prod-admin-token
+   app2it login --api-url https://api.apps.example.com < ~/app2it-prod-admin-token
+   rm ~/app2it-prod-admin-token
    ```
 
 4. Create accounts for your builders. Each gets a token, shown once:

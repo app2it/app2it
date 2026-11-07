@@ -43,11 +43,11 @@ class ComputePermissions(unittest.TestCase):
     def test_role_and_disk_separation(self):
         statements = {s["Sid"]: s for s in module.generate(self.config, "compute-launch")["Statement"]}
         self.assertEqual(statements["LaunchController"]["Condition"]["ArnEquals"]["ec2:InstanceProfile"],
-                         "arn:aws:iam::123456789012:instance-profile/appit-prod-control-plane-host")
+                         "arn:aws:iam::123456789012:instance-profile/app2it-prod-control-plane-host")
         self.assertEqual(statements["LaunchProxy"]["Condition"]["Null"], {"ec2:InstanceProfile": "true"})
         for key, purpose in (("Controller", "control-plane"), ("Proxy", "build-proxy")):
             disk = statements["Disk" + key]["Condition"]
-            self.assertEqual(disk["StringEquals"]["aws:RequestTag/appit:purpose"], purpose)
+            self.assertEqual(disk["StringEquals"]["aws:RequestTag/app2it:purpose"], purpose)
             self.assertEqual(disk["Bool"]["ec2:Encrypted"], "true")
             self.assertEqual(disk["StringEquals"]["ec2:VolumeType"], "gp3")
             self.assertEqual(disk["NumericLessThanEquals"]["ec2:VolumeSize"], 100 if key == "Controller" else 8)
@@ -60,7 +60,7 @@ class ComputePermissions(unittest.TestCase):
                                    "ec2:AttachVolume", "ec2:CreateImage", "ec2:StartInstances"})
         statements = module.generate(self.config, "compute-manage")["Statement"]
         tag = next(s for s in statements if s["Sid"] == "MaintainOwnedComputeTags")
-        self.assertEqual(tag["Condition"]["StringEquals"]["ec2:ResourceTag/appit:installation"], "appit-prod")
+        self.assertEqual(tag["Condition"]["StringEquals"]["ec2:ResourceTag/app2it:installation"], "app2it-prod")
         self.assertTrue(any(s["Effect"] == "Deny" and "ec2:DeleteTags" in s["Action"] and
                             "Null" in s["Condition"] for s in statements))
 

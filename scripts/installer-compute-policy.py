@@ -62,8 +62,8 @@ def generate(config, component):
     instance, volume, interface = [base + kind + "/*" for kind in ("instance", "volume", "network-interface")]
     purposes = [PURPOSES[key] for key in sorted(profiles)]
     regional = {"aws:RequestedRegion": region}
-    requested = dict(regional, **{"aws:RequestTag/appit:installation": name, "aws:RequestTag/appit:purpose": purposes})
-    owned = dict(regional, **{"ec2:ResourceTag/appit:installation": name, "ec2:ResourceTag/appit:purpose": purposes})
+    requested = dict(regional, **{"aws:RequestTag/app2it:installation": name, "aws:RequestTag/app2it:purpose": purposes})
+    owned = dict(regional, **{"ec2:ResourceTag/app2it:installation": name, "ec2:ResourceTag/app2it:purpose": purposes})
     statements = []
 
     def add(sid, actions, resources, condition, effect="Allow"):
@@ -78,7 +78,7 @@ def generate(config, component):
             {"StringEquals": regional, "Bool": {"ec2:AssociatePublicIpAddress": "false"},
              "ArnEquals": {"ec2:Subnet": sorted({base + "subnet/" + p["subnet_id"] for p in profiles.values()})}})
         for key, profile in sorted(profiles.items()):
-            tags = dict(regional, **{"aws:RequestTag/appit:installation": name, "aws:RequestTag/appit:purpose": PURPOSES[key]})
+            tags = dict(regional, **{"aws:RequestTag/app2it:installation": name, "aws:RequestTag/app2it:purpose": PURPOSES[key]})
             conditions = {"StringEquals": dict(tags, **{"ec2:InstanceType": profile["instance_type"],
                            "ec2:MetadataHttpTokens": "required", "ec2:MetadataHttpEndpoint": "enabled",
                            "ec2:InstanceMetadataTags": "disabled", "ec2:Tenancy": "default"}),
@@ -100,15 +100,15 @@ def generate(config, component):
         add("TerminateOwnedPlatformCompute", ["ec2:TerminateInstances"], [instance], {"StringEquals": owned})
         add("MaintainOwnedComputeTags", ["ec2:CreateTags", "ec2:DeleteTags"], [instance, volume], {"StringEquals": owned})
         add("ProtectInstallation", ["ec2:CreateTags"], [instance, volume],
-            {"StringEquals": owned, "Null": {"aws:RequestTag/appit:installation": "false"},
-             "StringNotEquals": {"aws:RequestTag/appit:installation": name}}, "Deny")
+            {"StringEquals": owned, "Null": {"aws:RequestTag/app2it:installation": "false"},
+             "StringNotEquals": {"aws:RequestTag/app2it:installation": name}}, "Deny")
         for key in sorted(profiles):
             add("ProtectPurpose" + key.title(), ["ec2:CreateTags"], [instance, volume],
-                {"StringEquals": dict(owned, **{"ec2:ResourceTag/appit:purpose": PURPOSES[key]}),
-                 "Null": {"aws:RequestTag/appit:purpose": "false"},
-                 "StringNotEquals": {"aws:RequestTag/appit:purpose": PURPOSES[key]}}, "Deny")
+                {"StringEquals": dict(owned, **{"ec2:ResourceTag/app2it:purpose": PURPOSES[key]}),
+                 "Null": {"aws:RequestTag/app2it:purpose": "false"},
+                 "StringNotEquals": {"aws:RequestTag/app2it:purpose": PURPOSES[key]}}, "Deny")
         add("ProtectComputeTagRemoval", ["ec2:DeleteTags"], [instance, volume],
-            {"StringEquals": owned, "ForAnyValue:StringEquals": {"aws:TagKeys": ["appit:installation", "appit:purpose"]}}, "Deny")
+            {"StringEquals": owned, "ForAnyValue:StringEquals": {"aws:TagKeys": ["app2it:installation", "app2it:purpose"]}}, "Deny")
         add("ProtectAllComputeTags", ["ec2:DeleteTags"], [instance, volume],
             {"StringEquals": owned, "Null": {"aws:TagKeys": "true"}}, "Deny")
     document = {"Version": "2012-10-17", "Statement": statements}
@@ -136,8 +136,8 @@ def simulate(config):
     instance, volume = base + "instance/i-example", base + "volume/vol-example"
     cases = []
     for key, profile in sorted(profiles.items()):
-        tags = {"aws:RequestedRegion": region, "aws:RequestTag/appit:installation": name,
-                "aws:RequestTag/appit:purpose": PURPOSES[key]}
+        tags = {"aws:RequestedRegion": region, "aws:RequestTag/app2it:installation": name,
+                "aws:RequestTag/app2it:purpose": PURPOSES[key]}
         launch = dict(tags, **{"ec2:InstanceType": profile["instance_type"], "ec2:MetadataHttpTokens": "required",
                       "ec2:MetadataHttpEndpoint": "enabled", "ec2:InstanceMetadataTags": "disabled",
                       "ec2:Tenancy": "default", "ec2:MetadataHttpPutResponseHopLimit": 1})
@@ -145,7 +145,7 @@ def simulate(config):
             launch["ec2:InstanceProfile"] = f"arn:aws:iam::{account}:instance-profile/{name}-control-plane-host"
         disk = dict(tags, **{"ec2:Encrypted": True, "ec2:VolumeSize": profile["disk_gib"], "ec2:VolumeType": "gp3"})
         inventory = {"aws:RequestedRegion": region}
-        owned = dict(inventory, **{"ec2:ResourceTag/appit:installation": name, "ec2:ResourceTag/appit:purpose": PURPOSES[key]})
+        owned = dict(inventory, **{"ec2:ResourceTag/app2it:installation": name, "ec2:ResourceTag/app2it:purpose": PURPOSES[key]})
         cases.extend([
             (key + "-image", "RunInstances", f"arn:aws:ec2:{region}::image/{profile['ami_id']}", inventory, "allowed"),
             (key + "-subnet", "RunInstances", base + "subnet/" + profile["subnet_id"], inventory, "allowed"),
@@ -156,18 +156,18 @@ def simulate(config):
             (key + "-wrong-profile", "RunInstances", instance,
              dict(launch, **{"ec2:InstanceProfile": f"arn:aws:iam::{account}:instance-profile/Other"}), "implicitDeny"),
             (key + "-no-ownership", "RunInstances", instance,
-             {k: v for k, v in launch.items() if k != "aws:RequestTag/appit:installation"}, "implicitDeny"),
+             {k: v for k, v in launch.items() if k != "aws:RequestTag/app2it:installation"}, "implicitDeny"),
             (key + "-unencrypted", "RunInstances", volume, dict(disk, **{"ec2:Encrypted": False}), "implicitDeny"),
             (key + "-oversized", "RunInstances", volume, dict(disk, **{"ec2:VolumeSize": profile["disk_gib"] + 1}), "implicitDeny"),
             (key + "-excess-iops", "RunInstances", volume, dict(disk, **{"ec2:VolumeIops": 16000}), "implicitDeny"),
             (key + "-unsafe-metadata", "RunInstances", instance, dict(launch, **{"ec2:MetadataHttpTokens": "optional"}), "implicitDeny"),
             (key + "-terminate", "TerminateInstances", instance, owned, "allowed"),
             (key + "-retag-purpose", "CreateTags", instance,
-             dict(owned, **{"aws:RequestTag/appit:purpose": "other"}), "explicitDeny"),
+             dict(owned, **{"aws:RequestTag/app2it:purpose": "other"}), "explicitDeny"),
             (key + "-retag-installation", "CreateTags", instance,
-             dict(owned, **{"aws:RequestTag/appit:installation": "other"}), "explicitDeny"),
+             dict(owned, **{"aws:RequestTag/app2it:installation": "other"}), "explicitDeny"),
             (key + "-delete-ownership", "DeleteTags", instance,
-             dict(owned, **{"aws:TagKeys": ["appit:installation"]}), "explicitDeny"),
+             dict(owned, **{"aws:TagKeys": ["app2it:installation"]}), "explicitDeny"),
             (key + "-delete-all-tags", "DeleteTags", instance, owned, "explicitDeny"),
             (key + "-update-name", "CreateTags", instance, dict(owned, **{"aws:RequestTag/Name": "example"}), "allowed"),
             (key + "-tag-at-launch", "CreateTags", volume, dict(tags, **{"ec2:CreateAction": "RunInstances"}), "allowed"),

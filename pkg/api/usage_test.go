@@ -24,7 +24,7 @@ func liveProject(t *testing.T, f *apiFixture) {
 		Status: models.StatusBuilding, CreatedAt: time.Now().Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.st.UpdateDeploymentSuccess(context.Background(), "dep_live", "arn:aws:lambda:us-east-1:123456789012:web-function/appit-prj_1/revision/rev-a", "https://demo.example"); err != nil {
+	if err := f.st.UpdateDeploymentSuccess(context.Background(), "dep_live", "arn:aws:lambda:us-east-1:123456789012:web-function/app2it-prj_1/revision/rev-a", "https://demo.example"); err != nil {
 		t.Fatal(err)
 	}
 }

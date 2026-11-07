@@ -14,29 +14,29 @@ spec.loader.exec_module(module)
 
 class StatePermissions(unittest.TestCase):
     def test_scope(self):
-        statements = module.policy("customer-state", "appit", "prod")["Statement"]
+        statements = module.policy("customer-state", "app2it", "prod")["Statement"]
         grants = {(action, statement["Resource"]) for statement in statements
                   for action in ([statement["Action"]] if isinstance(statement["Action"], str)
                                  else statement["Action"])}
-        state = "arn:aws:s3:::customer-state/appit/prod/terraform.tfstate"
+        state = "arn:aws:s3:::customer-state/app2it/prod/terraform.tfstate"
         self.assertIn(("s3:DeleteObject", state + ".tflock"), grants)
         self.assertNotIn(("s3:DeleteObject", state), grants)
         self.assertTrue(all("*" not in action + resource for action, resource in grants))
         self.assertEqual(len(grants), 6)
 
     def test_reject_wildcards_and_injection(self):
-        for bucket, prefix, env in [("*", "appit", "prod"), ("customer-state", "*", "prod"),
-                                    ("customer-state", "appit", 'prod"\nkey="other')]:
+        for bucket, prefix, env in [("*", "app2it", "prod"), ("customer-state", "*", "prod"),
+                                    ("customer-state", "app2it", 'prod"\nkey="other')]:
             with self.assertRaises(ValueError):
                 module.policy(bucket, prefix, env)
 
     def test_kms(self):
         arn = "arn:aws:kms:us-east-1:123456789012:key/abc-123"
-        statement = module.policy("customer-state", "appit", "prod", arn)["Statement"][-1]
+        statement = module.policy("customer-state", "app2it", "prod", arn)["Statement"][-1]
         self.assertEqual(statement["Resource"], arn)
         self.assertEqual(statement["Condition"]["StringEquals"]["kms:ViaService"], "s3.us-east-1.amazonaws.com")
         with self.assertRaises(ValueError):
-            module.policy("customer-state", "appit", "prod", "arn:aws:kms:*:123456789012:key/*")
+            module.policy("customer-state", "app2it", "prod", "arn:aws:kms:*:123456789012:key/*")
 
     def test_existing_bucket_never_calls_aws_and_refuses_backend_change(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -56,7 +56,7 @@ class StatePermissions(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stderr)
             backend = root / "infra/aws/prod.tfbackend"
             original = backend.read_text()
-            self.assertIn('key          = "appit/prod/terraform.tfstate"', original)
+            self.assertIn('key          = "app2it/prod/terraform.tfstate"', original)
             self.assertEqual(subprocess.run(command, env=env, capture_output=True).returncode, 0)
             command[-1] = "other-state"
             self.assertNotEqual(subprocess.run(command, env=env, capture_output=True).returncode, 0)

@@ -63,8 +63,8 @@ def generate(account, region, prefix, environment, component):
     base = f"arn:aws:ec2:{region}:{account}:"
     resources = [base + kind + "/*" for kind in CREATIONS]
     regional = {"aws:RequestedRegion": region}
-    request = dict(regional, **{"aws:RequestTag/appit:installation": name})
-    owned = dict(regional, **{"ec2:ResourceTag/appit:installation": name})
+    request = dict(regional, **{"aws:RequestTag/app2it:installation": name})
+    owned = dict(regional, **{"ec2:ResourceTag/app2it:installation": name})
     statements = []
 
     def add(sid, actions, arns, condition, effect="Allow"):
@@ -75,10 +75,10 @@ def generate(account, region, prefix, environment, component):
     if component == "network-tags":
         # Keep the ownership key stable even when other installer grants are added.
         add("PreventOwnershipReplacement", ["CreateTags"], resources,
-            {"StringEquals": regional, "Null": {"aws:RequestTag/appit:installation": "false"},
-             "StringNotEquals": {"aws:RequestTag/appit:installation": name}}, "Deny")
+            {"StringEquals": regional, "Null": {"aws:RequestTag/app2it:installation": "false"},
+             "StringNotEquals": {"aws:RequestTag/app2it:installation": name}}, "Deny")
         add("PreventOwnershipRemoval", ["DeleteTags"], resources,
-            {"StringEquals": regional, "ForAnyValue:StringEquals": {"aws:TagKeys": ["appit:installation"]}}, "Deny")
+            {"StringEquals": regional, "ForAnyValue:StringEquals": {"aws:TagKeys": ["app2it:installation"]}}, "Deny")
         add("PreventDeletingAllTags", ["DeleteTags"], resources,
             {"StringEquals": regional, "Null": {"aws:TagKeys": "true"}}, "Deny")
 
@@ -107,8 +107,8 @@ def generate(account, region, prefix, environment, component):
 def simulate(documents, account, region, prefix, environment):
     base = f"arn:aws:ec2:{region}:{account}:"
     name = f"{prefix}-{environment}"
-    tagged = {"aws:RequestedRegion": region, "aws:RequestTag/appit:installation": name}
-    owned = {"aws:RequestedRegion": region, "ec2:ResourceTag/appit:installation": name}
+    tagged = {"aws:RequestedRegion": region, "aws:RequestTag/app2it:installation": name}
+    owned = {"aws:RequestedRegion": region, "ec2:ResourceTag/app2it:installation": name}
     cases = []
     for kind, actions in CREATIONS.items():
         for action in actions:
@@ -118,22 +118,22 @@ def simulate(documents, account, region, prefix, environment):
             cases.extend([
                 ("create-tagged-" + action, action, base + kind + "/example", context, "allowed"),
                 ("reject-untagged-" + action, action, base + kind + "/example",
-                 {k: v for k, v in context.items() if k != "aws:RequestTag/appit:installation"}, "implicitDeny"),
+                 {k: v for k, v in context.items() if k != "aws:RequestTag/app2it:installation"}, "implicitDeny"),
             ])
     cases.extend([
         ("use-owned-parent", "CreateSubnet", base + "vpc/vpc-example", owned, "allowed"),
         ("reject-unowned-parent", "CreateSubnet", base + "vpc/vpc-example", tagged, "implicitDeny"),
         ("reject-other-parent", "CreateSubnet", base + "vpc/vpc-example",
-         dict(owned, **{"ec2:ResourceTag/appit:installation": "other"}), "implicitDeny"),
+         dict(owned, **{"ec2:ResourceTag/app2it:installation": "other"}), "implicitDeny"),
         ("manage-owned-route", "CreateRoute", base + "route-table/rtb-example", owned, "allowed"),
         ("reject-unowned-route", "CreateRoute", base + "route-table/rtb-example", tagged, "implicitDeny"),
         ("tag-at-creation", "CreateTags", base + "subnet/subnet-example",
          dict(tagged, **{"ec2:CreateAction": "CreateSubnet"}), "allowed"),
         ("reject-tag-adoption", "CreateTags", base + "subnet/subnet-example", tagged, "implicitDeny"),
         ("reject-ownership-change", "CreateTags", base + "subnet/subnet-example",
-         dict(owned, **{"aws:RequestTag/appit:installation": "other"}), "explicitDeny"),
+         dict(owned, **{"aws:RequestTag/app2it:installation": "other"}), "explicitDeny"),
         ("reject-ownership-removal", "DeleteTags", base + "subnet/subnet-example",
-         dict(owned, **{"aws:TagKeys": ["appit:installation"]}), "explicitDeny"),
+         dict(owned, **{"aws:TagKeys": ["app2it:installation"]}), "explicitDeny"),
         ("reject-delete-all-tags", "DeleteTags", base + "subnet/subnet-example", owned, "explicitDeny"),
         ("update-other-tag", "CreateTags", base + "subnet/subnet-example",
          dict(owned, **{"aws:RequestTag/Name": "example"}), "allowed"),
@@ -170,7 +170,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--account-id", required=True)
     parser.add_argument("--region", required=True)
-    parser.add_argument("--name-prefix", default="appit")
+    parser.add_argument("--name-prefix", default="app2it")
     parser.add_argument("--environment", required=True)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--component", choices=["network-create", "network-manage", "network-tags"])

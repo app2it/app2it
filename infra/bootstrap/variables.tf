@@ -1,6 +1,6 @@
 variable "name_prefix" {
   type        = string
-  default     = "appit"
+  default     = "app2it"
   description = "The main stack's name_prefix. Resource names are <name_prefix>-<environment>-…"
   validation {
     condition     = can(regex("^[a-z0-9-]+$", var.name_prefix))
@@ -147,9 +147,9 @@ variable "service_linked_roles" {
 variable "tags" {
   type        = map(string)
   default     = {}
-  description = "Tags for every bootstrap resource. appit:installation is added by the module where it is safe; don't set it here."
+  description = "Tags for every bootstrap resource. app2it:installation is added by the module where it is safe; don't set it here."
   validation {
-    condition     = !contains([for k in keys(var.tags) : lower(k)], "appit:installation")
-    error_message = "Don't set appit:installation in tags: the installer grant manages resources that carry it, and the module adds it only where that grants nothing."
+    condition     = !contains([for k in keys(var.tags) : lower(k)], "app2it:installation")
+    error_message = "Don't set app2it:installation in tags: the installer grant manages resources that carry it, and the module adds it only where that grants nothing."
   }
 }

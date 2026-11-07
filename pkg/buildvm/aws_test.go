@@ -56,7 +56,7 @@ func TestRealEC2Build(t *testing.T) {
 	// Termination acceptance is not enough: wait until EC2 reports no remaining
 	// pending/running/stopping/stopped instances for this attempt's deployment.
 	if err := poll(ctx, 2*time.Second, func() (bool, error) {
-		filters := append(e.filters(), types.Filter{Name: aws.String("tag:appit:deployment"), Values: []string{spec.DeploymentID}})
+		filters := append(e.filters(), types.Filter{Name: aws.String("tag:app2it:deployment"), Values: []string{spec.DeploymentID}})
 		out, err := e.API.DescribeInstances(ctx, &ec2.DescribeInstancesInput{Filters: filters})
 		if err != nil {
 			return false, err

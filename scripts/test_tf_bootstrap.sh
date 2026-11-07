@@ -34,7 +34,7 @@ want_out "infra/aws/acc.tfbackend"
 cat >"$aws/acc.tfbackend" <<'EOF'
 # Written by scripts/bootstrap-state.sh. Per installation; not committed.
 bucket       = "b"
-key          = "appit/acc/terraform.tfstate"
+key          = "app2it/acc/terraform.tfstate"
 region       = "us-east-1"
 encrypt      = true
 use_lockfile = true
@@ -48,12 +48,12 @@ want_out "infra/bootstrap/acc.tfvars"
 # Same bucket and settings, its own state key, in infra/bootstrap.
 run acc-bootstrap plan -out=x || fail "bootstrap plan failed"
 want_log "bootstrap: terraform init -reconfigure -input=false"
-want_log "-backend-config=../aws/acc.tfbackend -backend-config=key=appit/acc/bootstrap.tfstate"
+want_log "-backend-config=../aws/acc.tfbackend -backend-config=key=app2it/acc/bootstrap.tfstate"
 want_log "bootstrap: terraform plan -out=x | plan_args=-var-file=acc.tfvars -var=environment=acc"
 
 # An explicit init reaches the same backend.
 run acc-bootstrap init -upgrade || fail "bootstrap init failed"
-want_log "-backend-config=key=appit/acc/bootstrap.tfstate -upgrade"
+want_log "-backend-config=key=app2it/acc/bootstrap.tfstate -upgrade"
 
 # Never guess a state key: writing over another state would be destructive.
 sed 's/terraform\.tfstate/other.tfstate/' "$aws/acc.tfbackend" >"$aws/odd.tfbackend"

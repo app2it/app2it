@@ -53,7 +53,7 @@ func (c RoleSettings) Validate() error {
 	return nil
 }
 
-// ProjectRoles creates persistent project roles under /appit/, requiring a
+// ProjectRoles creates persistent project roles under /app2it/, requiring a
 // permissions boundary from the first instant of creation. Existing roles
 // with mismatched ownership, boundary or trust are refused, never adopted.
 type ProjectRoles struct {
@@ -93,14 +93,14 @@ func (p *ProjectRoles) ForProject(ctx context.Context, projectID string) (string
 		return "", errors.New("project execution role name exceeds IAM limit")
 	}
 	boundary, _ := arn.Parse(p.Settings.BoundaryARN)
-	expectedARN := fmt.Sprintf("arn:%s:iam::%s:role/appit/%s", boundary.Partition, boundary.AccountID, name)
-	tags := []iamtypes.Tag{{Key: aws.String("appit:role-prefix"), Value: aws.String(p.Settings.Prefix)}, {Key: aws.String("appit:project"), Value: aws.String(projectID)}, {Key: aws.String("appit:function"), Value: aws.String(FunctionName(projectID))}}
+	expectedARN := fmt.Sprintf("arn:%s:iam::%s:role/app2it/%s", boundary.Partition, boundary.AccountID, name)
+	tags := []iamtypes.Tag{{Key: aws.String("app2it:role-prefix"), Value: aws.String(p.Settings.Prefix)}, {Key: aws.String("app2it:project"), Value: aws.String(projectID)}, {Key: aws.String("app2it:function"), Value: aws.String(FunctionName(projectID))}}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	out, err := p.API.GetRole(ctx, &iam.GetRoleInput{RoleName: aws.String(name)})
 	var missing *iamtypes.NoSuchEntityException
 	if errors.As(err, &missing) {
-		created, createErr := p.API.CreateRole(ctx, &iam.CreateRoleInput{RoleName: aws.String(name), Path: aws.String("/appit/"), AssumeRolePolicyDocument: aws.String(executionTrust), PermissionsBoundary: aws.String(p.Settings.BoundaryARN), Tags: tags, Description: aws.String("App2it project runtime; project logs only")})
+		created, createErr := p.API.CreateRole(ctx, &iam.CreateRoleInput{RoleName: aws.String(name), Path: aws.String("/app2it/"), AssumeRolePolicyDocument: aws.String(executionTrust), PermissionsBoundary: aws.String(p.Settings.BoundaryARN), Tags: tags, Description: aws.String("App2it project runtime; project logs only")})
 		var exists *iamtypes.EntityAlreadyExistsException
 		switch {
 		case createErr == nil:
@@ -122,7 +122,7 @@ func (p *ProjectRoles) ForProject(ctx context.Context, projectID string) (string
 		return "", errors.New("IAM returned no execution role")
 	}
 	role := out.Role
-	if aws.ToString(role.Arn) != expectedARN || aws.ToString(role.Path) != "/appit/" || aws.ToString(role.RoleName) != name || role.PermissionsBoundary == nil || aws.ToString(role.PermissionsBoundary.PermissionsBoundaryArn) != p.Settings.BoundaryARN || !validExecutionTrust(aws.ToString(role.AssumeRolePolicyDocument)) {
+	if aws.ToString(role.Arn) != expectedARN || aws.ToString(role.Path) != "/app2it/" || aws.ToString(role.RoleName) != name || role.PermissionsBoundary == nil || aws.ToString(role.PermissionsBoundary.PermissionsBoundaryArn) != p.Settings.BoundaryARN || !validExecutionTrust(aws.ToString(role.AssumeRolePolicyDocument)) {
 		return "", errors.New("refusing execution role with unexpected ARN, path, boundary or trust")
 	}
 	for _, want := range tags {

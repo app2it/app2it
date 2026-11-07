@@ -144,7 +144,7 @@ role session is limited to one hour whatever `installer_max_session_hours` says.
 
 ## Tags and the installer
 
-`appit:installation = <name>` is the installer grant's ownership tag: the
+`app2it:installation = <name>` is the installer grant's ownership tag: the
 installer manages KMS keys, secrets, EC2, RDS and other resources that carry it.
 So the module never sets it as a provider default tag and rejects it in `tags`:
 - **The data key doesn't carry it.** The key is customer-owned; with the tag,

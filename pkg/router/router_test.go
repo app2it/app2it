@@ -344,7 +344,7 @@ func TestRenameRemovesOldAliasAndPreservesReclaimedSlug(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, keys, functions := fixture()
-	functions.domains = map[string]string{"appit-prj-a": "a.shard.lambda-web.us-east-1.on.aws", "appit-prj-b": "b.shard.lambda-web.us-east-1.on.aws"}
+	functions.domains = map[string]string{"app2it-prj-a": "a.shard.lambda-web.us-east-1.on.aws", "app2it-prj-b": "b.shard.lambda-web.us-east-1.on.aws"}
 	if err := r.Backfill(ctx, st); err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +419,7 @@ func TestPruneRetriesWhenSlugIsReclaimedDuringDeletion(t *testing.T) {
 	oldOrigin := "a.shard.lambda-web.us-east-1.on.aws"
 	newOrigin := "b.shard.lambda-web.us-east-1.on.aws"
 	keys.values["reused"] = oldOrigin
-	functions.domains = map[string]string{"appit-prj-b": newOrigin}
+	functions.domains = map[string]string{"app2it-prj-b": newOrigin}
 	keys.beforeDelete = func(k *fakeKeys) {
 		if err := st.CreateProject(ctx, &models.Project{ID: "prj_b", Slug: "reused"}); err != nil {
 			t.Fatal(err)

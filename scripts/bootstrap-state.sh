@@ -18,7 +18,7 @@ usage() {
 
 region=""
 environment=""
-prefix="appit"
+prefix="app2it"
 bucket=""
 kms_key=""
 existing=""
@@ -134,7 +134,7 @@ s3 put-bucket-versioning --versioning-configuration Status=Enabled
 s3 put-bucket-encryption --server-side-encryption-configuration "file://$tmp/encryption.json"
 s3 put-bucket-lifecycle-configuration --lifecycle-configuration "file://$tmp/lifecycle.json" >/dev/null
 s3 put-bucket-policy --policy "file://$tmp/policy.json"
-s3 put-bucket-tagging --tagging 'TagSet=[{Key=appit:managed-by,Value=bootstrap-state},{Key=appit:purpose,Value=terraform-state}]'
+s3 put-bucket-tagging --tagging 'TagSet=[{Key=app2it:managed-by,Value=bootstrap-state},{Key=app2it:purpose,Value=terraform-state}]'
 
 cp "$tmp/backend" "$backend"
 

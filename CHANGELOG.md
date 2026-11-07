@@ -8,7 +8,7 @@ to the version when releasing.
 ## Unreleased
 
 The product is now app2it. This release renames the CLI command, Go module, console and guides; an earlier
-login and `appit` git remotes keep working. `app2it.toml`, `APP2IT_*` settings, `app2it_` tokens and the `@app2it/auth` package replace their old names, which all keep working: apps receive both sets of variables. Sign-in cookies, `/_app2it/*` paths and edge headers are renamed too, and everyone signs in again once; apps keep receiving the old identity and job headers, and old paths map to the new ones. Rolling out needs a release, then a Terraform apply for CloudFront. AWS names follow in a later release.
+login and `appit` git remotes keep working. `app2it.toml`, `APP2IT_*` settings, `app2it_` tokens and the `@app2it/auth` package replace their old names, which all keep working: apps receive both sets of variables. Sign-in cookies, `/_app2it/*` paths and edge headers are renamed too, and everyone signs in again once; apps keep receiving the old identity and job headers, and old paths map to the new ones. Rolling out needs a release, then a Terraform apply for CloudFront. New installs use `app2it` for AWS tags, resource names, function names and the IAM role path; an installation from before the rename keeps its name and function prefixes through `name_prefix` and `function_prefix`. Host paths and machine images follow later.
 
 The project role `developer` is now `builder` (D96). Existing grants and scoped tokens migrate
 automatically, and commands still accept `developer`. To roll back past this release, change `builder`

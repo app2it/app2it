@@ -10,9 +10,9 @@ bp = importlib.util.module_from_spec(spec); spec.loader.exec_module(bp)
 sys.path.insert(0, str(SCRIPTS))
 import policy_eval  # noqa: E402
 
-CFG = {"account_id": "123456789012", "region": "us-east-1", "name_prefix": "appit", "environment": "acc",
-       "platform_boundary_arn": "arn:aws:iam::123456789012:policy/example-acc-platform-boundary",
-       "project_boundary_arn": "arn:aws:iam::123456789012:policy/example-acc-project-boundary"}
+CFG = {"account_id": "123456789012", "region": "us-east-1", "name_prefix": "app2it", "environment": "acc",
+       "platform_boundary_arn": "arn:aws:iam::123456789012:policy/app2it-acc-platform-boundary",
+       "project_boundary_arn": "arn:aws:iam::123456789012:policy/app2it-acc-project-boundary"}
 
 BLOCK = re.compile(r'^(resource|data) "([a-z0-9_]+)" "([A-Za-z0-9_-]+)" \{', re.M)
 ACTIONS = re.compile(r'\b(?:actions|Action)\s*=\s*(\[[^\]]*\]|"[^"]*")')
@@ -165,8 +165,8 @@ class Boundaries(unittest.TestCase):
         for action, resource in (("iam:UpdateAssumeRolePolicy", role), ("iam:PassRole", role), ("iam:AttachRolePolicy", role),
                                  ("iam:PutRolePolicy", role), ("iam:PutRolePermissionsBoundary", role),
                                  ("iam:PutUserPolicy", user), ("iam:CreateOpenIDConnectProvider", "arn:aws:iam::123456789012:oidc-provider/x"),
-                                 ("iam:UpdateAssumeRolePolicy", "arn:aws:iam::123456789012:role/appit/example-acc-runtime-x"),
-                                 ("iam:PassRole", "arn:aws:iam::123456789012:role/appit/other-acc-runtime-x")):
+                                 ("iam:UpdateAssumeRolePolicy", "arn:aws:iam::123456789012:role/app2it/app2it-acc-runtime-x"),
+                                 ("iam:PassRole", "arn:aws:iam::123456789012:role/app2it/other-acc-runtime-x")):
             self.assertFalse(allows(doc, action, resource), f"{action} on {resource}")
 
     def test_partition_is_used_everywhere(self):
@@ -184,7 +184,7 @@ class Boundaries(unittest.TestCase):
 
     def test_boundary_arns_must_be_in_this_account(self):
         with self.assertRaises(ValueError):
-            bp.platform(dict(CFG, project_boundary_arn="arn:aws:iam::999999999999:policy/example-acc-project-boundary"))
+            bp.platform(dict(CFG, project_boundary_arn="arn:aws:iam::999999999999:policy/app2it-acc-project-boundary"))
         with self.assertRaises(ValueError):
             bp.platform(dict(CFG, name_prefix="appit*"))
 
@@ -222,11 +222,11 @@ class Boundaries(unittest.TestCase):
             self.assertNotIn(a, deny)
 
     def test_project_role_tags_only_at_creation(self):
-        # The project boundary scopes logs by ${aws:PrincipalTag/appit:function}, so an
+        # The project boundary scopes logs by ${aws:PrincipalTag/app2it:function}, so an
         # existing project role's ownership tags must never change.
         doc = [bp.platform(CFG)]
-        role = "arn:aws:iam::123456789012:role/appit/example-acc-runtime-p1"
-        tags = {"appit:role-prefix": "example-acc-runtime-", "appit:project": "p1", "appit:function": "p1"}
+        role = "arn:aws:iam::123456789012:role/app2it/app2it-acc-runtime-p1"
+        tags = {"app2it:role-prefix": "app2it-acc-runtime-", "app2it:project": "p1", "app2it:function": "p1"}
         request = {f"aws:RequestTag/{k}": v for k, v in tags.items()}
         existing = {f"aws:ResourceTag/{k}": v for k, v in tags.items()}
         boundary = {"iam:PermissionsBoundary": CFG["project_boundary_arn"]}
@@ -242,11 +242,11 @@ class Boundaries(unittest.TestCase):
              "explicitDeny"),
             # Several tags in one request: project unchanged, function changed.
             ("multi-tag, function changed", "iam:TagRole",
-             dict(existing, **{"aws:RequestTag/appit:project": "p1", "aws:RequestTag/appit:function": "p2",
-                               "aws:TagKeys": ["appit:project", "appit:function"]}), "explicitDeny"),
+             dict(existing, **{"aws:RequestTag/app2it:project": "p1", "aws:RequestTag/app2it:function": "p2",
+                               "aws:TagKeys": ["app2it:project", "app2it:function"]}), "explicitDeny"),
             ("multi-tag, nothing changed", "iam:TagRole",
-             dict(existing, **{"aws:RequestTag/appit:project": "p1", "aws:RequestTag/appit:function": "p1",
-                               "aws:TagKeys": ["appit:project", "appit:function"]}), "allowed"),
+             dict(existing, **{"aws:RequestTag/app2it:project": "p1", "aws:RequestTag/app2it:function": "p1",
+                               "aws:TagKeys": ["app2it:project", "app2it:function"]}), "allowed"),
             ("create with extra key", "iam:CreateRole",
              dict(request, **boundary, **{"aws:RequestTag/Name": "x", "aws:TagKeys": [*tags, "Name"]}), "explicitDeny"),
             ("untag unrelated", "iam:UntagRole", dict(existing, **{"aws:TagKeys": ["Name"]}), "implicitDeny"),
@@ -270,7 +270,7 @@ class Boundaries(unittest.TestCase):
         function = statements["KeepProjectRoleFunctionTag"]
         self.assertEqual(function["Action"], ["iam:TagRole"])
         self.assertEqual(function["Condition"]["StringNotEquals"],
-                         {"aws:RequestTag/appit:function": "${aws:ResourceTag/appit:function}"})
+                         {"aws:RequestTag/app2it:function": "${aws:ResourceTag/app2it:function}"})
 
     def test_platform_code_never_retags_roles(self):
         # roles.go sets ownership tags only in CreateRole; it never calls TagRole/UntagRole.
@@ -330,7 +330,7 @@ class Boundaries(unittest.TestCase):
         allow = [s for s in doc["Statement"] if s["Effect"] == "Allow"]
         self.assertEqual(len(allow), 1)
         self.assertEqual(sorted(allow[0]["Action"]), ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"])
-        self.assertIn("arn:aws:logs:us-east-1:123456789012:log-group:/aws/lambda/web/${aws:PrincipalTag/appit:function}:*",
+        self.assertIn("arn:aws:logs:us-east-1:123456789012:log-group:/aws/lambda/web/${aws:PrincipalTag/app2it:function}:*",
                       allow[0]["Resource"])
         # Exactly the statement infra/aws/project-roles.tf renders, after Terraform interpolation.
         body = next(b for k, t, n, b in tf_blocks() if t == "aws_iam_policy" and n == "project_execution_boundary")

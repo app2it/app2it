@@ -30,7 +30,7 @@ variable "control_plane_installer_digest" {
   description = "SHA-256 of scripts/install-control-plane.sh as uploaded alongside the release."
 }
 locals {
-  control_plane_instance_tags = merge(local.installation_tags, { Name = "${local.name}-control-plane", "appit:purpose" = "control-plane" })
+  control_plane_instance_tags = merge(local.installation_tags, { Name = "${local.name}-control-plane", "app2it:purpose" = "control-plane" })
   # Bootstrap runs only on first boot, so later digest changes are ignored by
   # the instance; upgrade a running host through SSM (aws-control-plane.md).
   control_plane_bootstrap = var.enable_control_plane_host ? templatefile("${path.module}/templates/control-plane-bootstrap.sh.tftpl", {

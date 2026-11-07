@@ -89,8 +89,8 @@
         "s3:PutLifecycleConfiguration"
       ],
       "Resource": [
-        "arn:aws:s3:::example-acc-bundles-*",
-        "arn:aws:s3:::example-acc-repos-*"
+        "arn:aws:s3:::app2it-acc-bundles-*",
+        "arn:aws:s3:::app2it-acc-repos-*"
       ],
       "Condition": {
         "StringEquals": {
@@ -118,7 +118,7 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc",
+          "aws:RequestTag/app2it:installation": "app2it-acc",
           "ec2:CreateAction": [
             "AllocateAddress",
             "AuthorizeSecurityGroupEgress",
@@ -140,16 +140,16 @@
         "elasticloadbalancing:AddTags"
       ],
       "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-git/*"
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app2it-acc-git/*"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc",
+          "aws:RequestTag/app2it:installation": "app2it-acc",
           "elasticloadbalancing:CreateAction": [
             "CreateLoadBalancer",
             "CreateTargetGroup",
@@ -180,10 +180,10 @@
           "aws:RequestedRegion": "us-east-1"
         },
         "Null": {
-          "aws:RequestTag/appit:installation": "false"
+          "aws:RequestTag/app2it:installation": "false"
         },
         "StringNotEquals": {
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -207,7 +207,7 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "ec2:ResourceTag/appit:installation": "example-acc"
+          "ec2:ResourceTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -233,7 +233,7 @@
         },
         "ForAnyValue:StringEquals": {
           "aws:TagKeys": [
-            "appit:installation"
+            "app2it:installation"
           ]
         }
       }

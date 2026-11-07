@@ -1,6 +1,6 @@
 # All providers are mocked and every run is plan-only. These tests never
 # create AWS resources. The fixtures under tests/fixtures/ come from the real
-# generators (tests/fixtures/regenerate.sh) for appit/acc in account 123456789012.
+# generators (tests/fixtures/regenerate.sh) for app2it/acc in account 123456789012.
 mock_provider "aws" {
   override_during = plan
   mock_data "aws_caller_identity" {
@@ -10,7 +10,7 @@ mock_provider "aws" {
     defaults = { partition = "aws", dns_suffix = "amazonaws.com", reverse_dns_prefix = "com.amazonaws" }
   }
   mock_resource "aws_iam_role" {
-    defaults = { arn = "arn:aws:iam::123456789012:role/example-acc-installer" }
+    defaults = { arn = "arn:aws:iam::123456789012:role/app2it-acc-installer" }
   }
   mock_resource "aws_kms_key" {
     defaults = { arn = "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555", key_id = "11111111-2222-3333-4444-555555555555" }
@@ -21,7 +21,7 @@ mock_provider "aws" {
 }
 
 variables {
-  name_prefix                      = "appit"
+  name_prefix                      = "app2it"
   environment                      = "acc"
   region                           = "us-east-1"
   installer_trusted_principal_arns = ["arn:aws:iam::123456789012:role/admin"]
@@ -44,7 +44,7 @@ run "creates_one_attachment_per_managed_policy" {
     error_message = "the policy is the reviewed file, byte for byte"
   }
   assert {
-    condition     = aws_iam_policy.grant["managed-01.json"].name == "example-acc-installer-managed-01"
+    condition     = aws_iam_policy.grant["managed-01.json"].name == "app2it-acc-installer-managed-01"
     error_message = "grant policy names follow the installer role"
   }
   assert {
@@ -58,17 +58,17 @@ run "no_boundary_attachments" {
   override_resource {
     target          = aws_iam_policy.platform_boundary
     override_during = plan
-    values          = { arn = "arn:aws:iam::123456789012:policy/example-acc-platform-boundary" }
+    values          = { arn = "arn:aws:iam::123456789012:policy/app2it-acc-platform-boundary" }
   }
   override_resource {
     target          = aws_iam_policy.project_boundary
     override_during = plan
-    values          = { arn = "arn:aws:iam::123456789012:policy/example-acc-project-boundary" }
+    values          = { arn = "arn:aws:iam::123456789012:policy/app2it-acc-project-boundary" }
   }
   override_resource {
     target          = aws_iam_policy.grant
     override_during = plan
-    values          = { arn = "arn:aws:iam::123456789012:policy/example-acc-installer-managed" }
+    values          = { arn = "arn:aws:iam::123456789012:policy/app2it-acc-installer-managed" }
   }
   # The module creates the boundaries but attaches them to nothing: the only
   # attachments are the generated grant, and the installer role has no boundary.
@@ -249,11 +249,11 @@ run "trust_policy_external_id_without_mfa" {
   command = plan
   variables {
     require_mfa                 = false
-    external_id                 = "example-acc-bootstrap"
+    external_id                 = "app2it-acc-bootstrap"
     installer_max_session_hours = 12
   }
   assert {
-    condition     = jsondecode(aws_iam_role.installer.assume_role_policy).Statement[0].Condition.StringEquals["sts:ExternalId"] == "example-acc-bootstrap"
+    condition     = jsondecode(aws_iam_role.installer.assume_role_policy).Statement[0].Condition.StringEquals["sts:ExternalId"] == "app2it-acc-bootstrap"
     error_message = "external ID condition"
   }
   assert {
@@ -342,7 +342,7 @@ run "policies_for_another_installation_fail" {
 run "data_key_alias_and_no_zone_by_default" {
   command = plan
   assert {
-    condition     = aws_kms_alias.data[0].name == "alias/example-acc-data"
+    condition     = aws_kms_alias.data[0].name == "alias/app2it-acc-data"
     error_message = "fixed data key alias"
   }
   assert {
@@ -369,7 +369,7 @@ run "data_key_policy" {
   assert {
     condition = anytrue([for s in jsondecode(aws_kms_key.data[0].policy).Statement :
       s.Sid == "AuditLogGroup" && s.Principal.Service == "logs.us-east-1.amazonaws.com" &&
-    s.Condition.ArnLike["kms:EncryptionContext:aws:logs:arn"] == "arn:aws:logs:us-east-1:123456789012:log-group:/example-acc/*"])
+    s.Condition.ArnLike["kms:EncryptionContext:aws:logs:arn"] == "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/*"])
     error_message = "CloudWatch Logs may use the key only for this installation's log groups (as infra/aws/kms.tf)"
   }
   assert {
@@ -385,14 +385,14 @@ run "data_key_policy" {
 run "data_key_is_not_installer_owned" {
   command = plan
   variables { tags = { team = "platform-security" } }
-  # The installer grant manages KMS keys tagged appit:installation = <name>
+  # The installer grant manages KMS keys tagged app2it:installation = <name>
   # (installer-secrets-policy.py ManageOwnedKeys). The data key is admin-owned.
   assert {
-    condition     = !contains(keys(aws_kms_key.data[0].tags), "appit:installation")
+    condition     = !contains(keys(aws_kms_key.data[0].tags), "app2it:installation")
     error_message = "the data key must not carry the installer owner tag"
   }
   assert {
-    condition     = !contains(keys(local.default_tags), "appit:installation")
+    condition     = !contains(keys(local.default_tags), "app2it:installation")
     error_message = "provider default tags must not add the owner tag"
   }
   assert {
@@ -400,14 +400,14 @@ run "data_key_is_not_installer_owned" {
     error_message = "customer tags still apply to the key"
   }
   assert {
-    condition     = aws_iam_role.installer.tags["appit:installation"] == "example-acc" && local.default_tags["team"] == "platform-security"
+    condition     = aws_iam_role.installer.tags["app2it:installation"] == "app2it-acc" && local.default_tags["team"] == "platform-security"
     error_message = "IAM resources carry the installation tag; customer tags arrive as provider default tags"
   }
 }
 
 run "rejects_owner_tag_in_tags" {
   command = plan
-  variables { tags = { "Appit:Installation" = "example-acc" } }
+  variables { tags = { "App2it:Installation" = "app2it-acc" } }
   expect_failures = [var.tags]
 }
 
@@ -534,15 +534,15 @@ run "next_steps_carry_main_stack_values" {
     error_message = "next_steps names the compute_profiles apply"
   }
   assert {
-    condition     = strcontains(output.next_steps, "platform_permissions_boundary_arn = \"arn:aws:iam::123456789012:policy/example-acc-platform-boundary\"")
+    condition     = strcontains(output.next_steps, "platform_permissions_boundary_arn = \"arn:aws:iam::123456789012:policy/app2it-acc-platform-boundary\"")
     error_message = "next_steps sets the platform boundary variable"
   }
   assert {
-    condition     = strcontains(output.next_steps, "project_execution_boundary_arn    = \"arn:aws:iam::123456789012:policy/example-acc-project-boundary\"")
+    condition     = strcontains(output.next_steps, "project_execution_boundary_arn    = \"arn:aws:iam::123456789012:policy/app2it-acc-project-boundary\"")
     error_message = "next_steps sets the project boundary variable"
   }
   assert {
-    condition     = strcontains(output.next_steps, "\"data_kms_key_alias\": \"alias/example-acc-data\"")
+    condition     = strcontains(output.next_steps, "\"data_kms_key_alias\": \"alias/app2it-acc-data\"")
     error_message = "next_steps sets the generator alias"
   }
   assert {
@@ -554,7 +554,7 @@ run "next_steps_carry_main_stack_values" {
     error_message = "next_steps notes KMS alias propagation"
   }
   assert {
-    condition     = strcontains(output.next_steps, "role/example-acc-installer")
+    condition     = strcontains(output.next_steps, "role/app2it-acc-installer")
     error_message = "next_steps names the role to assume"
   }
 }

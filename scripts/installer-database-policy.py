@@ -11,7 +11,7 @@ import re
 import subprocess
 
 COMPONENTS = ("database-create", "database-manage", "database-guards")
-OWNER = "appit:installation"
+OWNER = "app2it:installation"
 # Name-scoped refresh reads, paired with the resource each action supports.
 READS = {
     "cluster": ["DescribeDBClusters", "DescribeDBClusterSnapshots", "ListTagsForResource"],
@@ -231,7 +231,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--account-id", required=True)
     parser.add_argument("--region", required=True)
-    parser.add_argument("--name-prefix", default="appit")
+    parser.add_argument("--name-prefix", default="app2it")
     parser.add_argument("--environment", required=True)
     parser.add_argument("--database-kms-key-arn", default="", help="exact customer key from database_kms_key_arn, if set")
     mode = parser.add_mutually_exclusive_group(required=True)

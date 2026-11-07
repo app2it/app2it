@@ -14,13 +14,13 @@ import (
 
 func TestRuntimeIngestionIdentityAuthAndDedup(t *testing.T) {
 	f := newFixture(t, nil)
-	if err := f.st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_runtime", ProjectID: "prj_1", Status: models.StatusReady, FunctionARN: "arn:aws:lambda:us-east-1:123456789012:web-function/appit-prj-1/revision/rev-demo"}); err != nil {
+	if err := f.st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_runtime", ProjectID: "prj_1", Status: models.StatusReady, FunctionARN: "arn:aws:lambda:us-east-1:123456789012:web-function/app2it-prj-1/revision/rev-demo"}); err != nil {
 		t.Fatal(err)
 	}
 	b := logger.NewBroker(2, 1024, 4)
 	defer b.Close()
 	handler := NewLogIngestionHandler(f.st, b, "ingest-token", "123456789012", "us-east-1")
-	batch := logger.CloudBatch{MessageType: "DATA_MESSAGE", Owner: "123456789012", LogGroup: "/aws/lambda/web/appit-prj-1", LogStream: "2026/10/14/appit-prj-1[rev-demo]abcdef", Events: []logger.CloudEvent{{ID: "event1", Timestamp: 123, Message: "runtime"}}}
+	batch := logger.CloudBatch{MessageType: "DATA_MESSAGE", Owner: "123456789012", LogGroup: "/aws/lambda/web/app2it-prj-1", LogStream: "2026/10/14/app2it-prj-1[rev-demo]abcdef", Events: []logger.CloudEvent{{ID: "event1", Timestamp: 123, Message: "runtime"}}}
 	send := func(token string, batch logger.CloudBatch) int {
 		t.Helper()
 		data, _ := json.Marshal(batch)
@@ -56,8 +56,8 @@ func TestRuntimeIngestionIdentityAuthAndDedup(t *testing.T) {
 	if got := send("ingest-token", batch); got != 400 {
 		t.Fatal(got)
 	}
-	batch.LogGroup = "/aws/lambda/web/appit-prj-1"
-	batch.LogStream = "2026/10/14/appit-prj-1[rev-unrecorded]abcdef"
+	batch.LogGroup = "/aws/lambda/web/app2it-prj-1"
+	batch.LogStream = "2026/10/14/app2it-prj-1[rev-unrecorded]abcdef"
 	if got := send("ingest-token", batch); got != 503 {
 		t.Fatal(got)
 	}
@@ -65,12 +65,12 @@ func TestRuntimeIngestionIdentityAuthAndDedup(t *testing.T) {
 
 func TestLogIngestionRecordsLastBatch(t *testing.T) {
 	f := newFixture(t, nil)
-	if err := f.st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_runtime", ProjectID: "prj_1", Status: models.StatusReady, FunctionARN: "arn:aws:lambda:us-east-1:123456789012:web-function/appit-prj-1/revision/rev-demo"}); err != nil {
+	if err := f.st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_runtime", ProjectID: "prj_1", Status: models.StatusReady, FunctionARN: "arn:aws:lambda:us-east-1:123456789012:web-function/app2it-prj-1/revision/rev-demo"}); err != nil {
 		t.Fatal(err)
 	}
 	b := logger.NewBroker(2, 1024, 4)
 	defer b.Close()
-	batch := logger.CloudBatch{MessageType: "DATA_MESSAGE", Owner: "123456789012", LogGroup: "/aws/lambda/web/appit-prj-1", LogStream: "2026/10/14/appit-prj-1[rev-demo]abcdef", Events: []logger.CloudEvent{{ID: "event1", Timestamp: 123, Message: "runtime"}}}
+	batch := logger.CloudBatch{MessageType: "DATA_MESSAGE", Owner: "123456789012", LogGroup: "/aws/lambda/web/app2it-prj-1", LogStream: "2026/10/14/app2it-prj-1[rev-demo]abcdef", Events: []logger.CloudEvent{{ID: "event1", Timestamp: 123, Message: "runtime"}}}
 	send := func(h *LogIngestion, batch logger.CloudBatch) int {
 		t.Helper()
 		data, _ := json.Marshal(batch)

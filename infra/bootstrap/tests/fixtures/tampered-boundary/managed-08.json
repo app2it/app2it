@@ -2,6 +2,24 @@
   "Version": "2012-10-17",
   "Statement": [
     {
+      "Effect": "Deny",
+      "Action": [
+        "cloudfront:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudfront::123456789012:distribution/*",
+        "arn:aws:cloudfront::123456789012:function/app2it-acc-route",
+        "arn:aws:cloudfront::123456789012:key-value-store/*"
+      ],
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
+        }
+      }
+    },
+    {
       "Effect": "Allow",
       "Action": [
         "cloudfront:DeleteKeyValueStore",
@@ -14,7 +32,7 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/appit:installation": "example-acc"
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -41,12 +59,12 @@
         "lambda:CreateFunction"
       ],
       "Resource": [
-        "arn:aws:lambda:us-east-1:123456789012:function:example-acc-log-forwarder"
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
         },
         "Null": {
           "lambda:VpcIds": "true",
@@ -60,13 +78,13 @@
         "cloudformation:UntagResource"
       ],
       "Resource": [
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/example-acc-web-network/*",
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/example-acc-web-oac/*"
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-network/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-oac/*"
       ],
       "Condition": {
         "ForAnyValue:StringEquals": {
           "aws:TagKeys": [
-            "appit:installation"
+            "app2it:installation"
           ]
         }
       }
@@ -84,7 +102,7 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "ec2:ResourceTag/appit:installation": "example-acc"
+          "ec2:ResourceTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -99,8 +117,25 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc",
+          "aws:RequestTag/app2it:installation": "app2it-acc",
           "ec2:VpceServiceName": "com.amazonaws.us-east-1.secretsmanager"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "lambda:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder",
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder:*"
+      ],
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
         }
       }
     },
@@ -123,19 +158,19 @@
       }
     },
     {
-      "Effect": "Deny",
+      "Effect": "Allow",
       "Action": [
-        "lambda:UntagResource"
+        "rds:DeleteDBInstance",
+        "rds:ModifyDBInstance",
+        "rds:RebootDBInstance"
       ],
       "Resource": [
-        "arn:aws:lambda:us-east-1:123456789012:function:example-acc-log-forwarder",
-        "arn:aws:lambda:us-east-1:123456789012:function:example-acc-log-forwarder:*"
+        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer"
       ],
       "Condition": {
-        "ForAnyValue:StringEquals": {
-          "aws:TagKeys": [
-            "appit:installation"
-          ]
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -153,40 +188,9 @@
           "kms:ViaService": "logs.us-east-1.amazonaws.com"
         },
         "ForAnyValue:StringEquals": {
-          "kms:ResourceAliases": "alias/example-acc-data"
+          "kms:ResourceAliases": "alias/app2it-acc-data"
         }
       }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "rds:DeleteDBInstance",
-        "rds:ModifyDBInstance",
-        "rds:RebootDBInstance"
-      ],
-      "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:db:example-acc-aurora-writer"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/appit:installation": "example-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "iam:AddRoleToInstanceProfile",
-        "iam:CreateInstanceProfile",
-        "iam:GetInstanceProfile",
-        "iam:RemoveRoleFromInstanceProfile",
-        "iam:TagInstanceProfile",
-        "iam:UntagInstanceProfile"
-      ],
-      "Resource": [
-        "arn:aws:iam::123456789012:instance-profile/example-acc-control-plane-host"
-      ]
     },
     {
       "Effect": "Deny",
@@ -201,12 +205,26 @@
           "aws:RequestedRegion": "us-east-1"
         },
         "Null": {
-          "aws:RequestTag/appit:installation": "false"
+          "aws:RequestTag/app2it:installation": "false"
         },
         "StringNotEquals": {
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
         }
       }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:AddRoleToInstanceProfile",
+        "iam:CreateInstanceProfile",
+        "iam:GetInstanceProfile",
+        "iam:RemoveRoleFromInstanceProfile",
+        "iam:TagInstanceProfile",
+        "iam:UntagInstanceProfile"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:instance-profile/app2it-acc-control-plane-host"
+      ]
     },
     {
       "Effect": "Allow",
@@ -220,7 +238,7 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -230,12 +248,12 @@
         "rds:CreateDBInstance"
       ],
       "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:db:example-acc-aurora-writer"
+        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
         },
         "Bool": {
           "rds:PubliclyAccessible": "false"
@@ -250,8 +268,8 @@
         "kms:UpdateAlias"
       ],
       "Resource": [
-        "arn:aws:kms:us-east-1:123456789012:alias/example-acc-data",
-        "arn:aws:kms:us-east-1:123456789012:alias/example-acc-secrets"
+        "arn:aws:kms:us-east-1:123456789012:alias/app2it-acc-data",
+        "arn:aws:kms:us-east-1:123456789012:alias/app2it-acc-secrets"
       ],
       "Condition": {
         "StringEquals": {
@@ -265,13 +283,13 @@
         "logs:UntagResource"
       ],
       "Resource": [
-        "arn:aws:logs:us-east-1:123456789012:log-group:/example-acc/audit",
-        "arn:aws:logs:us-east-1:123456789012:log-group:/example-acc/audit:*"
+        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit",
+        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit:*"
       ],
       "Condition": {
         "ForAnyValue:StringEquals": {
           "aws:TagKeys": [
-            "appit:installation"
+            "app2it:installation"
           ]
         }
       }
@@ -284,7 +302,7 @@
         "wafv2:GetWebACLForResource"
       ],
       "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-acc-api/*"
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/app2it-acc-api/*"
       ],
       "Condition": {
         "StringEquals": {
@@ -300,7 +318,7 @@
         "rds:ListTagsForResource"
       ],
       "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:cluster-pg:example-acc-aurora*"
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*"
       ],
       "Condition": {
         "StringEquals": {
@@ -326,35 +344,21 @@
       }
     },
     {
-      "Effect": "Allow",
+      "Effect": "Deny",
       "Action": [
-        "wafv2:CreateWebACL",
-        "wafv2:TagResource"
+        "kms:UntagResource"
       ],
       "Resource": [
-        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/example-acc-api/*"
+        "arn:aws:kms:us-east-1:123456789012:key/*"
       ],
       "Condition": {
         "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
-        "wafv2:TagResource"
-      ],
-      "Resource": [
-        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/example-acc-api/*"
-      ],
-      "Condition": {
-        "Null": {
-          "aws:RequestTag/appit:installation": "false"
+          "aws:RequestedRegion": "us-east-1"
         },
-        "StringNotEquals": {
-          "aws:RequestTag/appit:installation": "example-acc"
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
         }
       }
     }

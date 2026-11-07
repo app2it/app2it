@@ -283,7 +283,7 @@ func TestFirstDeployCreatesFunctionAndEndpoint(t *testing.T) {
 	}
 
 	in := api.createdFunction
-	if in == nil || aws.ToString(in.FunctionName) != "appit-prj-abc" {
+	if in == nil || aws.ToString(in.FunctionName) != "app2it-prj-abc" {
 		t.Fatalf("CreateWebFunction input = %+v", in)
 	}
 	ep := in.EndpointConfig
@@ -484,7 +484,7 @@ func TestProbeNetworkProblemsDoNotFailTheRelease(t *testing.T) {
 }
 
 func TestFunctionName(t *testing.T) {
-	if got := FunctionName("prj_1f2e3d4c5b6a7980"); got != "appit-prj-1f2e3d4c5b6a7980" {
+	if got := FunctionName("prj_1f2e3d4c5b6a7980"); got != "app2it-prj-1f2e3d4c5b6a7980" {
 		t.Fatalf("FunctionName = %q", got)
 	}
 }
@@ -504,7 +504,7 @@ func (r *testRoutes) Publish(_ context.Context, slug, arn, name, endpoint, origi
 	if endpoint == DefaultEndpointName {
 		r.slug, r.origin = slug, origin
 	}
-	if arn == "" || name != "appit-prj-abc" || access.ProjectID != "prj_abc" || (endpoint == DefaultEndpointName) == access.Private {
+	if arn == "" || name != "app2it-prj-abc" || access.ProjectID != "prj_abc" || (endpoint == DefaultEndpointName) == access.Private {
 		return "", errors.New("incorrect route identity")
 	}
 	if r.url == "" {
@@ -587,7 +587,7 @@ func TestProjectIDFromFunctionName(t *testing.T) {
 			t.Errorf("round trip %q = %q, %v", id, got, ok)
 		}
 	}
-	for _, name := range []string{"appit-", "appit-prj", "other-prj-1", "appit--1", "appit-prj-"} {
+	for _, name := range []string{"appit-", "app2it-prj", "other-prj-1", "appit--1", "app2it-prj-"} {
 		if id, ok := ProjectIDFromFunctionName(name); ok {
 			t.Errorf("%q parsed as %q", name, id)
 		}
@@ -805,7 +805,7 @@ func TestDeleteProjectFunction(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if api.functions["appit-prj-abc"] || len(api.revisions) != 0 {
+	if api.functions["app2it-prj-abc"] || len(api.revisions) != 0 {
 		t.Fatal("function survived deletion")
 	}
 }
@@ -823,5 +823,19 @@ func TestRevisionSetsAppitSignInVariables(t *testing.T) {
 	if env["APP2IT_ISSUER"] != "https://api.example.test" || env["APP2IT_PROJECT_ID"] != "prj_abc" ||
 		env["APP2IT_JWKS_URL"] != "https://api.example.test/.well-known/app2it/jwks.json" || env["API_URL"] != "https://x" {
 		t.Fatalf("env = %v", env)
+	}
+}
+
+func TestFunctionPrefixKeepsAnInstallationsNames(t *testing.T) {
+	t.Cleanup(func() { SetFunctionPrefix("app2it-") })
+	if got := FunctionName("prj_abc"); got != "app2it-prj-abc" {
+		t.Errorf("default = %q", got)
+	}
+	SetFunctionPrefix("appit-")
+	if got := FunctionName("prj_abc"); got != "appit-prj-abc" {
+		t.Errorf("earlier install = %q", got)
+	}
+	if id, ok := ProjectIDFromFunctionName("appit-prj-abc"); !ok || id != "prj_abc" {
+		t.Errorf("inverse = %q, %v", id, ok)
 	}
 }

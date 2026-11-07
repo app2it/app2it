@@ -25,6 +25,7 @@ output "control_plane_env" {
   description = "Environment variables to run the control plane with DEPLOYER=lambdaweb."
   value = join("\n", concat([
     "DEPLOYER=lambdaweb",
+    "APP2IT_FUNCTION_PREFIX=${var.function_prefix}",
     "ARTIFACT_STORE=s3",
     "AWS_REGION=${var.region}",
     "AWS_ARTIFACT_BUCKET=${aws_s3_bucket.artifacts.bucket}",

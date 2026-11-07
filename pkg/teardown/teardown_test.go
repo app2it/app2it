@@ -80,7 +80,7 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if err := c.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"route shop", "route shop--next", "route shop--feature", "delete prj_1", "logs appit-prj-1", "bundles prj_1", "repo shop"}
+	want := []string{"route shop", "route shop--next", "route shop--feature", "delete prj_1", "logs app2it-prj-1", "bundles prj_1", "repo shop"}
 	if strings.Join(rec.calls, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls = %v\nwant    %v", rec.calls, want)
 	}

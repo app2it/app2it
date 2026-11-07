@@ -113,22 +113,22 @@ resource "aws_iam_role_policy" "builds" {
     { Sid = "BoundedEncryptedDisk", Effect = "Allow", Action = ["ec2:RunInstances"], Resource = "${local.build_ec2_arn}:volume/*", Condition = {
       Bool                  = { "ec2:Encrypted" = "true" }
       NumericLessThanEquals = { "ec2:VolumeSize" = var.build_disk_gib }
-      StringEquals          = { "aws:RequestTag/appit:installation" = local.name, "aws:RequestTag/appit:purpose" = "build", "ec2:VolumeType" = "gp3" }
+      StringEquals          = { "aws:RequestTag/app2it:installation" = local.name, "aws:RequestTag/app2it:purpose" = "build", "ec2:VolumeType" = "gp3" }
     } },
     { Sid = "TaggedBuilds", Effect = "Allow", Action = ["ec2:RunInstances"], Resource = "${local.build_ec2_arn}:instance/*", Condition = {
-      StringEquals = { "aws:RequestTag/appit:installation" = local.name, "aws:RequestTag/appit:purpose" = "build", "ec2:InstanceType" = var.build_instance_type, "ec2:MetadataHttpTokens" = "required", "ec2:MetadataHttpEndpoint" = "enabled" }
-      Null         = { "ec2:InstanceProfile" = "true", "aws:RequestTag/appit:attempt" = "false", "aws:RequestTag/appit:expires" = "false", "aws:RequestTag/appit:project" = "false", "aws:RequestTag/appit:deployment" = "false" }
+      StringEquals = { "aws:RequestTag/app2it:installation" = local.name, "aws:RequestTag/app2it:purpose" = "build", "ec2:InstanceType" = var.build_instance_type, "ec2:MetadataHttpTokens" = "required", "ec2:MetadataHttpEndpoint" = "enabled" }
+      Null         = { "ec2:InstanceProfile" = "true", "aws:RequestTag/app2it:attempt" = "false", "aws:RequestTag/app2it:expires" = "false", "aws:RequestTag/app2it:project" = "false", "aws:RequestTag/app2it:deployment" = "false" }
     } },
     { Sid = "TagAtLaunchOnly", Effect = "Allow", Action = ["ec2:CreateTags"], Resource = ["${local.build_ec2_arn}:instance/*", "${local.build_ec2_arn}:volume/*", "${local.build_ec2_arn}:network-interface/*"], Condition = {
-      StringEquals = { "ec2:CreateAction" = "RunInstances", "aws:RequestTag/appit:installation" = local.name, "aws:RequestTag/appit:purpose" = "build" }
+      StringEquals = { "ec2:CreateAction" = "RunInstances", "aws:RequestTag/app2it:installation" = local.name, "aws:RequestTag/app2it:purpose" = "build" }
     } },
     { Sid = "DisableMetadata", Effect = "Allow", Action = ["ec2:ModifyInstanceMetadataOptions"], Resource = "${local.build_ec2_arn}:instance/*", Condition = {
       # ec2:MetadataHttpEndpoint is the current state (enabled); the requested
       # value is ec2:Attribute/HttpEndpoint (AWS acceptance, D57).
-      StringEquals = { "ec2:ResourceTag/appit:installation" = local.name, "ec2:ResourceTag/appit:purpose" = "build", "ec2:Attribute/HttpEndpoint" = "disabled" }
+      StringEquals = { "ec2:ResourceTag/app2it:installation" = local.name, "ec2:ResourceTag/app2it:purpose" = "build", "ec2:Attribute/HttpEndpoint" = "disabled" }
     } },
     { Sid = "TerminateBuildsOnly", Effect = "Allow", Action = ["ec2:TerminateInstances"], Resource = "${local.build_ec2_arn}:instance/*", Condition = {
-      StringEquals = { "ec2:ResourceTag/appit:installation" = local.name, "ec2:ResourceTag/appit:purpose" = "build" }
+      StringEquals = { "ec2:ResourceTag/app2it:installation" = local.name, "ec2:ResourceTag/app2it:purpose" = "build" }
     } },
     { Sid = "NeverPassBuildRole", Effect = "Deny", Action = ["iam:PassRole"], Resource = "*", Condition = { StringEquals = { "iam:PassedToService" = "ec2.amazonaws.com" } } }
   ] })

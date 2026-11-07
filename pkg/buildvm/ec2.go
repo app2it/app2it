@@ -98,12 +98,12 @@ func (e *Executor) Run(ctx context.Context, spec builder.BuildSpec, logs io.Writ
 	}
 	attempt := "appit-build-" + credentials.ID
 	tags := []types.Tag{
-		{Key: aws.String("appit:installation"), Value: aws.String(e.Config.Installation)},
-		{Key: aws.String("appit:purpose"), Value: aws.String("build")},
-		{Key: aws.String("appit:attempt"), Value: aws.String(attempt)},
-		{Key: aws.String("appit:project"), Value: aws.String(spec.ProjectID)},
-		{Key: aws.String("appit:deployment"), Value: aws.String(spec.DeploymentID)},
-		{Key: aws.String("appit:expires"), Value: aws.String(strconv.FormatInt(deadline.Unix(), 10))},
+		{Key: aws.String("app2it:installation"), Value: aws.String(e.Config.Installation)},
+		{Key: aws.String("app2it:purpose"), Value: aws.String("build")},
+		{Key: aws.String("app2it:attempt"), Value: aws.String(attempt)},
+		{Key: aws.String("app2it:project"), Value: aws.String(spec.ProjectID)},
+		{Key: aws.String("app2it:deployment"), Value: aws.String(spec.DeploymentID)},
+		{Key: aws.String("app2it:expires"), Value: aws.String(strconv.FormatInt(deadline.Unix(), 10))},
 	}
 	// No instance profile, key pair or shared credentials. User data contains
 	// only per-attempt SSH material, never project env, source or platform tokens.
@@ -214,15 +214,15 @@ func notYetVisible(err error) bool {
 
 func (e *Executor) filters() []types.Filter {
 	return []types.Filter{
-		{Name: aws.String("tag:appit:installation"), Values: []string{e.Config.Installation}},
-		{Name: aws.String("tag:appit:purpose"), Values: []string{"build"}},
+		{Name: aws.String("tag:app2it:installation"), Values: []string{e.Config.Installation}},
+		{Name: aws.String("tag:app2it:purpose"), Values: []string{"build"}},
 		{Name: aws.String("instance-state-name"), Values: []string{"pending", "running", "stopping", "stopped"}},
 	}
 }
 
 func (e *Executor) cleanupAttempt(ctx context.Context, attempt string) error {
-	filters := append(e.filters(), types.Filter{Name: aws.String("tag:appit:attempt"), Values: []string{attempt}})
-	return e.terminateMatching(ctx, filters, func(i types.Instance) bool { return tag(i, "appit:attempt") == attempt })
+	filters := append(e.filters(), types.Filter{Name: aws.String("tag:app2it:attempt"), Values: []string{attempt}})
+	return e.terminateMatching(ctx, filters, func(i types.Instance) bool { return tag(i, "app2it:attempt") == attempt })
 }
 
 // Reap terminates expired instances from this installation only. The expiry
@@ -232,7 +232,7 @@ func (e *Executor) Reap(ctx context.Context, now time.Time) error {
 		return errors.New("missing installation for VM reaper")
 	}
 	return e.terminateMatching(ctx, e.filters(), func(i types.Instance) bool {
-		expiry, err := strconv.ParseInt(tag(i, "appit:expires"), 10, 64)
+		expiry, err := strconv.ParseInt(tag(i, "app2it:expires"), 10, 64)
 		return err == nil && expiry <= now.Unix()
 	})
 }
@@ -256,7 +256,7 @@ func (e *Executor) terminateMatching(ctx context.Context, filters []types.Filter
 		for _, r := range out.Reservations {
 			for _, i := range r.Instances {
 				// Also verify tags locally, even with a fake or misbehaving filter.
-				if aws.ToString(i.InstanceId) != "" && tag(i, "appit:installation") == e.Config.Installation && tag(i, "appit:purpose") == "build" && match(i) {
+				if aws.ToString(i.InstanceId) != "" && tag(i, "app2it:installation") == e.Config.Installation && tag(i, "app2it:purpose") == "build" && match(i) {
 					ids = append(ids, aws.ToString(i.InstanceId))
 				}
 			}

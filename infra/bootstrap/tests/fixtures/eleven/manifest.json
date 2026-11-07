@@ -122,22 +122,22 @@
   "inputs": {
     "account_id": "123456789012",
     "region": "us-east-1",
-    "name_prefix": "appit",
+    "name_prefix": "app2it",
     "environment": "acc",
-    "platform_boundary_arn": "arn:aws:iam::123456789012:policy/example-acc-platform-boundary",
-    "project_boundary_arn": "arn:aws:iam::123456789012:policy/example-acc-project-boundary",
-    "installer_role_arn": "arn:aws:iam::123456789012:role/example-acc-installer",
+    "platform_boundary_arn": "arn:aws:iam::123456789012:policy/app2it-acc-platform-boundary",
+    "project_boundary_arn": "arn:aws:iam::123456789012:policy/app2it-acc-project-boundary",
+    "installer_role_arn": "arn:aws:iam::123456789012:role/app2it-acc-installer",
     "data_kms_key_arn": "",
-    "data_kms_key_alias": "alias/example-acc-data",
+    "data_kms_key_alias": "alias/app2it-acc-data",
     "app_domain": "acc.example.com",
     "hosted_zone_id": "Z0123456789ABCDEFGHIJ"
   },
   "boundaries": {
     "platform-boundary": {
-      "sha256": "6ced8622ab47fa0aa2db2083d6ee1ec8a383ddec579d0ba1edd02529b90973bf"
+      "sha256": "f901f23f3e09d935db18dc6e4163eb49d8ed35542e7b5885b25f8298d9c2ad12"
     },
     "project-boundary": {
-      "sha256": "ddce2c61a7f2d12269c60612146eafb8e6befd98b589f85767a47603f0b8bb78"
+      "sha256": "63f12902c0c129246040b0a02d95997d2bf82874e75dd7d6617fa4ba1fca8acc"
     }
   }
 }

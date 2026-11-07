@@ -41,7 +41,7 @@ func (f *fakeIAMRoles) CreateRole(_ context.Context, in *iam.CreateRoleInput, _ 
 	if f.roles[name] != nil {
 		return nil, &iamtypes.EntityAlreadyExistsException{}
 	}
-	role := &iamtypes.Role{RoleName: in.RoleName, Path: in.Path, Arn: aws.String("arn:aws:iam::123456789012:role/appit/" + name), Tags: in.Tags, PermissionsBoundary: &iamtypes.AttachedPermissionsBoundary{PermissionsBoundaryArn: in.PermissionsBoundary}, AssumeRolePolicyDocument: aws.String(url.QueryEscape(aws.ToString(in.AssumeRolePolicyDocument)))}
+	role := &iamtypes.Role{RoleName: in.RoleName, Path: in.Path, Arn: aws.String("arn:aws:iam::123456789012:role/app2it/" + name), Tags: in.Tags, PermissionsBoundary: &iamtypes.AttachedPermissionsBoundary{PermissionsBoundaryArn: in.PermissionsBoundary}, AssumeRolePolicyDocument: aws.String(url.QueryEscape(aws.ToString(in.AssumeRolePolicyDocument)))}
 	f.roles[name] = role
 	f.created = append(f.created, in)
 	return &iam.CreateRoleOutput{Role: role}, nil
@@ -100,7 +100,7 @@ func TestProjectRolesArePersistentAndSeparate(t *testing.T) {
 		t.Fatal("roles not persistent and separate")
 	}
 	for _, in := range api.created {
-		if aws.ToString(in.PermissionsBoundary) != p.Settings.BoundaryARN || aws.ToString(in.Path) != "/appit/" {
+		if aws.ToString(in.PermissionsBoundary) != p.Settings.BoundaryARN || aws.ToString(in.Path) != "/app2it/" {
 			t.Fatal("role created without mandatory boundary/path")
 		}
 	}
@@ -115,7 +115,7 @@ func TestProjectRolesArePersistentAndSeparate(t *testing.T) {
 		t.Fatal("unexpected privileges")
 	}
 	for _, resource := range doc.Statement[0].Resource {
-		if !strings.Contains(resource, "us-east-1:123456789012:log-group:/aws/lambda/web/appit-prj-abc") || strings.Contains(resource, "prj-def") {
+		if !strings.Contains(resource, "us-east-1:123456789012:log-group:/aws/lambda/web/app2it-prj-abc") || strings.Contains(resource, "prj-def") {
 			t.Fatalf("cross-project resource %s", resource)
 		}
 	}
@@ -137,7 +137,7 @@ func TestExistingRoleTamperingFailsClosed(t *testing.T) {
 				role.Arn = aws.String("arn:aws:iam::999999999999:role/other")
 			default:
 				for i, tag := range role.Tags {
-					if aws.ToString(tag.Key) == "appit:"+map[string]string{"project": "project", "prefix": "role-prefix", "function": "function"}[change] {
+					if aws.ToString(tag.Key) == "app2it:"+map[string]string{"project": "project", "prefix": "role-prefix", "function": "function"}[change] {
 						role.Tags[i].Value = aws.String("other")
 					}
 				}

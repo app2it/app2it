@@ -18,7 +18,7 @@ func (f *historyCounter) FilterLogEvents(context.Context, *cloudwatchlogs.Filter
 }
 func TestHistoryAuthorizesBeforeCloudWatchQuery(t *testing.T) {
 	f := newFixture(t, nil)
-	if err := f.st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_history", ProjectID: "prj_1", Status: models.StatusReady, FunctionARN: "arn:aws:lambda:us-east-1:123456789012:web-function/appit-prj-1/revision/rev-test"}); err != nil {
+	if err := f.st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_history", ProjectID: "prj_1", Status: models.StatusReady, FunctionARN: "arn:aws:lambda:us-east-1:123456789012:web-function/app2it-prj-1/revision/rev-test"}); err != nil {
 		t.Fatal(err)
 	}
 	backend := &historyCounter{}

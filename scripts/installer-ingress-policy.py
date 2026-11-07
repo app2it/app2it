@@ -11,7 +11,7 @@ import re
 import subprocess
 
 COMPONENTS = ("load-balancer-create", "load-balancer-manage", "waf-logs")
-OWNER = "appit:installation"
+OWNER = "app2it:installation"
 TARGET_GROUPS = ("api", "git")
 TLS_POLICY = "ELBSecurityPolicy-TLS13-1-2-2021-06"
 ELB_CREATES = ["CreateLoadBalancer", "CreateTargetGroup", "CreateListener", "CreateRule"]
@@ -270,7 +270,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--account-id", required=True)
     parser.add_argument("--region", required=True)
-    parser.add_argument("--name-prefix", default="appit")
+    parser.add_argument("--name-prefix", default="app2it")
     parser.add_argument("--environment", required=True)
     parser.add_argument("--data-kms-key-arn", default="", help="customer data key (Terraform data_kms_key_arn), if set")
     parser.add_argument("--data-kms-key-alias", default="", help="customer data key alias (Terraform bootstrap), if set")

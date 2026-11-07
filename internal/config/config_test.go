@@ -233,3 +233,14 @@ func TestSettingsFallBackToEarlierNames(t *testing.T) {
 		t.Errorf("both names: %q", got)
 	}
 }
+
+func TestFunctionPrefixDetectsAnEarlierInstall(t *testing.T) {
+	t.Setenv("APPIT_INTERNAL_TOKEN", "")
+	if got := defaultFunctionPrefix(); got != "app2it-" {
+		t.Errorf("new install = %q", got)
+	}
+	t.Setenv("APPIT_INTERNAL_TOKEN", "stored-before-the-rename")
+	if got := defaultFunctionPrefix(); got != "appit-" {
+		t.Errorf("earlier install = %q", got)
+	}
+}

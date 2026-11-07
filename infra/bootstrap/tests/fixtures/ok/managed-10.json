@@ -4,6 +4,21 @@
     {
       "Effect": "Allow",
       "Action": [
+        "ec2:CreateSubnet"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:subnet/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "kms:TagResource"
       ],
       "Resource": [
@@ -12,7 +27,7 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -27,7 +42,38 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "wafv2:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "kms:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:kms:us-east-1:123456789012:key/*"
+      ],
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/app2it:installation": "false",
+          "aws:ResourceTag/app2it:installation": "true"
         }
       }
     },
@@ -49,42 +95,11 @@
     {
       "Effect": "Deny",
       "Action": [
-        "wafv2:UntagResource"
-      ],
-      "Resource": [
-        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/example-acc-api/*"
-      ],
-      "Condition": {
-        "ForAnyValue:StringEquals": {
-          "aws:TagKeys": [
-            "appit:installation"
-          ]
-        }
-      }
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
-        "kms:TagResource"
-      ],
-      "Resource": [
-        "arn:aws:kms:us-east-1:123456789012:key/*"
-      ],
-      "Condition": {
-        "Null": {
-          "aws:RequestTag/appit:installation": "false",
-          "aws:ResourceTag/appit:installation": "true"
-        }
-      }
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
         "rds:CreateDBCluster",
         "rds:ModifyDBCluster"
       ],
       "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:cluster:example-acc-aurora"
+        "arn:aws:rds:us-east-1:123456789012:cluster:app2it-acc-aurora"
       ],
       "Condition": {
         "Bool": {
@@ -98,13 +113,13 @@
         "s3:ListBucket"
       ],
       "Resource": [
-        "arn:aws:s3:::example-appit-tfstate"
+        "arn:aws:s3:::example-app2it-tfstate"
       ],
       "Condition": {
         "StringEquals": {
           "s3:prefix": [
-            "appit/acc/terraform.tfstate",
-            "appit/acc/terraform.tfstate.tflock"
+            "app2it/acc/terraform.tfstate",
+            "app2it/acc/terraform.tfstate.tflock"
           ]
         }
       }
@@ -120,7 +135,7 @@
       "Condition": {
         "ForAnyValue:StringEquals": {
           "aws:TagKeys": [
-            "appit:installation"
+            "app2it:installation"
           ]
         }
       }
@@ -163,7 +178,7 @@
       ],
       "Condition": {
         "StringEquals": {
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -201,11 +216,25 @@
         "iam:PassRole"
       ],
       "Resource": [
-        "arn:aws:iam::123456789012:role/example-acc-control-plane-host"
+        "arn:aws:iam::123456789012:role/app2it-acc-control-plane-host"
       ],
       "Condition": {
         "StringEquals": {
           "iam:PassedToService": "ec2.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:GetCachePolicy"
+      ],
+      "Resource": [
+        "arn:aws:cloudfront::123456789012:cache-policy/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
         }
       }
     },
@@ -217,17 +246,25 @@
         "s3:PutObject"
       ],
       "Resource": [
-        "arn:aws:s3:::example-appit-tfstate/appit/acc/terraform.tfstate.tflock"
+        "arn:aws:s3:::example-app2it-tfstate/app2it/acc/terraform.tfstate.tflock"
+      ]
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "iam:*"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:role/app2it-acc-installer"
       ]
     },
     {
       "Effect": "Allow",
       "Action": [
-        "route53:GetHostedZone",
-        "route53:ListResourceRecordSets"
+        "route53:GetChange"
       ],
       "Resource": [
-        "arn:aws:route53:::hostedzone/Z0123456789ABCDEFGHIJ"
+        "arn:aws:route53:::change/*"
       ]
     }
   ]

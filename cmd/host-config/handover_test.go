@@ -202,7 +202,7 @@ func TestHandoverBeforeFirstStart(t *testing.T) {
 }
 
 func TestARNRegion(t *testing.T) {
-	region, err := arnRegion("arn:aws:secretsmanager:eu-west-1:123456789012:secret:appit-prod-host-config-AbC123")
+	region, err := arnRegion("arn:aws:secretsmanager:eu-west-1:123456789012:secret:app2it-prod-host-config-AbC123")
 	if err != nil || region != "eu-west-1" {
 		t.Errorf("region = %q, %v", region, err)
 	}

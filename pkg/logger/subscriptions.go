@@ -29,7 +29,7 @@ func NewSubscriptions(ctx context.Context, region, forwarderARN string) (*Subscr
 	return &Subscriptions{API: cloudwatchlogs.NewFromConfig(cfg), ForwarderARN: forwarderARN}, nil
 }
 
-var managedFunction = regexp.MustCompile(`^appit-[a-zA-Z0-9_-]+$`)
+var managedFunction = regexp.MustCompile(`^app2?it-[a-zA-Z0-9_-]+$`)
 
 // Configure creates the managed group before first invocation and idempotently
 // installs one appit-owned filter. It never subscribes the forwarder's own logs.

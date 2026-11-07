@@ -5,7 +5,7 @@ generated, not hand-written, so the manifests carry real SHA-256s:
 
 | Directory | Contents |
 |---|---|
-| `ok/` | `scripts/installer-policy.py` and `scripts/boundary-policy.py` output for `acc.installer.json` (`appit`/`acc`, account `123456789012`, `us-east-1`, `data_kms_key_alias = alias/example-acc-data`, hosted zone `Z0123456789ABCDEFGHIJ`). |
+| `ok/` | `scripts/installer-policy.py` and `scripts/boundary-policy.py` output for `acc.installer.json` (`appit`/`acc`, account `123456789012`, `us-east-1`, `data_kms_key_alias = alias/app2it-acc-data`, hosted zone `Z0123456789ABCDEFGHIJ`). |
 | `inline/` | `ok/` plus a small `inline-01.json` listed in the manifest. |
 | `eleven/` | Eleven trivial managed policies and a matching manifest (over the IAM limit of 10 per role). |
 | `tampered/` | `ok/` with one byte of `managed-01.json` changed; the manifest is unchanged. |

@@ -17,7 +17,7 @@ terraform {
 provider "aws" {
   region = var.region
 
-  # No appit:installation here: the installer grant manages resources that carry
+  # No app2it:installation here: the installer grant manages resources that carry
   # it (for example KMS keys), so it is added only where it grants nothing (see
   # local.installation_tags in main.tf).
   default_tags {

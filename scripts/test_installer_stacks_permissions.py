@@ -14,7 +14,7 @@ KINDS = {"network-connector": "networkConnector"}
 
 
 def generate(component, **overrides):
-    args = dict(account="123456789012", region="us-west-2", prefix="appit", environment="prod", component=component)
+    args = dict(account="123456789012", region="us-west-2", prefix="app2it", environment="prod", component=component)
     args.update(overrides)
     return module.generate(**args)
 
@@ -51,8 +51,8 @@ class StackPermissions(unittest.TestCase):
     def test_names_and_types_match_terraform(self):
         terraform = "".join((ROOT / f"infra/aws/{f}").read_text() for f in ("database.tf", "routing.tf", "logging.tf"))
         self.assertIn('function_name    = "${local.name}-log-forwarder"', terraform)
-        for resource_type, arn in module.stacks("123456789012", "us-west-2", "appit-prod").items():
-            stack = arn.split("/")[1].removeprefix("appit-prod")
+        for resource_type, arn in module.stacks("123456789012", "us-west-2", "app2it-prod").items():
+            stack = arn.split("/")[1].removeprefix("app2it-prod")
             self.assertIn(f'"${{local.name}}{stack}"', terraform)
             self.assertIn(f'Type = "{resource_type}"', terraform)
         self.assertTrue(module.stacks("1" * 12, "us-west-2", "x")["AWS::CloudFront::OriginAccessControl"].startswith(

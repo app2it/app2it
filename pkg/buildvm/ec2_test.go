@@ -144,7 +144,7 @@ func TestLifecycle(t *testing.T) {
 	if strings.Contains(string(data), "never-in-user-data") || strings.Contains(logs.String(), "never-in-user-data") {
 		t.Fatal("secret escaped transport")
 	}
-	if tag(api.instances[0], "appit:project") != "prj_one" || tag(api.instances[0], "appit:expires") == "" || aws.ToString(in.ClientToken) == "" {
+	if tag(api.instances[0], "app2it:project") != "prj_one" || tag(api.instances[0], "app2it:expires") == "" || aws.ToString(in.ClientToken) == "" {
 		t.Fatal("missing recovery tags")
 	}
 }
@@ -186,7 +186,7 @@ func TestReaperIsolationPaginationAndRetry(t *testing.T) {
 	api := &fakeEC2{page: true}
 	e := &Executor{API: api, Config: vmConfig()}
 	mk := func(id, install, purpose, expires string) types.Instance {
-		return types.Instance{InstanceId: aws.String(id), Tags: []types.Tag{{Key: aws.String("appit:installation"), Value: aws.String(install)}, {Key: aws.String("appit:purpose"), Value: aws.String(purpose)}, {Key: aws.String("appit:expires"), Value: aws.String(expires)}}}
+		return types.Instance{InstanceId: aws.String(id), Tags: []types.Tag{{Key: aws.String("app2it:installation"), Value: aws.String(install)}, {Key: aws.String("app2it:purpose"), Value: aws.String(purpose)}, {Key: aws.String("app2it:expires"), Value: aws.String(expires)}}}
 	}
 	api.instances = []types.Instance{mk("expired", "appit-test", "build", "1"), mk("active", "appit-test", "build", "9999999999"), mk("other", "other", "build", "1"), mk("host", "appit-test", "control-plane", "1"), mk("bad", "appit-test", "build", "bad")}
 	api.terminateErr = errors.New("offline")
@@ -274,7 +274,7 @@ func TestExecutorReadyQueriesBuildInstances(t *testing.T) {
 	}
 	found := false
 	for _, fl := range in.Filters {
-		if aws.ToString(fl.Name) == "tag:appit:installation" && len(fl.Values) == 1 && fl.Values[0] == "appit-test" {
+		if aws.ToString(fl.Name) == "tag:app2it:installation" && len(fl.Values) == 1 && fl.Values[0] == "appit-test" {
 			found = true
 		}
 	}

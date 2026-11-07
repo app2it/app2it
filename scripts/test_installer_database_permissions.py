@@ -14,7 +14,7 @@ GLOBAL_KEYS = {"aws:RequestedRegion", "aws:RequestTag/${TagKey}", "aws:TagKeys"}
 
 
 def generate(component, **overrides):
-    args = dict(account="123456789012", region="us-east-1", prefix="appit", environment="prod",
+    args = dict(account="123456789012", region="us-east-1", prefix="app2it", environment="prod",
                 component=component, kms_key_arn=KEY)
     args.update(overrides)
     return module.generate(**args)
@@ -52,13 +52,13 @@ class DatabasePermissions(unittest.TestCase):
 
     def test_names_match_terraform(self):
         terraform = (ROOT / "infra/aws/database.tf").read_text()
-        arn = module.names("123456789012", "us-east-1", "appit-prod")
+        arn = module.names("123456789012", "us-east-1", "app2it-prod")
         for declared, generated in [('cluster_identifier              = "${local.name}-aurora"', arn["cluster"]),
                                     ('identifier                 = "${local.name}-aurora-writer"', arn["db"]),
                                     ('name       = "${local.name}-aurora"', arn["subgrp"]),
                                     ('name   = "${local.name}-aurora${split(', arn["cluster-pg"])]:
             self.assertIn(declared, terraform)
-            self.assertTrue(generated.split(":")[-1].startswith("appit-prod-aurora"), generated)
+            self.assertTrue(generated.split(":")[-1].startswith("app2it-prod-aurora"), generated)
         for resource in ("aws_db_subnet_group", "aws_rds_cluster_parameter_group", "aws_rds_cluster",
                          "aws_rds_cluster_instance"):
             body = terraform.split(f'resource "{resource}" "database"', 1)[1].split("\nresource ", 1)[0]
@@ -68,12 +68,12 @@ class DatabasePermissions(unittest.TestCase):
     def test_creation_requires_tags_and_safe_settings(self):
         create = {s["Sid"]: s for s in generate("database-create")["Statement"]}
         cluster = create["CreateCluster"]
-        self.assertEqual(cluster["Resource"], ["arn:aws:rds:us-east-1:123456789012:cluster:appit-prod-aurora"])
-        self.assertEqual(cluster["Condition"]["StringEquals"]["aws:RequestTag/appit:installation"], "appit-prod")
+        self.assertEqual(cluster["Resource"], ["arn:aws:rds:us-east-1:123456789012:cluster:app2it-prod-aurora"])
+        self.assertEqual(cluster["Condition"]["StringEquals"]["aws:RequestTag/app2it:installation"], "app2it-prod")
         self.assertEqual(cluster["Condition"]["Bool"], {"rds:StorageEncrypted": "true", "rds:ManageMasterUserPassword": "true"})
         self.assertEqual(create["CreateWriter"]["Condition"]["Bool"], {"rds:PubliclyAccessible": "false"})
         for sid in ("UseOwnedSubnetGroup", "UseOwnedParameterGroup", "UseOwnedCluster"):
-            self.assertNotIn("aws:RequestTag/appit:installation", create[sid]["Condition"]["StringEquals"])
+            self.assertNotIn("aws:RequestTag/app2it:installation", create[sid]["Condition"]["StringEquals"])
             self.assertNotIn("rds:CreateDBCluster" if sid == "UseOwnedCluster" else "rds:DeleteDBCluster", create[sid]["Action"])
         secret = create["CreateClusterMasterSecret"]
         self.assertEqual(secret["Resource"], ["arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!cluster-*"])
@@ -96,7 +96,7 @@ class DatabasePermissions(unittest.TestCase):
         tags = [s for s in generate("database-guards")["Statement"] if s["Effect"] == "Allow"]
         for statement in tags:
             conditions = statement["Condition"]["StringEquals"]
-            self.assertTrue("aws:RequestTag/appit:installation" in conditions or "aws:ResourceTag/appit:installation" in conditions)
+            self.assertTrue("aws:RequestTag/app2it:installation" in conditions or "aws:ResourceTag/app2it:installation" in conditions)
 
     def test_key_grant_is_optional_and_bound_to_rds(self):
         self.assertNotIn("UseDatabaseKey", {s["Sid"] for s in generate("database-create", kms_key_arn="")["Statement"]})

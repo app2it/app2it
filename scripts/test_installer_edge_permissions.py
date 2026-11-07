@@ -15,7 +15,7 @@ ORIGIN = "00000000-0000-0000-0000-000000000001"
 
 
 def generate(component, **overrides):
-    args = dict(account="123456789012", region="us-west-2", prefix="appit", environment="prod", component=component,
+    args = dict(account="123456789012", region="us-west-2", prefix="app2it", environment="prod", component=component,
                 domain="apps.example.com", zone_id="ZEXAMPLE123", cache_policy_id=CACHE, origin_request_policy_id=ORIGIN)
     args.update(overrides)
     return module.generate(**args)
@@ -72,8 +72,8 @@ class EdgePermissions(unittest.TestCase):
     def test_cloudfront_ownership_and_untaggable_policies(self):
         edge = {s["Sid"]: s for s in generate("cloudfront")["Statement"]}
         create = edge["CreateTaggedEdgeResources"]["Condition"]["StringEquals"]
-        self.assertEqual(create["aws:RequestTag/appit:installation"], "appit-prod")
-        self.assertEqual(edge["ManageOwnedRouteFunction"]["Resource"], ["arn:aws:cloudfront::123456789012:function/appit-prod-route"])
+        self.assertEqual(create["aws:RequestTag/app2it:installation"], "app2it-prod")
+        self.assertEqual(edge["ManageOwnedRouteFunction"]["Resource"], ["arn:aws:cloudfront::123456789012:function/app2it-prod-route"])
         self.assertEqual(edge["ManageCachePolicy"]["Resource"], [f"arn:aws:cloudfront::123456789012:cache-policy/{CACHE}"])
         without = {s["Sid"] for s in generate("cloudfront", cache_policy_id="", origin_request_policy_id="")["Statement"]}
         self.assertFalse({"ManageCachePolicy", "ManageOriginRequestPolicy"} & without)

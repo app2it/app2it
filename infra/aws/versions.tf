@@ -22,9 +22,9 @@ provider "aws" {
 
   default_tags {
     tags = {
-      "appit:managed-by"   = "terraform"
-      "appit:environment"  = var.environment
-      "appit:installation" = local.name
+      "app2it:managed-by"   = "terraform"
+      "app2it:environment"  = var.environment
+      "app2it:installation" = local.name
     }
   }
 }

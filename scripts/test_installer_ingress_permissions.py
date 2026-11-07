@@ -13,7 +13,7 @@ GLOBAL_KEYS = {"aws:RequestedRegion", "aws:RequestTag/${TagKey}", "aws:TagKeys"}
 
 
 def generate(component, **overrides):
-    args = dict(account="123456789012", region="eu-west-1", prefix="appit", environment="prod", component=component)
+    args = dict(account="123456789012", region="eu-west-1", prefix="app2it", environment="prod", component=component)
     args.update(overrides)
     return module.generate(**args)
 
@@ -58,7 +58,7 @@ class IngressPermissions(unittest.TestCase):
     def test_load_balancer_shape(self):
         create = {s["Sid"]: s for s in generate("load-balancer-create")["Statement"]}
         self.assertEqual(create["CreateLoadBalancer"]["Resource"],
-                         ["arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/appit-prod-api/*"])
+                         ["arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/app2it-prod-api/*"])
         # Terraform omits Scheme for internet-facing; an explicit internal scheme is still denied.
         self.assertEqual(create["CreateLoadBalancer"]["Condition"]["StringEqualsIfExists"],
                          {"elasticloadbalancing:Scheme": "internet-facing"})
@@ -66,7 +66,7 @@ class IngressPermissions(unittest.TestCase):
         self.assertEqual(https["ForAllValues:StringEquals"]["elasticloadbalancing:SecurityPolicy"], [module.TLS_POLICY])
         self.assertEqual(https["Null"], {"elasticloadbalancing:ListenerProtocol": "false",
                                          "elasticloadbalancing:SecurityPolicy": "false"})
-        self.assertEqual(https["StringEquals"]["aws:ResourceTag/appit:installation"], "appit-prod")
+        self.assertEqual(https["StringEquals"]["aws:ResourceTag/app2it:installation"], "app2it-prod")
         self.assertEqual(create["TagOnCreate"]["Condition"]["StringEquals"]["elasticloadbalancing:CreateAction"], module.ELB_CREATES)
         modify = next(s for s in generate("load-balancer-manage")["Statement"] if s["Sid"] == "ModifyOwnedListeners")
         self.assertEqual(modify["Condition"]["ForAllValues:StringEquals"]["elasticloadbalancing:SecurityPolicy"], [module.TLS_POLICY])
@@ -80,8 +80,8 @@ class IngressPermissions(unittest.TestCase):
         self.assertFalse([a for a in actions if "*" in a])
         waf = {s["Sid"]: s for s in generate("waf-logs")["Statement"]}
         self.assertEqual(waf["AssociateApiLoadBalancer"]["Resource"],
-                         ["arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/appit-prod-api/*"])
-        self.assertEqual(waf["CreateAuditLogGroup"]["Resource"][0], "arn:aws:logs:eu-west-1:123456789012:log-group:/appit-prod/audit")
+                         ["arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/app2it-prod-api/*"])
+        self.assertEqual(waf["CreateAuditLogGroup"]["Resource"][0], "arn:aws:logs:eu-west-1:123456789012:log-group:/app2it-prod/audit")
 
     def test_terraform_names_and_tags(self):
         terraform = "".join((ROOT / f"infra/aws/{f}").read_text() for f in ("hosting-edge.tf", "audit.tf"))
@@ -122,7 +122,7 @@ class IngressPermissions(unittest.TestCase):
 
 class AuditKeyAlias(unittest.TestCase):
     def test_audit_key_by_alias(self):
-        alias = "alias/appit-prod-data"
+        alias = "alias/app2it-prod-data"
         stmt = next(s for s in generate("waf-logs", data_kms_key_alias=alias)["Statement"] if s["Sid"] == "DescribeAuditLogKey")
         self.assertEqual(stmt["Action"], ["kms:DescribeKey"])
         self.assertEqual(stmt["Resource"], ["arn:aws:kms:eu-west-1:123456789012:key/*"])
@@ -131,8 +131,8 @@ class AuditKeyAlias(unittest.TestCase):
 
     def test_alias_validation(self):
         key = "arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"
-        for bad in ("alias/aws/s3", "alias/other-data", "appit-prod-data", "alias/appit-prod-data*"):
+        for bad in ("alias/aws/s3", "alias/other-data", "app2it-prod-data", "alias/app2it-prod-data*"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 generate("waf-logs", data_kms_key_alias=bad)
         with self.assertRaises(ValueError):
-            generate("waf-logs", data_kms_key_arn=key, data_kms_key_alias="alias/appit-prod-data")
+            generate("waf-logs", data_kms_key_arn=key, data_kms_key_alias="alias/app2it-prod-data")

@@ -12,13 +12,13 @@ execution role. It allows:
     Manager, SSM and SSM Messages;
   * IAM only on this installation's roles: create, tag, read, set the inline
     policy of, delete, and pass to Lambda the project runtime roles
-    (role/appit/<name>-runtime-*), and pass the shared execution role to Lambda.
+    (role/app2it/<name>-runtime-*), and pass the shared execution role to Lambda.
 It denies, whatever a role's own policies say:
   * changing, deleting or retagging either boundary policy;
   * removing a boundary from any role;
   * creating a role, or setting a boundary, with anything but the project boundary;
-  * creating a role without all three project-role tags (appit:role-prefix,
-    appit:project, appit:function), or creating or tagging a role with any other
+  * creating a role without all three project-role tags (app2it:role-prefix,
+    app2it:project, app2it:function), or creating or tagging a role with any other
     tag key (including a case variant of these);
   * changing or removing those tags on an existing role. The denies guarantee that
     an existing role's tags can't be mutated; they don't decide which values a new
@@ -58,7 +58,7 @@ PLATFORM_MANAGED_POLICIES = {
 # Namespaces that appear in infra/aws only as condition keys or principals, never as
 # granted actions. Empty: the coverage test reads only actions/Action lists in
 # identity policies, so condition keys (aws:SourceAccount, kms:ViaService,
-# iam:PermissionsBoundary), tag keys (appit:installation) and ARN fragments are
+# iam:PermissionsBoundary), tag keys (app2it:installation) and ARN fragments are
 # never mistaken for services.
 CONDITION_ONLY_NAMESPACES = frozenset()
 
@@ -75,13 +75,13 @@ NAME = r"[A-Za-z0-9+=,.@_-]+"  # IAM name characters: no wildcards or path separ
 # or UntagRole (test test_platform_code_never_retags_roles).
 #
 # Threat model. The project boundary scopes a tenant runtime's logs by
-# ${aws:PrincipalTag/appit:function}. Tenant runtimes run under that boundary and
+# ${aws:PrincipalTag/app2it:function}. Tenant runtimes run under that boundary and
 # can't call TagRole at all; the tag denies constrain platform principals: the
 # controller if a customer broadens its identity policy, or any other platform role
 # given TagRole. For them, an EXISTING project role's tags can't be mutated after
 # creation, so no role can be retargeted at another project's logs. The denies do not
-# confine creation: the controller may still CreateRole /appit/<name>-runtime-* with
-# any appit:function value, including another project's. That residual is accepted
+# confine creation: the controller may still CreateRole /app2it/<name>-runtime-* with
+# any app2it:function value, including another project's. That residual is accepted
 # because the controller already deploys every project's function code and passes
 # that project's role to Lambda (PassAppitRolesToLambda), so it can already write any
 # project's logs through that project's own role. (The boundary only caps
@@ -109,7 +109,7 @@ NAME = r"[A-Za-z0-9+=,.@_-]+"  # IAM name characters: no wildcards or path separ
 #   (above); (2) a role at the project-role path that has no tags at all (only an
 #   administrator could create one; the controller refuses such roles) could gain them,
 #   since that request looks like creation.
-PROJECT_ROLE_TAGS = ("appit:role-prefix", "appit:project", "appit:function")
+PROJECT_ROLE_TAGS = ("app2it:role-prefix", "app2it:project", "app2it:function")
 
 
 def _label(key):
@@ -151,9 +151,9 @@ def platform(c):
     roles = f"arn:{partition(c)}:iam::{c['account_id']}:role"
     name = installation(c)
     # The same ARNs infra/aws uses: project-roles.tf local.project_role_arn
-    # (path /appit/, prefix "${local.name}-runtime-") and main.tf's
+    # (path /app2it/, prefix "${local.name}-runtime-") and main.tf's
     # aws_iam_role.execution ("${local.name}-webfunction-execution").
-    project_roles = f"{roles}/appit/{name}-runtime-*"
+    project_roles = f"{roles}/app2it/{name}-runtime-*"
     to_lambda = {"StringEquals": {"iam:PassedToService": "lambda.amazonaws.com"}}
     # One statement per tag: a condition block ANDs its keys. Resource "*" because a
     # role that does not exist yet can be evaluated without its path (D57).
@@ -217,7 +217,7 @@ def project(c):
     # (aws_iam_policy.project_execution_boundary); the test compares them.
     check(c)
     region, account = c["region"], c["account_id"]
-    base = f"arn:{partition(c)}:logs:{region}:{account}:log-group:/aws/lambda/web/${{aws:PrincipalTag/appit:function}}"
+    base = f"arn:{partition(c)}:logs:{region}:{account}:log-group:/aws/lambda/web/${{aws:PrincipalTag/app2it:function}}"
     return {"Version": "2012-10-17", "Statement": [
         {"Effect": "Allow",
          "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
@@ -232,8 +232,8 @@ def simulation_cases(c):
     the controller's grant. Contexts are synthetic.
     """
     check(c)
-    role = f"arn:{partition(c)}:iam::{c['account_id']}:role/appit/{installation(c)}-runtime-p1"
-    tags = {"appit:role-prefix": f"{installation(c)}-runtime-", "appit:project": "p1", "appit:function": "p1"}
+    role = f"arn:{partition(c)}:iam::{c['account_id']}:role/app2it/{installation(c)}-runtime-p1"
+    tags = {"app2it:role-prefix": f"{installation(c)}-runtime-", "app2it:project": "p1", "app2it:function": "p1"}
     request = {f"aws:RequestTag/{k}": v for k, v in tags.items()}
     existing = {f"aws:ResourceTag/{k}": v for k, v in tags.items()}
     keys = {"aws:TagKeys": list(PROJECT_ROLE_TAGS)}
@@ -245,24 +245,24 @@ def simulation_cases(c):
         # Same values as the role already has: the variable comparison finds no change.
         ("tag-role-same-values", "iam:TagRole", role, dict(request, **existing, **keys), "allowed"),
         ("reject-create-role-missing-function", "iam:CreateRole", role,
-         {k: v for k, v in create.items() if k != "aws:RequestTag/appit:function"}
-         | {"aws:TagKeys": ["appit:role-prefix", "appit:project"]}, "explicitDeny"),
+         {k: v for k, v in create.items() if k != "aws:RequestTag/app2it:function"}
+         | {"aws:TagKeys": ["app2it:role-prefix", "app2it:project"]}, "explicitDeny"),
         ("reject-create-role-extra-key", "iam:CreateRole", role,
          dict(create, **{"aws:RequestTag/Name": "x", "aws:TagKeys": [*PROJECT_ROLE_TAGS, "Name"]}), "explicitDeny"),
         ("reject-create-role-other-boundary", "iam:CreateRole", role,
          dict(create, **{"iam:PermissionsBoundary": c["platform_boundary_arn"]}), "explicitDeny"),
         ("reject-change-function", "iam:TagRole", role,
-         dict(existing, **{"aws:RequestTag/appit:function": "p2", "aws:TagKeys": ["appit:function"]}), "explicitDeny"),
+         dict(existing, **{"aws:RequestTag/app2it:function": "p2", "aws:TagKeys": ["app2it:function"]}), "explicitDeny"),
         # Several tags in one request: project unchanged, function changed.
         ("reject-multi-tag-function-changed", "iam:TagRole", role,
-         dict(existing, **{"aws:RequestTag/appit:project": "p1", "aws:RequestTag/appit:function": "p2",
-                           "aws:TagKeys": ["appit:project", "appit:function"]}), "explicitDeny"),
+         dict(existing, **{"aws:RequestTag/app2it:project": "p1", "aws:RequestTag/app2it:function": "p2",
+                           "aws:TagKeys": ["app2it:project", "app2it:function"]}), "explicitDeny"),
         # A case-variant key: IAM role tag keys are case-insensitive, aws:TagKeys keeps case.
         ("reject-case-variant-key", "iam:TagRole", role,
          dict(existing, **{"aws:RequestTag/APPIT:FUNCTION": "p2", "aws:TagKeys": ["APPIT:FUNCTION"]}), "explicitDeny"),
         ("reject-other-tag-key", "iam:TagRole", role,
          dict(existing, **{"aws:RequestTag/Name": "x", "aws:TagKeys": ["Name"]}), "explicitDeny"),
-        ("reject-untag-function", "iam:UntagRole", role, dict(existing, **{"aws:TagKeys": ["appit:function"]}),
+        ("reject-untag-function", "iam:UntagRole", role, dict(existing, **{"aws:TagKeys": ["app2it:function"]}),
          "explicitDeny"),
     ]
 

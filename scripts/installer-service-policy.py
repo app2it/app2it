@@ -167,7 +167,7 @@ if __name__ == "__main__":
     parser.add_argument("--account-id", required=True)
     parser.add_argument("--region", required=True)
     parser.add_argument("--environment", required=True)
-    parser.add_argument("--name-prefix", default="appit")
+    parser.add_argument("--name-prefix", default="app2it")
     parser.add_argument("--component", required=True, choices=["storage", "operations"])
     parser.add_argument("--artifact-bucket")
     parser.add_argument("--backup-bucket")

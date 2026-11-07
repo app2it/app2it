@@ -39,7 +39,7 @@ def generate(account, prefix, environment, platform_boundary, project_boundary, 
             raise ValueError(f"{kind} must be an explicit ARN in the specified commercial-partition account")
     operator = base + f"policy/{name}-control-plane"
     roles = {suffix: base + f"role/{name}-{suffix}" for suffix in ROLE_SUFFIXES}
-    runtime = base + f"role/appit/{name}-runtime-*"
+    runtime = base + f"role/app2it/{name}-runtime-*"
     profile = base + f"instance-profile/{name}-control-plane-host"
     if platform_boundary == project_boundary:
         raise ValueError("platform and project boundaries must be separate policies")
@@ -161,7 +161,7 @@ def simulate(documents, account, prefix, environment, platform_boundary, project
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--account-id", required=True)
-    parser.add_argument("--name-prefix", default="appit")
+    parser.add_argument("--name-prefix", default="app2it")
     parser.add_argument("--environment", required=True)
     parser.add_argument("--platform-boundary-arn", required=True)
     parser.add_argument("--project-boundary-arn", required=True)

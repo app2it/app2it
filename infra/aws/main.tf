@@ -15,7 +15,7 @@ locals {
   name              = "${var.name_prefix}-${var.environment}"
   account_id        = data.aws_caller_identity.current.account_id
   partition         = data.aws_partition.current.partition
-  installation_tags = { "appit:installation" = local.name }
+  installation_tags = { "app2it:installation" = local.name }
 }
 
 # ---------------------------------------------------------------------------
@@ -196,7 +196,7 @@ data "aws_iam_policy_document" "operator" {
       "lambda:PutResourcePolicy", "lambda:GetResourcePolicy", "lambda:DeleteResourcePolicy",
       "lambda:TagResource", "lambda:UntagResource", "lambda:ListTags",
     ]
-    resources = ["arn:${local.partition}:lambda:${var.region}:${local.account_id}:web-function/appit-prj-*"]
+    resources = ["arn:${local.partition}:lambda:${var.region}:${local.account_id}:web-function/${var.function_prefix}prj-*"]
   }
 
   statement {
@@ -229,7 +229,7 @@ data "aws_iam_policy_document" "operator" {
   statement {
     sid       = "ReadApplicationLogs"
     actions   = ["logs:FilterLogEvents"]
-    resources = ["arn:aws:logs:${var.region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/web/appit-*:*"]
+    resources = ["arn:aws:logs:${var.region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/web/${var.function_prefix}*:*"]
   }
 
   statement {
@@ -243,7 +243,7 @@ data "aws_iam_policy_document" "operator" {
     content {
       sid       = "RegisterRuntimeLogSubscriptions"
       actions   = ["logs:CreateLogGroup", "logs:PutSubscriptionFilter"]
-      resources = ["arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/appit-*:*"]
+      resources = ["arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/${var.function_prefix}*:*"]
     }
   }
 
@@ -279,8 +279,8 @@ data "aws_iam_policy_document" "operator" {
     sid     = "DeleteProjectLogGroups"
     actions = ["logs:DeleteLogGroup"]
     resources = [
-      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/appit-*",
-      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/appit-*:*",
+      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/${var.function_prefix}*",
+      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/${var.function_prefix}*:*",
     ]
   }
 

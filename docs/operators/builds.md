@@ -207,7 +207,7 @@ for deletion on termination. An accepted termination request is asynchronous;
 verify actual termination and volume removal in the acceptance run.
 
 If every controller is down, its reaper is also down: orphan cleanup resumes
-when a controller starts. Operators must monitor aged `appit:purpose=build`
+when a controller starts. Operators must monitor aged `app2it:purpose=build`
 instances and run an independent account cleanup policy if they require a
 hard lifetime bound during a complete platform outage. Guest shutdown requests
 terminate the VM. No VM is reused for another job.

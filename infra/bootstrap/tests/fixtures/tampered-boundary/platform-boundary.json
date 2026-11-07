@@ -30,7 +30,7 @@
         "iam:DeleteRolePolicy",
         "iam:DeleteRole"
       ],
-      "Resource": "arn:aws:iam::123456789012:role/appit/example-acc-runtime-*"
+      "Resource": "arn:aws:iam::123456789012:role/app2it/app2it-acc-runtime-*"
     },
     {
       "Sid": "LookUpProjectRoles",
@@ -38,7 +38,7 @@
       "Action": [
         "iam:GetRole"
       ],
-      "Resource": "arn:aws:iam::123456789012:role/example-acc-runtime-*"
+      "Resource": "arn:aws:iam::123456789012:role/app2it-acc-runtime-*"
     },
     {
       "Sid": "PassAppitRolesToLambda",
@@ -47,8 +47,8 @@
         "iam:PassRole"
       ],
       "Resource": [
-        "arn:aws:iam::123456789012:role/appit/example-acc-runtime-*",
-        "arn:aws:iam::123456789012:role/example-acc-webfunction-execution"
+        "arn:aws:iam::123456789012:role/app2it/app2it-acc-runtime-*",
+        "arn:aws:iam::123456789012:role/app2it-acc-webfunction-execution"
       ],
       "Condition": {
         "StringEquals": {
@@ -68,8 +68,8 @@
         "iam:UntagPolicy"
       ],
       "Resource": [
-        "arn:aws:iam::123456789012:policy/example-acc-platform-boundary",
-        "arn:aws:iam::123456789012:policy/example-acc-project-boundary"
+        "arn:aws:iam::123456789012:policy/app2it-acc-platform-boundary",
+        "arn:aws:iam::123456789012:policy/app2it-acc-project-boundary"
       ]
     },
     {
@@ -90,7 +90,7 @@
       "Resource": "*",
       "Condition": {
         "StringNotEquals": {
-          "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/example-acc-project-boundary"
+          "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/app2it-acc-project-boundary"
         }
       }
     },
@@ -103,7 +103,7 @@
       "Resource": "*",
       "Condition": {
         "Null": {
-          "aws:RequestTag/appit:role-prefix": "true"
+          "aws:RequestTag/app2it:role-prefix": "true"
         }
       }
     },
@@ -116,7 +116,7 @@
       "Resource": "*",
       "Condition": {
         "Null": {
-          "aws:RequestTag/appit:project": "true"
+          "aws:RequestTag/app2it:project": "true"
         }
       }
     },
@@ -129,7 +129,7 @@
       "Resource": "*",
       "Condition": {
         "Null": {
-          "aws:RequestTag/appit:function": "true"
+          "aws:RequestTag/app2it:function": "true"
         }
       }
     },
@@ -144,9 +144,9 @@
       "Condition": {
         "ForAnyValue:StringNotEquals": {
           "aws:TagKeys": [
-            "appit:role-prefix",
-            "appit:project",
-            "appit:function"
+            "app2it:role-prefix",
+            "app2it:project",
+            "app2it:function"
           ]
         }
       }
@@ -160,11 +160,11 @@
       "Resource": "*",
       "Condition": {
         "Null": {
-          "aws:RequestTag/appit:role-prefix": "false",
-          "aws:ResourceTag/appit:role-prefix": "false"
+          "aws:RequestTag/app2it:role-prefix": "false",
+          "aws:ResourceTag/app2it:role-prefix": "false"
         },
         "StringNotEquals": {
-          "aws:RequestTag/appit:role-prefix": "${aws:ResourceTag/appit:role-prefix}"
+          "aws:RequestTag/app2it:role-prefix": "${aws:ResourceTag/app2it:role-prefix}"
         }
       }
     },
@@ -177,11 +177,11 @@
       "Resource": "*",
       "Condition": {
         "Null": {
-          "aws:RequestTag/appit:project": "false",
-          "aws:ResourceTag/appit:project": "false"
+          "aws:RequestTag/app2it:project": "false",
+          "aws:ResourceTag/app2it:project": "false"
         },
         "StringNotEquals": {
-          "aws:RequestTag/appit:project": "${aws:ResourceTag/appit:project}"
+          "aws:RequestTag/app2it:project": "${aws:ResourceTag/app2it:project}"
         }
       }
     },
@@ -194,11 +194,11 @@
       "Resource": "*",
       "Condition": {
         "Null": {
-          "aws:RequestTag/appit:function": "false",
-          "aws:ResourceTag/appit:function": "false"
+          "aws:RequestTag/app2it:function": "false",
+          "aws:ResourceTag/app2it:function": "false"
         },
         "StringNotEquals": {
-          "aws:RequestTag/appit:function": "${aws:ResourceTag/appit:function}"
+          "aws:RequestTag/app2it:function": "${aws:ResourceTag/app2it:function}"
         }
       }
     },
@@ -212,9 +212,9 @@
       "Condition": {
         "ForAnyValue:StringEqualsIgnoreCase": {
           "aws:TagKeys": [
-            "appit:role-prefix",
-            "appit:project",
-            "appit:function"
+            "app2it:role-prefix",
+            "app2it:project",
+            "app2it:function"
           ]
         }
       }

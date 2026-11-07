@@ -35,7 +35,7 @@ variable "build_proxy_deny_cidrs" {
 }
 locals {
   build_proxy_address       = var.enable_managed_build_proxy ? aws_instance.build_proxy[0].private_ip : var.build_proxy_ipv4
-  build_proxy_instance_tags = merge(local.installation_tags, { Name = "${local.name}-build-proxy", "appit:purpose" = "build-proxy" })
+  build_proxy_instance_tags = merge(local.installation_tags, { Name = "${local.name}-build-proxy", "app2it:purpose" = "build-proxy" })
 }
 resource "aws_subnet" "build_proxy" {
   count                   = var.enable_managed_build_proxy ? 1 : 0

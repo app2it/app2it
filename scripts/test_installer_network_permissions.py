@@ -12,7 +12,7 @@ COMPONENTS = ("network-create", "network-manage", "network-tags")
 
 
 def generate(component, **overrides):
-    args = dict(account="123456789012", region="us-east-1", prefix="appit", environment="prod", component=component)
+    args = dict(account="123456789012", region="us-east-1", prefix="app2it", environment="prod", component=component)
     args.update(overrides)
     return module.generate(**args)
 
@@ -46,9 +46,9 @@ class NetworkPermissions(unittest.TestCase):
         parent = next(s for s in statements if s["Sid"] == "UseOwnedVpc")
         self.assertEqual(creation["Action"], ["ec2:CreateSubnet"])
         self.assertEqual(creation["Resource"], ["arn:aws:ec2:us-east-1:123456789012:subnet/*"])
-        self.assertEqual(creation["Condition"]["StringEquals"]["aws:RequestTag/appit:installation"], "appit-prod")
-        self.assertNotIn("aws:RequestTag/appit:installation", parent["Condition"]["StringEquals"])
-        self.assertEqual(parent["Condition"]["StringEquals"]["ec2:ResourceTag/appit:installation"], "appit-prod")
+        self.assertEqual(creation["Condition"]["StringEquals"]["aws:RequestTag/app2it:installation"], "app2it-prod")
+        self.assertNotIn("aws:RequestTag/app2it:installation", parent["Condition"]["StringEquals"])
+        self.assertEqual(parent["Condition"]["StringEquals"]["ec2:ResourceTag/app2it:installation"], "app2it-prod")
         self.assertNotIn("ec2:CreateVpc", parent["Action"])
 
     def test_ownership_cannot_be_adopted_or_removed(self):
@@ -56,11 +56,11 @@ class NetworkPermissions(unittest.TestCase):
         allows = [s for s in statements if s["Effect"] == "Allow"]
         for statement in allows:
             conditions = statement["Condition"]["StringEquals"]
-            self.assertTrue("ec2:ResourceTag/appit:installation" in conditions or "ec2:CreateAction" in conditions)
+            self.assertTrue("ec2:ResourceTag/app2it:installation" in conditions or "ec2:CreateAction" in conditions)
         denies = {s["Sid"]: s for s in statements if s["Effect"] == "Deny"}
         self.assertEqual(len(denies), 3)
         self.assertEqual(denies["PreventDeletingAllTags"]["Condition"]["Null"]["aws:TagKeys"], "true")
-        self.assertEqual(denies["PreventOwnershipRemoval"]["Condition"]["ForAnyValue:StringEquals"]["aws:TagKeys"], ["appit:installation"])
+        self.assertEqual(denies["PreventOwnershipRemoval"]["Condition"]["ForAnyValue:StringEquals"]["aws:TagKeys"], ["app2it:installation"])
 
     def test_region_account_and_endpoint_scope(self):
         for component in COMPONENTS:

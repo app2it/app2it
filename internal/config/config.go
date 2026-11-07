@@ -87,13 +87,17 @@ type Config struct {
 
 	// Deploy checks (D95): off, report or block for the installation. Unset
 	// means report, so an upgrade never starts blocking deploys.
-	CheckSecrets  string
-	CheckSignIn   string
-	CheckOwner    string
-	GitleaksPath  string // the scanner; empty uses gitleaks from PATH
-	BuildCacheDir string // npm cache shared by builds; empty = no shared cache
-	ArtifactStore string // "local" or "s3"
-	ArtifactDir   string // where the local artifact store writes bundles
+	CheckSecrets string
+	CheckSignIn  string
+	CheckOwner   string
+	GitleaksPath string // the scanner; empty uses gitleaks from PATH
+
+	// FunctionPrefix starts project Web Function names. An installation from
+	// before the rename keeps "appit-", or its apps would be stranded.
+	FunctionPrefix string
+	BuildCacheDir  string // npm cache shared by builds; empty = no shared cache
+	ArtifactStore  string // "local" or "s3"
+	ArtifactDir    string // where the local artifact store writes bundles
 
 	// Deployer (Phase 4)
 	Deployer             string // "none" or "lambdaweb"
@@ -167,6 +171,7 @@ func Load() *Config {
 		CheckSignIn:           getEnv("APP2IT_CHECK_SIGNIN", ""),
 		CheckOwner:            getEnv("APP2IT_CHECK_OWNER", ""),
 		GitleaksPath:          getEnv("APP2IT_GITLEAKS_PATH", ""),
+		FunctionPrefix:        getEnv("APP2IT_FUNCTION_PREFIX", defaultFunctionPrefix()),
 		BuildConcurrency:      getEnvInt("BUILD_CONCURRENCY", 2),
 		BuildTimeout:          getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
 		BuildExecutor:         getEnv("BUILD_EXECUTOR", "container"),
@@ -494,4 +499,13 @@ func getEnvBrowserDuration(key string, defaultVal time.Duration) time.Duration {
 		return -1
 	}
 	return d
+}
+
+// defaultFunctionPrefix detects an installation configured before the rename
+// by its stored settings, which still use the APPIT_ names.
+func defaultFunctionPrefix() string {
+	if os.Getenv("APPIT_INTERNAL_TOKEN") != "" {
+		return "appit-"
+	}
+	return "app2it-"
 }

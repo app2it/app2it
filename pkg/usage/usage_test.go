@@ -122,7 +122,7 @@ func TestReportTrafficTotalsZeroFillAndCost(t *testing.T) {
 		"bytes":  {h0: 2048},
 	}}
 	svc := &Service{Metrics: m, Store: fakeStore{deps: liveDeploys()}, Now: func() time.Time { return now0 }}
-	r, err := svc.Report(context.Background(), Request{ProjectID: "prj", Function: "appit-prj", Range: Range24h, WithCost: true})
+	r, err := svc.Report(context.Background(), Request{ProjectID: "prj", Function: "app2it-prj", Range: Range24h, WithCost: true})
 	if err != nil {
 		t.Fatal(err)
 	}

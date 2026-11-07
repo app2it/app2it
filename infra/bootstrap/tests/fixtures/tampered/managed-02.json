@@ -8,16 +8,16 @@
         "elasticloadbalancing:RemoveTags"
       ],
       "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-git/*"
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app2it-acc-git/*"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/appit:installation": "example-acc"
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -27,18 +27,18 @@
         "elasticloadbalancing:AddTags"
       ],
       "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-git/*"
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app2it-acc-git/*"
       ],
       "Condition": {
         "Null": {
-          "aws:RequestTag/appit:installation": "false"
+          "aws:RequestTag/app2it:installation": "false"
         },
         "StringNotEquals": {
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -59,13 +59,40 @@
         "lambda:UpdateFunctionCode"
       ],
       "Resource": [
-        "arn:aws:lambda:us-east-1:123456789012:function:example-acc-log-forwarder",
-        "arn:aws:lambda:us-east-1:123456789012:function:example-acc-log-forwarder:*"
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder",
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder:*"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/appit:installation": "example-acc"
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:RunInstances"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:instance/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/app2it:installation": "app2it-acc",
+          "aws:RequestTag/app2it:purpose": "control-plane",
+          "ec2:InstanceType": "m7g.large",
+          "ec2:MetadataHttpTokens": "required",
+          "ec2:MetadataHttpEndpoint": "enabled",
+          "ec2:InstanceMetadataTags": "disabled",
+          "ec2:Tenancy": "default"
+        },
+        "NumericLessThanEquals": {
+          "ec2:MetadataHttpPutResponseHopLimit": 1
+        },
+        "ArnEquals": {
+          "ec2:InstanceProfile": "arn:aws:iam::123456789012:instance-profile/app2it-acc-control-plane-host"
         }
       }
     },
@@ -97,33 +124,6 @@
     {
       "Effect": "Allow",
       "Action": [
-        "ec2:RunInstances"
-      ],
-      "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:instance/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc",
-          "aws:RequestTag/appit:purpose": "control-plane",
-          "ec2:InstanceType": "m7g.large",
-          "ec2:MetadataHttpTokens": "required",
-          "ec2:MetadataHttpEndpoint": "enabled",
-          "ec2:InstanceMetadataTags": "disabled",
-          "ec2:Tenancy": "default"
-        },
-        "NumericLessThanEquals": {
-          "ec2:MetadataHttpPutResponseHopLimit": 1
-        },
-        "ArnEquals": {
-          "ec2:InstanceProfile": "arn:aws:iam::123456789012:instance-profile/example-acc-control-plane-host"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
         "iam:CreateRole",
         "iam:DeleteRolePolicy",
         "iam:PutRolePolicy",
@@ -132,15 +132,15 @@
         "iam:UpdateRoleDescription"
       ],
       "Resource": [
-        "arn:aws:iam::123456789012:role/example-acc-aurora-test",
-        "arn:aws:iam::123456789012:role/example-acc-control-plane-host",
-        "arn:aws:iam::123456789012:role/example-acc-log-forwarder",
-        "arn:aws:iam::123456789012:role/example-acc-network-connector",
-        "arn:aws:iam::123456789012:role/example-acc-webfunction-execution"
+        "arn:aws:iam::123456789012:role/app2it-acc-aurora-test",
+        "arn:aws:iam::123456789012:role/app2it-acc-control-plane-host",
+        "arn:aws:iam::123456789012:role/app2it-acc-log-forwarder",
+        "arn:aws:iam::123456789012:role/app2it-acc-network-connector",
+        "arn:aws:iam::123456789012:role/app2it-acc-webfunction-execution"
       ],
       "Condition": {
         "StringEquals": {
-          "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/example-acc-platform-boundary"
+          "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/app2it-acc-platform-boundary"
         }
       }
     },
@@ -150,13 +150,13 @@
         "elasticloadbalancing:CreateListener"
       ],
       "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-acc-api/*"
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/app2it-acc-api/*"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/appit:installation": "example-acc",
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:ResourceTag/app2it:installation": "app2it-acc",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
         },
         "ForAllValues:StringEquals": {
           "elasticloadbalancing:ListenerProtocol": [
@@ -175,82 +175,66 @@
     {
       "Effect": "Deny",
       "Action": [
-        "elasticloadbalancing:RemoveTags"
-      ],
-      "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-api/*",
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/example-acc-git/*"
-      ],
-      "Condition": {
-        "ForAnyValue:StringEquals": {
-          "aws:TagKeys": [
-            "appit:installation"
-          ]
-        }
-      }
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
         "rds:AddTagsToResource"
       ],
       "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:cluster-pg:example-acc-aurora*",
-        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:example-acc-aurora-*",
-        "arn:aws:rds:us-east-1:123456789012:cluster:example-acc-aurora",
-        "arn:aws:rds:us-east-1:123456789012:db:example-acc-aurora-writer",
-        "arn:aws:rds:us-east-1:123456789012:subgrp:example-acc-aurora"
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*",
+        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:app2it-acc-aurora-*",
+        "arn:aws:rds:us-east-1:123456789012:cluster:app2it-acc-aurora",
+        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer",
+        "arn:aws:rds:us-east-1:123456789012:subgrp:app2it-acc-aurora"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1"
         },
         "Null": {
-          "aws:RequestTag/appit:installation": "false"
+          "aws:RequestTag/app2it:installation": "false"
         },
         "StringNotEquals": {
-          "aws:RequestTag/appit:installation": "example-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "elasticloadbalancing:RemoveTags"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app2it-acc-api/*",
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app2it-acc-git/*"
+      ],
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
         }
       }
     },
     {
       "Effect": "Allow",
       "Action": [
-        "ec2:RunInstances"
+        "rds:AddTagsToResource",
+        "rds:RemoveTagsFromResource"
       ],
       "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:instance/*"
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*",
+        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:app2it-acc-aurora-*",
+        "arn:aws:rds:us-east-1:123456789012:cluster:app2it-acc-aurora",
+        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer",
+        "arn:aws:rds:us-east-1:123456789012:subgrp:app2it-acc-aurora"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/appit:installation": "example-acc",
-          "aws:RequestTag/appit:purpose": "build-proxy",
-          "ec2:InstanceType": "t4g.small",
-          "ec2:MetadataHttpTokens": "required",
-          "ec2:MetadataHttpEndpoint": "enabled",
-          "ec2:InstanceMetadataTags": "disabled",
-          "ec2:Tenancy": "default"
-        },
-        "NumericLessThanEquals": {
-          "ec2:MetadataHttpPutResponseHopLimit": 1
-        },
-        "Null": {
-          "ec2:InstanceProfile": "true"
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
         }
       }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "route53:GetChange"
-      ],
-      "Resource": [
-        "arn:aws:route53:::change/*"
-      ]
     }
   ]
 }

@@ -20,12 +20,12 @@ func (f fakeGroups) DeleteLogGroup(_ context.Context, in *cloudwatchlogs.DeleteL
 }
 
 func TestLogGroupsDelete(t *testing.T) {
-	groups := fakeGroups{"/aws/lambda/web/appit-prj-1": true, "/aws/lambda/web/appit-prj-2": true}
+	groups := fakeGroups{"/aws/lambda/web/app2it-prj-1": true, "/aws/lambda/web/app2it-prj-2": true}
 	l := &LogGroups{API: groups}
-	if err := l.Delete(context.Background(), "appit-prj-1"); err != nil {
+	if err := l.Delete(context.Background(), "app2it-prj-1"); err != nil {
 		t.Fatal(err)
 	}
-	if groups["/aws/lambda/web/appit-prj-1"] || !groups["/aws/lambda/web/appit-prj-2"] {
+	if groups["/aws/lambda/web/app2it-prj-1"] || !groups["/aws/lambda/web/app2it-prj-2"] {
 		t.Fatalf("groups = %v", groups)
 	}
 }

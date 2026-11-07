@@ -260,16 +260,27 @@ func New(ctx context.Context, region, endpoint string, cfg Config) (*Deployer, e
 	return d, nil
 }
 
+// functionPrefix starts every project's Web Function name. An installation
+// keeps the prefix it was created with, because a change would strand its apps.
+var functionPrefix = "app2it-"
+
+// SetFunctionPrefix sets the prefix once at startup, from configuration.
+func SetFunctionPrefix(prefix string) {
+	if prefix != "" {
+		functionPrefix = prefix
+	}
+}
+
 // FunctionName is the Web Function for a project, stable across slug renames.
 func FunctionName(projectID string) string {
-	return "appit-" + strings.ReplaceAll(projectID, "_", "-")
+	return functionPrefix + strings.ReplaceAll(projectID, "_", "-")
 }
 
 // ProjectIDFromFunctionName inverts FunctionName for generated project IDs
 // ("prj_<hex>", one underscore). Callers must confirm the result with
 // FunctionName, since IDs with other shapes don't round-trip.
 func ProjectIDFromFunctionName(name string) (string, bool) {
-	rest, ok := strings.CutPrefix(name, "appit-")
+	rest, ok := strings.CutPrefix(name, functionPrefix)
 	if !ok {
 		return "", false
 	}
@@ -355,7 +366,7 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 					EndpointType:       types.EndpointTypeHomeRegion,
 					AutoDeploymentMode: types.AutoDeploymentModeDisabled,
 				},
-				Tags: map[string]string{"appit:project": req.ProjectID},
+				Tags: map[string]string{"app2it:project": req.ProjectID},
 			})
 		})
 		if err != nil {

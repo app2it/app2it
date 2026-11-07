@@ -9,8 +9,8 @@
         "logs:PutLogEvents"
       ],
       "Resource": [
-        "arn:aws:logs:us-east-1:123456789012:log-group:/aws/lambda/web/${aws:PrincipalTag/appit:function}:*",
-        "arn:aws:logs:us-east-1:123456789012:log-group:/aws/lambda/web/${aws:PrincipalTag/appit:function}.local:*"
+        "arn:aws:logs:us-east-1:123456789012:log-group:/aws/lambda/web/${aws:PrincipalTag/app2it:function}:*",
+        "arn:aws:logs:us-east-1:123456789012:log-group:/aws/lambda/web/${aws:PrincipalTag/app2it:function}.local:*"
       ]
     }
   ]

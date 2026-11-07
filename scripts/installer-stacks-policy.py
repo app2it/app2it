@@ -12,7 +12,7 @@ import re
 import subprocess
 
 COMPONENTS = ("functions", "stacks")
-OWNER = "appit:installation"
+OWNER = "app2it:installation"
 EDGE_REGION = "us-east-1"  # CloudFront control plane and the edge provider
 VIA_STACKS = {"aws:CalledViaFirst": "cloudformation.amazonaws.com"}
 CONNECTOR_ACTIONS = ["CreateNetworkConnector", "GetNetworkConnector", "UpdateNetworkConnector",
@@ -217,7 +217,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--account-id", required=True)
     parser.add_argument("--region", required=True)
-    parser.add_argument("--name-prefix", default="appit")
+    parser.add_argument("--name-prefix", default="app2it")
     parser.add_argument("--environment", required=True)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--component", choices=COMPONENTS)

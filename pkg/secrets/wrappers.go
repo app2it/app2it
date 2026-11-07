@@ -33,11 +33,11 @@ func NewLocalKey(key []byte) (*LocalKey, error) {
 func (l *LocalKey) Name() string { return "local" }
 
 func (l *LocalKey) Wrap(_ context.Context, dataKey []byte) ([]byte, error) {
-	return seal(l.key, dataKey, []byte("appit:data-key"))
+	return seal(l.key, dataKey, []byte("app2it:data-key"))
 }
 
 func (l *LocalKey) Unwrap(_ context.Context, wrapped []byte) ([]byte, error) {
-	k, err := open(l.key, wrapped, []byte("appit:data-key"))
+	k, err := open(l.key, wrapped, []byte("app2it:data-key"))
 	if err != nil {
 		return nil, errors.New("data key was not wrapped with this secrets key")
 	}
@@ -104,7 +104,7 @@ type KMSKey struct {
 }
 
 // kmsContext is the encryption context bound to every wrapped data key.
-var kmsContext = map[string]string{"appit:purpose": "secrets-data-key"}
+var kmsContext = map[string]string{"app2it:purpose": "secrets-data-key"}
 
 // NewKMSKey returns a KMS wrapper using AWS configuration from the
 // environment. endpoint, when set, targets an emulator such as Floci.

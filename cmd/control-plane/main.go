@@ -161,7 +161,8 @@ func main() {
 		WorkDir:     cfg.BuildWorkDir,
 	}
 	pool.MaxWorkspaceBytes, _ = cfg.BuildMaxWorkspaceBytes() // checked by Validate
-	secretsMode, _ := checks.ParseMode(cfg.CheckSecrets)     // checked by Validate
+	deployer.SetFunctionPrefix(cfg.FunctionPrefix)
+	secretsMode, _ := checks.ParseMode(cfg.CheckSecrets) // checked by Validate
 	signInMode, _ := checks.ParseMode(cfg.CheckSignIn)
 	ownerMode, _ := checks.ParseMode(cfg.CheckOwner)
 	pool.Checks = &checks.Checker{Policy: checks.Policy{Secrets: secretsMode, SignIn: signInMode, Owner: ownerMode},

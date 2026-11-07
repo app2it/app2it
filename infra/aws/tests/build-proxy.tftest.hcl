@@ -117,7 +117,7 @@ run "managed_proxy_is_isolated" {
     error_message = "Only build guests may access the proxy, whose egress is HTTPS only."
   }
   assert {
-    condition     = local.build_proxy_address == "10.42.80.5" && aws_instance.build_proxy[0].tags["appit:purpose"] == "build-proxy"
+    condition     = local.build_proxy_address == "10.42.80.5" && aws_instance.build_proxy[0].tags["app2it:purpose"] == "build-proxy"
     error_message = "Host config must select the managed proxy, which must not be tagged as a reapable build."
   }
 }
@@ -195,7 +195,7 @@ run "network_resources_have_installation_ownership" {
         aws_internet_gateway.database, aws_eip.nat, aws_nat_gateway.database,
         aws_vpc_endpoint.secrets, aws_vpc_security_group_ingress_rule.build_ssh,
         aws_vpc_security_group_egress_rule.build_proxy
-      ) : resource.tags["appit:installation"] == local.name
+      ) : resource.tags["app2it:installation"] == local.name
     ])
     error_message = "Network resources must carry the stable installation ownership tag used by installer IAM."
   }
@@ -208,7 +208,7 @@ run "database_resources_match_installer_scope" {
       for resource in concat(
         aws_db_subnet_group.database, aws_rds_cluster_parameter_group.database,
         aws_rds_cluster.database, aws_rds_cluster_instance.database
-      ) : resource.tags["appit:installation"] == local.name
+      ) : resource.tags["app2it:installation"] == local.name
     ])
     error_message = "Aurora resources must carry the installation ownership tag used by installer IAM."
   }
@@ -257,7 +257,7 @@ run "keys_and_secrets_have_installation_ownership" {
   assert {
     condition = alltrue([
       for resource in concat([aws_kms_key.secrets], aws_kms_key.data, aws_secretsmanager_secret.control_plane_config) :
-      resource.tags["appit:installation"] == local.name
+      resource.tags["app2it:installation"] == local.name
     ])
     error_message = "Installation keys and named secrets must carry the ownership tag used by installer IAM."
   }
@@ -275,7 +275,7 @@ run "stacks_have_installation_ownership" {
   assert {
     condition = alltrue([
       for stack in concat(aws_cloudformation_stack.connector, aws_cloudformation_stack.oac) :
-      stack.tags["appit:installation"] == local.name && stack.iam_role_arn == null
+      stack.tags["app2it:installation"] == local.name && stack.iam_role_arn == null
     ])
     error_message = "CloudFormation stacks must carry the ownership tag and use no service role (installer-stacks-policy.py)."
   }
@@ -295,7 +295,7 @@ run "edge_resources_have_installation_ownership" {
       for resource in concat(
         aws_acm_certificate.apps, aws_acm_certificate.hosting, aws_cloudfront_key_value_store.routes,
         aws_cloudfront_function.route, aws_cloudfront_distribution.apps
-      ) : resource.tags["appit:installation"] == local.name
+      ) : resource.tags["app2it:installation"] == local.name
     ])
     error_message = "Certificates and CloudFront resources must carry the ownership tag used by installer IAM."
   }
@@ -313,7 +313,7 @@ run "ingress_resources_have_installation_ownership" {
         aws_lb.hosting, values(aws_lb_target_group.hosting), aws_lb_listener.hosting_http, aws_lb_listener.hosting_https,
         aws_lb_listener_rule.hosting_api, aws_lb_listener_rule.hosting_git, aws_lb_listener_rule.hosting_ingest,
         aws_wafv2_web_acl.hosting, aws_cloudwatch_log_group.audit
-      ) : resource.tags["appit:installation"] == local.name
+      ) : resource.tags["app2it:installation"] == local.name
     ])
     error_message = "Load balancer, WAF and audit log resources must carry the ownership tag used by installer IAM."
   }
@@ -332,12 +332,12 @@ run "platform_compute_has_pinned_image_and_owned_disks" {
   }
   assert {
     condition = alltrue([
-      aws_instance.control_plane[0].tags["appit:installation"] == local.name,
-      aws_instance.control_plane[0].tags["appit:purpose"] == "control-plane",
-      aws_instance.control_plane[0].volume_tags["appit:installation"] == local.name,
-      aws_instance.control_plane[0].volume_tags["appit:purpose"] == "control-plane",
-      aws_instance.build_proxy[0].tags["appit:installation"] == local.name,
-      aws_instance.build_proxy[0].volume_tags["appit:purpose"] == "build-proxy"
+      aws_instance.control_plane[0].tags["app2it:installation"] == local.name,
+      aws_instance.control_plane[0].tags["app2it:purpose"] == "control-plane",
+      aws_instance.control_plane[0].volume_tags["app2it:installation"] == local.name,
+      aws_instance.control_plane[0].volume_tags["app2it:purpose"] == "control-plane",
+      aws_instance.build_proxy[0].tags["app2it:installation"] == local.name,
+      aws_instance.build_proxy[0].volume_tags["app2it:purpose"] == "build-proxy"
     ])
     error_message = "Platform instances and root disks must have explicit stable ownership/purpose tags."
   }

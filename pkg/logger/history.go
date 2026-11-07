@@ -40,7 +40,7 @@ type HistoryPage struct {
 	NextToken string  `json:"next_token,omitempty"`
 }
 
-var revisionResource = regexp.MustCompile(`^web-function/(appit-[a-zA-Z0-9_-]+)/revision/(rev-[a-zA-Z0-9_-]+)$`)
+var revisionResource = regexp.MustCompile(`^web-function/(app2?it-[a-zA-Z0-9_-]+)/revision/(rev-[a-zA-Z0-9_-]+)$`)
 var logStreamIdentity = regexp.MustCompile(`^\d{4}/\d{2}/\d{2}/([a-zA-Z0-9_-]+)\[(rev-[a-zA-Z0-9_-]+)\][a-zA-Z0-9_-]+$`)
 
 // Read returns one bounded CloudWatch page, filtering every event by exact

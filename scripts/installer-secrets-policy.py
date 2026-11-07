@@ -11,7 +11,7 @@ import re
 import subprocess
 
 COMPONENTS = ("keys-secrets",)
-OWNER = "appit:installation"
+OWNER = "app2it:installation"
 ALIASES = ("secrets", "data")
 SECRETS = ("host-config", "log-ingest")
 # Terraform creates symmetric, single-Region keys with AWS key material.
@@ -192,7 +192,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--account-id", required=True)
     parser.add_argument("--region", required=True)
-    parser.add_argument("--name-prefix", default="appit")
+    parser.add_argument("--name-prefix", default="app2it")
     parser.add_argument("--environment", required=True)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--component", choices=COMPONENTS)

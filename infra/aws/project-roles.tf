@@ -7,7 +7,7 @@ variable "enable_project_execution_roles" {
 locals {
   project_role_prefix  = "${local.name}-runtime-"
   project_boundary_arn = var.project_execution_boundary_arn != "" ? var.project_execution_boundary_arn : (var.enable_project_execution_roles ? aws_iam_policy.project_execution_boundary[0].arn : "")
-  project_role_arn     = "arn:${local.partition}:iam::${local.account_id}:role/appit/${local.project_role_prefix}*"
+  project_role_arn     = "arn:${local.partition}:iam::${local.account_id}:role/app2it/${local.project_role_prefix}*"
 }
 resource "aws_iam_policy" "project_execution_boundary" {
   count       = var.enable_project_execution_roles && var.project_execution_boundary_arn == "" ? 1 : 0
@@ -17,8 +17,8 @@ resource "aws_iam_policy" "project_execution_boundary" {
     Effect = "Allow"
     Action = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
     Resource = [
-      "arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/$${aws:PrincipalTag/appit:function}:*",
-      "arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/$${aws:PrincipalTag/appit:function}.local:*"
+      "arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/$${aws:PrincipalTag/app2it:function}:*",
+      "arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/$${aws:PrincipalTag/app2it:function}.local:*"
     ]
   }] })
   lifecycle {
@@ -34,23 +34,23 @@ resource "aws_iam_role_policy" "project_execution_manager" {
   role  = aws_iam_role.control_plane_host[0].id
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Sid = "CreateBoundedProjectRoles", Effect = "Allow", Action = ["iam:CreateRole"], Resource = local.project_role_arn, Condition = {
-      StringEquals = { "iam:PermissionsBoundary" = local.project_boundary_arn, "aws:RequestTag/appit:role-prefix" = local.project_role_prefix }
-      Null         = { "aws:RequestTag/appit:project" = "false", "aws:RequestTag/appit:function" = "false" }
+      StringEquals = { "iam:PermissionsBoundary" = local.project_boundary_arn, "aws:RequestTag/app2it:role-prefix" = local.project_role_prefix }
+      Null         = { "aws:RequestTag/app2it:project" = "false", "aws:RequestTag/app2it:function" = "false" }
     } },
     { Sid = "TagProjectRoleOwnership", Effect = "Allow", Action = ["iam:TagRole"], Resource = local.project_role_arn, Condition = {
-      StringEquals = { "aws:RequestTag/appit:role-prefix" = local.project_role_prefix }
-      Null         = { "aws:RequestTag/appit:project" = "false", "aws:RequestTag/appit:function" = "false" }
+      StringEquals = { "aws:RequestTag/app2it:role-prefix" = local.project_role_prefix }
+      Null         = { "aws:RequestTag/app2it:project" = "false", "aws:RequestTag/app2it:function" = "false" }
     } },
-    # GetRole on a role that does not exist yet is evaluated without its /appit/
+    # GetRole on a role that does not exist yet is evaluated without its /app2it/
     # path (AWS acceptance, D57); creation itself stays path- and boundary-bound.
     { Sid = "ReadProjectRoles", Effect = "Allow", Action = ["iam:GetRole"], Resource = [local.project_role_arn, "arn:${local.partition}:iam::${local.account_id}:role/${local.project_role_prefix}*"] },
     { Sid = "SetProjectLogPolicy", Effect = "Allow", Action = ["iam:PutRolePolicy"], Resource = local.project_role_arn, Condition = {
-      StringEquals = { "aws:ResourceTag/appit:role-prefix" = local.project_role_prefix, "iam:PermissionsBoundary" = local.project_boundary_arn }
+      StringEquals = { "aws:ResourceTag/app2it:role-prefix" = local.project_role_prefix, "iam:PermissionsBoundary" = local.project_boundary_arn }
     } },
     # Deleting a project removes its role (D62); only roles carrying this
     # installation's project-role tag.
     { Sid = "DeleteProjectRoles", Effect = "Allow", Action = ["iam:DeleteRolePolicy", "iam:DeleteRole"], Resource = local.project_role_arn, Condition = {
-      StringEquals = { "aws:ResourceTag/appit:role-prefix" = local.project_role_prefix }
+      StringEquals = { "aws:ResourceTag/app2it:role-prefix" = local.project_role_prefix }
     } },
     { Sid = "PassProjectRolesToLambda", Effect = "Allow", Action = ["iam:PassRole"], Resource = local.project_role_arn, Condition = {
       StringEquals = { "iam:PassedToService" = "lambda.amazonaws.com" }

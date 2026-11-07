@@ -13,15 +13,15 @@ locals {
   partition  = data.aws_partition.current.partition
   iam_arn    = "arn:${local.partition}:iam::${local.account_id}"
 
-  # Tags. appit:installation is the installer grant's ownership tag: the
+  # Tags. app2it:installation is the installer grant's ownership tag: the
   # installer manages KMS keys, secrets, EC2, RDS and other resources that carry
   # it (scripts/installer-*-policy.py). It is therefore never a provider default
   # tag here, and never on the data key, which the customer owns. It goes only on
   # IAM resources and the hosted zone, where the installer grant is scoped by
   # exact ARN or zone ID (and explicitly denies the installer role and both
   # boundaries), so the tag adds no authority.
-  default_tags      = merge(var.tags, { "appit:managed-by" = "terraform-bootstrap" })
-  installation_tags = { "appit:installation" = local.name }
+  default_tags      = merge(var.tags, { "app2it:managed-by" = "terraform-bootstrap" })
+  installation_tags = { "app2it:installation" = local.name }
 
   platform_boundary_name = "${local.name}-platform-boundary"
   project_boundary_name  = "${local.name}-project-boundary"
@@ -155,7 +155,7 @@ locals {
 
 resource "aws_iam_role" "installer" {
   name                 = local.installer_name
-  description          = "Restricted appit installer for ${local.name} (D93)"
+  description          = "Restricted app2it installer for ${local.name} (D93)"
   assume_role_policy   = local.installer_trust
   max_session_duration = var.installer_max_session_hours * 3600
   tags                 = local.installation_tags
@@ -234,7 +234,7 @@ locals {
 
 resource "aws_kms_key" "data" {
   count                              = var.create_data_key ? 1 : 0
-  description                        = "appit platform data at rest (${local.name}), customer-owned (D93)"
+  description                        = "app2it platform data at rest (${local.name}), customer-owned (D93)"
   key_usage                          = "ENCRYPT_DECRYPT"
   customer_master_key_spec           = "SYMMETRIC_DEFAULT"
   multi_region                       = false
@@ -243,7 +243,7 @@ resource "aws_kms_key" "data" {
   bypass_policy_lockout_safety_check = false
   policy                             = local.data_key_policy
   # Customer tags only (they also arrive through default_tags); never
-  # appit:installation, so the installer can't manage the key as its own.
+  # app2it:installation, so the installer can't manage the key as its own.
   tags = var.tags
 }
 
@@ -257,7 +257,7 @@ resource "aws_kms_alias" "data" {
 resource "aws_route53_zone" "delegated" {
   count   = var.create_zone ? 1 : 0
   name    = var.zone_name
-  comment = "appit platform domain for ${local.name} (D93)"
+  comment = "app2it platform domain for ${local.name} (D93)"
   tags    = local.installation_tags
   lifecycle {
     precondition {

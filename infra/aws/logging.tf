@@ -68,7 +68,7 @@ resource "aws_lambda_permission" "runtime_logs" {
   function_name  = aws_lambda_function.log_forwarder[0].function_name
   principal      = "logs.${var.region}.amazonaws.com"
   source_account = local.account_id
-  source_arn     = "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/appit-*:*"
+  source_arn     = "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/${var.function_prefix}*:*"
 }
 output "log_ingest_secret_arn" { value = var.enable_log_forwarder ? aws_secretsmanager_secret.log_ingest[0].arn : null }
 output "log_forwarder_arn" { value = var.enable_log_forwarder ? aws_lambda_function.log_forwarder[0].arn : null }

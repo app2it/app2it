@@ -67,15 +67,15 @@ requires a particular customer-owned boundary from the first instant:
     "Sid": "CreateBoundedAppitRuntimeRoles",
     "Effect": "Allow",
     "Action": "iam:CreateRole",
-    "Resource": "arn:aws:iam::123456789012:role/appit/appit-prod-runtime-*",
+    "Resource": "arn:aws:iam::123456789012:role/app2it/app2it-prod-runtime-*",
     "Condition": {
       "StringEquals": {
         "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/CustomerAppitRuntimeBoundary",
-        "aws:RequestTag/appit:role-prefix": "appit-prod-runtime-"
+        "aws:RequestTag/app2it:role-prefix": "app2it-prod-runtime-"
       },
       "Null": {
-        "aws:RequestTag/appit:project": "false",
-        "aws:RequestTag/appit:function": "false"
+        "aws:RequestTag/app2it:project": "false",
+        "aws:RequestTag/app2it:function": "false"
       }
     }
   }]
@@ -221,7 +221,7 @@ Repeat with `database-manage` and `database-guards`. Resources are scoped by
 the fixed Terraform names: cluster `<name>-aurora`, writer
 `<name>-aurora-writer`, subnet group `<name>-aurora`, cluster parameter group
 `<name>-aurora<major>` and manual snapshots `<name>-aurora-*`. New resources
-must carry `appit:installation=<name>`; existing groups, cluster and writer
+must carry `app2it:installation=<name>`; existing groups, cluster and writer
 must already have it. Terraform now sets that tag explicitly on all four
 Aurora resources. Creation requires `aurora-postgresql`, encrypted storage
 and an RDS-managed master password; the writer must not be public. The writer
@@ -261,7 +261,7 @@ installation-named resources, but customer security must still tag or remove
 any pre-existing resource with those names before granting the role.
 
 The reference installation's Aurora resources were created before the
-explicit tag and currently lack `appit:installation`. Like the network
+explicit tag and currently lack `app2it:installation`. Like the network
 resources, they need a reviewed ownership migration by customer security;
 no tags were changed for this work.
 
@@ -436,7 +436,7 @@ python3 scripts/installer-secrets-policy.py \
 ```
 
 **Keys.** The installer may create symmetric, single-Region keys with AWS key
-material, only with `appit:installation=<name>` and with the key-policy
+material, only with `app2it:installation=<name>` and with the key-policy
 lockout safety check left on. That check rejects a key whose explicit policy
 would not let the creator change it later, and the installer cannot change key
 policies, so the installer can create only keys with KMS's default policy
@@ -495,7 +495,7 @@ The split keeps each policy within AWS's 6,144-character managed-policy limit.
 Review the total policy attachment quota when assembling the final installer
 grant; the remaining service components and final packing are unfinished.
 
-New network resources must carry `appit:installation=<prefix>-<environment>`.
+New network resources must carry `app2it:installation=<prefix>-<environment>`.
 Existing VPCs, subnets, security groups, route tables and NAT dependencies must
 already have that tag. Request tags on a new subnet do not authorize its
 parent VPC. Terraform sets the ownership key explicitly on all 33 network
@@ -721,7 +721,7 @@ must allow: `s3:DeleteObject` on the bundle bucket (`prj_*`) and on the
 repository backup bucket (`repos/*`), `logs:DeleteLogGroup` on
 `/aws/lambda/web/appit-*`, and, with project execution roles,
 `iam:DeleteRolePolicy` and `iam:DeleteRole` on roles tagged with this
-installation's `appit:role-prefix`. None of them can purge object versions:
+installation's `app2it:role-prefix`. None of them can purge object versions:
 deleted bundles and repository snapshots stay recoverable until the buckets'
 noncurrent-version lifecycle (30 days) expires them. Without these actions a
 deleted project's tombstone stays pending and the control plane logs which
@@ -729,7 +729,7 @@ step was refused.
 
 The project boundary must enforce the template in
 `infra/aws/project-roles.tf`: only the three CloudWatch Logs write actions for
-`/aws/lambda/web/${aws:PrincipalTag/appit:function}` and its `.local` group,
+`/aws/lambda/web/${aws:PrincipalTag/app2it:function}` and its `.local` group,
 in the home region/account. The project role also has an inline policy with
 literal project-specific ARNs. App2it validates the configured boundary ARN,
 role ownership and Lambda-only trust before using it. It does not inspect or

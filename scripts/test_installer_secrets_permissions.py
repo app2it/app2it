@@ -18,7 +18,7 @@ import policy_eval  # noqa: E402
 
 
 def generate(**overrides):
-    args = dict(account="123456789012", region="us-east-1", prefix="appit", environment="prod", component="keys-secrets")
+    args = dict(account="123456789012", region="us-east-1", prefix="app2it", environment="prod", component="keys-secrets")
     args.update(overrides)
     return module.generate(**args)
 
@@ -66,18 +66,18 @@ class SecretsPermissions(unittest.TestCase):
         statements = by_sid()
         create = statements["CreateOwnedKey"]
         self.assertEqual(create["Resource"], ["*"])
-        self.assertEqual(create["Condition"]["StringEquals"]["aws:RequestTag/appit:installation"], "appit-prod")
+        self.assertEqual(create["Condition"]["StringEquals"]["aws:RequestTag/app2it:installation"], "app2it-prod")
         self.assertEqual(create["Condition"]["StringEquals"]["kms:KeyOrigin"], "AWS_KMS")
         self.assertEqual(create["Condition"]["Bool"], {"kms:MultiRegion": "false", "kms:BypassPolicyLockoutSafetyCheck": "false"})
-        self.assertEqual(statements["TagNewKeys"]["Condition"]["StringEquals"]["aws:RequestTag/appit:installation"], "appit-prod")
+        self.assertEqual(statements["TagNewKeys"]["Condition"]["StringEquals"]["aws:RequestTag/app2it:installation"], "app2it-prod")
         secret = statements["CreateNamedSecrets"]
         self.assertEqual(secret["Resource"], [
-            "arn:aws:secretsmanager:us-east-1:123456789012:secret:appit-prod-host-config-??????",
-            "arn:aws:secretsmanager:us-east-1:123456789012:secret:appit-prod-log-ingest-??????"])
+            "arn:aws:secretsmanager:us-east-1:123456789012:secret:app2it-prod-host-config-??????",
+            "arn:aws:secretsmanager:us-east-1:123456789012:secret:app2it-prod-log-ingest-??????"])
         self.assertEqual(secret["Condition"]["Null"], {"secretsmanager:AddReplicaRegions": "true"})
         # Alias resources have no tags; their key side is checked separately.
-        self.assertNotIn("aws:ResourceTag/appit:installation", statements["ManageInstallationAliases"]["Condition"]["StringEquals"])
-        self.assertEqual(statements["ManageOwnedKeys"]["Condition"]["StringEquals"]["aws:ResourceTag/appit:installation"], "appit-prod")
+        self.assertNotIn("aws:ResourceTag/app2it:installation", statements["ManageInstallationAliases"]["Condition"]["StringEquals"])
+        self.assertEqual(statements["ManageOwnedKeys"]["Condition"]["StringEquals"]["aws:ResourceTag/app2it:installation"], "app2it-prod")
 
     def test_no_destruction_policy_or_plaintext_access(self):
         actions = {a for s in generate()["Statement"] if s["Effect"] == "Allow" for a in s["Action"]}
@@ -101,28 +101,28 @@ class SecretsPermissions(unittest.TestCase):
         adoption = statements["PreventKeyOwnershipAdoption"]
         self.assertEqual(adoption["Action"], ["kms:TagResource"])
         self.assertEqual(adoption["Resource"], ["arn:aws:kms:us-east-1:123456789012:key/*"])
-        self.assertEqual(adoption["Condition"]["Null"], {"aws:RequestTag/appit:installation": "false",
-                                                         "aws:ResourceTag/appit:installation": "true"})
+        self.assertEqual(adoption["Condition"]["Null"], {"aws:RequestTag/app2it:installation": "false",
+                                                         "aws:ResourceTag/app2it:installation": "true"})
         takeover = statements["PreventKeyOwnershipTakeover"]
         self.assertEqual(takeover["Action"], ["kms:TagResource", "kms:UntagResource"])
-        self.assertEqual(takeover["Condition"]["Null"], {"aws:ResourceTag/appit:installation": "false"})
-        self.assertEqual(takeover["Condition"]["StringNotEquals"], {"aws:ResourceTag/appit:installation": "appit-prod"})
+        self.assertEqual(takeover["Condition"]["Null"], {"aws:ResourceTag/app2it:installation": "false"})
+        self.assertEqual(takeover["Condition"]["StringNotEquals"], {"aws:ResourceTag/app2it:installation": "app2it-prod"})
         doc = [generate()]
         key = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
         region = {"aws:RequestedRegion": "us-east-1"}
-        mine = {"aws:RequestTag/appit:installation": "appit-prod"}
-        at_create = dict(region, **mine, **{"aws:ResourceTag/appit:installation": "appit-prod"})
+        mine = {"aws:RequestTag/app2it:installation": "app2it-prod"}
+        at_create = dict(region, **mine, **{"aws:ResourceTag/app2it:installation": "app2it-prod"})
         for label, context, expected in [
             ("tag at create", at_create, "allowed"),
             ("adopt untagged key", dict(region, **mine), "explicitDeny"),
             ("adopt key with other tags only", dict(region, **mine, **{"aws:ResourceTag/Name": "x"}), "explicitDeny"),
-            ("take another installation's key", dict(region, **mine, **{"aws:ResourceTag/appit:installation": "other"}),
+            ("take another installation's key", dict(region, **mine, **{"aws:ResourceTag/app2it:installation": "other"}),
              "explicitDeny"),
-            ("untag another installation's key", dict(region, **{"aws:ResourceTag/appit:installation": "other",
+            ("untag another installation's key", dict(region, **{"aws:ResourceTag/app2it:installation": "other",
                                                                   "aws:TagKeys": ["Name"]}), "explicitDeny"),
             # Re-sending the owner tag to an owned key has the same context as "tag at
             # create"; offline (and in IAM) they are indistinguishable, so it is not repeated.
-            ("other tag on owned key", dict(region, **{"aws:ResourceTag/appit:installation": "appit-prod",
+            ("other tag on owned key", dict(region, **{"aws:ResourceTag/app2it:installation": "app2it-prod",
                                                        "aws:RequestTag/Name": "x"}), "allowed"),
         ]:
             action = "kms:UntagResource" if label.startswith("untag") else "kms:TagResource"
@@ -138,7 +138,7 @@ class SecretsPermissions(unittest.TestCase):
             decision = policy_eval.decide([json.loads(d) for d in request["PolicyInputList"]],
                                           request["ActionNames"][0], request["ResourceArns"][0], context)
             return subprocess.CompletedProcess(argv, 0, json.dumps({"EvaluationResults": [{"EvalDecision": decision}]}), "")
-        values = ("123456789012", "us-east-1", "appit", "prod")
+        values = ("123456789012", "us-east-1", "app2it", "prod")
         with mock.patch.object(module.subprocess, "run", side_effect=fake):
             report = module.simulate([module.generate(*values, c) for c in module.COMPONENTS], *values)
         cases = {r["case"] for r in report["results"]}

@@ -17,7 +17,7 @@ INSTALLER = BASE + "role/security/AppitInstaller"
 
 
 def documents(**overrides):
-    values = dict(account=ACCOUNT, prefix="appit", environment="prod", platform_boundary=PLATFORM,
+    values = dict(account=ACCOUNT, prefix="app2it", environment="prod", platform_boundary=PLATFORM,
                   project_boundary=PROJECT, installer_role=INSTALLER)
     values.update(overrides)
     return [module.generate(**values, component=component) for component in ("roles", "policies")]
@@ -55,11 +55,11 @@ class InstallerPermissions(unittest.TestCase):
                 continue
             service = statement["Condition"]["StringEquals"]["iam:PassedToService"]
             if service == "ec2.amazonaws.com":
-                self.assertEqual(statement["Resource"], [BASE + "role/appit-prod-control-plane-host"])
+                self.assertEqual(statement["Resource"], [BASE + "role/app2it-prod-control-plane-host"])
             else:
                 self.assertEqual(service, "lambda.amazonaws.com")
                 self.assertEqual(len(statement["Resource"]), 4)
-                self.assertNotIn(BASE + "role/appit-prod-control-plane-host", statement["Resource"])
+                self.assertNotIn(BASE + "role/app2it-prod-control-plane-host", statement["Resource"])
 
     def test_attachment_targets_and_sources(self):
         statements = [s for s in self.allows if "iam:AttachRolePolicy" in s["Action"]]
@@ -70,7 +70,7 @@ class InstallerPermissions(unittest.TestCase):
                 self.assertNotIn("AdministratorAccess", arn)
                 self.assertNotIn("*", arn)
                 self.assertTrue(arn.startswith("arn:aws:iam::aws:policy/") or
-                                arn == BASE + "policy/appit-prod-control-plane")
+                                arn == BASE + "policy/app2it-prod-control-plane")
 
     def test_terraform_role_inventory(self):
         # Fail if infrastructure gains another platform role without reviewing
@@ -90,9 +90,9 @@ class InstallerPermissions(unittest.TestCase):
     def test_reject_unsafe_inputs(self):
         cases = [dict(account="*"), dict(prefix="appit*"), dict(environment="prod/other"),
                  dict(platform_boundary=BASE + "policy/*"), dict(project_boundary=PLATFORM),
-                 dict(platform_boundary=BASE + "policy/appit-prod-control-plane"),
-                 dict(installer_role=BASE + "role/appit-prod-control-plane-host"),
-                 dict(installer_role=BASE + "role/appit/appit-prod-runtime-prj_x"),
+                 dict(platform_boundary=BASE + "policy/app2it-prod-control-plane"),
+                 dict(installer_role=BASE + "role/app2it-prod-control-plane-host"),
+                 dict(installer_role=BASE + "role/app2it/app2it-prod-runtime-prj_x"),
                  dict(project_boundary="arn:aws:iam::999999999999:policy/Other")]
         for case in cases:
             with self.subTest(case=case), self.assertRaises(ValueError):

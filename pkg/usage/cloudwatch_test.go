@@ -34,7 +34,7 @@ func TestCloudWatchFetchBuildsQueriesAndPages(t *testing.T) {
 		{NextToken: aws.String("p2"), MetricDataResults: []types.MetricDataResult{{Id: aws.String("req"), Timestamps: []time.Time{h}, Values: []float64{7}}}},
 		{MetricDataResults: []types.MetricDataResult{{Id: aws.String("req"), Timestamps: []time.Time{h.Add(-time.Hour)}, Values: []float64{3}}, {Id: aws.String("mem"), Timestamps: []time.Time{h}, Values: []float64{128}}}},
 	}}
-	got, err := CloudWatch{API: api}.Fetch(context.Background(), "appit-prj-x", h.Add(-2*time.Hour), h.Add(time.Hour), time.Hour,
+	got, err := CloudWatch{API: api}.Fetch(context.Background(), "app2it-prj-x", h.Add(-2*time.Hour), h.Add(time.Hour), time.Hour,
 		[]Query{{"req", "ExecutedRequests", "production", "Sum"}, {"mem", "EnvironmentMaxMemoryUsage", "", "Maximum"}})
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestCloudWatchFetchBuildsQueriesAndPages(t *testing.T) {
 		aws.ToString(q.MetricStat.Stat) != "Sum" || len(q.MetricStat.Metric.Dimensions) != 2 {
 		t.Fatalf("query = %+v", q)
 	}
-	if d := in.MetricDataQueries[1].MetricStat.Metric.Dimensions; len(d) != 1 || aws.ToString(d[0].Name) != "FunctionName" || aws.ToString(d[0].Value) != "appit-prj-x" {
+	if d := in.MetricDataQueries[1].MetricStat.Metric.Dimensions; len(d) != 1 || aws.ToString(d[0].Name) != "FunctionName" || aws.ToString(d[0].Value) != "app2it-prj-x" {
 		t.Fatalf("function-level dims = %+v", d)
 	}
 	if !aws.ToTime(in.StartTime).Equal(h.Add(-2*time.Hour)) || !aws.ToTime(in.EndTime).Equal(h.Add(time.Hour)) {

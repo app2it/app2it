@@ -11,7 +11,7 @@ import re
 import subprocess
 
 COMPONENTS = ("certificates-dns", "cloudfront")
-OWNER = "appit:installation"
+OWNER = "app2it:installation"
 EDGE_REGION = "us-east-1"
 # ACM DNS-validation records are an underscore and 32 hexadecimal characters.
 VALIDATION_LABEL = "_" + "?" * 32
@@ -232,7 +232,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--account-id", required=True)
     parser.add_argument("--region", required=True)
-    parser.add_argument("--name-prefix", default="appit")
+    parser.add_argument("--name-prefix", default="app2it")
     parser.add_argument("--environment", required=True)
     parser.add_argument("--app-domain", required=True, help="Terraform app_domain, lowercase, no trailing dot")
     parser.add_argument("--hosted-zone-id", required=True, help="Terraform app_hosted_zone_id")
