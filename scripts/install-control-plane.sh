@@ -107,7 +107,7 @@ if hashlib.sha256(Path(artifact).read_bytes()).hexdigest() != expected:
     raise SystemExit('Release checksum mismatch')
 with tarfile.open(artifact, 'r:gz') as archive:
     members = archive.getmembers()
-    if {member.name for member in members} not in ({'control-plane', 'git-server', 'SHA256SUMS'}, {'control-plane', 'git-server', 'gitleaks', 'SHA256SUMS'}) or len(members) != 3:
+    if {member.name for member in members} not in ({'control-plane', 'git-server', 'SHA256SUMS'}, {'control-plane', 'git-server', 'gitleaks', 'SHA256SUMS'}) or len(members) != len({member.name for member in members}):
         raise SystemExit('Unexpected release members')
     if any(not member.isfile() or member.size > 128 * 1024 * 1024 for member in members):
         raise SystemExit('Unsafe release member')
