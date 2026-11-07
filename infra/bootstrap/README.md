@@ -18,8 +18,8 @@ It creates:
 
 The service-linked role names follow AWS's documented names and the main
 stack's needs. Their necessity in a completely fresh account has **not** been
-live-verified: the D57 acceptance account already had all four, so D57 did not
-verify fresh-account creation. Name only the roles the account lacks, from
+live-verified: the account used for the D57 and D93 acceptance runs already had
+all four. Name only the roles the account lacks, from
 `aws iam list-roles --path-prefix /aws-service-role/`; creating one that exists
 fails. Destroying this module deletes the ones it created, unless AWS refuses
 because they're in use, so run `terraform state rm` on any you want to keep.
@@ -50,7 +50,8 @@ the installer any change to its own role or to either boundary.
      first plan.
 
    The host doesn't exist yet either, so set `controller_instance_id` to a
-   placeholder such as `i-00000000` (see step 7).
+   placeholder such as `i-00000000` (see step 8), and leave out
+   `compute_profiles` (see step 7).
 
    Then generate the policies: `make installer-policies ENV=<env>`. This
    replaces `infra/bootstrap/<env>.installer-policies/` (gitignored) with the
@@ -70,8 +71,15 @@ the installer any change to its own role or to either boundary.
 5. Copy the `next_steps` output into `infra/aws/<env>.tfvars`. In particular,
    set `data_kms_key_arn` to this key: without it, the main stack creates a
    second data key and fails on the duplicate `alias/<name>-data`.
-6. Assume the installer role and run the main stack (`scripts/tf.sh <env> …`).
-7. As admin, once the main stack has created the host, set
+6. Assume the installer role and run the main stack (`scripts/tf.sh <env> …`):
+   the base stack, then the release upload, then the host. The first host apply
+   stops at the launch with `ec2:DescribeImages` denied. That's expected.
+7. As admin, add `compute_profiles` to the config with the real AMI, subnet and
+   security group, rerun `make installer-policies ENV=<env>` and apply this
+   module again. Only the grant policies change. Then apply the main stack again
+   as the installer; the host launches. The grant can't name these IDs earlier,
+   because the main stack creates the subnet and security group.
+8. As admin, once the main stack has created the host, set
    `controller_instance_id` to its real ID, rerun
    `make installer-policies ENV=<env>` and apply this module again. Only the
    grant policies change. The grant scopes the host upgrade command to this one

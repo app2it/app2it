@@ -51,8 +51,11 @@ output "next_steps" {
       ${local.data_key_tfvars}${local.zone_tfvars}
     ${var.create_data_key ? "\n   A new KMS alias can take up to 5 minutes to take effect; wait that long before the first install.\n" : ""}
     3. Assume ${local.installer_role_arn}
-       and run scripts/tf.sh ${var.environment} plan.
-    4. Once the main stack has created the host, as admin: set controller_instance_id in
+       and run scripts/tf.sh ${var.environment} plan. The first host apply stops at the launch.
+    4. As admin: add compute_profiles to infra/aws/${var.environment}.installer.json with the real AMI,
+       subnet and security group, rerun make installer-policies ENV=${var.environment} and apply this
+       module again. Then apply the main stack again as the installer.
+    5. Once the main stack has created the host, as admin: set controller_instance_id in
        infra/aws/${var.environment}.installer.json to its real ID, rerun make installer-policies ENV=${var.environment}
        and apply this module again. The installer can't send the host upgrade command until then.
   EOT

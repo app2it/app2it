@@ -44,8 +44,8 @@ It creates a restricted installer role, its reviewed grant and the permissions
 boundaries, and the installer can't change any of them. Module reference:
 [`infra/bootstrap/README.md`](../../infra/bootstrap/README.md).
 
-> **Status:** covered by mocked tests. The live acceptance run is still pending
-> (D93), so nothing here has been run against AWS yet.
+> **Status:** passed a live acceptance run on November 6, 2026, in an account
+> that already had the service-linked roles (D93). Isolated builds were off.
 
 As the **admin**:
 
@@ -78,6 +78,20 @@ As the **admin**:
    and the data key and zone settings. The plan fails until the boundaries are
    accepted or you supply your own.
 
+   Check which service-linked roles the account already has:
+
+   ```bash
+   aws iam list-roles --path-prefix /aws-service-role/ --query 'Roles[].RoleName'
+   ```
+
+   The install needs four: `AWSServiceRoleForElasticLoadBalancing`,
+   `AWSServiceRoleForRDS`, `AWSServiceRoleForLambda` and
+   `AWSServiceRoleForCloudFrontLogger`. Set `service_linked_roles` to only the
+   ones missing, from `elasticloadbalancing`, `rds`, `lambda` and
+   `cloudfront-logger`. If you have all four, leave it out. Naming one that exists
+   fails the apply, and the installer can't create a missing one itself. Creating
+   them hasn't been tested in a live account yet.
+
 5. Plan, review and apply:
 
    ```bash
@@ -92,23 +106,54 @@ As the **admin**:
    `data_kms_key_arn`. Without it, the main stack tries to create a second data
    key. Wait five minutes for the new KMS alias to take effect.
 
-As the **installer**:
+As the **installer**, follow the steps of `scripts/install.sh` in order:
 
-7. Assume the installer role and run the main stack:
+7. Assume the installer role and apply the base stack, with databases, routing
+   and the log forwarder on and the host off:
 
    ```bash
-   scripts/tf.sh prod plan
+   scripts/build-log-forwarder.sh
+   scripts/tf.sh prod plan -out=prod.tfplan
+   scripts/tf.sh prod apply prod.tfplan
    ```
 
-As the **admin**, once the host exists:
+   If an apply times out on the private route table's NAT route, check the plan
+   again and rerun it. This happened once in acceptance, with no permission
+   error.
 
-8. Set `controller_instance_id` to the real instance ID, rerun
+8. Upload the release (`APPIT_ENV=prod scripts/upload-control-plane-release.sh`).
+   Set its digests, `enable_control_plane_host = true` and
+   `control_plane_ami_id` in `infra/aws/prod.tfvars`, then apply. **Expect this
+   to stop at the host launch** with `ec2:DescribeImages` denied. The grant can't
+   name the host's subnet and security group until they exist.
+
+As the **admin**:
+
+9. Add `compute_profiles` to `infra/aws/prod.installer.json` with the real AMI,
+   subnet (`aws_subnet.private[0]`) and security group
+   (`aws_security_group.control_plane[0]`), rerun
    `make installer-policies ENV=prod`, and plan and apply the bootstrap again.
-   Only the grant changes. Until then the installer can't send the host upgrade
-   command, because that permission names this one instance.
+   Only the grant changes.
 
-**Teardown:** destroy the main stack and clean up its data as the installer
-first. Then, as the admin, run `scripts/tf.sh prod-bootstrap destroy`. The data
+As the **installer**:
+
+10. Apply the main stack again. The host launches.
+
+As the **admin**:
+
+11. Set `controller_instance_id` to the real instance ID, rerun
+    `make installer-policies ENV=prod`, and plan and apply the bootstrap again.
+    Only the grant changes. Until then the installer can't send the host upgrade
+    command, because that permission names this one instance.
+
+As the **installer**:
+
+12. Configure the host and retire the bootstrap admin, using the `host-config`
+    commands in steps 5 and 6 of `scripts/install.sh`.
+
+**Teardown:** run all of it as the **admin**. The installer deliberately can't
+delete data. Follow [Uninstall](#uninstall), then run
+`scripts/tf.sh prod-bootstrap destroy`. The zone must be empty first. The data
 key enters its deletion window.
 
 **Without Terraform:** see [AWS permissions](aws-permissions.md#assemble-the-complete-installer-grant)
@@ -204,15 +249,39 @@ control mapping.
 ## Uninstall
 
 Apps' Web Functions are created by the control plane, not by Terraform, so
-remove them first. Each is named `appit-prj-…`. Then destroy the stack:
-
-```bash
-scripts/tf.sh prod destroy
-```
+remove them first with `appit projects delete <slug> --confirm <slug>`. Deletion
+continues in the background: wait for each project's `appit-<env>-runtime-*` role
+to disappear before going on, because destroying the host would strand the rest.
 
 Aurora has deletion protection on by default. Set
-`database_deletion_protection = false` and apply before destroying, and only
-after exporting any data you need. With `force_destroy = false`, the bundle and
+`database_deletion_protection = false` and apply, only after exporting any data
+you need.
+
+The wildcard certificate's validation record has `prevent_destroy`, so `destroy`
+stops with "Instance cannot be destroyed", naming
+`aws_route53_record.certificate`. Stop tracking the record, then destroy:
+
+```bash
+scripts/tf.sh prod state rm 'aws_route53_record.certificate["*.apps.example.com"]'
+scripts/tf.sh prod plan -destroy -out=destroy.tfplan
+scripts/tf.sh prod apply destroy.tfplan
+```
+
+If it fails with "Failed to persist state", don't apply again. Terraform saved
+the state to `infra/aws/errored.tfstate`. Run
+`scripts/tf.sh prod state push errored.tfstate`, then plan and apply the destroy
+again, and delete the file once that succeeds.
+
+Terraform leaves these behind on purpose. Delete them when you no longer need
+them:
+- the validation CNAME in your hosted zone, shown as `_<hash>.<app_domain>`;
+- the Aurora snapshot `<prefix>-<env>-aurora-final`;
+- the host's root disk, which holds the Git repositories
+  (`delete_on_termination = false`);
+- the log group `/aws/lambda/<prefix>-<env>-log-forwarder`.
+
+Secrets and KMS keys stay in their recovery or deletion windows, which blocks
+reusing those names until they end. With `force_destroy = false`, the bundle and
 repository-backup buckets must be emptied by hand. The state bucket is not part
 of the stack; delete it last if nothing else uses it.
 

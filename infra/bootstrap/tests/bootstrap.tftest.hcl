@@ -528,6 +528,11 @@ run "next_steps_carry_main_stack_values" {
     condition     = strcontains(output.next_steps, "data_kms_key_arn")
     error_message = "next_steps sets data_kms_key_arn"
   }
+
+  assert {
+    condition     = strcontains(output.next_steps, "compute_profiles")
+    error_message = "next_steps names the compute_profiles apply"
+  }
   assert {
     condition     = strcontains(output.next_steps, "platform_permissions_boundary_arn = \"arn:aws:iam::123456789012:policy/example-acc-platform-boundary\"")
     error_message = "next_steps sets the platform boundary variable"
