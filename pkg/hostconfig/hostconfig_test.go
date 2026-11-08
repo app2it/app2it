@@ -90,6 +90,24 @@ func TestBuildProducesValidProductionConfig(t *testing.T) {
 	}
 }
 
+// configure.sh reruns host-config without --admin-email; the saved one is kept.
+func TestBuildKeepsTheSavedAdminEmail(t *testing.T) {
+	first, err := Build(parse(t), nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Build(parse(t), first, Options{PublicURL: "https://api.example.net"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again[ControlPlane]["APP2IT_BOOTSTRAP_ADMIN_EMAIL"]; got != "ops@example.net" {
+		t.Fatalf("admin email = %q", got)
+	}
+	if _, err := Build(parse(t), nil, Options{PublicURL: "https://api.example.net"}); err == nil {
+		t.Fatal("a first install without an admin email was accepted")
+	}
+}
+
 func TestBuildPreservesGeneratedCredentials(t *testing.T) {
 	first, err := Build(parse(t), nil, opts)
 	if err != nil {

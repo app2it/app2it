@@ -124,6 +124,10 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	// Once the first admin has taken over (Retire), the configuration never
 	// gets a bootstrap admin again, so no email is needed.
 	retired := existing != nil && !HasBootstrapAdmin(existing)
+	if opts.AdminEmail == "" && existing != nil {
+		// A rerun, such as configure.sh after an apply, keeps the saved email.
+		opts.AdminEmail = existing[ControlPlane]["APP2IT_BOOTSTRAP_ADMIN_EMAIL"]
+	}
 	if !retired && !emailPattern.MatchString(opts.AdminEmail) {
 		return nil, errors.New("a bootstrap admin email is required")
 	}

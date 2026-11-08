@@ -21,11 +21,19 @@ func TestRetentionIsSetWithoutAForwarder(t *testing.T) {
 	if err := s.Configure(context.Background(), "app2it-prj-demo"); err != nil {
 		t.Fatal(err)
 	}
-	if len(api.groups) != 1 || api.groups[0] != "/aws/lambda/web/app2it-prj-demo" {
+	// Lambda keeps each app's logs twice: the regional ".local" group and the
+	// home-region copy. Both get the retention.
+	want := []string{"/aws/lambda/web/app2it-prj-demo", "/aws/lambda/web/app2it-prj-demo.local"}
+	if len(api.groups) != 2 || api.groups[0] != want[0] || api.groups[1] != want[1] {
 		t.Fatalf("groups = %v", api.groups)
 	}
-	if len(api.retention) != 1 || aws.ToString(api.retention[0].LogGroupName) != "/aws/lambda/web/app2it-prj-demo" || aws.ToInt32(api.retention[0].RetentionInDays) != 90 {
+	if len(api.retention) != 2 {
 		t.Fatalf("retention = %+v", api.retention)
+	}
+	for i, r := range api.retention {
+		if aws.ToString(r.LogGroupName) != want[i] || aws.ToInt32(r.RetentionInDays) != 90 {
+			t.Fatalf("retention[%d] = %+v", i, r)
+		}
 	}
 	if len(api.filters) != 0 {
 		t.Fatal("subscribed without a forwarder")
@@ -38,7 +46,7 @@ func TestRetentionAndForwarderTogether(t *testing.T) {
 	if err := s.Configure(context.Background(), "appit-prj-old"); err != nil {
 		t.Fatal(err)
 	}
-	if len(api.retention) != 1 || aws.ToInt32(api.retention[0].RetentionInDays) != 30 || len(api.filters) != 1 {
+	if len(api.retention) != 2 || aws.ToInt32(api.retention[1].RetentionInDays) != 30 || len(api.filters) != 1 {
 		t.Fatalf("retention %v, filters %v", api.retention, api.filters)
 	}
 }

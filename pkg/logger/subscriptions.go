@@ -59,8 +59,14 @@ func (s *Subscriptions) Configure(ctx context.Context, functionName string) erro
 		return nil
 	}
 	if s.RetentionDays > 0 {
-		if _, err := s.API.PutRetentionPolicy(ctx, &cloudwatchlogs.PutRetentionPolicyInput{LogGroupName: aws.String(group), RetentionInDays: aws.Int32(s.RetentionDays)}); err != nil {
-			log.Printf("[appit-control-plane] WARNING: couldn't set %d-day retention on %s (grant logs:PutRetentionPolicy): %v", s.RetentionDays, group, err)
+		s.setRetention(ctx, group)
+		// Lambda also keeps the logs in a regional ".local" group, which it
+		// creates on the first run; create it now so its retention is set too.
+		local := group + ".local"
+		if _, err := s.API.CreateLogGroup(ctx, &cloudwatchlogs.CreateLogGroupInput{LogGroupName: aws.String(local)}); err != nil && !errors.As(err, &exists) {
+			log.Printf("[appit-control-plane] WARNING: couldn't create log group %s, so its retention isn't set: %v", local, err)
+		} else {
+			s.setRetention(ctx, local)
 		}
 	}
 	if s.ForwarderARN == "" {
@@ -71,4 +77,11 @@ func (s *Subscriptions) Configure(ctx context.Context, functionName string) erro
 		return fmt.Errorf("configure runtime log subscription: %w", err)
 	}
 	return nil
+}
+
+// setRetention is best effort: a missing permission logs a warning.
+func (s *Subscriptions) setRetention(ctx context.Context, group string) {
+	if _, err := s.API.PutRetentionPolicy(ctx, &cloudwatchlogs.PutRetentionPolicyInput{LogGroupName: aws.String(group), RetentionInDays: aws.Int32(s.RetentionDays)}); err != nil {
+		log.Printf("[appit-control-plane] WARNING: couldn't set %d-day retention on %s (grant logs:PutRetentionPolicy): %v", s.RetentionDays, group, err)
+	}
 }
