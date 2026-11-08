@@ -68,7 +68,7 @@ Inside a project, the `app2it` Git remote supplies only the project's slug, not 
 
 ### Releases (code release)
 
-1. **A test release.** Add a changelog section, push `v0.1.0-rc.1` in a private test repository, and
+1. **A test release,** as the public repository is created. Add a changelog section, push `v0.1.0-rc.1`, and
    check every file: the CLI runs on each platform, and checksums and signature verify. (G1)
 2. **Public releases.** Run the workflow in `app2it/app2it`, and publish rather than draft once a
    person has reviewed the draft. (G2)
@@ -146,6 +146,10 @@ Have the SDK set `req.app2itUser`, keeping `req.appitUser` as an alias, and upda
 guide. (G12)
 
 ## Order
+
+**Timing, decided November 7, 2026:** the first CLI release happens only when the public
+`app2it/app2it` repository is created. The public release, the install script and the Homebrew tap
+go out together then, not before. No test or private release is scheduled ahead of it.
 
 1. Phase 1: connecting to an instance, items 1–3, then 5. These change the CLI and console, with
    tests and a user guide update. Items 1–3 are done. Token storage (G13) fits here too.
