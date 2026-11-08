@@ -100,7 +100,7 @@ test('configuration comes from the APPIT_ variables', () => {
   }
 });
 
-test('middleware sets req.appitUser or answers 401 or 503', async () => {
+test('middleware sets req.app2itUser, and the earlier req.appitUser, or answers 401 or 503', async () => {
   const run = (auth, headers) => new Promise((resolve) => {
     const req = { headers };
     const res = { statusCode: 200, headers: {}, setHeader(n, v) { this.headers[n] = v; }, end(body) { resolve({ req, res: this, body, next: false }); } };
@@ -108,7 +108,8 @@ test('middleware sets req.appitUser or answers 401 or 503', async () => {
   });
   const ok = await run(setup(jwks(fx.jwks)).auth, request(fx.tokens.valid));
   assert.equal(ok.next, true);
-  assert.equal(ok.req.appitUser.id, 'usr_ada');
+  assert.equal(ok.req.app2itUser.id, 'usr_ada');
+  assert.equal(ok.req.appitUser, ok.req.app2itUser);
   const none = await run(setup(jwks(fx.jwks)).auth, {});
   assert.equal(none.res.statusCode, 401);
   assert.deepEqual(JSON.parse(none.body), { error: 'app2it_auth_required' });

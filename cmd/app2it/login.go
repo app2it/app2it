@@ -88,14 +88,11 @@ func runLogin(token *string, apiURL string) error {
 		return fmt.Errorf("token rejected by %s: %w", api.BaseURL, err)
 	}
 
-	path, err := client.DefaultCredentialsPath()
+	where, err := client.SaveLogin(api.BaseURL, api.Token)
 	if err != nil {
 		return err
 	}
-	if err := client.SaveCredentials(path, client.Credentials{APIURL: api.BaseURL, Token: api.Token}); err != nil {
-		return err
-	}
-	fmt.Printf("Logged in to %s as %s\n", api.BaseURL, user.Email)
+	fmt.Printf("Logged in to %s as %s. %s\n", api.BaseURL, user.Email, savedIn(where))
 	return nil
 }
 

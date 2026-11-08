@@ -62,7 +62,7 @@ Get started:
 			root.AddCommand(c)
 		}
 	}
-	add("start", newLoginCmd(), newInitCmd(), newTokensCmd())
+	add("start", newLoginCmd(), newLogoutCmd(), newInitCmd(), newTokensCmd())
 	add("deploy", newDeployCmd(), newRollbackCmd(), newPromoteCmd(), newPreviewCmd(), newDeploymentsCmd(), newLogsCmd(), newAutoDeployCmd())
 	add("config", newEnvCmd(), newDBCmd(), newVerifyFirstCmd(), newGitHubCmd(), newRootDirCmd(), newJobsCmd())
 	add("admin", newProjectsCmd(), newOrgsCmd(), newOrgCmd(), newTeamCmd(), newAccessCmd(), newProtectCmd(), newServiceAccountCmd(), newAdminCmd())

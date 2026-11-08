@@ -13,7 +13,11 @@ import (
 // Credentials are what `app2it login` saves.
 type Credentials struct {
 	APIURL string `json:"api_url"`
-	Token  string `json:"token"`
+	// Token is set only when no system credential store holds it.
+	Token string `json:"token,omitempty"`
+	// TokenStore names the store that holds the token, such as the macOS
+	// Keychain. Empty means the token is in this file.
+	TokenStore string `json:"token_store,omitempty"`
 }
 
 // DefaultCredentialsPath returns <user config dir>/app2it/credentials.json. A
@@ -85,7 +89,12 @@ func Resolve(apiURL string) (*Client, error) {
 	if c.BaseURL == "" {
 		return nil, ErrNoInstance
 	}
-	c.Token = firstNonEmpty(Getenv("APP2IT_TOKEN"), saved.Token)
+	if c.Token = Getenv("APP2IT_TOKEN"); c.Token != "" {
+		return c, nil
+	}
+	if c.Token, err = savedToken(path, saved); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 

@@ -55,14 +55,11 @@ func runSSOLogin(apiURL string, openBrowser bool) error {
 		case err != nil:
 			return err
 		}
-		path, err := client.DefaultCredentialsPath()
+		where, err := client.SaveLogin(api.BaseURL, res.Token)
 		if err != nil {
 			return err
 		}
-		if err := client.SaveCredentials(path, client.Credentials{APIURL: api.BaseURL, Token: res.Token}); err != nil {
-			return err
-		}
-		fmt.Printf("Logged in to %s as %s (until %s).\n", api.BaseURL, res.Email, res.ExpiresAt.Local().Format("Mon 15:04"))
+		fmt.Printf("Logged in to %s as %s (until %s). %s\n", api.BaseURL, res.Email, res.ExpiresAt.Local().Format("Mon 15:04"), savedIn(where))
 		return nil
 	}
 	return errors.New("the sign-in code expired; run app2it login --sso again")

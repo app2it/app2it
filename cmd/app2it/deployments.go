@@ -30,8 +30,15 @@ func resolveProject(flagValue string) (string, error) {
 }
 
 // loggedIn returns an API client with a token, or an error telling the user to log in.
+// Inside a project, it uses the instance the project's Git remote points at.
 func loggedIn() (*client.Client, error) {
-	api, err := client.Resolve("")
+	var api *client.Client
+	var err error
+	if instance := instanceFromRemote(); instance != "" {
+		api, err = client.ResolveInstance(instance)
+	} else {
+		api, err = client.Resolve("")
+	}
 	if err != nil {
 		return nil, err
 	}

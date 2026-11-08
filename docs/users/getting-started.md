@@ -31,12 +31,21 @@ The CLI finds the API at `api.apps.example.com`, confirms it's app2it, and remem
 
 If the instance uses single sign-on, login uses it: the CLI prints a link and a code, and you open the link, sign in, check that the code matches, and approve. That login lasts 12 hours; run `app2it login` again when it expires. With single sign-on, the same identity opens the web console at `https://api.<platform domain>/console/`. See [Web console](console.md).
 
-Otherwise, or with `--token`, paste an API token when asked. The CLI checks the token and saves it:
+Otherwise, or with `--token`, paste an API token when asked. The CLI checks the token and saves it.
+
+**Where the token goes.** On macOS, the CLI keeps the token in the Keychain. On Linux, it uses the
+Secret Service when `secret-tool` is installed and a desktop session is running. Otherwise, such as
+on servers and in containers, it keeps the token in `credentials.json`, readable only by you:
 
 * macOS: `~/Library/Application Support/app2it/credentials.json`
 * Linux: `~/.config/app2it/credentials.json`
 
-A login saved under the earlier `appit` folder keeps working. The file mode is `0600`. If you haven't logged in anywhere, commands say so, and tell you to run `app2it login <your platform domain>`.
+That file always holds the instance's address. A token already saved in the file moves into the
+Keychain or Secret Service the next time you run a command. Set `APP2IT_TOKEN_STORE=file` to keep it in
+the file. A login saved under the earlier `appit` folder keeps working.
+
+**Logging out.** `app2it logout` revokes the token, so it stops working everywhere, and removes it from
+this machine. `--keep-token` removes it without revoking it. If you haven't logged in anywhere, commands say so, and tell you to run `app2it login <your platform domain>`.
 
 ### Agents and CI
 

@@ -3,7 +3,7 @@
 // dependencies: Node 24's fetch and crypto verify the ES256 token.
 import { createPublicKey, verify as verifySignature, type JsonWebKey, type KeyObject } from 'node:crypto';
 
-export interface AppitUser {
+export interface App2itUser {
   id: string;
   email: string;
   name: string;
@@ -11,8 +11,11 @@ export interface AppitUser {
   expiresAt: Date;
 }
 
+/** The name before the rename to app2it. */
+export type AppitUser = App2itUser;
+
 export type AppitResult =
-  | { status: 'user'; user: AppitUser }
+  | { status: 'user'; user: App2itUser }
   | { status: 'anonymous' | 'invalid' | 'expired' | 'unavailable' };
 
 export interface AppitAuthOptions {
@@ -36,12 +39,13 @@ export interface ResponseLike {
 export interface AppitAuth {
   verify(headers: HeaderBag): Promise<AppitResult>;
   // middleware returns Connect-style middleware (Express and similar). On a
-  // user it sets req.appitUser and calls next to continue; otherwise it
+  // user it sets req.app2itUser (and the earlier req.appitUser) and calls next
+  // to continue; otherwise it
   // answers 401 or 503 itself. An unexpected error is passed to next(error).
   middleware(): Middleware;
 }
 
-export type Middleware = (req: { headers: HeaderBag; appitUser?: AppitUser }, res: ResponseLike, next: (error?: unknown) => void) => void;
+export type Middleware = (req: { headers: HeaderBag; app2itUser?: App2itUser; appitUser?: App2itUser }, res: ResponseLike, next: (error?: unknown) => void) => void;
 
 const tokenType = 'appit-id+jwt';
 const clockSkew = 60; // seconds, as pkg/appauth.ClockSkew
@@ -139,7 +143,7 @@ export function app2itAuth(options: AppitAuthOptions = {}): AppitAuth {
     return (req, res, next) => {
       verify(req.headers).then((result) => {
         if (result.status === 'user') {
-          req.appitUser = result.user;
+          req.app2itUser = req.appitUser = result.user;
           next();
           return;
         }

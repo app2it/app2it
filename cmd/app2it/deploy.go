@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -187,9 +188,8 @@ func isTerminal(f *os.File) bool {
 	return term.IsTerminal(int(f.Fd()))
 }
 
-// slugFromRemote reads the project slug from the `app2it` remote URL, which
-// has the form <host>/git/<slug>.git.
-func slugFromRemote() string {
+// remoteURL reads the `app2it` remote, or the earlier `appit` one.
+func remoteURL() string {
 	out, err := exec.Command("git", "remote", "get-url", "app2it").Output()
 	if err != nil {
 		// A repository set up under the product's earlier name.
@@ -197,7 +197,26 @@ func slugFromRemote() string {
 			return ""
 		}
 	}
-	u := strings.TrimSuffix(strings.TrimSpace(string(out)), "/")
+	return strings.TrimSuffix(strings.TrimSpace(string(out)), "/")
+}
+
+// instanceFromRemote is the API origin of the project's instance, from its
+// remote's https://<api host>/git/<slug>.git address, or "" outside a project.
+func instanceFromRemote() string {
+	u, err := url.Parse(remoteURL())
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || !strings.HasPrefix(u.Path, "/git/") {
+		return ""
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Host)
+}
+
+// slugFromRemote reads the project slug from the `app2it` remote URL, which
+// has the form <host>/git/<slug>.git.
+func slugFromRemote() string {
+	u := remoteURL()
+	if u == "" {
+		return ""
+	}
 	i := strings.LastIndex(u, "/")
 	return strings.TrimSuffix(u[i+1:], ".git")
 }

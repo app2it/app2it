@@ -46,6 +46,8 @@ Inside a project, the `app2it` Git remote supplies only the project's slug, not 
 
 **Done November 7, 2026, on private `main`:** G7, G8 and G11. `app2it login <domain>` discovers and confirms the instance through the public `/auth/browser/config` address and uses single sign-on when the instance has it; commands with no instance configured say how to log in; and the console has a **Connect the CLI** page. Not yet released to dev.
 
+**Done November 7, 2026, on private `main`:** G13. Tokens go to the macOS Keychain or the Linux Secret Service, with `credentials.json` as the fallback and `APP2IT_TOKEN_STORE=file` to force it; file logins move to the store on the next command; and `app2it logout` revokes and removes the token. A real Keychain round trip passed on macOS; the Secret Service path is untested on a real Linux desktop. Also done: G10, commands inside a project use the instance in its Git remote, with each instance's token kept in the store, and the Git credential helper only answers with a token for the host Git asks about; and G12, the SDK sets `req.app2itUser` and keeps `req.appitUser`.
+
 | # | Gap | Effect |
 |---|---|---|
 | G1 | The release workflow has never run, and the build is untested since the rename | The first public release could fail |

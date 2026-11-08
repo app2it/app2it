@@ -3,8 +3,8 @@ package main
 import (
 	"bufio"
 	"fmt"
-	"io"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -29,15 +29,30 @@ func runGitCredential(args []string) error {
 	if len(args) != 1 {
 		return fmt.Errorf("usage: app2it git-credential get|store|erase")
 	}
-	// Git sends the request attributes on stdin; drain them even when unused.
-	_, _ = io.Copy(io.Discard, bufio.NewReader(os.Stdin))
+	// Git sends the request attributes on stdin: read them all, and note which
+	// host it's authenticating to.
+	attrs := map[string]string{}
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		if key, value, ok := strings.Cut(scanner.Text(), "="); ok {
+			attrs[key] = value
+		}
+	}
 	if args[0] != "get" {
 		return nil
 	}
 
-	api, err := client.Resolve("")
+	var api *client.Client
+	var err error
+	if attrs["protocol"] != "" && attrs["host"] != "" {
+		// Only ever answer with a token for the host Git is talking to.
+		api, err = client.ResolveInstance(attrs["protocol"] + "://" + strings.ToLower(attrs["host"]))
+	} else {
+		api, err = client.Resolve("")
+	}
 	if err != nil {
-		return err
+		fmt.Fprintln(os.Stderr, "app2it: "+err.Error())
+		return nil
 	}
 	if api.Token == "" {
 		// Print nothing so git falls back to prompting, with a hint on stderr.

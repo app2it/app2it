@@ -15,6 +15,7 @@ func TestCommandSurface(t *testing.T) {
 	root := newRootCmd()
 	for path, flags := range map[string][]string{
 		"login":                  {"token", "api-url", "sso", "no-browser"},
+		"logout":                 {"keep-token"},
 		"init":                   {"name", "slug", "org", "root", "force"},
 		"root-dir":               {"project", "clear"},
 		"jobs":                   {"project"},

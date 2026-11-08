@@ -51,7 +51,7 @@ func newBuilder(t *testing.T, bin, apiURL string) *builder {
 	if err := os.WriteFile(gitconfig, []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"), "APP2IT_TOKEN_STORE=file",
 		"GIT_CONFIG_GLOBAL=" + gitconfig, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "APP2IT_API_URL=" + apiURL}
 	return &builder{t: t, bin: bin, env: env}
 }

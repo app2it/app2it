@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -136,5 +137,93 @@ func TestCommandsWithoutAnInstanceSayHowToLogIn(t *testing.T) {
 	_, err := runCLI(t, "projects")
 	if err == nil || !strings.Contains(err.Error(), "app2it login <your platform domain>") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLogoutRevokesTheTokenAndKeepsTheInstance(t *testing.T) {
+	isolatedHome(t)
+	revoked := ""
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/tokens", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[{"id":"tok_1","prefix":"app2it_good"},{"id":"tok_2","prefix":"app2it_other"}]`))
+	})
+	mux.HandleFunc("DELETE /api/tokens/{id}", func(w http.ResponseWriter, r *http.Request) {
+		revoked = r.PathValue("id")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	if _, err := client.SaveLogin(srv.URL, "app2it_goodtoken"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCLI(t, "logout"); err != nil {
+		t.Fatalf("logout: %v\n%s", err, out)
+	}
+	if revoked != "tok_1" {
+		t.Fatalf("revoked %q, want tok_1", revoked)
+	}
+	c, err := client.Resolve("")
+	if err != nil || c.BaseURL != srv.URL || c.Token != "" {
+		t.Fatalf("after logout: %+v, %v", c, err)
+	}
+}
+
+func TestLogoutWithoutALogin(t *testing.T) {
+	isolatedHome(t)
+	if _, err := runCLI(t, "logout"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func gitRepoWithRemote(t *testing.T, remote string) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "app2it", remote}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+}
+
+func TestCommandsUseTheProjectsInstance(t *testing.T) {
+	isolatedHome(t)
+	if _, err := client.SaveLogin("https://api.one.example.com", "app2it_one"); err != nil {
+		t.Fatal(err)
+	}
+	gitRepoWithRemote(t, "https://api.two.example.com/git/shop.git")
+	_, err := runCLI(t, "deployments")
+	if err == nil || !strings.Contains(err.Error(), "on https://api.two.example.com") {
+		t.Fatalf("want a wrong-instance error, got %v", err)
+	}
+}
+
+func TestGitCredentialAnswersOnlyForItsInstance(t *testing.T) {
+	isolatedHome(t)
+	if _, err := client.SaveLogin("https://api.one.example.com", "app2it_one"); err != nil {
+		t.Fatal(err)
+	}
+	for host, want := range map[string]string{"api.one.example.com": "password=app2it_one", "api.two.example.com": ""} {
+		root := newRootCmd()
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetArgs([]string{"git-credential", "get"})
+		r, w, _ := os.Pipe()
+		_, _ = w.WriteString("protocol=https\nhost=" + host + "\n\n")
+		w.Close()
+		old, oldOut := os.Stdin, os.Stdout
+		os.Stdin = r
+		pr, pw, _ := os.Pipe()
+		os.Stdout = pw
+		err := root.Execute()
+		pw.Close()
+		os.Stdin, os.Stdout = old, oldOut
+		var got bytes.Buffer
+		_, _ = got.ReadFrom(pr)
+		if err != nil {
+			t.Fatalf("%s: %v", host, err)
+		}
+		if (want == "") != !strings.Contains(got.String(), "password=") || (want != "" && !strings.Contains(got.String(), want)) {
+			t.Errorf("%s: got %q, want %q", host, got.String(), want)
+		}
 	}
 }

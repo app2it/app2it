@@ -21,6 +21,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// Tests must never write to the real Keychain or Secret Service of the
+	// machine running them, so every CLI here keeps its token in a file.
+	os.Setenv("APP2IT_TOKEN_STORE", "file")
 	code := m.Run()
 	testutil.StopPostgres()
 	testutil.StopKeycloak()
@@ -98,7 +101,7 @@ func TestDatabaseBinariesEndToEnd(t *testing.T) {
 	defer logFile.Close()
 	cmd := exec.Command(cp)
 	cmd.Dir = dir
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir,
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "APP2IT_TOKEN_STORE=file",
 		fmt.Sprintf("HTTP_PORT=%d", port), "STORE_DRIVER=postgres", "DATABASE_URL=" + metadataURL, "BUILD_EXECUTOR=local",
 		"APP2IT_BOOTSTRAP_ADMIN_EMAIL=db-test@example.com", "APP2IT_BOOTSTRAP_ADMIN_TOKEN=" + token,
 		"TENANT_DB_ADMIN_URL=" + adminURL, "TENANT_DB_CONNECTION_LIMIT=7"}
