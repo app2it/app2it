@@ -60,6 +60,7 @@ Inside a project, the `app2it` Git remote supplies only the project's slug, not 
 | G10 | The instance isn't taken from the project's Git remote | With two instances, a command can go to the wrong one |
 | G11 | No page in the console showing how to connect the CLI | Platform teams have to explain the address and commands themselves |
 | G12 | The SDK still sets `req.appitUser`, a rename leftover | The public SDK carries the old name |
+| G13 | The CLI stores its token as plain text in `credentials.json` (mode `0600`), not in the system's credential store | File permissions stop other users, but not other programs running as the same user, or backups and synced folders that copy the config folder. Security reviewers may ask |
 
 ## What to build
 
@@ -124,6 +125,19 @@ These matter most for the agent path, where the launch spec expects login to be 
    or `--profile work`. The existing single-instance `credentials.json` keeps working as the default
    profile. (G9)
 
+### Token storage (phase 1 or the code release)
+
+1. **Use the system credential store when there is one:** the macOS Keychain, the Linux Secret Service, and
+   Windows Credential Manager if Windows builds come. `credentials.json` keeps the instance address and
+   records which store holds the token.
+2. **Fall back to the file** where no store is available, such as servers, containers and CI, and say so
+   once at login. `APP2IT_TOKEN` keeps working and is never saved.
+3. **Move existing logins** to the store on the next successful command, and remove the token from the
+   file.
+4. **`app2it logout`,** which deletes the saved token from wherever it is and, for SSO tokens, revokes it.
+   Check first whether a logout command exists.
+5. **Say how tokens are stored** in the security guide's sign-in page and the getting-started guide. (G13)
+
 ### Rename leftover (rename step 3b)
 
 Have the SDK set `req.app2itUser`, keeping `req.appitUser` as an alias, and update the app sign-in
@@ -132,7 +146,7 @@ guide. (G12)
 ## Order
 
 1. Phase 1: connecting to an instance, items 1–3, then 5. These change the CLI and console, with
-   tests and a user guide update.
+   tests and a user guide update. Items 1–3 are done. Token storage (G13) fits here too.
 2. Rename step 3b: the SDK name.
 3. Code release: the test release, then public releases with keyless signing, the install script,
    the Homebrew tap, the per-instance install script, and profiles if wanted.

@@ -38,6 +38,8 @@ Being in the same organization grants nothing by itself. Without a role, a proje
 
 API tokens carry 260 bits of randomness, and only their SHA-256 hashes are stored. They can be scoped and can expire. Service accounts cover automation.
 
+On a person's machine, the CLI saves its token in `credentials.json` in their config folder, readable only by their user account (mode `0600`). It's plain text there, not in the system's credential store such as the macOS Keychain. Using that store is planned. Agents and CI pass the token in an environment variable instead, and nothing is saved.
+
 ## Signing in to apps
 
 App sign-in is separate from project roles. It controls who can *use* a deployed app.
