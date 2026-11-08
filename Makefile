@@ -37,6 +37,7 @@ test: web-test sdk-test terraform-test
 	python3 -m unittest discover -s scripts -p 'test_*.py'
 	scripts/test_ma5_live.sh
 	scripts/test_tf_bootstrap.sh
+	scripts/test_configure.sh
 	cd web && npx tsc -p e2e-live/tsconfig.json
 	go test -v -race ./...
 

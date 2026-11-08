@@ -22,7 +22,7 @@ Each check is `off`, `report` or `block`, set for the whole install.
 - `report` records the result and lets the deploy continue.
 - `block` stops the deploy.
 
-New installs start with secrets and owner in `block`, and sign-in in `report`, because the installer doesn't set up single sign-on. Upgrades keep what you have. Changing a mode today means editing the host settings by hand; a simpler way is planned.
+New installs start with secrets and owner in `block`. Sign-in starts in `block` if single sign-on is set up at install, and in `report` otherwise. Upgrades keep what you have. An administrator changes a mode with one command.
 
 **Testing so far:** report mode has been tested on AWS. Block mode has been tested only in automated tests, so try it in a pilot before relying on it.
 

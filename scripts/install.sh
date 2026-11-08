@@ -2,6 +2,7 @@
 # Install (or finish installing) app2it in one AWS account and environment:
 #
 #   scripts/install.sh <environment> [--admin-email EMAIL] [--admin-token-file PATH] [--yes]
+#     [--oidc-issuer URL --oidc-client-id ID --oidc-client-secret-file FILE]
 #   scripts/install.sh <environment> --check    # report each step; change nothing
 #
 # Prerequisite: infra/aws/<environment>.tfvars with at least account_id,
@@ -18,6 +19,10 @@
 #      own (written to --admin-token-file) and the bootstrap token is revoked
 #      and removed from the configuration.
 #
+# With the three --oidc options, single sign-on is set up at install, so the
+# sign-in deploy check starts in block mode. Without them, connect it later with
+# scripts/configure.sh.
+#
 # Each apply shows its plan and asks for approval unless --yes is given.
 # By default the release is built from this checkout. To install a published
 # release, set APP2IT_RELEASE_DIR (and APP2IT_RELEASE_KEY, its cosign public
@@ -26,7 +31,7 @@ set -eu
 export LC_ALL=C
 
 usage() {
-  echo "usage: $0 <environment> [--admin-email EMAIL] [--admin-token-file PATH] [--yes] | --check" >&2
+  echo "usage: $0 <environment> [--admin-email EMAIL] [--admin-token-file PATH] [--yes] [--oidc-issuer URL --oidc-client-id ID --oidc-client-secret-file FILE] | --check" >&2
   exit 2
 }
 [ $# -ge 1 ] || usage
@@ -36,19 +41,36 @@ admin_email=""
 token_file=""
 approve=""
 check=""
+oidc_issuer=""
+oidc_client_id=""
+oidc_secret_file=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --admin-email) admin_email="${2:-}"; shift 2 ;;
     --admin-token-file) token_file="${2:-}"; shift 2 ;;
     --yes) approve="-auto-approve"; shift ;;
     --check) check=1; shift ;;
+    --oidc-issuer) oidc_issuer="${2:-}"; shift 2 ;;
+    --oidc-client-id) oidc_client_id="${2:-}"; shift 2 ;;
+    --oidc-client-secret-file) oidc_secret_file="${2:-}"; shift 2 ;;
     *) usage ;;
   esac
 done
 case "$env" in
   ''|*[!a-z0-9-]*) echo "environment may contain only a-z, 0-9 and -" >&2; exit 2 ;;
 esac
-[ -n "$token_file" ] || token_file="$HOME/appit-$env-admin-token"
+if [ -n "$oidc_issuer$oidc_client_id$oidc_secret_file" ]; then
+  if [ -z "$oidc_issuer" ] || [ -z "$oidc_client_id" ] || [ -z "$oidc_secret_file" ]; then
+    echo "Single sign-on needs all three: --oidc-issuer, --oidc-client-id and --oidc-client-secret-file." >&2
+    exit 2
+  fi
+  [ -r "$oidc_secret_file" ] || { echo "Can't read $oidc_secret_file." >&2; exit 2; }
+fi
+if [ -z "$token_file" ]; then
+  # An install started before the rename keeps its earlier file name.
+  token_file="$HOME/app2it-$env-admin-token"
+  [ -e "$token_file" ] || [ ! -e "$HOME/appit-$env-admin-token" ] || token_file="$HOME/appit-$env-admin-token"
+fi
 
 cd "$(dirname "$0")/.."
 APP2IT_ENV="$env"
@@ -215,6 +237,7 @@ secret=$(tf_out control_plane_config_secret_arn)
 public_url=$(tf_out control_plane_public_url)
 set -- --secret-id "$secret" --public-url "$public_url" --log-ingest-secret "$(tf_out log_ingest_secret_arn)"
 [ -z "$admin_email" ] || set -- "$@" --admin-email "$admin_email"
+[ -z "$oidc_issuer" ] || set -- "$@" --oidc-issuer "$oidc_issuer" --oidc-client-id "$oidc_client_id" --oidc-client-secret-file "$oidc_secret_file"
 tf_out control_plane_env | go run ./cmd/host-config "$@"
 
 step "6/6 First admin"

@@ -18,7 +18,7 @@ This is a suggested order for when the code is released. Start small: a security
 
 ## Setting the checks
 
-A new install starts with the secrets and owner checks in `block`, and the sign-in check in `report`, because single sign-on is connected after install. An upgrade keeps your existing settings. Switching the sign-in check to `block` once single sign-on is on means editing the host settings by hand today; a simpler way is planned.
+A new install starts with the secrets and owner checks in `block`. The sign-in check starts in `block` if you set up single sign-on at install, and in `report` if you connect it later; one command then switches it. An upgrade keeps your existing settings.
 
 For a pilot, you can put checks in `report` to see what they'd find in real apps, then move them to `block`. Block mode has been tested in automated tests but not yet on AWS, so try it in your pilot before relying on it.
 

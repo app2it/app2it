@@ -218,6 +218,9 @@ func TestSSOSettings(t *testing.T) {
 	}
 	off := opts
 	off.DisableSSO = true
+	// This first install started with sign-in blocking, so turning single
+	// sign-on off must also stop that check from blocking.
+	off.CheckSignIn = "report"
 	disabled, err := Build(parse(t), first, off)
 	if err != nil || disabled[ControlPlane]["OIDC_ISSUER_URL"] != "" {
 		t.Fatalf("disabled: %v, %v", disabled[ControlPlane], err)

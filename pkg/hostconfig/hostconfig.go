@@ -64,6 +64,11 @@ type Options struct {
 	GitHubAPIURL        string
 	GitHubWebURL        string
 	DisableGitHub       bool
+	// Deploy check modes: off, report or block. Empty keeps the current mode,
+	// or the default on a first install.
+	CheckSecrets string
+	CheckSignIn  string
+	CheckOwner   string
 }
 
 // terraformKeys are the control_plane_env output entries the host accepts;
@@ -79,6 +84,7 @@ var terraformKeys = map[string]bool{
 	"BUILD_EC2_INSTANCE_TYPE": true, "BUILD_EC2_SUBNET_ID": true,
 	"BUILD_EC2_SECURITY_GROUP_ID": true, "BUILD_EC2_DISK_GIB": true, "BUILD_EC2_PROXY_URL": true,
 	"PROJECT_EXECUTION_ROLE_PREFIX": true, "PROJECT_EXECUTION_BOUNDARY_ARN": true,
+	"APP2IT_FUNCTION_PREFIX": true,
 }
 
 // ParseEnv reads KEY=VALUE lines (terraform output -raw control_plane_env).
@@ -202,7 +208,9 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	if err := setSSO(cp, existing[ControlPlane], opts); err != nil {
 		return nil, err
 	}
-	setChecks(cp, existing)
+	if err := setChecks(cp, existing, opts); err != nil {
+		return nil, err
+	}
 	if opts.LogIngestToken != "" {
 		cp["LOG_INGEST_TOKEN"] = opts.LogIngestToken
 	} else {
@@ -364,10 +372,12 @@ func setBrowserPolicy(cp, old map[string]string, opts Options) error {
 	return nil
 }
 
-// setChecks keeps an installation's deploy check settings. A first install
-// starts blocking; an existing one keeps what it has, and with no setting stays
-// in report mode, so an upgrade never starts blocking deploys (D95).
-func setChecks(cp map[string]string, existing Config) {
+// setChecks sets an installation's deploy check modes. A first install starts
+// blocking; an existing one keeps what it has, and with no setting stays in
+// report mode, so an upgrade never starts blocking deploys (D95). Options set
+// a mode explicitly. Sign-in can only block with single sign-on, because the
+// control plane refuses to start otherwise.
+func setChecks(cp map[string]string, existing Config, opts Options) error {
 	keys := []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"}
 	if existing != nil {
 		for _, k := range keys {
@@ -375,15 +385,28 @@ func setChecks(cp map[string]string, existing Config) {
 				cp[k] = v
 			}
 		}
-		return
-	}
-	cp["APP2IT_CHECK_SECRETS"] = "block"
-	cp["APP2IT_CHECK_OWNER"] = "block"
-	if cp["OIDC_ISSUER_URL"] != "" { // sign-in protection depends on single sign-on
-		cp["APP2IT_CHECK_SIGNIN"] = "block"
 	} else {
-		cp["APP2IT_CHECK_SIGNIN"] = "report"
+		cp["APP2IT_CHECK_SECRETS"] = "block"
+		cp["APP2IT_CHECK_OWNER"] = "block"
+		if cp["OIDC_ISSUER_URL"] != "" { // sign-in protection depends on single sign-on
+			cp["APP2IT_CHECK_SIGNIN"] = "block"
+		} else {
+			cp["APP2IT_CHECK_SIGNIN"] = "report"
+		}
 	}
+	for key, mode := range map[string]string{"APP2IT_CHECK_SECRETS": opts.CheckSecrets, "APP2IT_CHECK_SIGNIN": opts.CheckSignIn, "APP2IT_CHECK_OWNER": opts.CheckOwner} {
+		if mode == "" {
+			continue
+		}
+		if mode != "off" && mode != "report" && mode != "block" {
+			return fmt.Errorf("deploy check mode %q: use off, report or block", mode)
+		}
+		cp[key] = mode
+	}
+	if cp["APP2IT_CHECK_SIGNIN"] == "block" && cp["OIDC_ISSUER_URL"] == "" {
+		return errors.New("the sign-in check can only block with single sign-on configured: set it up, or use --check-signin report")
+	}
+	return nil
 }
 
 // withCurrentKeys returns c with settings stored before the rename under their

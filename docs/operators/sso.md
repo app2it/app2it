@@ -37,49 +37,45 @@ URI and PKCE method S256. The issuer is `https://<keycloak>/realms/<realm>`.
 
 ## Turn it on
 
-There's no single command or console page for this yet, so it takes three steps from a machine with
-the repository checkout and Terraform access you used to install. The single sign-on settings live in
-the control plane's host configuration in Secrets Manager, and the control plane reads them when it
-starts.
+**At install:** pass the three options to the installer, and single sign-on is on from the start,
+with the sign-in deploy check in `block`:
 
-**1. Put the client secret in a private file.** A file keeps the secret out of your shell history and
-the process list:
+```bash
+scripts/install.sh prod --admin-email ops@example.com \
+  --oidc-issuer https://example.okta.com --oidc-client-id <client id> \
+  --oidc-client-secret-file <file holding the client secret>
+```
+
+**On an existing installation,** use `scripts/configure.sh` from the repository checkout you installed
+from. It writes the settings and restarts the control plane so it reads them. Put the client secret in
+a private file first, which keeps it out of your shell history and the process list:
 
 ```bash
 secret_file=$(mktemp)
 printf '%s' "<client secret>" > "$secret_file"
-```
-
-**2. Rewrite the host configuration with the single sign-on settings.** `host-config` keeps every
-other setting and generated credential as it is:
-
-```bash
-scripts/tf.sh prod output -raw control_plane_env |
-  go run ./cmd/host-config --secret-id "$(scripts/tf.sh prod output -raw control_plane_config_secret_arn)" \
-    --public-url "$(scripts/tf.sh prod output -raw control_plane_public_url)" \
-    --log-ingest-secret "$(scripts/tf.sh prod output -raw log_ingest_secret_arn)" \
-    --oidc-issuer https://example.okta.com --oidc-client-id <client id> \
-    --oidc-client-secret-file "$secret_file"
+APP2IT_ENV=prod scripts/configure.sh --oidc-issuer https://example.okta.com \
+  --oidc-client-id <client id> --oidc-client-secret-file "$secret_file"
 rm "$secret_file"
 ```
 
-**3. Restart the control plane so it reads them.** There's no restart command yet, so rerun the
-upgrade with the release you already have installed. The digests are in `infra/aws/prod.tfvars`:
+The restart reruns the release the host already has, using the digests in `infra/aws/prod.tfvars`, and
+stops without changing anything if the host runs a different release.
+
+Then [check it](#check-it). Once sign-in works, you can make the sign-in check block deploys of apps
+without sign-in:
 
 ```bash
-APP2IT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
+APP2IT_ENV=prod scripts/configure.sh --check-signin block
 ```
 
-Then [check it](#check-it). Once sign-in works, consider moving the sign-in check to `block`; see
-[Deploy checks](deploy-checks.md#modes).
-
-Later `host-config` runs keep the settings; `--disable-sso` removes them.
+Later runs keep these settings. `--disable-sso` removes them, together with `--check-signin report` if
+that check is blocking, because the control plane can't start with it blocking and no single sign-on.
 
 ## Sessions
 
 - **Browser sessions** expire after one hour without activity, and always after 24 hours. Set these
-  with `--sso-browser-idle-timeout` and `--sso-browser-max-lifetime` on `host-config`; omitted flags
-  keep the existing settings. The idle timeout must be at least one second and no longer than the
+  with `--sso-browser-idle-timeout` and `--sso-browser-max-lifetime` on `scripts/configure.sh`; omitted
+  options keep the existing settings. The idle timeout must be at least one second and no longer than the
   maximum, and the maximum can't exceed 168 hours.
 - **What counts as activity:** pointer, key and scroll activity on a visible console page can renew
   the idle deadline, at most once a minute. API reads and log streams never do.

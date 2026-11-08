@@ -24,13 +24,17 @@ Each setting is `off`, `report` or `block`, for the whole installation.
 - `report` records the result and lets the deploy continue.
 - `block` stops the deploy with the status `CHECKS_FAILED`.
 
-**New installs** start with secrets and owner in `block`, and sign-in in `report`. Sign-in can only
-be `block` with single sign-on, and the installer doesn't set that up, so connecting single sign-on
-later leaves it in `report`.
+**New installs** start with secrets and owner in `block`. Sign-in starts in `block` if single sign-on
+is set up at install, and in `report` otherwise; connecting single sign-on later leaves it in `report`.
 
-**Changing a mode** today means editing the control plane's settings in Secrets Manager (the
-`control-plane` section of the host configuration secret), then restarting the control plane, for
-example by rerunning the upgrade with the current release. `host-config` has no option for it yet.
+**Changing a mode:** run `scripts/configure.sh` with `--check-secrets`, `--check-signin` or
+`--check-owner`, each `off`, `report` or `block`. It applies the change and restarts the control plane:
+
+```bash
+APP2IT_ENV=prod scripts/configure.sh --check-signin block
+```
+
+Sign-in can only be `block` with single sign-on configured; `configure.sh` refuses otherwise.
 
 **Upgrades** keep what you have. With no setting, a check runs in `report`, so upgrading never
 starts blocking deploys. Look at what `report` finds before switching to `block`.

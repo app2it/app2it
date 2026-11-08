@@ -245,7 +245,15 @@ After an upgrade, record the new digests in `<env>.tfvars`. See [Releases](relea
 ## Deploy checks
 
 New installs stop deploys that contain secrets or have no active owner. The sign-in check starts in
-`report`, because single sign-on is connected after install. See [Deploy checks](deploy-checks.md).
+`block` if you pass the single sign-on options to the installer, and in `report` otherwise. See
+[Deploy checks](deploy-checks.md).
+
+## Changing settings later
+
+`scripts/configure.sh` changes an installation's settings and restarts the control plane to apply
+them, for example single sign-on or a deploy check mode. `scripts/restart-control-plane.sh` restarts
+it alone. Both use the release digests in `infra/aws/<env>.tfvars`, so keep those current after an
+upgrade.
 
 ## Security
 
