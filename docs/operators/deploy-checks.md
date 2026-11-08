@@ -1,6 +1,11 @@
-# Deploy checks
+---
+title: Deploy checks
+description: The secrets, sign-in and owner checks, their modes, limits and overrides.
+sidebar:
+  order: 7
+---
 
-Deploy checks stop common mistakes before an app goes live (DECISIONS.md D95). They
+Deploy checks stop common mistakes before an app goes live. They
 run before any of the app's code, inside your own account, with no external service.
 
 These are basic checks. A pass means these specific mistakes weren't found. It doesn't
@@ -19,8 +24,13 @@ Each setting is `off`, `report` or `block`, for the whole installation.
 - `report` records the result and lets the deploy continue.
 - `block` stops the deploy with the status `CHECKS_FAILED`.
 
-**New installs** start with secrets and owner in `block`. Sign-in is `block` only if single
-sign-on was configured at install, because app sign-in depends on it; otherwise it's `report`.
+**New installs** start with secrets and owner in `block`, and sign-in in `report`. Sign-in can only
+be `block` with single sign-on, and the installer doesn't set that up, so connecting single sign-on
+later leaves it in `report`.
+
+**Changing a mode** today means editing the control plane's settings in Secrets Manager (the
+`control-plane` section of the host configuration secret), then restarting the control plane, for
+example by rerunning the upgrade with the current release. `host-config` has no option for it yet.
 
 **Upgrades** keep what you have. With no setting, a check runs in `report`, so upgrading never
 starts blocking deploys. Look at what `report` finds before switching to `block`.

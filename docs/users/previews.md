@@ -1,4 +1,9 @@
-# Previews and verify-before-switch
+---
+title: Previews and verify-before-switch
+description: Branch previews, private links, and checking a release before it goes live.
+sidebar:
+  order: 6
+---
 
 ## Branch previews
 

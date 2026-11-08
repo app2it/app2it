@@ -1,8 +1,11 @@
-# Using app2it
+---
+title: Using app2it
+description: Guides for people who build and deploy apps on app2it.
+sidebar:
+  order: 0
+---
 
-These pages are for people who deploy applications. They assume someone else runs the platform and has given you an API token.
-
-If you are changing app2it itself, use [Developing app2it](../DEVELOPMENT.md) instead. To install and run the platform, see [Installing app2it](../operators/install.md).
+These pages are for people who deploy applications. They assume someone else runs the platform and has given you an API token. To install and run the platform, see [the administrator guides](../operators/README.md).
 
 | Guide | What it covers |
 | --- | --- |
@@ -16,9 +19,7 @@ If you are changing app2it itself, use [Developing app2it](../DEVELOPMENT.md) in
 | [Scheduled jobs](jobs.md) | Cron schedules that call your app, signature checks, and run history |
 | [GitHub](github.md) | Deploying from a connected GitHub repository, commit statuses and pull request comments |
 | [Usage](usage.md) | Requests, errors, people, deployments and estimated cost for a deployed app |
-| [App2it sign-in](app-sign-in.md) | Requiring single sign-on in front of an app, granting access, and reading the signed-in user with the SDK |
-
-Working examples of each shape (a single HTML page, a build step, a todo list with Postgres, and a video page with Postgres) are in the `appit-test-apps` folder next to this repository (`~/Work/code/ai-tools/appit-test-apps`). Each app there is its own Git repository, because app2it deploys a whole repository from its root.
+| [App sign-in](app-sign-in.md) | Requiring single sign-on in front of an app, granting access, and reading the signed-in user with the SDK |
 
 ## If a deploy check stops your deploy
 

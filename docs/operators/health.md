@@ -1,7 +1,12 @@
-# Platform health
+---
+title: Platform health
+description: What the platform checks about itself, and how to monitor it.
+sidebar:
+  order: 10
+---
 
 The control plane checks its own components every 30 seconds and keeps the
-latest result in memory (DECISIONS.md D90). Nothing is stored, and app2it sends
+latest result in memory. Nothing is stored, and app2it sends
 no alerts: point your monitoring at `/readyz`.
 
 ## Components

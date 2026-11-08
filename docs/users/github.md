@@ -1,4 +1,9 @@
-# Deploying from GitHub
+---
+title: Deploying from GitHub
+description: Deploy from a connected GitHub repository, with commit statuses and pull request comments.
+sidebar:
+  order: 8
+---
 
 If your platform team has set up the app2it GitHub App, a project can deploy
 from a GitHub repository instead of `git push app2it`:

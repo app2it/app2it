@@ -1,6 +1,11 @@
-# App2it sign-in
+---
+title: App sign-in
+description: Put single sign-on in front of an app, grant access, and read the signed-in user.
+sidebar:
+  order: 5
+---
 
-App2it sign-in puts your company's single sign-on in front of an app. When it's
+App sign-in puts your company's single sign-on in front of an app. When it's
 on, visitors sign in before they reach the app, and only the people and teams
 you grant get in. Your app receives the signed-in user with every request. It
 is off for every project until a project owner turns it on.
@@ -108,13 +113,13 @@ The SDK isn't published to a registry yet. Copy it into your app:
 
 ```bash
 npm --prefix <app2it checkout>/sdk/node ci --ignore-scripts && npm --prefix <app2it checkout>/sdk/node run build
-cp -R <app2it checkout>/sdk/node/dist vendor/appit-auth
+cp -R <app2it checkout>/sdk/node/dist vendor/app2it-auth
 ```
 
 Then:
 
 ```js
-import { app2itAuth } from './vendor/appit-auth/index.js';
+import { app2itAuth } from './vendor/app2it-auth/index.js';
 
 const auth = app2itAuth(); // configured by app2it (see below)
 
@@ -152,100 +157,22 @@ starting with `APPIT_` are reserved ([Configuration](configuration.md)).
 
 ```html
 <script type="module">
-  import { app2itFetch, logout } from '/appit-auth-browser.js'; // serve vendor/appit-auth/browser.js here
+  import { app2itFetch, logout } from '/app2it-auth-browser.js'; // serve vendor/app2it-auth/browser.js here
   const response = await app2itFetch('/api/orders'); // reloads once to sign in again after a lapse
   document.querySelector('#sign-out').onclick = () => logout();
 </script>
 ```
 
-The `auth-demo` app in `appit-test-apps` shows all of this in about 40 lines.
 
 ## Limits
 
 - The SDK is for Node. Other runtimes can verify the token with any JWT library
-  that supports ES256. The rules are in
-  [the design](../design/appit-managed-authentication.md#identity-token-version-1).
+  that supports ES256: check the signature against the platform's published keys, the issuer, the audience for your project, and the expiry.
 - Protection covers the whole app. There are no per-path rules or public
   paths.
 - A token lives at most 15 minutes, and renewal is silent while the visitor's
   app2it session lasts.
 
-## Operators: release acceptance
+## Checking a live installation
 
-`scripts/ma5-live.sh` checks a live installation end to end with real single
-sign-on. It confirms that:
-
-- public and protected apps coexist;
-- sign-in, refusal and sign-out work;
-- removing a grant refuses the user at their next renewal;
-- CloudFront never serves one user's cached response to another;
-- one app's cookie doesn't open another app.
-
-It runs from an operator's machine, never in CI, and it changes grants for the
-test users only.
-
-**One-time setup:**
-
-1. **Okta:**
-   - Create a group, for example `appit-e2e`, and assign it to the app2it
-     **OIDC** application (the sign-in app, not a SCIM provisioning app).
-   - Add three users to the group, for example `ma5-alice@…`, `ma5-bob@…`
-     and `ma5-carol@…`. Choose **Activate now** and **I will set password**,
-     and clear **User must change password on first login**. No inbox is
-     needed.
-   - Okta sets sign-on rules on the app, not the group. In the app's
-     **Sign On** tab, open its sign-in policy and add a rule for the group
-     that needs only **Password**, above any rule that asks for more. If the
-     global session or authenticator enrollment policy still asks for a
-     second factor or enrollment, add a rule for the group there too.
-   - Check by hand: in a private window, open a protected app and sign in as
-     one user. A password alone should reach app2it (before setup, it says
-     there is no app2it account).
-2. **Store their credentials** in Secrets Manager as `appit-<env>/ma5-live-users`:
-
-   ```bash
-   # users.json: {"alice":{"username":"…","password":"…","email":"…"},"bob":{…},"carol":{…}}
-   aws secretsmanager create-secret --name example-dev/ma5-live-users --secret-string file://users.json
-   rm users.json
-   ```
-
-   The passwords must be the ones set in Okta. A mismatch shows as Okta's
-   "Unable to sign in" in the failed test's screenshot.
-
-3. **Run setup.** Sign in to the CLI as a platform admin (`app2it login`), then
-   run `scripts/ma5-live.sh setup`. It does three things, and repeating it
-   changes nothing:
-   - creates the three app2it accounts, and revokes the first API token each
-     account is given;
-   - deploys `auth-demo-2` from the reference app;
-   - protects `auth-demo-2`.
-
-   The reference app at `appit-test-apps/auth-demo` must include its `/cached`
-   route and be deployed to `auth-demo`. Creating `auth-demo-2` needs a free
-   project slot for the operator; if you're at your limit, raise only your own
-   with `app2it org quota <org> --member <you> --projects <n>` (a platform
-   admin may first need `--ceiling user_projects=<n>`).
-
-**A run:**
-
-```bash
-scripts/ma5-live.sh --dry-run   # shows the grants and command; touches nothing
-scripts/ma5-live.sh             # grants the test users, runs the suite, restores the grants
-```
-
-- **Preflight first.** API checks run before any browser opens:
-  - signing keys;
-  - unknown sign-in paths return 404;
-  - the load balancer refuses requests that bypass CloudFront;
-  - anonymous visitors to public and protected apps get the right answer.
-
-  If preflight fails, no browser test runs, and the failing check names the
-  broken layer.
-- **Grants are always restored**, even after a failure or Ctrl-C. If a revoke
-  fails, the script prints the grant to remove by hand and exits non-zero.
-  "Restored" means removed: if a test user already had one of these grants
-  before the run, the run removes it too.
-- **The report** is written to `output/playwright-live/report`. Traces are off,
-  because they would record the test users' passwords.
-- **Credentials stay private.** They are read once from Secrets Manager, passed
-  only to the test runner, and never printed or written to disk.
+Operators can check app sign-in end to end with real single sign-on using `scripts/ma5-live.sh`. It confirms that public and protected apps coexist, that sign-in, refusal and sign-out work, that removing a grant takes effect, and that one user's cached response is never served to another. It runs from an operator's machine, never in CI, and changes grants only for its test users.

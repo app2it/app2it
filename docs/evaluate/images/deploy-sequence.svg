@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1060" width="1280" height="1060" role="img" aria-labelledby="seq-title seq-desc" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif">
+  <title id="seq-title">What happens when a builder deploys</title>
+  <desc id="seq-desc">A sequence across eight participants: the builder or agent, the Git server, the control plane, a build container, S3, Lambda Web Functions, the CloudFront edge, and people using the app. The builder pushes; the control plane queues a deployment, runs the deploy checks, builds the app in a container, uploads the bundle to S3, creates a Lambda revision behind the private next endpoint, warms it with one request, moves the live endpoint to it, and on a first deploy writes the route to CloudFront. People's requests then reach the new release, and the builder sees the whole deploy in a live log stream.</desc>
+  <defs>
+    <marker id="seq-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0B5F52"/>
+    </marker>
+    <marker id="seq-arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#47534E"/>
+    </marker>
+    <style>
+      text { paint-order: stroke; stroke: #FFFFFF; stroke-width: 4px; stroke-linejoin: round; }
+      .tw, .sw, .ht, .hs, .bn { stroke: none; }
+      .head { fill: #101614; }
+      .ht { font-size: 14px; font-weight: 600; fill: #F3F5F2; }
+      .hs { font-size: 11.5px; fill: #C9D2CE; }
+      .life { stroke: #9DB0A8; stroke-width: 1.2; stroke-dasharray: 4 5; }
+      .msg { stroke: #0B5F52; stroke-width: 2; fill: none; }
+      .ret { stroke: #47534E; stroke-width: 1.6; fill: none; stroke-dasharray: 6 5; }
+      .m { font-size: 13.5px; font-weight: 600; fill: #121816; }
+      .n { font-size: 12px; fill: #47534E; }
+      .badge { fill: #0B5F52; }
+      .bn { font-size: 12px; font-weight: 700; fill: #FFFFFF; }
+      .act { fill: #EEF5F2; stroke: #0B5F52; stroke-width: 1.2; }
+      .warn { fill: #FFF8EF; stroke: #E6C9A3; }
+      .wt { font-size: 12px; fill: #6B3D00; stroke: none; }
+    </style>
+  </defs>
+  <rect width="1280" height="1060" fill="#FFFFFF"/>
+
+  <!-- Participants -->
+  <g>
+    <rect x="20" y="20" width="140" height="58" rx="8" class="head"/><text x="90" y="45" class="ht" text-anchor="middle">Builder or agent</text><text x="90" y="64" class="hs" text-anchor="middle">CLI and Git</text>
+    <rect x="180" y="20" width="140" height="58" rx="8" class="head"/><text x="250" y="45" class="ht" text-anchor="middle">Git server</text><text x="250" y="64" class="hs" text-anchor="middle">On the host</text>
+    <rect x="340" y="20" width="160" height="58" rx="8" class="head"/><text x="420" y="45" class="ht" text-anchor="middle">Control plane</text><text x="420" y="64" class="hs" text-anchor="middle">On the host</text>
+    <rect x="520" y="20" width="140" height="58" rx="8" class="head"/><text x="590" y="45" class="ht" text-anchor="middle">Build container</text><text x="590" y="64" class="hs" text-anchor="middle">Or a disposable VM</text>
+    <rect x="680" y="20" width="140" height="58" rx="8" class="head"/><text x="750" y="45" class="ht" text-anchor="middle">Amazon S3</text><text x="750" y="64" class="hs" text-anchor="middle">Bundles</text>
+    <rect x="840" y="20" width="140" height="58" rx="8" class="head"/><text x="910" y="45" class="ht" text-anchor="middle">Lambda</text><text x="910" y="64" class="hs" text-anchor="middle">Web Functions</text>
+    <rect x="1000" y="20" width="140" height="58" rx="8" class="head"/><text x="1070" y="45" class="ht" text-anchor="middle">CloudFront</text><text x="1070" y="64" class="hs" text-anchor="middle">Edge</text>
+    <rect x="1160" y="20" width="100" height="58" rx="8" class="head"/><text x="1210" y="45" class="ht" text-anchor="middle">People</text><text x="1210" y="64" class="hs" text-anchor="middle">Using the app</text>
+  </g>
+  <line x1="90" y1="78" x2="90" y2="1040" class="life"/>
+  <line x1="250" y1="78" x2="250" y2="1040" class="life"/>
+  <line x1="420" y1="78" x2="420" y2="1040" class="life"/>
+  <line x1="590" y1="78" x2="590" y2="1040" class="life"/>
+  <line x1="750" y1="78" x2="750" y2="1040" class="life"/>
+  <line x1="910" y1="78" x2="910" y2="1040" class="life"/>
+  <line x1="1070" y1="78" x2="1070" y2="1040" class="life"/>
+  <line x1="1210" y1="78" x2="1210" y2="1040" class="life"/>
+
+  <!-- Control plane activity -->
+  <rect x="412" y="180" width="16" height="760" rx="3" class="act"/>
+
+  <!-- 1 -->
+  <circle cx="40" cy="128" r="11" class="badge"/><text x="40" y="132" class="bn" text-anchor="middle">1</text>
+  <text x="104" y="118" class="m">git push app2it main</text>
+  <path d="M90 128 L248 128" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="104" y="146" class="n">HTTPS, with the builder's token</text>
+
+  <!-- 2 -->
+  <circle cx="40" cy="198" r="11" class="badge"/><text x="40" y="202" class="bn" text-anchor="middle">2</text>
+  <text x="264" y="188" class="m">New commit</text>
+  <path d="M250 198 L410 198" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="264" y="216" class="n">A deployment is queued</text>
+
+  <!-- 3 -->
+  <circle cx="40" cy="272" r="11" class="badge"/><text x="40" y="276" class="bn" text-anchor="middle">3</text>
+  <path d="M428 252 L470 252 L470 286 L430 286" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="482" y="262" class="m">Deploy checks: secrets, sign-in, owner</text>
+  <text x="482" y="280" class="n">Run before any of the app's code</text>
+  <rect x="482" y="292" width="452" height="30" rx="6" class="warn"/>
+  <text x="494" y="312" class="wt">In block mode, a failure stops the deploy here, and the log says what to fix</text>
+
+  <!-- 4 -->
+  <circle cx="40" cy="366" r="11" class="badge"/><text x="40" y="370" class="bn" text-anchor="middle">4</text>
+  <text x="440" y="356" class="m">Build</text>
+  <path d="M428 366 L588 366" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="440" y="384" class="n">No capabilities, egress firewall,</text>
+  <text x="440" y="400" class="n">and no route to the database</text>
+
+  <!-- 5 -->
+  <circle cx="40" cy="444" r="11" class="badge"/><text x="40" y="448" class="bn" text-anchor="middle">5</text>
+  <text x="440" y="434" class="m">Workspace back</text>
+  <path d="M590 444 L430 444" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="440" y="462" class="n">Checked and packaged into a bundle</text>
+
+  <!-- 6 -->
+  <circle cx="40" cy="514" r="11" class="badge"/><text x="40" y="518" class="bn" text-anchor="middle">6</text>
+  <text x="604" y="504" class="m">Upload the bundle</text>
+  <path d="M428 514 L748 514" class="msg" marker-end="url(#seq-arrow)"/>
+
+  <!-- 7 -->
+  <circle cx="40" cy="584" r="11" class="badge"/><text x="40" y="588" class="bn" text-anchor="middle">7</text>
+  <text x="604" y="574" class="m">Create a revision behind the private next endpoint</text>
+  <path d="M428 584 L908 584" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="604" y="602" class="n">With the project's settings and database URL</text>
+
+  <!-- 8 -->
+  <circle cx="40" cy="660" r="11" class="badge"/><text x="40" y="664" class="bn" text-anchor="middle">8</text>
+  <text x="604" y="650" class="m">One warm-up request at the next host</text>
+  <path d="M428 660 L908 660" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="604" y="678" class="n">Its cold-start time is recorded. A release that fails</text>
+  <text x="604" y="694" class="n">to start stops here, and never reaches people</text>
+
+  <!-- 9 -->
+  <circle cx="40" cy="746" r="11" class="badge"/><text x="40" y="750" class="bn" text-anchor="middle">9</text>
+  <text x="604" y="736" class="m">Move the live endpoint to the new revision</text>
+  <path d="M428 746 L908 746" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="604" y="764" class="n">The previous revision stays, ready for rollback</text>
+
+  <!-- 10 -->
+  <circle cx="40" cy="818" r="11" class="badge"/><text x="40" y="822" class="bn" text-anchor="middle">10</text>
+  <text x="604" y="808" class="m">First deploy only: add the route</text>
+  <path d="M428 818 L1068 818" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="604" y="836" class="n">The address now maps to the project's function</text>
+
+  <!-- 11 -->
+  <circle cx="40" cy="890" r="11" class="badge"/><text x="40" y="894" class="bn" text-anchor="middle">11</text>
+  <text x="1084" y="880" class="m">Visit the app</text>
+  <path d="M1210 890 L1072 890" class="msg" marker-end="url(#seq-arrow)"/>
+  <path d="M1070 912 L912 912" class="msg" marker-end="url(#seq-arrow)"/>
+  <text x="926" y="934" class="n">Signed request, plus the</text>
+  <text x="926" y="950" class="n">visitor's identity if protected</text>
+
+  <!-- 12 -->
+  <circle cx="40" cy="1000" r="11" class="badge"/><text x="40" y="1004" class="bn" text-anchor="middle">12</text>
+  <path d="M412 1000 L92 1000" class="ret" marker-end="url(#seq-arrow-muted)"/>
+  <text x="104" y="990" class="m">Live log stream, from step 2 to the end</text>
+  <text x="104" y="1022" class="n">Build output, check results, then "deployed in 14s: https://your-app…"</text>
+</svg>

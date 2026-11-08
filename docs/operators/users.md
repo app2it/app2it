@@ -1,4 +1,9 @@
-# Managing users
+---
+title: Managing users
+description: Create, disable and remove accounts, handle departed owners, and read the audit log.
+sidebar:
+  order: 5
+---
 
 Platform admins manage accounts with `app2it admin`. Users are named by email
 address or ID. Every change below is recorded in the [audit log](#audit-log).
@@ -81,18 +86,17 @@ app2it admin audit --verify           # check the hash chain from the first even
   somewhere outside app2it (a ticket, a log archive). A rewritten log cannot
   keep that hash for that event.
 - **Export:** the control plane copies every event, as it happens (within 30
-  seconds), to the CloudWatch Logs group `/appit-<env>/audit`, one JSON line
+  seconds), to the CloudWatch Logs group `/<prefix>-<env>/audit` (`app2it` by default), one JSON line
   per event with its hash chain. The host can write there but not delete;
   CloudWatch keeps events for `audit_log_retention_days` (default 400). Point
   your SIEM at that group, or subscribe it to S3 with Object Lock for
   write-once archives. The export resumes where it stopped after any outage.
 
 Single sign-on adds `user.signin`, `device.approve` and `device.deny`
-([Single sign-on](sso.md)).
+([Single sign-on](sso.md)), and SCIM adds events with the actor `scim` ([SCIM provisioning](scim.md)).
 
 **Not yet logged:** sign-ins with personal tokens (they are not sign-ins:
 each request carries the token), and actions
 by the platform itself, such as a build finishing or a release rolling back
-(those are in each deployment's log). A retention setting and the export are
-part of V2 track E3. The database copy is never deleted; retention applies
-to the exported copy.
+(those are in each deployment's log). The database copy is never deleted;
+retention applies to the exported copy.

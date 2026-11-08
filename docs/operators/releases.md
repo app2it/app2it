@@ -1,4 +1,9 @@
-# Releases
+---
+title: Releases
+description: How releases are signed, verified, installed and rolled back.
+sidebar:
+  order: 12
+---
 
 Each app2it release is a set of files with a version (`vMAJOR.MINOR.PATCH`), a
 checksum list and a signature over that list:
@@ -21,7 +26,7 @@ start (`build-agent --version` and `build-proxy --version` also work). There
 is no telemetry. Connections go to your control plane, AWS and configured
 build registries.
 
-## Signing (DECISIONS.md D30)
+## Signing
 
 While the repository is private, releases are signed with a **cosign key
 pair** and **no transparency-log entry**. A keyless Sigstore signature would

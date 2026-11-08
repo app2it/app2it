@@ -1,8 +1,13 @@
-# Usage analytics
+---
+title: Usage analytics
+description: Where usage figures come from, and the permission they need.
+sidebar:
+  order: 11
+---
 
 Each project's **Usage** tab shows the app's requests, errors, people, deploy
 activity and an estimated compute cost over 24 hours, 7 days or 30 days
-(DECISIONS.md D91).
+.
 
 ## Permissions
 

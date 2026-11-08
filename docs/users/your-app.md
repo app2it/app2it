@@ -1,4 +1,9 @@
-# Your app
+---
+title: Your app
+description: The Node server the platform runs, how its entry is chosen, static sites and binaries.
+sidebar:
+  order: 2
+---
 
 app2it runs one Node 24 process per project, on arm64. The process is a normal HTTP server. The platform imports your entry file. It does not run a shell command such as `npm start`.
 

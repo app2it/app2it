@@ -1,4 +1,9 @@
-# Usage
+---
+title: Usage
+description: Requests, errors, people, deploys and estimated cost for an app.
+sidebar:
+  order: 10
+---
 
 Each project's **Usage** tab shows how the deployed app is used, over the
 last 24 hours, 7 days or 30 days.

@@ -1,4 +1,9 @@
-# Scheduled jobs
+---
+title: Scheduled jobs
+description: Schedules that call your app, how to check their signatures, and run history.
+sidebar:
+  order: 7
+---
 
 app2it can call your app on a schedule, for nightly reports, syncs or cleanup.
 Declare jobs in `app2it.toml`:
@@ -42,7 +47,7 @@ In Node:
 ```js
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export function fromAppit(req, path) {
+export function fromApp2it(req, path) {
   const job = req.headers['x-app2it-job'] || '';
   const sig = Object.fromEntries((req.headers['x-app2it-job-signature'] || '').split(',').map((p) => p.split('=')));
   const t = Number(sig.t);

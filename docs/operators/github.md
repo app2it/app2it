@@ -1,7 +1,12 @@
-# GitHub integration
+---
+title: GitHub integration
+description: Set up the GitHub App so projects can deploy from GitHub.
+sidebar:
+  order: 8
+---
 
 Projects can deploy from a GitHub repository instead of `git push app2it`
-(D59). app2it uses one **GitHub App** per installation:
+. app2it uses one **GitHub App** per installation:
 
 - A push to the connected repository's default branch deploys it (or queues it
   for `app2it promote` with verify-first); other branches get private previews,
@@ -59,7 +64,7 @@ tf_out control_plane_env | go run ./cmd/host-config \
   --log-ingest-secret "$(tf_out log_ingest_secret_arn)" \
   --admin-email <bootstrap admin email> \
   --github-app-id 123456 \
-  --github-app-key-file ./appit.private-key.pem \
+  --github-app-key-file ./app2it.private-key.pem \
   --github-webhook-secret-file ./webhook-secret.txt
 # Reinstall the running release so the daemons read the new settings:
 scripts/upgrade-control-plane.sh <release sha256> <installer sha256>

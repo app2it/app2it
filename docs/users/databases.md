@@ -1,4 +1,9 @@
-# Databases
+---
+title: Databases
+description: The project PostgreSQL database, TLS, and how to migrate and seed.
+sidebar:
+  order: 4
+---
 
 A project can have one Postgres database. It belongs to the project. Deploys reuse it, and a new deploy does not wipe it.
 

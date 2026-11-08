@@ -1,4 +1,9 @@
-# Configuration
+---
+title: Configuration
+description: Environment variables, secrets, tokens, and when a push deploys.
+sidebar:
+  order: 3
+---
 
 Project settings travel with the project, not with a single deploy. Changing them does not affect the app that is already live. Run `app2it deploy` after a change. Most commands accept `--project <slug>`. From a checkout whose `app2it` remote points at the project, you can leave it off. `APP2IT_PROJECT` is the other way to choose a project.
 

@@ -1,7 +1,11 @@
-# Organizations, teams and access
+---
+title: Organizations, teams and access
+description: Organizations, teams, project roles and tokens for CI.
+sidebar:
+  order: 6
+---
 
-Who can do what with a project. Design: [organizations.md](../design/organizations.md),
-DECISIONS.md D36.
+Who can do what with a project.
 
 ## How access works
 
@@ -50,7 +54,7 @@ app2it orgs
 
 ## Tokens for CI
 
-Pipelines should not use a person's token. Two options (DECISIONS.md D37):
+Pipelines should not use a person's token. Two options:
 
 - **Scoped personal tokens:** `app2it tokens create ci --project pay-api
   --role builder --expires 720h`. The token can only reach those projects,
@@ -75,7 +79,7 @@ endpoints.
 
 ## Teams from your identity provider
 
-With [SCIM provisioning](sso.md#provisioning-with-scim), link a team to a
+With [SCIM provisioning](scim.md), link a team to a
 group your identity provider pushes. The team's members then follow the
 group: adding someone to the group in Okta gives them the team's access,
 and removing them takes it away. A linked team's members cannot be edited

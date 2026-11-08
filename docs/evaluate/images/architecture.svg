@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1000" width="1280" height="1000" role="img" aria-labelledby="arch-title arch-desc" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif">
+  <title id="arch-title">app2it architecture in your AWS account</title>
+  <desc id="arch-desc">Builders, people using apps, your identity provider and package registries sit outside your AWS account. Inside it, a global edge of CloudFront, Route 53 and ACM serves every app address. In the Region, a VPC holds a load balancer with WAF and a NAT gateway in public subnets, and the control-plane host, Aurora, a Lambda network connector and a Secrets Manager endpoint in private subnets. Lambda Web Functions, S3, Secrets Manager with KMS, and CloudWatch Logs are managed services in the same Region.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0B5F52"/>
+    </marker>
+    <style>
+      text { paint-order: stroke; stroke: #FFFFFF; stroke-width: 4px; stroke-linejoin: round; }
+      .tw, .sw, .ht, .hs, .bn { stroke: none; }
+      .t { font-size: 15px; font-weight: 600; fill: #121816; }
+      .s { font-size: 12.5px; fill: #47534E; }
+      .tw { font-size: 15px; font-weight: 600; fill: #F3F5F2; }
+      .sw { font-size: 12.5px; fill: #C9D2CE; }
+      .lbl { font-size: 13px; font-weight: 600; fill: #0B5F52; letter-spacing: 0.02em; }
+      .box { fill: #FFFFFF; stroke: #9DB0A8; stroke-width: 1.2; }
+      .svc { fill: #FFFFFF; stroke: #0B5F52; stroke-width: 1.4; }
+      .flow { stroke: #0B5F52; stroke-width: 2; fill: none; }
+      .badge { fill: #0B5F52; }
+      .bn { font-size: 12px; font-weight: 700; fill: #FFFFFF; }
+    </style>
+  </defs>
+  <rect width="1280" height="1000" fill="#FFFFFF"/>
+
+  <!-- Outside the account -->
+  <rect x="40" y="20" width="260" height="76" rx="8" class="box"/>
+  <text x="56" y="50" class="t">Builders and agents</text>
+  <text x="56" y="72" class="s">CLI, git push, web console</text>
+  <rect x="330" y="20" width="230" height="76" rx="8" class="box"/>
+  <text x="346" y="50" class="t">Your identity provider</text>
+  <text x="346" y="72" class="s">OIDC sign-in, SCIM</text>
+  <rect x="645" y="20" width="260" height="76" rx="8" class="box"/>
+  <text x="661" y="50" class="t">People using apps</text>
+  <text x="661" y="72" class="s">Browsers, on any network</text>
+  <rect x="960" y="20" width="280" height="76" rx="8" class="box"/>
+  <text x="976" y="50" class="t">Registries and GitHub</text>
+  <text x="976" y="72" class="s">Reached through the NAT gateway</text>
+
+  <!-- Account -->
+  <rect x="20" y="126" width="1240" height="858" rx="12" fill="none" stroke="#0B5F52" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="40" y="152" class="lbl">YOUR AWS ACCOUNT</text>
+
+  <!-- Global edge -->
+  <rect x="40" y="166" width="1200" height="124" rx="10" fill="#F3F5F2"/>
+  <text x="56" y="188" class="lbl">GLOBAL EDGE</text>
+  <rect x="600" y="200" width="350" height="76" rx="8" class="svc"/>
+  <text x="616" y="226" class="t">CloudFront: *.your-domain</text>
+  <text x="616" y="246" class="s">Edge function: routing and app sign-in</text>
+  <text x="616" y="264" class="s">KeyValueStore of routes · signs calls (OAC)</text>
+  <rect x="980" y="200" width="240" height="76" rx="8" class="svc"/>
+  <text x="996" y="226" class="t">Route 53 and ACM</text>
+  <text x="996" y="246" class="s">DNS for apps and the API</text>
+  <text x="996" y="264" class="s">Wildcard TLS certificates</text>
+
+  <!-- Region -->
+  <rect x="40" y="306" width="1200" height="664" rx="10" fill="#F8FAF9" stroke="#C9D2CE"/>
+  <text x="56" y="330" class="lbl">REGION</text>
+
+  <!-- VPC -->
+  <rect x="60" y="346" width="722" height="604" rx="10" fill="#EEF5F2" stroke="#0B5F52" stroke-width="1.2"/>
+  <text x="76" y="368" class="lbl">VPC</text>
+  <rect x="80" y="382" width="682" height="132" rx="8" fill="#FFFFFF" stroke="#9DB0A8" stroke-dasharray="5 4"/>
+  <text x="96" y="402" class="s">Public subnets</text>
+  <rect x="100" y="420" width="380" height="80" rx="8" class="svc"/>
+  <text x="116" y="444" class="t">Load balancer and AWS WAF</text>
+  <text x="116" y="464" class="s">api.your-domain: API, Git, console, sign-in</text>
+  <text x="116" y="482" class="s">Rate limits · IP reputation · path allow-list</text>
+  <rect x="510" y="420" width="232" height="80" rx="8" class="svc"/>
+  <text x="526" y="444" class="t">NAT gateway</text>
+  <text x="526" y="464" class="s">Outbound only, for builds</text>
+  <text x="526" y="482" class="s">and identity provider calls</text>
+
+  <rect x="80" y="532" width="682" height="388" rx="8" fill="#FFFFFF" stroke="#9DB0A8" stroke-dasharray="5 4"/>
+  <text x="96" y="552" class="s">Private subnets</text>
+  <rect x="100" y="566" width="380" height="334" rx="10" fill="#101614"/>
+  <text x="116" y="594" class="tw">Control-plane host (EC2)</text>
+  <text x="116" y="614" class="sw">No public IP · Session Manager access only</text>
+  <g>
+    <rect x="116" y="630" width="348" height="44" rx="6" fill="#1A2320" stroke="#33403B"/>
+    <text x="130" y="657" class="sw">API, web console and CLI endpoints</text>
+    <rect x="116" y="682" width="348" height="44" rx="6" fill="#1A2320" stroke="#33403B"/>
+    <text x="130" y="709" class="sw">Sign-in, access rules and audit log</text>
+    <rect x="116" y="734" width="348" height="44" rx="6" fill="#1A2320" stroke="#33403B"/>
+    <text x="130" y="761" class="sw">Git server, as a separate unprivileged user</text>
+    <rect x="116" y="786" width="348" height="44" rx="6" fill="#1A2320" stroke="#57D9B7"/>
+    <text x="130" y="813" class="sw">Deploy checks and build containers</text>
+    <rect x="116" y="838" width="348" height="44" rx="6" fill="#1A2320" stroke="#33403B"/>
+    <text x="130" y="865" class="sw">Scheduled jobs, health and live logs</text>
+  </g>
+  <rect x="510" y="566" width="232" height="60" rx="8" class="svc"/>
+  <text x="526" y="590" class="t">Lambda network connector</text>
+  <text x="526" y="610" class="s">Apps' path into the VPC</text>
+  <rect x="510" y="650" width="232" height="120" rx="8" class="svc"/>
+  <text x="526" y="676" class="t">Aurora PostgreSQL</text>
+  <text x="526" y="698" class="s">Platform data</text>
+  <text x="526" y="716" class="s">One database and role</text>
+  <text x="526" y="734" class="s">per project, TLS verified</text>
+  <rect x="510" y="796" width="232" height="84" rx="8" class="svc"/>
+  <text x="526" y="822" class="t">Secrets Manager endpoint</text>
+  <text x="526" y="842" class="s">Private, so host settings</text>
+  <text x="526" y="860" class="s">never cross the internet</text>
+
+  <!-- Managed services -->
+  <rect x="800" y="346" width="420" height="232" rx="10" class="svc"/>
+  <text x="816" y="372" class="t">AWS Lambda Web Functions</text>
+  <text x="816" y="392" class="s">One function per project, each environment in its own microVM</text>
+  <rect x="816" y="408" width="124" height="48" rx="6" fill="#EEF5F2" stroke="#0B5F52"/>
+  <text x="878" y="430" class="t" text-anchor="middle">Live</text>
+  <text x="878" y="447" class="s" text-anchor="middle">your-app.domain</text>
+  <rect x="950" y="408" width="124" height="48" rx="6" fill="#EEF5F2" stroke="#0B5F52"/>
+  <text x="1012" y="430" class="t" text-anchor="middle">Next</text>
+  <text x="1012" y="447" class="s" text-anchor="middle">private check</text>
+  <rect x="1084" y="408" width="120" height="48" rx="6" fill="#EEF5F2" stroke="#0B5F52"/>
+  <text x="1144" y="430" class="t" text-anchor="middle">Previews</text>
+  <text x="1144" y="447" class="s" text-anchor="middle">per branch</text>
+  <text x="816" y="486" class="s">Only CloudFront can call them, through signed requests</text>
+  <text x="816" y="506" class="s">Earlier revisions are kept for rollback</text>
+  <text x="816" y="526" class="s">Optional per-project runtime roles</text>
+  <text x="816" y="546" class="s">Settings and DATABASE_URL in each function's configuration</text>
+
+  <rect x="800" y="598" width="420" height="80" rx="8" class="svc"/>
+  <text x="816" y="624" class="t">Amazon S3</text>
+  <text x="816" y="644" class="s">Build bundles, versioned</text>
+  <text x="816" y="662" class="s">Repository backups, versioned and KMS-encrypted</text>
+  <rect x="800" y="698" width="420" height="80" rx="8" class="svc"/>
+  <text x="816" y="724" class="t">Secrets Manager and KMS</text>
+  <text x="816" y="744" class="s">Host settings and generated credentials</text>
+  <text x="816" y="762" class="s">Customer-managed keys, rotation on</text>
+  <rect x="800" y="798" width="420" height="152" rx="8" class="svc"/>
+  <text x="816" y="824" class="t">CloudWatch Logs</text>
+  <text x="816" y="846" class="s">App and build logs</text>
+  <text x="816" y="866" class="s">Audit export: the host can write but not delete</text>
+  <text x="816" y="886" class="s">A forwarder Lambda sends app logs back to the</text>
+  <text x="816" y="904" class="s">control plane for the live log stream</text>
+
+  <!-- Flows -->
+  <path d="M775 96 L775 198" class="flow" marker-end="url(#arrow)"/>
+  <circle cx="775" cy="140" r="11" class="badge"/><text x="775" y="144" class="bn" text-anchor="middle">1</text>
+
+  <path d="M900 276 L900 344" class="flow" marker-end="url(#arrow)"/>
+  <circle cx="900" cy="312" r="11" class="badge"/><text x="900" y="316" class="bn" text-anchor="middle">2</text>
+
+  <path d="M200 96 L200 418" class="flow" marker-end="url(#arrow)"/>
+  <circle cx="200" cy="230" r="11" class="badge"/><text x="200" y="234" class="bn" text-anchor="middle">3</text>
+
+  <path d="M620 276 L620 298 L470 298 L470 418" class="flow" marker-end="url(#arrow)"/>
+  <circle cx="545" cy="298" r="11" class="badge"/><text x="545" y="302" class="bn" text-anchor="middle">4</text>
+
+  <path d="M380 96 L380 418" class="flow" marker-end="url(#arrow)"/>
+  <circle cx="380" cy="230" r="11" class="badge"/><text x="380" y="234" class="bn" text-anchor="middle">5</text>
+
+  <path d="M290 500 L290 564" class="flow" marker-end="url(#arrow)"/>
+  <circle cx="306" cy="532" r="11" class="badge"/><text x="306" y="536" class="bn" text-anchor="middle">6</text>
+
+  <path d="M480 708 L508 708" class="flow" marker-end="url(#arrow)"/>
+
+  <path d="M290 900 L290 932 L790 932 L790 366" class="flow"/>
+  <path d="M790 462 L798 462" class="flow" marker-end="url(#arrow)"/>
+  <path d="M790 638 L798 638" class="flow" marker-end="url(#arrow)"/>
+  <path d="M790 738 L798 738" class="flow" marker-end="url(#arrow)"/>
+  <path d="M790 874 L798 874" class="flow" marker-end="url(#arrow)"/>
+  <circle cx="540" cy="932" r="11" class="badge"/><text x="540" y="936" class="bn" text-anchor="middle">7</text>
+
+  <path d="M800 520 L626 520 L626 564" class="flow" marker-end="url(#arrow)"/>
+  <path d="M626 626 L626 648" class="flow" marker-end="url(#arrow)"/>
+  <circle cx="712" cy="520" r="11" class="badge"/><text x="712" y="524" class="bn" text-anchor="middle">8</text>
+
+  <path d="M626 420 L626 390" class="flow" marker-end="url(#arrow)"/>
+  <circle cx="660" cy="404" r="11" class="badge"/><text x="660" y="408" class="bn" text-anchor="middle">9</text>
+</svg>

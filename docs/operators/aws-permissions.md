@@ -1,4 +1,9 @@
-# Customer-controlled AWS permissions
+---
+title: Customer-controlled AWS permissions
+description: The identities, policies and boundaries app2it uses in your AWS account.
+sidebar:
+  order: 2
+---
 
 App2it does not need account administrator credentials for normal operation.
 The AWS CLI and Go SDK both use the IAM permissions of their current caller.
@@ -64,13 +69,13 @@ requires a particular customer-owned boundary from the first instant:
 {
   "Version": "2012-10-17",
   "Statement": [{
-    "Sid": "CreateBoundedAppitRuntimeRoles",
+    "Sid": "CreateBoundedApp2itRuntimeRoles",
     "Effect": "Allow",
     "Action": "iam:CreateRole",
     "Resource": "arn:aws:iam::123456789012:role/app2it/app2it-prod-runtime-*",
     "Condition": {
       "StringEquals": {
-        "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/CustomerAppitRuntimeBoundary",
+        "iam:PermissionsBoundary": "arn:aws:iam::123456789012:policy/CustomerApp2itRuntimeBoundary",
         "aws:RequestTag/app2it:role-prefix": "app2it-prod-runtime-"
       },
       "Null": {
@@ -180,7 +185,7 @@ Launches require private networking, IMDSv2, metadata hop limit at most one,
 disabled metadata tags and default tenancy. Instance and volume request tags
 must match installation/purpose, so Terraform tags root disks with
 launch-time `volume_tags` (`root_block_device` tags arrive by a later
-`CreateTags` and would fail the launch, D57). Disks must be encrypted gp3 and within the
+`CreateTags` and would fail the launch). Disks must be encrypted gp3 and within the
 profile ceiling; supplied IOPS/throughput cannot exceed 3000/125. These are
 per-volume constraints, not a disk-count, resource-count or spending cap.
 Custom EBS KMS keys need separate reviewed key permissions. IAM does not
@@ -201,8 +206,8 @@ Replace `--component compute-launch` with `--simulate` for read-only IAM
 checks of both components. The example's two profiles exercise 46 cases.
 They simulate individual resource authorizations with synthetic context,
 not a real multi-resource EC2 request, live image contents, effective customer
-boundaries or Terraform installation. Actual restricted-role acceptance and
-the remaining provisioning services are still required.
+boundaries or Terraform installation. A restricted-role install on real AWS
+has since passed; see [Approve and verify](#approve-and-verify).
 
 ### Aurora database components
 
@@ -234,9 +239,9 @@ carries RDS's `aws:rds:primaryDBClusterArn` tag for this cluster. Callers
 cannot set `aws:`-prefixed tags, so this condition identifies the
 RDS-created secret. It also allows `kms:DescribeKey` on the AWS-managed
 `aws/rds` and `aws/secretsmanager` keys and, for a customer key, `DescribeKey`
-plus `CreateGrant` through RDS for an AWS resource only. Neither the
-tag condition nor the forwarded-request key behavior has been observed under
-a restricted role yet; verify both during AWS acceptance. Customer key
+plus `CreateGrant` through RDS for an AWS resource only. Both the tag
+condition and the forwarded-request key behavior worked under a restricted
+role in our AWS test; verify them on your installation. Customer key
 policies remain the customer's responsibility.
 
 `database-manage` allows modifying/starting/stopping the owned cluster,
@@ -254,7 +259,7 @@ settings. `database-guards` explicitly denies changing or removing the
 installation tag, and denies any cluster create/modify request that turns off
 the RDS-managed master password (which would let the caller set a known
 password). Aurora member instances report that key as false, so the guard
-applies to the cluster, which owns the master password (AWS acceptance, D57).
+applies to the cluster, which owns the master password (found in AWS testing).
 New-resource tagging is authorized by the request tag only; RDS has no
 documented creation-context key like EC2's. Name scoping limits this to
 installation-named resources, but customer security must still tag or remove
@@ -287,7 +292,7 @@ python3 scripts/installer-ingress-policy.py \
 `<name>-api`, target groups `<name>-api`/`<name>-git`, their listeners and
 rules can be created, each with the ownership tag (`AddTags` only with
 ELB's `CreateAction`). An explicit internal scheme is refused; Terraform omits
-the scheme for the internet-facing default, so the check uses `IfExists` (D57). Listeners are HTTP, or HTTPS with
+the scheme for the internet-facing default, so the check uses `IfExists`. Listeners are HTTP, or HTTPS with
 `ELBSecurityPolicy-TLS13-1-2-2021-06`; modifications cannot select another
 TLS policy. Owned resources can be modified, have targets registered and be
 deleted. Load balancer describe calls have no resource-level authorization
@@ -296,7 +301,7 @@ constrained by IAM.
 
 **WAF.** Only the regional web ACL `<name>-api` can be created (tagged) and
 managed (by exact name: WAFv2 does not supply `aws:ResourceTag` for these
-calls, D57), may reference AWS managed rule groups, and may be associated with
+calls), may reference AWS managed rule groups, and may be associated with
 the `<name>-api` load balancer. WAF logging, custom rule groups and IP sets
 are not granted. `elasticloadbalancing:SetWebAcl` and `wafv2:ListWebACLs` have
 no resource scope, and the association refresh needs `GetWebACLForResource`
@@ -304,7 +309,7 @@ on any regional ACL (read-only).
 
 **Audit log.** `/<name>/audit` can be created (tagged) with its KMS key and
 retention, managed by exact name (CloudWatch Logs does not supply
-`aws:ResourceTag` here, D57). Pass `data_kms_key_arn` in the installer config, or
+`aws:ResourceTag` here). Pass `data_kms_key_arn` in the installer config, or
 `data_kms_key_alias = alias/<prefix>-<env>-data` with the
 [Terraform bootstrap](install.md#bootstrap-with-terraform-restricted-installer),
 in which case the grant names the key through `kms:ResourceAliases`:
@@ -364,11 +369,12 @@ passed with `--cache-policy-id` and `--origin-request-policy-id`: on a first
 install, omit them; after the policies exist, regenerate with their IDs
 (`terraform state show`) so upgrades can change them. Without the IDs, a plan
 that modifies them fails with AccessDenied, by design. The origin access
-control is managed only through its CloudFormation stack (D53).
+control is managed only through its CloudFormation stack.
 
 CloudFront may need additional caller permissions to attach the ACM
-certificate or associate the key-value store with the function; that will
-be confirmed during restricted-role acceptance.
+certificate or associate the key-value store with the function; a
+restricted-role install has passed without needing more, but check this if
+you change the stack.
 
 The reference installation's certificates and CloudFront resources lack the
 ownership tag and need reviewed migration; no tags were changed.
@@ -394,7 +400,7 @@ Repeat with `stacks`. Both are required.
 tag, outside any VPC and without layers; the owned function can be read,
 updated, re-tagged and deleted. Invoke permission can be added only for
 `logs.<region>.amazonaws.com` and never as a function URL. The installer
-cannot invoke the function. Passing its role to Lambda is the D46 IAM component.
+cannot invoke the function. Passing its role to Lambda is part of the IAM delegation component.
 
 **Stacks.** Terraform uses CloudFormation for two resources the provider
 lacks: `<name>-web-network` (home Region) for
@@ -405,14 +411,12 @@ ownership tag, an inline template (no `TemplateUrl` or stack-policy URL) and
 cannot create anything the installer itself cannot. IAM does **not** limit a
 template's resource types: `cloudformation:ResourceTypes` reflects only an
 optional request parameter Terraform never sends, so a condition on it denied
-every stack in AWS acceptance (D57). Change sets, stack sets and stack
+every stack in AWS acceptance. Change sets, stack sets and stack
 policies are not granted.
 
 The connector and origin access control themselves are granted only when
 `aws:CalledViaFirst` is `cloudformation.amazonaws.com`, so the installer cannot
-create or change them directly. AWS has not been observed to set that key for
-these two (registry-backed) resource handlers; restricted-role acceptance must
-confirm it. If it is absent, those stack operations fail closed with
+create or change them directly. This worked as designed in our restricted-role AWS test. If it is absent, those stack operations fail closed with
 AccessDenied. `PassNetworkConnector` (attaching the connector to functions)
 belongs to the runtime controller, not the installer.
 
@@ -442,11 +446,11 @@ would not let the creator change it later, and the installer cannot change key
 policies, so the installer can create only keys with KMS's default policy
 (the secrets key). **Restricted installs must supply `data_kms_key_arn`**: a
 customer-created key whose policy includes the CloudWatch Logs statement in
-`infra/aws/kms.tf` (AWS acceptance, D57). AWS requires the creation-time `TagResource`
+`infra/aws/kms.tf` (found in AWS testing). AWS requires the creation-time `TagResource`
 grant on `key/*` rather than a particular key, so it is limited by the
 request tag. Two denies confine the owner tag to creation: the installer can't
 add it to an existing key that lacks it, or change any tag on another
-installation's key (D93; sources in `docs/design/installer-permissions.md`).
+installation's key.
 Owned keys can be described, tagged, re-described, enabled and
 have rotation enabled. Aliases `alias/<name>-secrets` and `alias/<name>-data`
 can be created, retargeted or removed, but only between owned keys.
@@ -462,7 +466,7 @@ administration).
 **Secrets.** `<name>-host-config` and `<name>-log-ingest` can be created with
 the ownership tag and without cross-Region replicas, described, updated and
 re-tagged. Reading and writing their values is the separate operations
-component (D47), used by host configuration; the combined installer grant
+component, used by host configuration; the combined installer grant
 therefore has `GetSecretValue`/`PutSecretValue` on these two secrets only.
 Secret deletion, resource policies and replication are not granted.
 
@@ -529,8 +533,8 @@ Replace `--component network-create` with `--simulate` to check the combined
 three policies in AWS's read-only IAM simulator. All 36 cases currently pass,
 including ownership, dependency, tag-removal, endpoint-service and region
 checks. Each resource authorization is simulated with synthetic context;
-multi-resource API calls and actual restricted-role Terraform behavior still
-need AWS acceptance. Offline checks compare action/resource/condition pairs
+multi-resource API calls and restricted-role Terraform behavior were tested
+separately on real AWS. Offline checks compare action/resource/condition pairs
 with a checked-in subset of AWS's authorization reference, which must be
 reviewed when actions change.
 
@@ -593,9 +597,9 @@ component with synthetic context. SSM's instance and document authorizations
 are tested individually; an actual SendCommand must satisfy both. The checks
 do not execute commands, upload objects or create resources, and do not prove
 restricted-role install/upgrade behavior. Validate the combined customer grant
-and boundaries as part of AWS acceptance.
+and boundaries on your own installation.
 
-AWS acceptance (D57) showed one limit: Terraform's bucket refresh uses
+Testing on AWS showed one limit: Terraform's bucket refresh uses
 `HeadBucket`, which AWS authorizes as `s3:ListBucket`, and IAM cannot tell it
 apart from an unprefixed listing. The installer can therefore list object
 **keys** in the installation buckets (for example tenant bundle names), though
@@ -615,7 +619,7 @@ python3 scripts/installer-iam-policy.py \
   --account-id 123456789012 --environment prod \
   --platform-boundary-arn arn:aws:iam::123456789012:policy/CustomerPlatformBoundary \
   --project-boundary-arn arn:aws:iam::123456789012:policy/CustomerRuntimeBoundary \
-  --installer-role-arn arn:aws:iam::123456789012:role/security/AppitInstaller \
+  --installer-role-arn arn:aws:iam::123456789012:role/security/App2itInstaller \
   --component roles > installer-roles.json
 ```
 
@@ -664,7 +668,7 @@ granted to the installation role by these components. The simulator receives
 the generated policies and synthetic condition context, not live role state.
 It does not test the customer boundary contents, trust, SCPs, Terraform
 behavior or actual restricted-role API authorization. Access Analyzer checks
-policy validity separately. See [the implementation checklist](../design/installer-permissions.md).
+policy validity separately.
 
 ### Customer-managed Terraform state
 
@@ -672,8 +676,8 @@ The security/bootstrap team can provision and harden the state bucket itself.
 The installer then needs object access rather than bucket administration:
 
 ```sh
-python3 scripts/state-policy.py --bucket customer-appit-state --environment prod > state-policy.json
-APP2IT_STATE_BUCKET=customer-appit-state scripts/install.sh prod
+python3 scripts/state-policy.py --bucket customer-app2it-state --environment prod > state-policy.json
+APP2IT_STATE_BUCKET=customer-app2it-state scripts/install.sh prod
 ```
 
 The generator prints a reviewable identity-policy **fragment**, makes no AWS
@@ -698,16 +702,16 @@ Without that variable, the existing create/re-harden bootstrap remains the
 default and needs separate bucket administration permissions.
 
 The fragment follows [Terraform's documented S3 backend permissions](https://developer.hashicorp.com/terraform/language/backend/s3#permissions-required).
-Offline tests cover key scope, input rejection and bootstrap behavior. Actual
-restricted-role Terraform initialization and locking remain AWS acceptance
-work; this is not a complete platform provisioning policy.
+Offline tests cover key scope, input rejection and bootstrap behavior. Restricted-role
+Terraform initialization and locking passed in our AWS test; this is not a
+complete platform provisioning policy.
 
 Customers supply policy ARNs in their private environment tfvars:
 
 ```hcl
-platform_permissions_boundary_arn = "arn:aws:iam::123456789012:policy/CustomerAppitPlatformBoundary"
+platform_permissions_boundary_arn = "arn:aws:iam::123456789012:policy/CustomerApp2itPlatformBoundary"
 enable_project_execution_roles   = true
-project_execution_boundary_arn   = "arn:aws:iam::123456789012:policy/CustomerAppitRuntimeBoundary"
+project_execution_boundary_arn   = "arn:aws:iam::123456789012:policy/CustomerApp2itRuntimeBoundary"
 ```
 
 The platform boundary attaches to every IAM role Terraform creates (host,
@@ -716,10 +720,10 @@ It must permit the union of their necessary actions; each role's own policy
 is narrower. An existing role's effective permissions can be reduced when a
 boundary is attached, so review the upgrade plan and test first.
 
-Project deletion (D62) adds four controller actions the platform boundary
+Project deletion adds four controller actions the platform boundary
 must allow: `s3:DeleteObject` on the bundle bucket (`prj_*`) and on the
 repository backup bucket (`repos/*`), `logs:DeleteLogGroup` on
-`/aws/lambda/web/appit-*`, and, with project execution roles,
+`/aws/lambda/web/<function prefix>*`, and, with project execution roles,
 `iam:DeleteRolePolicy` and `iam:DeleteRole` on roles tagged with this
 installation's `app2it:role-prefix`. None of them can purge object versions:
 deleted bundles and repository snapshots stay recoverable until the buckets'
@@ -737,21 +741,20 @@ certify the content of an externally supplied boundary policy: the customer
 owns its correctness. If no project boundary ARN is supplied, Terraform
 creates the provided template; the controller cannot alter that policy.
 
-These settings do not generate a complete customer installation-role policy.
-That remains E1 readiness work. The controller policy is generated by
+These settings do not generate a complete customer installation-role policy. The controller policy is generated by
 Terraform (`operator_policy_arn`), with additional scoped policies for optional
 EC2 builds, audit export and project-role management. Review all attached
 policies together; one permissive attachment can undo a narrow identity policy.
 
-Current function names are `appit-prj-<id>`, scoped to account/region rather
-than installation-specific prefixes. Separate accounts per environment are
+Function names are `<function prefix>prj-<id>`, with `app2it-` as the default
+prefix, scoped to account and Region rather than to one installation. Separate accounts per environment are
 recommended. Multiple app2it installs in the same account/region need an
 additional namespace/isolation review; prefix scoping alone does not separate
 their functions.
 
-Usage analytics (D91) adds `cloudwatch:GetMetricData` to the controller
+Usage analytics adds `cloudwatch:GetMetricData` to the controller
 policy (`ReadApplicationMetrics`), alongside `logs:FilterLogEvents` on
-`/aws/lambda/web/appit-*`. It is read-only and unscoped by AWS design:
+`/aws/lambda/web/<function prefix>*`. It is read-only and unscoped by AWS design:
 CloudWatch offers no resource-level permissions for it, so the grant covers
 every metric in the account. The controller uses it only to read Lambda Web
 Functions metrics for a project's Usage tab. If you supply a platform
@@ -776,11 +779,10 @@ also allow this action, otherwise the Usage tab shows a traffic error. See
    volume until quotas or separate admission controls stop them.
 
 Current evidence: the narrowed controller policy passes AWS Access Analyzer
-validation with no findings (Oct 15); local IAM/deployer and mocked Terraform
-tests pass, alongside earlier
-AWS checks recorded in `DECISIONS.md`. The new boundaries, narrowed Web
-Functions policy and build role require restricted-role AWS acceptance before
-production. No customer installer policy is claimed complete or AWS-proven.
+validation with no findings, and local IAM, deployer and mocked Terraform tests
+pass. Restricted-role installs passed on temporary AWS installations in October
+and November 2026; see [Evidence](https://app2it.com/docs/security/evidence/).
+No customer installer policy is claimed complete for every account.
 
 Primary references:
 [AWS permissions boundaries](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html),

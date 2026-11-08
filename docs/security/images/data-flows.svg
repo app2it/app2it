@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1000" width="1280" height="1000" role="img" aria-labelledby="df-title df-desc" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif">
+  <title id="df-title">Where app2it's data goes, and how it's protected</title>
+  <desc id="df-desc">Builders, people using apps, your identity provider and package registries are outside your AWS account. Builders send code, commands and tokens over HTTPS through the load balancer to the control plane. People send requests over HTTPS to CloudFront, which sends signed requests to Lambda Web Functions. Your identity provider exchanges only identity data. The control plane stores platform data in Aurora, with tokens kept as hashes, settings envelope-encrypted with KMS, and an append-only, hash-chained audit log. Bundles and repository backups go to S3. Each app's settings and database URL are in its function configuration. Apps query their own databases over TLS. Logs go to CloudWatch, from where a forwarder sends app logs back to the control plane, and the audit log is exported there too. Customer-managed KMS keys protect the encrypted data.</desc>
+  <defs>
+    <marker id="df-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0B5F52"/>
+    </marker>
+    <style>
+      text { paint-order: stroke; stroke: #FFFFFF; stroke-width: 4px; stroke-linejoin: round; }
+      .tw, .sw, .ht, .hs, .bn { stroke: none; }
+      .t { font-size: 15px; font-weight: 600; fill: #121816; }
+      .s { font-size: 12.5px; fill: #47534E; }
+      .tw { font-size: 15px; font-weight: 600; fill: #F3F5F2; }
+      .sw { font-size: 12.5px; fill: #C9D2CE; }
+      .lbl { font-size: 13px; font-weight: 600; fill: #0B5F52; letter-spacing: 0.02em; }
+      .box { fill: #FFFFFF; stroke: #9DB0A8; stroke-width: 1.2; }
+      .svc { fill: #FFFFFF; stroke: #0B5F52; stroke-width: 1.4; }
+      .flow { stroke: #0B5F52; stroke-width: 2; fill: none; }
+      .fl { font-size: 12px; font-weight: 600; fill: #0B5F52; }
+      .row { fill: #EEF5F2; }
+      .lock { fill: #0B5F52; }
+    </style>
+    <symbol id="lock" viewBox="0 0 12 14">
+      <rect x="1" y="6" width="10" height="8" rx="1.5" fill="#0B5F52"/>
+      <path d="M3 6 V4 a3 3 0 0 1 6 0 V6" fill="none" stroke="#0B5F52" stroke-width="1.6"/>
+    </symbol>
+  </defs>
+  <rect width="1280" height="1000" fill="#FFFFFF"/>
+
+  <!-- Outside -->
+  <text x="40" y="44" class="lbl">OUTSIDE YOUR ACCOUNT</text>
+  <rect x="20" y="70" width="220" height="100" rx="8" class="box"/>
+  <text x="36" y="98" class="t">Builders and agents</text>
+  <text x="36" y="120" class="s">Code, commands,</text>
+  <text x="36" y="138" class="s">API tokens</text>
+  <rect x="20" y="420" width="220" height="100" rx="8" class="box"/>
+  <text x="36" y="448" class="t">People using apps</text>
+  <text x="36" y="470" class="s">Requests and</text>
+  <text x="36" y="488" class="s">sign-in cookies</text>
+  <rect x="20" y="760" width="220" height="100" rx="8" class="box"/>
+  <text x="36" y="788" class="t">Your identity provider</text>
+  <text x="36" y="810" class="s">Identity only. Passwords</text>
+  <text x="36" y="828" class="s">and MFA stay there</text>
+  <rect x="20" y="880" width="220" height="90" rx="8" class="box"/>
+  <text x="36" y="908" class="t">Package registries</text>
+  <text x="36" y="930" class="s">Packages in, during builds,</text>
+  <text x="36" y="948" class="s">through the NAT gateway</text>
+
+  <!-- Account -->
+  <rect x="280" y="20" width="980" height="960" rx="12" fill="#F8FAF9" stroke="#0B5F52" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="300" y="46" class="lbl">YOUR AWS ACCOUNT: NOTHING LEAVES IT FOR A VENDOR, AND THERE'S NO TELEMETRY</text>
+
+  <!-- Entry -->
+  <rect x="300" y="70" width="210" height="150" rx="8" class="svc"/>
+  <text x="316" y="98" class="t">Load balancer</text>
+  <text x="316" y="116" class="t">and AWS WAF</text>
+  <text x="316" y="140" class="s">TLS 1.2 or later</text>
+  <text x="316" y="158" class="s">Rate limits</text>
+  <text x="316" y="176" class="s">Allow-listed paths</text>
+  <rect x="300" y="440" width="210" height="150" rx="8" class="svc"/>
+  <text x="316" y="468" class="t">CloudFront</text>
+  <text x="316" y="490" class="s">TLS 1.2 or later</text>
+  <text x="316" y="508" class="s">Checks sign-in at the edge</text>
+  <text x="316" y="526" class="s">Strips app2it cookies and</text>
+  <text x="316" y="544" class="s">forged identity headers</text>
+
+  <!-- Control plane -->
+  <rect x="540" y="70" width="270" height="350" rx="10" fill="#101614"/>
+  <text x="556" y="98" class="tw">Control plane</text>
+  <text x="556" y="118" class="sw">Private subnet, no public IP</text>
+  <rect x="556" y="134" width="238" height="56" rx="6" fill="#1A2320" stroke="#33403B"/>
+  <text x="570" y="158" class="tw" font-size="13.5">Git repositories</text>
+  <text x="570" y="177" class="sw">On the encrypted host disk</text>
+  <rect x="556" y="198" width="238" height="56" rx="6" fill="#1A2320" stroke="#33403B"/>
+  <text x="570" y="222" class="tw" font-size="13.5">Builds</text>
+  <text x="570" y="241" class="sw">No database access</text>
+  <rect x="556" y="262" width="238" height="56" rx="6" fill="#1A2320" stroke="#33403B"/>
+  <text x="570" y="286" class="tw" font-size="13.5">Access and audit</text>
+  <text x="570" y="305" class="sw">Every admin action recorded</text>
+  <rect x="556" y="326" width="238" height="78" rx="6" fill="#1A2320" stroke="#33403B"/>
+  <text x="570" y="350" class="tw" font-size="13.5">Secrets in memory only</text>
+  <text x="570" y="369" class="sw">Never in audit events or</text>
+  <text x="570" y="387" class="sw">logs; settings by key name</text>
+
+  <rect x="540" y="640" width="270" height="110" rx="8" class="svc"/>
+  <text x="556" y="666" class="t">Log forwarder (Lambda)</text>
+  <text x="556" y="688" class="s">Sends app logs back to the</text>
+  <text x="556" y="706" class="s">control plane's API for the</text>
+  <text x="556" y="724" class="s">live log stream</text>
+
+  <!-- Stores -->
+  <rect x="840" y="70" width="400" height="270" rx="10" class="svc"/>
+  <text x="856" y="98" class="t">Aurora PostgreSQL</text>
+  <text x="856" y="116" class="s">Encrypted at rest; TLS with CA verification</text>
+  <rect x="856" y="128" width="368" height="38" rx="5" class="row"/>
+  <use href="#lock" x="866" y="140" width="11" height="13"/>
+  <text x="886" y="152" class="s">Settings and database URLs: KMS envelope encryption</text>
+  <rect x="856" y="172" width="368" height="38" rx="5" class="row"/>
+  <use href="#lock" x="866" y="184" width="11" height="13"/>
+  <text x="886" y="196" class="s">Tokens and sessions: SHA-256 hashes only</text>
+  <rect x="856" y="216" width="368" height="38" rx="5" class="row"/>
+  <use href="#lock" x="866" y="228" width="11" height="13"/>
+  <text x="886" y="240" class="s">Audit log: append-only and hash-chained</text>
+  <rect x="856" y="260" width="368" height="38" rx="5" class="row"/>
+  <text x="866" y="284" class="s">Users, projects, roles, deployments and usage</text>
+  <rect x="856" y="304" width="368" height="28" rx="5" fill="#FFFFFF" stroke="#C9D2CE"/>
+  <text x="866" y="323" class="s">Plus one database and role per app</text>
+
+  <rect x="840" y="360" width="400" height="100" rx="8" class="svc"/>
+  <text x="856" y="388" class="t">Amazon S3</text>
+  <use href="#lock" x="856" y="400" width="11" height="13"/>
+  <text x="874" y="411" class="s">Repository backups: your KMS key, versioned</text>
+  <text x="874" y="431" class="s">Build bundles: SSE-S3, versioned</text>
+
+  <rect x="840" y="480" width="400" height="140" rx="8" class="svc"/>
+  <text x="856" y="508" class="t">Lambda Web Functions</text>
+  <text x="856" y="530" class="s">Each app's bundle, and its settings and</text>
+  <text x="856" y="548" class="s">database URL as environment variables</text>
+  <rect x="856" y="562" width="368" height="46" rx="5" fill="#FFF8EF" stroke="#E6C9A3"/>
+  <text x="866" y="582" class="s" fill="#6B3D00" stroke="#FFF8EF">Readable by AWS principals who can read</text>
+  <text x="866" y="598" class="s" fill="#6B3D00" stroke="#FFF8EF">a function's configuration: limit that access</text>
+
+  <rect x="840" y="640" width="400" height="140" rx="8" class="svc"/>
+  <text x="856" y="668" class="t">CloudWatch Logs</text>
+  <text x="856" y="690" class="s">App and build logs, for the project's roles</text>
+  <use href="#lock" x="856" y="702" width="11" height="13"/>
+  <text x="874" y="713" class="s">Audit export within 30 s: your KMS key,</text>
+  <text x="874" y="731" class="s">the host can write but not delete,</text>
+  <text x="874" y="749" class="s">400 days by default, for your SIEM</text>
+
+  <rect x="840" y="800" width="400" height="100" rx="8" class="svc"/>
+  <text x="856" y="828" class="t">KMS and Secrets Manager</text>
+  <text x="856" y="850" class="s">Customer-managed keys, rotation on</text>
+  <text x="856" y="868" class="s">Host settings and generated credentials,</text>
+  <text x="856" y="886" class="s">reached through a private endpoint</text>
+
+  <!-- Flows -->
+  <path d="M240 120 L298 120" class="flow" marker-end="url(#df-arrow)"/>
+  <text x="246" y="112" class="fl">HTTPS</text>
+  <path d="M510 145 L538 145" class="flow" marker-end="url(#df-arrow)"/>
+  <path d="M240 470 L298 470" class="flow" marker-end="url(#df-arrow)"/>
+  <text x="246" y="462" class="fl">HTTPS</text>
+  <path d="M510 560 L838 560" class="flow" marker-end="url(#df-arrow)"/>
+  <text x="530" y="552" class="fl">Signed request + identity token (15 min)</text>
+  <path d="M260 810 L268 810 L268 190 L298 190" class="flow" marker-end="url(#df-arrow)"/>
+  <text x="252" y="246" class="fl" transform="rotate(-90 252 246)" text-anchor="end">SCIM · OIDC</text>
+  <path d="M810 150 L838 150" class="flow" marker-end="url(#df-arrow)"/>
+  <path d="M810 400 L838 400" class="flow" marker-end="url(#df-arrow)"/>
+  <path d="M700 420 L700 520 L838 520" class="flow" marker-end="url(#df-arrow)"/>
+  <text x="712" y="512" class="fl">Deploy</text>
+  <path d="M1040 620 L1040 638" class="flow" marker-end="url(#df-arrow)"/>
+  <path d="M840 700 L812 700" class="flow" marker-end="url(#df-arrow)"/>
+  <path d="M1240 520 L1256 520 L1256 300 L1242 300" class="flow" marker-end="url(#df-arrow)"/>
+  <text x="1250" y="410" class="fl" transform="rotate(-90 1250 410)" text-anchor="middle">App queries · TLS</text>
+</svg>

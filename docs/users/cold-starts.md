@@ -1,4 +1,9 @@
-# Cold starts and idle cost
+---
+title: Cold starts and idle cost
+description: What happens to a quiet app, the timings app2it reports, and idle cost.
+sidebar:
+  order: 11
+---
 
 Most app2it apps serve a handful of people at a time, so how a quiet app wakes
 up matters more than peak throughput.
@@ -23,7 +28,7 @@ up matters more than peak throughput.
 - `app2it deployments` shows both timings for each release: **cold** (that first
   request) and **warm** (the first live request after the switch). Previews
   show their cold time.
-- No keep-warm pings: an app with no visitors costs close to nothing.
+- No keep-warm pings, so an app with no visitors costs very little.
 
 ## Keeping cold starts short
 

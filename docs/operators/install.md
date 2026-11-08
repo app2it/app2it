@@ -1,4 +1,9 @@
-# Installing app2it in your AWS account
+---
+title: Installing app2it in your AWS account
+description: Install app2it in your AWS account, with a restricted installer, then operate and uninstall it.
+sidebar:
+  order: 1
+---
 
 This guide is for the platform team that runs app2it. app2it is single-tenant:
 each installation lives in your own AWS account, and nothing depends on a
@@ -14,7 +19,7 @@ stopped.
 **AWS**
 - An AWS account per environment (`dev`, `stage`, `prod`) is recommended.
   Separate environments in one account also work: each has its own resources,
-  state key and name prefix (`appit-<env>-…`).
+  state key and name prefix (`app2it-<env>-…` by default).
 - Credentials with administrator access to that account (for example
   `aws sso login` and `AWS_PROFILE`). The installer creates IAM roles, a VPC,
   Aurora, CloudFront, an ALB and an EC2 host.
@@ -33,19 +38,18 @@ stopped.
 
 **Cost.** A minimal installation costs as little as about $7 a day (about $200 a
 month) before usage: an `m7g.large` host, an ALB, WAF, a NAT gateway, a VPC
-endpoint and Aurora Serverless v2 at 0.5 ACU minimum. See
-[aws-hosting-costs.md](../design/aws-hosting-costs.md) for the breakdown.
+endpoint and Aurora Serverless v2 at 0.5 ACU minimum. The
+[cost page](https://app2it.com/cost/) lists every resource and price.
 
 ## Bootstrap with Terraform (restricted installer)
 
 Do this if the person or pipeline running the install shouldn't hold
 administrator access. Your security team applies a small separate module once.
 It creates a restricted installer role, its reviewed grant and the permissions
-boundaries, and the installer can't change any of them. Module reference:
-[`infra/bootstrap/README.md`](../../infra/bootstrap/README.md).
+boundaries, and the installer can't change any of them. The module's reference is `infra/bootstrap/README.md` in the repository.
 
-> **Status:** passed a live acceptance run on November 6, 2026, in an account
-> that already had the service-linked roles (D93). Isolated builds were off.
+> **Status:** passed a live test on November 6, 2026, in an account that already
+> had the service-linked roles. Isolated builds were off.
 
 As the **admin**:
 
@@ -118,7 +122,7 @@ As the **installer**, follow the steps of `scripts/install.sh` in order:
    ```
 
    If an apply times out on the private route table's NAT route, check the plan
-   again and rerun it. This happened once in acceptance, with no permission
+   again and rerun it. This happened once in testing, with no permission
    error.
 
 8. Upload the release (`APP2IT_ENV=prod scripts/upload-control-plane-release.sh`).
@@ -181,7 +185,7 @@ to generate the grant and create the same resources with your own tooling.
    `--yes` to approve automatically, for example in a pipeline.
 
 3. Sign in with the admin token the installer wrote (by default
-   `~/appit-<env>-admin-token`, mode 0600), then delete the file:
+   `~/app2it-<env>-admin-token`, mode 0600), then delete the file:
 
    ```bash
    app2it login --api-url https://api.apps.example.com < ~/app2it-prod-admin-token
@@ -202,7 +206,7 @@ to generate the grant and create the same resources with your own tooling.
 
 | Step | What happens | Done when |
 |---|---|---|
-| 1. Terraform state | `scripts/bootstrap-state.sh` creates the state bucket `appit-tfstate-<account>` (versioned, encrypted, TLS only) and writes `infra/aws/<env>.tfbackend`. | The bucket and file exist |
+| 1. Terraform state | `scripts/bootstrap-state.sh` creates the state bucket `app2it-tfstate-<account>` (versioned, encrypted, TLS only) and writes `infra/aws/<env>.tfbackend`. | The bucket and file exist |
 | 2. Base stack | Turns on databases, routing and the log forwarder in `<env>.tfvars` and applies: the VPC, Aurora, the CloudFront wildcard distribution and certificate, and the log forwarder. | The apply finishes |
 | 3. Release | Builds the control plane for Linux arm64, uploads it to the bundle bucket under its SHA-256 digest, and records both digests in `<env>.tfvars`. Skipped when digests are already recorded. | The digests are in the tfvars |
 | 4. Host | Turns on the control-plane host and applies: the EC2 instance (private subnet, SSM only), the ALB with WAF, and `api.<domain>`. | The apply finishes |
@@ -228,7 +232,7 @@ secret values.
 
 All Terraform commands go through `scripts/tf.sh <env>`, which picks the
 environment's state and settings and refuses credentials for another account.
-See [infra/aws/README.md](../../infra/aws/README.md#environments).
+See `infra/aws/README.md` in the repository.
 
 ```bash
 scripts/tf.sh prod plan                        # should show no changes
@@ -236,14 +240,12 @@ APP2IT_ENV=prod scripts/upload-control-plane-release.sh
 APP2IT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
 ```
 
-After an upgrade, record the new digests in `<env>.tfvars`. The upgrade and
-host-configuration runbooks are in
-[aws-control-plane.md](../design/aws-control-plane.md).
+After an upgrade, record the new digests in `<env>.tfvars`. See [Releases](releases.md) for verifying and rolling back a release.
 
 ## Deploy checks
 
-New installs stop deploys that contain secrets or have no active owner, and require sign-in when
-single sign-on is configured. See [Deploy checks](deploy-checks.md).
+New installs stop deploys that contain secrets or have no active owner. The sign-in check starts in
+`report`, because single sign-on is connected after install. See [Deploy checks](deploy-checks.md).
 
 ## Security
 
@@ -255,7 +257,7 @@ control mapping.
 
 Apps' Web Functions are created by the control plane, not by Terraform, so
 remove them first with `app2it projects delete <slug> --confirm <slug>`. Deletion
-continues in the background: wait for each project's `appit-<env>-runtime-*` role
+continues in the background: wait for each project's `<prefix>-<env>-runtime-*` role
 to disappear before going on, because destroying the host would strand the rest.
 
 Aurora has deletion protection on by default. Set
@@ -292,8 +294,8 @@ of the stack; delete it last if nothing else uses it.
 
 ## Known limits
 
-- One control-plane host per installation (high availability is V2 track E4).
-- Builds run in containers on the control-plane host (short-lived build VMs
-  are V2 track E5).
+- One control-plane host per installation, with no high availability yet.
+- Builds run in containers on the control-plane host by default. Disposable
+  EC2 builds are optional; see [Disposable EC2 builds](builds.md).
 - By default the installer builds the release from your clone. To install a
   signed release instead, see [Releases](releases.md).

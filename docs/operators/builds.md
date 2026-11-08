@@ -1,17 +1,19 @@
-# Disposable EC2 builds
+---
+title: Disposable EC2 builds
+description: Run each build on a disposable EC2 instance behind a filtering proxy.
+sidebar:
+  order: 9
+---
 
-V2 E5 / D41–D42. `BUILD_EXECUTOR=ec2` launches a new arm64 EC2 instance for each
+`BUILD_EXECUTOR=ec2` launches a new arm64 EC2 instance for each
 build and terminates it afterwards. The controller still detects the build
 plan, provisions opt-in databases, validates the returned workspace, packages
 the release and deploys it. Build startup and both workspace transfers count
 against `BUILD_TIMEOUT` (default 15 minutes, maximum one hour).
 
-**Status:** implemented and tested locally with a fake EC2 API and a real
-local SSH transport. An app2it filtering proxy and its optional Terraform
-host are now included (D42), with local tunnel and policy tests. Private
-build/proxy AMIs and a real-AWS acceptance run are still required before
-enabling this on an installation. No startup
-latency, cost or production isolation claim has been verified on AWS.
+**Status:** off by default. It passed one test on real AWS in October 2026, on a
+temporary installation with private images and the filtering proxy; see
+[Tested on AWS](#tested-on-aws). Startup latency and cost come from that one run.
 
 ## Prepare a private build AMI
 
@@ -45,7 +47,7 @@ Amazon Linux runtime used by Lambda for native dependencies.
 The preparation script is local to the image-builder; it does not create an
 instance or AMI. The existing control-plane host installer still installs
 Docker for compatibility with container builds; removing that host dependency
-is separate E4 work.
+is future work.
 
 ## Use the app2it filtering proxy
 
@@ -94,8 +96,8 @@ inbound only from the build security group, outbound IPv4 TCP 443. It has
 from metadata using IMDSv2; the proxy never runs tenant code. Policy/AMI
 changes replace the host. Drain builds for a maintenance window, then
 regenerate host-config and restart the controller to pick up the new proxy
-address. A single proxy is not highly available; redundant service belongs
-to E4. The feature is off by default.
+address. A single proxy is not highly available; there's no redundant proxy
+yet. The feature is off by default.
 
 The proxy filters the CONNECT authority and destination IP; it does not
 decrypt or validate the contents of TLS tunnels. It cannot enforce HTTP Host
@@ -174,8 +176,7 @@ actual disk growth; archive limits bound imported/exported file content and
 file count. Shared `BUILD_CACHE_DIR` is refused. `BUILD_CONCURRENCY` is the
 controller's worker count. Within it, quotas limit builds per organization
 (default 5) and per project (default 2). Production and each preview branch
-are separate build lanes, and releases run one at a time per project (D80,
-D81). Set the limits with `app2it admin quota` and `app2it org quota`.
+are separate build lanes, and releases run one at a time per project. Set the limits with `app2it admin quota` and `app2it org quota`.
 
 ## Credentials, failure and recovery
 
@@ -204,7 +205,7 @@ reporting success. A startup/every-minute reaper uses installation, purpose
 and expiry tags, including after an ambiguous launch response. Reaping is
 idempotent; failed calls retry on the next pass. EBS is encrypted and configured
 for deletion on termination. An accepted termination request is asynchronous;
-verify actual termination and volume removal in the acceptance run.
+verify actual termination and volume removal on your installation.
 
 If every controller is down, its reaper is also down: orphan cleanup resumes
 when a controller starts. Operators must monitor aged `app2it:purpose=build`
@@ -212,9 +213,9 @@ instances and run an independent account cleanup policy if they require a
 hard lifetime bound during a complete platform outage. Guest shutdown requests
 terminate the VM. No VM is reused for another job.
 
-## Acceptance before production
+## Tested on AWS
 
-**Executed October 18, 2026 (D57)** on a temporary installation with private
+**Tested October 18, 2026,** on a temporary installation with private
 images built by the preparation scripts, the managed proxy and per-project
 roles, under the restricted installer and real controller credentials:
 
@@ -242,7 +243,7 @@ limit: build guests resolve public DNS through the VPC resolver, so DNS can
 carry data out; restrict with Route 53 Resolver DNS Firewall if required.
 Approximate cost: a build-minute of m7g.large is about $0.0014 plus disk.
 
-HA fencing and global quotas remain E4/E5 work. Do not enable multiple
+High availability and global quotas aren't available yet. Do not enable multiple
 controllers on the assumption that existing queue row locks fence an expired
 worker's completion.
 

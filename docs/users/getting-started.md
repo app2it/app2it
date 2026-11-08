@@ -1,4 +1,9 @@
-# Getting started
+---
+title: Getting started
+description: Install the CLI, log in, create a project, push, and open the app.
+sidebar:
+  order: 1
+---
 
 You need git, the `app2it` command on your `PATH`, and an API token from the person who runs the platform. Check the CLI with `app2it version`. `app2it --help` lists every command.
 
@@ -34,8 +39,10 @@ With single sign-on configured, the same identity opens the web console at `http
 
 Otherwise, paste the token when asked, or pass `--token`. The CLI checks the token and saves it:
 
-* macOS: `~/Library/Application Support/appit/credentials.json`
-* Linux: `~/.config/appit/credentials.json`
+* macOS: `~/Library/Application Support/app2it/credentials.json`
+* Linux: `~/.config/app2it/credentials.json`
+
+A login saved under the earlier `appit` folder keeps working.
 
 The file mode is `0600`. A later command uses this file. `APP2IT_API_URL` and `APP2IT_TOKEN` override it, which is the way to run the CLI in CI.
 

@@ -1,4 +1,9 @@
-# Web console
+---
+title: Web console
+description: Manage projects, deploys, access and administration in the browser.
+sidebar:
+  order: 9
+---
 
 The console is at `https://api.<platform domain>/console/`, on the same origin as the API. Sign in with your organization’s single sign-on. The page has no password form and nowhere to paste an API token. If single sign-on is not configured, it tells you to use the CLI.
 
