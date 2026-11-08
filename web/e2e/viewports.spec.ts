@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 test('the signed-in console does not overflow the page at 320, 390, 768, and 1440', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page, fixtures, 'owner');
-  const paths = ['/console/', '/console/projects/lantern', '/console/account', '/console/organizations'];
+  const paths = ['/console/', '/console/projects/lantern', '/console/account', '/console/cli', '/console/organizations'];
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const path of paths) {

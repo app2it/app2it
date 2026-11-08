@@ -21,32 +21,34 @@ To upgrade, install the newer binary the same way. To uninstall, delete the bina
 
 ## Log in
 
-The API is at `https://api.<platform domain>`; ask your platform team for it. With the example domain `apps.example.com`:
+Log in with your platform domain, the one your apps use. Your platform team can tell you what it is. With the example domain `apps.example.com`:
 
 ```bash
-app2it login --api-url https://api.apps.example.com
+app2it login apps.example.com
 ```
 
-If your organization uses single sign-on, sign in through it instead:
+The CLI finds the API at `api.apps.example.com`, confirms it's app2it, and remembers it. You can also give the full API address, such as `https://api.apps.example.com`. The console's **Connect the CLI** page shows the exact command for your instance.
 
-```bash
-app2it login --sso --api-url https://api.apps.example.com
-```
+If the instance uses single sign-on, login uses it: the CLI prints a link and a code, and you open the link, sign in, check that the code matches, and approve. That login lasts 12 hours; run `app2it login` again when it expires. With single sign-on, the same identity opens the web console at `https://api.<platform domain>/console/`. See [Web console](console.md).
 
-The CLI prints a link and a code. Open the link, sign in, check that the code matches, and approve. That login lasts 12 hours; run it again when it expires.
-
-With single sign-on configured, the same identity opens the web console at `https://api.<platform domain>/console/`. See [Web console](console.md).
-
-Otherwise, paste the token when asked, or pass `--token`. The CLI checks the token and saves it:
+Otherwise, or with `--token`, paste an API token when asked. The CLI checks the token and saves it:
 
 * macOS: `~/Library/Application Support/app2it/credentials.json`
 * Linux: `~/.config/app2it/credentials.json`
 
-A login saved under the earlier `appit` folder keeps working.
+A login saved under the earlier `appit` folder keeps working. The file mode is `0600`. If you haven't logged in anywhere, commands say so, and tell you to run `app2it login <your platform domain>`.
 
-The file mode is `0600`. A later command uses this file. `APP2IT_API_URL` and `APP2IT_TOKEN` override it, which is the way to run the CLI in CI.
+### Agents and CI
 
-`app2it tokens create <name>` prints a new token once. Use that for another machine. `app2it tokens revoke <id>` stops a token immediately. Revoke anything that might have leaked.
+An agent or a CI job can't approve a browser sign-in. Give it its own token, and set two environment variables, which override the saved login:
+
+```bash
+app2it tokens create my-agent --expires 720h     # prints the token once
+export APP2IT_API_URL=https://api.apps.example.com
+export APP2IT_TOKEN=<the token>
+```
+
+`app2it tokens revoke <id>` stops a token immediately. Revoke anything that might have leaked.
 
 ## Create a project
 

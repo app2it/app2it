@@ -177,3 +177,7 @@ dd .button, dd button {margin-left:.4rem;padding:.25rem .55rem;font-size:.75rem}
 .usage-range a[aria-current="page"] {background:var(--soft);color:var(--blue);font-weight:600}
 .link-button {padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer}
 .link-button:hover {text-decoration:underline}
+
+/* Connect the CLI: a command with its copy button. */
+.command { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 8px 0 12px; }
+.command pre { flex: 1 1 320px; min-width: 0; margin: 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); }

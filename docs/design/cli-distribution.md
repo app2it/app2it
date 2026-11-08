@@ -44,6 +44,8 @@ Inside a project, the `app2it` Git remote supplies only the project's slug, not 
 
 ## Gaps
 
+**Done November 7, 2026, on private `main`:** G7, G8 and G11. `app2it login <domain>` discovers and confirms the instance through the public `/auth/browser/config` address and uses single sign-on when the instance has it; commands with no instance configured say how to log in; and the console has a **Connect the CLI** page. Not yet released to dev.
+
 | # | Gap | Effect |
 |---|---|---|
 | G1 | The release workflow has never run, and the build is untested since the rename | The first public release could fail |

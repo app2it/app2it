@@ -2,6 +2,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {Session} from '../api/types';
 import {useSession} from '../auth/session';
 import {AccountPage, OrganizationPage, OrgList} from '../access/Accounts';
+import {ConnectCLIPage} from '../access/ConnectCLI';
 import {AdminQuotaPage, UsagePage} from '../access/Quota';
 import {AccessDenied, AdminActivity, AdminAudit, AdminUsers} from '../admin/Admin';
 import {AdminUsage} from '../usage/Overview';
@@ -19,6 +20,7 @@ export function navigation(admin: boolean): NavItem[] {
     {label: 'Projects', href: '/console/', icon: 'grid', section: 'Workspace'},
     {label: 'Organizations', href: '/console/organizations', icon: 'users', section: 'Workspace'},
     {label: 'Account', href: '/console/account', icon: 'settings', section: 'Workspace'},
+    {label: 'Connect the CLI', href: '/console/cli', icon: 'code', section: 'Workspace'},
     ...(admin ? [
       {label: 'All projects', href: '/console/admin/projects', icon: 'box', section: 'Administration'},
       {label: 'Usage', href: '/console/admin/usage', icon: 'activity', section: 'Administration'},
@@ -38,6 +40,7 @@ export function currentSection(path: string): string | undefined {
   if (path === '/console' || path === '/console/' || path.startsWith('/console/projects')) return '/console/';
   if (path.startsWith('/console/organizations')) return '/console/organizations';
   if (path === '/console/account') return '/console/account';
+  if (path === '/console/cli') return '/console/cli';
   return adminPath(path) ? path : undefined;
 }
 
@@ -160,6 +163,7 @@ export function Shell({session}: {session: Session}) {
   const usageSlug = usagePath(path);
   if (path === '/console/' || path === '/console' || path === '/console/projects') page = <Projects organization={org} organizations={session.organizations} userID={session.user.id}/>;
   else if (path === '/console/account') page = <AccountPage session={session}/>;
+  else if (path === '/console/cli') page = <ConnectCLIPage/>;
   else if (path === '/console/organizations') page = <OrgList organizations={session.organizations}/>;
   else if (orgSlug) page = <OrganizationPage slug={orgSlug} canAdminister={admin}/>;
   else if (usageSlug) page = <UsagePage slug={usageSlug}/>;

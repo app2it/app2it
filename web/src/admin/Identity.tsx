@@ -5,6 +5,7 @@ import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
 import {ConfirmDialog} from '../projects/Operations';
 import {createdLabel} from '../projects/format';
+import {CopyButton} from '../shared/CopyButton';
 
 // Identity & provisioning (DECISIONS.md D82): SCIM tokens are created,
 // rotated and revoked here; single sign-on is shown read-only.
@@ -30,10 +31,6 @@ export function tokenState(token: SCIMToken, now = Date.now()) {
   return {label: 'Active', tone: 'good'};
 }
 
-function CopyButton({text, label}: {text: string; label: string}) {
-  const [done, setDone] = useState(false);
-  return <button type="button" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setDone(true), () => setDone(false)); }}>{done ? 'Copied' : label}</button>;
-}
 
 export function AdminIdentityPage() {
   const result = useResource<AdminIdentity>('/api/admin/identity');

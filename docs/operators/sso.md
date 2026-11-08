@@ -108,7 +108,7 @@ before the console existed need one Terraform apply to add those rules.
 ## Check it
 
 ```bash
-app2it login --sso --api-url https://api.<domain>
+app2it login <your platform domain>
 app2it admin audit        # user.signin and device.approve events
 ```
 

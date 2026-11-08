@@ -18,11 +18,41 @@ func newLoginCmd() *cobra.Command {
 	var token, apiURL string
 	var useSSO, noBrowser bool
 	cmd := &cobra.Command{
-		Use:   "login",
-		Short: "Sign in: --sso through your identity provider, or save an API token (--token, or paste when prompted)",
-		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
-			if useSSO {
+		Use:   "login [platform domain]",
+		Short: "Sign in to your app2it instance, by single sign-on or with an API token",
+		Long: `Sign in to your platform team's app2it instance and remember it.
+
+Give the platform domain your apps use, such as apps.example.com; the CLI finds
+the API at api.apps.example.com and confirms it's app2it. With no domain, it uses
+the instance you logged in to before, or APP2IT_API_URL.
+
+If the instance has single sign-on and you're at a terminal, login uses it,
+unless you pass --token. Otherwise paste an API token when asked, pipe one in,
+or pass --token.`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if len(args) == 1 && apiURL != "" {
+				return fmt.Errorf("give the instance either as a domain or with --api-url, not both")
+			}
+			target := apiURL
+			if len(args) == 1 {
+				target = args[0]
+			}
+			sso := useSSO
+			if target != "" {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				inst, err := client.Discover(ctx, nil, target)
+				cancel()
+				if err != nil {
+					return err
+				}
+				apiURL = inst.BaseURL
+				if !sso && strings.TrimSpace(token) == "" && inst.SSOEnabled && stdinIsTerminal() {
+					fmt.Printf("%s uses single sign-on; signing in with it. Pass --token to save an API token instead.\n", inst.BaseURL)
+					sso = true
+				}
+			}
+			if sso {
 				return runSSOLogin(apiURL, !noBrowser)
 			}
 			return runLogin(&token, apiURL)
@@ -31,7 +61,7 @@ func newLoginCmd() *cobra.Command {
 	cmd.Flags().StringVar(&token, "token", "", "API token (prompted for when omitted)")
 	cmd.Flags().BoolVar(&useSSO, "sso", false, "sign in through your organization's single sign-on in a browser")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "with --sso: print the link instead of opening a browser")
-	cmd.Flags().StringVar(&apiURL, "api-url", "", "control plane URL (default: APP2IT_API_URL, saved value, or "+client.DefaultAPIURL+")")
+	cmd.Flags().StringVar(&apiURL, "api-url", "", "API address, such as https://api.apps.example.com (default: APP2IT_API_URL, or the instance you logged in to)")
 	return cmd
 }
 
@@ -67,6 +97,13 @@ func runLogin(token *string, apiURL string) error {
 	}
 	fmt.Printf("Logged in to %s as %s\n", api.BaseURL, user.Email)
 	return nil
+}
+
+// stdinIsTerminal reports whether a person is typing at the prompt. A token
+// piped in on stdin keeps working even when the instance has single sign-on.
+var stdinIsTerminal = func() bool {
+	info, err := os.Stdin.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // promptSecret reads one line from stdin, hiding input when it is a terminal.

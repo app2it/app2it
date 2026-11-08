@@ -1,6 +1,7 @@
 package client
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -37,10 +38,11 @@ func TestResolvePrecedence(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("APP2IT_API_URL", "")
 	t.Setenv("APP2IT_TOKEN", "")
+	t.Setenv("APPIT_API_URL", "")
+	t.Setenv("APPIT_TOKEN", "")
 
-	c, err := Resolve("")
-	if err != nil || c.BaseURL != DefaultAPIURL || c.Token != "" {
-		t.Fatalf("defaults: %+v, %v", c, err)
+	if _, err := Resolve(""); !errors.Is(err, ErrNoInstance) {
+		t.Fatalf("nothing configured: %v", err)
 	}
 
 	path, _ := DefaultCredentialsPath()

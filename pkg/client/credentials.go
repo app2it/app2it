@@ -10,9 +10,6 @@ import (
 	"strings"
 )
 
-// DefaultAPIURL is used when no API URL is configured anywhere.
-const DefaultAPIURL = "http://localhost:4000"
-
 // Credentials are what `app2it login` saves.
 type Credentials struct {
 	APIURL string `json:"api_url"`
@@ -73,8 +70,8 @@ func SaveCredentials(path string, c Credentials) error {
 }
 
 // Resolve builds a Client from, in order of precedence: apiURL (a flag),
-// the APP2IT_API_URL and APP2IT_TOKEN environment variables, the saved
-// credentials file, and DefaultAPIURL.
+// the APP2IT_API_URL and APP2IT_TOKEN environment variables, and the saved
+// credentials file. With no address anywhere it returns ErrNoInstance.
 func Resolve(apiURL string) (*Client, error) {
 	path, err := DefaultCredentialsPath()
 	if err != nil {
@@ -84,7 +81,10 @@ func Resolve(apiURL string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{BaseURL: firstNonEmpty(apiURL, Getenv("APP2IT_API_URL"), saved.APIURL, DefaultAPIURL)}
+	c := &Client{BaseURL: firstNonEmpty(apiURL, Getenv("APP2IT_API_URL"), saved.APIURL)}
+	if c.BaseURL == "" {
+		return nil, ErrNoInstance
+	}
 	c.Token = firstNonEmpty(Getenv("APP2IT_TOKEN"), saved.Token)
 	return c, nil
 }

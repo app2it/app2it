@@ -1,0 +1,140 @@
+package main
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/app2it/app2it/pkg/client"
+)
+
+// instance fakes a control plane: its discovery address, /api/me for a token
+// login, and a device-flow start that fails, so a test can see SSO was chosen.
+func instance(t *testing.T, sso bool) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /auth/browser/config", func(w http.ResponseWriter, r *http.Request) {
+		if sso {
+			_, _ = w.Write([]byte(`{"sso_enabled":true,"login_path":"/auth/login"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"sso_enabled":false,"login_path":"/auth/login"}`))
+	})
+	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer app2it_good" {
+			http.Error(w, `{"error":"bad token"}`, http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"usr_1","email":"ada@example.com"}`))
+	})
+	mux.HandleFunc("/auth/device/", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"error":"device flow unavailable in this test"}`, http.StatusServiceUnavailable)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func isolatedHome(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	for _, key := range []string{"APP2IT_API_URL", "APP2IT_TOKEN", "APPIT_API_URL", "APPIT_TOKEN"} {
+		t.Setenv(key, "")
+	}
+}
+
+func runCLI(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	root := newRootCmd()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.Execute()
+	return out.String(), err
+}
+
+func TestLoginByAddressSavesTheDiscoveredInstance(t *testing.T) {
+	isolatedHome(t)
+	srv := instance(t, false)
+	if out, err := runCLI(t, "login", srv.URL, "--token", "app2it_good"); err != nil {
+		t.Fatalf("login: %v\n%s", err, out)
+	}
+	c, err := client.Resolve("")
+	if err != nil || c.BaseURL != srv.URL || c.Token != "app2it_good" {
+		t.Fatalf("saved: %+v, %v", c, err)
+	}
+}
+
+func TestLoginRefusesAnAddressThatIsntApp2it(t *testing.T) {
+	isolatedHome(t)
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<html>someone else's site</html>"))
+	}))
+	t.Cleanup(other.Close)
+	_, err := runCLI(t, "login", other.URL, "--token", "app2it_good")
+	if err == nil || !strings.Contains(err.Error(), "doesn't look like an app2it install") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoginUsesSingleSignOnWhenTheInstanceHasIt(t *testing.T) {
+	isolatedHome(t)
+	fakeTerminal(t, true)
+	srv := instance(t, true)
+	_, err := runCLI(t, "login", srv.URL, "--no-browser")
+	if err == nil || !strings.Contains(err.Error(), "start single sign-on") {
+		t.Fatalf("want the single sign-on flow, got %v", err)
+	}
+}
+
+func TestLoginKeepsAPipedTokenWhenTheInstanceHasSingleSignOn(t *testing.T) {
+	isolatedHome(t)
+	fakeTerminal(t, false)
+	srv := instance(t, true)
+	root := newRootCmd()
+	root.SetArgs([]string{"login", "--api-url", srv.URL})
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = w.WriteString("app2it_good\n")
+	w.Close()
+	old := os.Stdin
+	os.Stdin = r
+	t.Cleanup(func() { os.Stdin = old })
+	if err := root.Execute(); err != nil {
+		t.Fatalf("piped token login: %v", err)
+	}
+	if c, err := client.Resolve(""); err != nil || c.Token != "app2it_good" {
+		t.Fatalf("saved: %+v, %v", c, err)
+	}
+}
+
+func fakeTerminal(t *testing.T, yes bool) {
+	t.Helper()
+	old := stdinIsTerminal
+	stdinIsTerminal = func() bool { return yes }
+	t.Cleanup(func() { stdinIsTerminal = old })
+}
+
+func TestLoginRejectsAnAddressGivenTwice(t *testing.T) {
+	isolatedHome(t)
+	_, err := runCLI(t, "login", "apps.example.com", "--api-url", "https://api.apps.example.com")
+	if err == nil || !strings.Contains(err.Error(), "either") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCommandsWithoutAnInstanceSayHowToLogIn(t *testing.T) {
+	isolatedHome(t)
+	_, err := runCLI(t, "projects")
+	if err == nil || !strings.Contains(err.Error(), "app2it login <your platform domain>") {
+		t.Fatalf("err = %v", err)
+	}
+}
