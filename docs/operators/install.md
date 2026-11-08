@@ -248,10 +248,18 @@ New installs stop deploys that contain secrets or have no active owner. The sign
 `block` if you pass the single sign-on options to the installer, and in `report` otherwise. See
 [Deploy checks](deploy-checks.md).
 
+## App log retention
+
+The control plane keeps each app's logs for 90 days in CloudWatch Logs by default, set on every deploy.
+Change it with `app_log_retention_days` in `infra/aws/<env>.tfvars`, apply Terraform, then run
+`scripts/configure.sh` with no options, which rewrites the settings from Terraform and restarts. `0`
+keeps logs indefinitely. Existing apps pick it up on their next deploy.
+
 ## Changing settings later
 
 `scripts/configure.sh` changes an installation's settings and restarts the control plane to apply
-them, for example single sign-on or a deploy check mode. `scripts/restart-control-plane.sh` restarts
+them, for example single sign-on or a deploy check mode. With no options, it rewrites the settings
+from Terraform's outputs, which picks up a changed variable after an apply. `scripts/restart-control-plane.sh` restarts
 it alone. Both use the release digests in `infra/aws/<env>.tfvars`, so keep those current after an
 upgrade.
 

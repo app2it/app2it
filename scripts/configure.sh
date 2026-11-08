@@ -7,6 +7,7 @@
 #     --oidc-client-id <client id> --oidc-client-secret-file <file>
 #   APP2IT_ENV=prod scripts/configure.sh --check-signin block
 #   APP2IT_ENV=prod scripts/configure.sh --no-restart --check-owner report
+#   APP2IT_ENV=prod scripts/configure.sh     # rewrite from Terraform's outputs, after an apply
 #
 # Any host-config option works except the ones this script sets. Run
 # `go run ./cmd/host-config -h` to list them.
@@ -25,17 +26,13 @@ for arg in "$@"; do
     *) args+=("$arg") ;;
   esac
 done
-if [ ${#args[@]} -eq 0 ]; then
-  echo "Nothing to change. Pass host-config options, such as --check-signin block." >&2
-  exit 2
-fi
 
 require_account
 secret=$(tf_out control_plane_config_secret_arn)
 public_url=$(tf_out control_plane_public_url)
 ingest=$(tf_out log_ingest_secret_arn)
 tf_out control_plane_env | go run ./cmd/host-config --secret-id "$secret" --public-url "$public_url" \
-  --log-ingest-secret "$ingest" "${args[@]}"
+  --log-ingest-secret "$ingest" ${args[@]+"${args[@]}"}
 
 if [ $restart -eq 1 ]; then
   scripts/restart-control-plane.sh

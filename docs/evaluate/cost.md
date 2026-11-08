@@ -78,7 +78,7 @@ App2it's usage estimate uses default compute prices that admins can override, so
 - **The base platform,** which runs whether or not apps are used.
 - **Database load,** because Aurora scales up under queries and stays shared by every project.
 - **Log volume,** at $0.50 per GB ingested. A chatty app can cost more in logs than in compute.
-- **Log storage that never expires.** App log groups are created with no retention period, so CloudWatch keeps those logs, and charges for them, until you set one.
+- **How long logs are kept.** App logs are kept for 90 days by default, and longer retention costs more to store.
 - **Apps kept busy all day,** because an environment exists, and is billed for memory, while it's serving traffic.
 - **Build traffic** through the NAT gateway, and EC2 builds if you turn them on.
 
@@ -91,7 +91,7 @@ App2it's usage estimate uses default compute prices that admins can override, so
 | Use a smaller host | `control_plane_instance_type` | Slower builds. Only `m7g.large` has been tested |
 | Keep builds in containers | The default | Builds share the host. See [isolation](/docs/security/isolation/) |
 | Limit projects and builds | Organization and platform quotas | Builders may need to ask for more |
-| Set log retention | A retention period on each app's log group, which app2it doesn't set today; `audit_log_retention_days` for the audit export, 400 days by default | Less history for investigations. Keep the audit export as long as your policy requires |
+| Shorten log retention | `app_log_retention_days` for app logs, 90 days by default; `audit_log_retention_days` for the audit export, 400 days by default | Less history for investigations. Keep the audit export as long as your policy requires |
 | Rely on idle apps stopping | Built in: environments stop after about 5 minutes without traffic | The next visitor waits for a cold start |
 
 Previews and the private next host cost nothing while nobody opens them.

@@ -244,3 +244,18 @@ func TestFunctionPrefixDetectsAnEarlierInstall(t *testing.T) {
 		t.Errorf("earlier install = %q", got)
 	}
 }
+
+func TestAppLogRetentionDays(t *testing.T) {
+	t.Setenv("APP2IT_APP_LOG_RETENTION_DAYS", "")
+	t.Setenv("APPIT_APP_LOG_RETENTION_DAYS", "")
+	if got := Load().AppLogRetentionDays; got != 90 {
+		t.Errorf("default = %d, want 90", got)
+	}
+	for value, ok := range map[string]bool{"0": true, "30": true, "3653": true, "45": false, "-1": false} {
+		t.Setenv("APP2IT_APP_LOG_RETENTION_DAYS", value)
+		err := validRetention(Load().AppLogRetentionDays)
+		if (err == nil) != ok {
+			t.Errorf("%s: err = %v", value, err)
+		}
+	}
+}

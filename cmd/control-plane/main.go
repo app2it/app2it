@@ -216,8 +216,8 @@ func main() {
 			routeRunDone = make(chan struct{})
 			go func() { defer close(routeRunDone); routes.Run(routeRunCtx, st, 30*time.Second) }()
 		}
-		if cfg.LogForwarderARN != "" {
-			subscriptions, err := logger.NewSubscriptions(context.Background(), cfg.AWSRegion, cfg.LogForwarderARN)
+		if cfg.LogForwarderARN != "" || cfg.AppLogRetentionDays > 0 {
+			subscriptions, err := logger.NewSubscriptions(context.Background(), cfg.AWSRegion, cfg.LogForwarderARN, int32(cfg.AppLogRetentionDays))
 			if err != nil {
 				log.Fatalf("[appit-control-plane] Log subscriptions: %v", err)
 			}

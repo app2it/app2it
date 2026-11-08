@@ -11,8 +11,10 @@ import (
 
 type fakeSubscriptions struct {
 	createErr, putErr error
+	retentionErr      error
 	groups            []string
 	filters           []*cloudwatchlogs.PutSubscriptionFilterInput
+	retention         []*cloudwatchlogs.PutRetentionPolicyInput
 }
 
 func (f *fakeSubscriptions) CreateLogGroup(_ context.Context, in *cloudwatchlogs.CreateLogGroupInput, _ ...func(*cloudwatchlogs.Options)) (*cloudwatchlogs.CreateLogGroupOutput, error) {

@@ -77,11 +77,12 @@ want_log "--check-owner report"
 no_log "ssm send-command"
 want_out "scripts/restart-control-plane.sh"
 
-# Options configure.sh sets itself, and an empty call, are refused.
+# Options configure.sh sets itself are refused.
 if run scripts/configure.sh --secret-id other; then fail "accepted --secret-id"; fi
 want_out "sets --secret-id itself"
-if run scripts/configure.sh; then fail "accepted no options"; fi
-want_out "Nothing to change"
+# With no options it rewrites from Terraform's outputs, for example after an apply.
+run scripts/configure.sh || fail "configure with no options failed"
+want_log "--log-ingest-secret arn:aws:secretsmanager:us-east-1:123456789012:secret:log-ingest | stdin=DEPLOYER=lambdaweb"
 
 # A host running another release stops the restart before anything is installed.
 if RUNNING=$installer run scripts/restart-control-plane.sh; then fail "restarted a different release"; fi

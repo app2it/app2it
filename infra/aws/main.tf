@@ -238,6 +238,14 @@ data "aws_iam_policy_document" "operator" {
     resources = ["*"] # GetMetricData has no resource-level permissions (D91)
   }
 
+  # Each app's log group: created before first use, with the installation's
+  # retention, whether or not the log forwarder is on.
+  statement {
+    sid       = "ManageRuntimeLogGroups"
+    actions   = ["logs:CreateLogGroup", "logs:PutRetentionPolicy"]
+    resources = ["arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/${var.function_prefix}*:*"]
+  }
+
   dynamic "statement" {
     for_each = var.enable_log_forwarder ? [1] : []
     content {

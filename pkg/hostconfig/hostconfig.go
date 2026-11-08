@@ -84,7 +84,7 @@ var terraformKeys = map[string]bool{
 	"BUILD_EC2_INSTANCE_TYPE": true, "BUILD_EC2_SUBNET_ID": true,
 	"BUILD_EC2_SECURITY_GROUP_ID": true, "BUILD_EC2_DISK_GIB": true, "BUILD_EC2_PROXY_URL": true,
 	"PROJECT_EXECUTION_ROLE_PREFIX": true, "PROJECT_EXECUTION_BOUNDARY_ARN": true,
-	"APP2IT_FUNCTION_PREFIX": true,
+	"APP2IT_FUNCTION_PREFIX": true, "APP2IT_APP_LOG_RETENTION_DAYS": true,
 }
 
 // ParseEnv reads KEY=VALUE lines (terraform output -raw control_plane_env).

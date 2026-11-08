@@ -15,8 +15,11 @@ import (
 // Config holds all runtime configurations for the app2it platform.
 type Config struct {
 	LogForwarderARN string
-	LogIngestToken  string
-	LogOwnerAccount string
+	// AppLogRetentionDays is how long CloudWatch keeps each app's logs. Zero
+	// keeps them indefinitely.
+	AppLogRetentionDays int
+	LogIngestToken      string
+	LogOwnerAccount     string
 	// Control Plane HTTP server settings
 	HTTPPort int
 	AppEnv   string // "development", "test", "production"
@@ -135,6 +138,7 @@ type Config struct {
 func Load() *Config {
 	return &Config{
 		LogForwarderARN:       getEnv("LOG_FORWARDER_ARN", ""),
+		AppLogRetentionDays:   getEnvInt("APP2IT_APP_LOG_RETENTION_DAYS", 90),
 		LogIngestToken:        getEnv("LOG_INGEST_TOKEN", ""),
 		LogOwnerAccount:       getEnv("LOG_OWNER_ACCOUNT", ""),
 		HTTPPort:              getEnvInt("HTTP_PORT", 4000),
@@ -221,6 +225,9 @@ func Load() *Config {
 
 // Validate rejects configurations that are unsafe or unusable.
 func (c *Config) Validate() error {
+	if err := validRetention(c.AppLogRetentionDays); err != nil {
+		return err
+	}
 	idle, maximum := c.SSOBrowserIdleTimeout, c.SSOBrowserMaxLifetime
 	if idle == 0 {
 		idle = time.Hour
@@ -508,4 +515,14 @@ func defaultFunctionPrefix() string {
 		return "appit-"
 	}
 	return "app2it-"
+}
+
+// validRetention accepts 0, which keeps logs indefinitely, or a retention
+// CloudWatch Logs supports.
+func validRetention(days int) error {
+	switch days {
+	case 0, 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653:
+		return nil
+	}
+	return fmt.Errorf("APP2IT_APP_LOG_RETENTION_DAYS=%d isn't a CloudWatch Logs retention: use 0 (keep forever) or 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288 or 3653", days)
 }

@@ -1,3 +1,13 @@
+# How long CloudWatch keeps each app's logs. The control plane sets it on each
+# app's log group at deploy. 0 keeps logs indefinitely.
+variable "app_log_retention_days" {
+  type    = number
+  default = 90
+  validation {
+    condition     = contains([0, 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653], var.app_log_retention_days)
+    error_message = "app_log_retention_days must be 0 (keep forever) or a CloudWatch Logs retention, such as 30, 90 or 365."
+  }
+}
 variable "enable_log_forwarder" {
   type    = bool
   default = false
