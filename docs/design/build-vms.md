@@ -5,6 +5,10 @@ The initial executor is implemented; AWS acceptance remains outstanding. See
 [the operator guide](../operators/builds.md) for the implemented transport and
 current limits. The lifecycle below records the original design targets.
 
+**November 15, 2026:** AWS Nitro Sandboxes run Firecracker microVMs on ordinary EC2 instances without
+a KVM host, which removes this spike's main objection to Firecracker. See
+[the research note](../research/nitro-sandboxes-for-builds.md). Not yet a decision.
+
 ## Recommendation
 
 Use one disposable Linux arm64 EC2 instance per build, initially On-Demand.
