@@ -21,7 +21,7 @@ func TestReadyProbeArgs(t *testing.T) {
 		"/usr/bin/docker":          {"version", "--format", "{{.Server.Version}}"},
 		"/usr/local/bin/podman":    {"info"},
 		"nerdctl":                  {"info"},
-		"/usr/local/bin/container": {"system", "status"},
+		"/usr/local/bin/container": {"ls", "--quiet"},
 	}
 	for rt, want := range cases {
 		var got []string

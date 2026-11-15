@@ -53,12 +53,13 @@ var runCommand = func(ctx context.Context, name string, args ...string) ([]byte,
 }
 
 // readyArgs picks a probe each runtime supports: docker reports a server
-// version, Apple's container has a system status, and podman and nerdctl
+// version, Apple's container lists containers only when its API server
+// answers (its `system status` misreports a running server in 1.7), and podman and nerdctl
 // (which lack a uniform Server.Version) answer `info` only when reachable.
 func readyArgs(rt string) []string {
 	switch {
 	case IsApple(rt):
-		return []string{"system", "status"}
+		return []string{"ls", "--quiet"}
 	case filepath.Base(rt) == "docker":
 		return []string{"version", "--format", "{{.Server.Version}}"}
 	default:

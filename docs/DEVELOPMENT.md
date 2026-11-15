@@ -46,7 +46,7 @@ Override detection with `APP2IT_CONTAINER_RUNTIME=<cli>` (e.g. `docker` on a Mac
 ```bash
 brew install container          # or the installer from github.com/apple/container/releases
 container system start          # once per boot; starts the container services
-container system status         # should report "running"
+container ls                     # answers once the API server is running (`container system status` can misreport in 1.7)
 ```
 
 Commands mirror Docker:
