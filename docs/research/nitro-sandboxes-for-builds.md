@@ -119,19 +119,65 @@ risk. But the service is designed around long-lived HTTPS endpoints and snapshot
 documented limits or egress controls it can't be compared yet. Read its networking, limits and
 pricing pages before the spike.
 
-## Proposed spike (needs the user's approval; uses AWS)
+## Proposed spike
 
-On a temporary `m7g.large` with enclaves enabled, not the control-plane host:
+**Status:** planned November 15, 2026, and deferred to another day by the user. It can run before or
+after launch, since it doesn't affect the open-source or launch decision. **It needs the user's
+approval before any AWS resource is created.**
 
-1. Build an AL2023 guest image with Node 24 and `build-agent`, and run one real app build in a sandbox.
-2. Measure sandbox start to agent-ready, and the full build, against the same build in a container
-   and in a D41 EC2 instance (p50 and p95 over several runs).
-3. Confirm the sandbox can't reach IMDS, the VPC or the parent's ports, and that egress works only
-   through the build proxy. Repeat after a parent reboot.
-4. Confirm memory pool and slot behaviour with two concurrent builds.
-5. Tear down, and record the results here.
+**Scope:** a temporary instance in the dev account, separate from the control-plane host, so dev's
+control plane and apps aren't touched. No product code changes. `build-agent` is run by hand inside
+the sandbox. Wiring sandboxes into the real build executor is a design question for after the spike.
 
-Cost is a few hours of one `m7g.large`, well under $1 at list price.
+**Time:** about 3–4 hours if the AWS docs hold, and up to a day if the guest image or the Firecracker
+`enclave` config needs debugging. That's the likeliest snag, since the feature was six days old when
+this was planned.
+
+**Cost:** one `m7g.large` for the duration, about $0.08 an hour at list price, so well under $1.
+
+**Resources to approve,** all tagged `app2it:purpose=nitro-spike` so cleanup can be checked:
+- one EC2 instance;
+- an IAM role and instance profile with Session Manager access only;
+- a security group with no inbound rules.
+
+### Steps
+
+1. **Launch (about 15 minutes).** A temporary `m7g.large` with `--enclave-options Enabled=true`,
+   running AL2023 with `kernel6.18` (`6.18.51-120.162.amzn2023` or later). Reach it through Session
+   Manager, with no SSH and no public IP. The instance role is also the credential the metadata test
+   must keep away from the sandbox.
+2. **Host setup (about 30 minutes).** Set `nitro_enclaves.mempool` (for example `4G@0`) and reboot;
+   check `dmesg | grep "nitro_enclaves: CMA pool"`. Install Firecracker 1.18.0 or later. Create the TAP
+   device, IP forwarding and nftables rules, including the reject to `169.254.169.254`, from a script
+   that can be rerun after a reboot.
+3. **Guest image (1–2 hours, the riskiest step).** An EFI-stub kernel plus an initrd built with dracut,
+   containing Node 24, `build-agent` and a sample app's source with its lockfile. An init script runs
+   the build and powers off.
+4. **Measure (about 45 minutes).**
+   - Several builds in sandboxes, timing sandbox start to agent-ready and the full build (p50 and p95),
+     against the same build in a container on the same instance.
+   - From inside a sandbox, probe IMDS (`169.254.169.254`), a VPC address, the metadata database
+     address and the parent's ports, and confirm public registry access works. Reboot the parent
+     and repeat, to prove the rules come back.
+   - Two builds at once, to check memory pool and slot behaviour.
+5. **Teardown and write-up (about 30 minutes).** Terminate the instance, delete the role, instance
+   profile and security group, and confirm no tagged instance or EBS volume is left. Record the
+   results in this note.
+
+### Left out of the first spike
+
+- **A comparison with a D41 EC2 build.** That needs the build AMI and the filtering proxy, which dev
+  doesn't run. Use EC2 launch-to-ready figures as a rough stand-in.
+- **Egress through the D42 build proxy.** The spike checks what the sandbox can reach directly; a
+  design would route sandbox traffic only to the proxy.
+
+### Further exploration
+
+- Read the Lambda MicroVMs networking, limits and pricing pages, and the ECS guide, before deciding
+  whether Lambda MicroVMs deserve their own spike.
+- If the spike passes, write a design: a sandbox executor behind the existing `Executor` boundary,
+  how the parent's rules are enforced and tested on every boot, memory pool sizing on the
+  control-plane host, and replacing that host with enclaves enabled. Each needs the user's approval.
 
 ## Sources
 
