@@ -18,6 +18,7 @@ These pages are for people who deploy applications. They assume someone else run
 | [Cold starts and cost](cold-starts.md) | What happens to a quiet app, the cold and warm timings app2it reports, and idle cost |
 | [Scheduled jobs](jobs.md) | Cron schedules that call your app, signature checks, and run history |
 | [GitHub](github.md) | Deploying from a connected GitHub repository, commit statuses and pull request comments |
+| [Replit](replit.md) | Building in Replit and publishing to app2it through GitHub |
 | [Usage](usage.md) | Requests, errors, people, deployments and estimated cost for a deployed app |
 | [App sign-in](app-sign-in.md) | Requiring single sign-on in front of an app, granting access, and reading the signed-in user with the SDK |
 

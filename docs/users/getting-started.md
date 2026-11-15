@@ -9,15 +9,24 @@ You need git, the `app2it` command on your `PATH`, and an API token from the per
 
 ## Install the CLI
 
-Each release has a CLI binary for macOS and Linux (`app2it-darwin-arm64`, `app2it-darwin-amd64`, `app2it-linux-arm64`, `app2it-linux-amd64`), with `SHA256SUMS` and its signature `SHA256SUMS.sig`. Your platform team tells you where to download releases and gives you the public key, `cosign.pub`. Check the files before installing (this needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
+There are no published CLI releases yet. Until there are, the CLI is built from the app2it source, so ask your platform team for a build, or build it yourself with Go 1.27.3 or later from a checkout of the source:
 
 ```bash
-cosign verify-blob --key cosign.pub --signature SHA256SUMS.sig --insecure-ignore-tlog=true SHA256SUMS
-shasum -a 256 --ignore-missing -c SHA256SUMS      # Linux: sha256sum --ignore-missing -c SHA256SUMS
-install -m 0755 app2it-darwin-arm64 /usr/local/bin/app2it
+CGO_ENABLED=0 go build -trimpath -o app2it ./cmd/app2it
+install -m 0755 app2it /usr/local/bin/app2it
+app2it version
 ```
 
-To upgrade, install the newer binary the same way. To uninstall, delete the binary and `credentials.json` (below). The CLI talks only to the API URL you log in to; it sends no telemetry.
+:::note[Coming with the public release]
+When the app2it source is published, each release will include signed CLI builds for macOS and Linux, on both arm64 and amd64, and two easier ways to install:
+
+- An install script, which checks the download against the release checksums before installing.
+- A Homebrew tap: `brew install app2it/tap/app2it`.
+
+This page will give the exact commands then.
+:::
+
+To upgrade, build and install the newer version the same way. To uninstall, delete the binary and `credentials.json` (below), and on macOS the `app2it` entry in the Keychain. The CLI talks only to the API URL you log in to; it sends no telemetry.
 
 ## Log in
 
