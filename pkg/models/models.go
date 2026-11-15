@@ -605,3 +605,35 @@ type JobsInfo struct {
 	Jobs []Job     `json:"jobs"`
 	Runs []*JobRun `json:"runs"`
 }
+
+// AppInventory is GET /api/admin/apps: every app on the installation, with what
+// the platform knows about it. People counts distinct signed-in visitors over
+// the last PeopleDays days, for apps with app2it sign-in.
+type AppInventory struct {
+	PeopleDays int                `json:"people_days"`
+	Apps       []AppInventoryItem `json:"apps"`
+}
+
+// AppInventoryItem is one app in the inventory. People is nil when it could
+// not be counted. Checks are the newest deployment's that ran checks, named by
+// ChecksDeployment. Attention lists what an admin should look at.
+type AppInventoryItem struct {
+	Slug             string             `json:"slug"`
+	Name             string             `json:"name"`
+	OrgID            string             `json:"org_id"`
+	OrgSlug          string             `json:"org_slug,omitempty"`
+	OrgName          string             `json:"org_name,omitempty"`
+	OwnerEmail       string             `json:"owner_email,omitempty"`
+	OwnerStatus      string             `json:"owner_status,omitempty"`
+	NeedsOwner       bool               `json:"needs_owner"`
+	Protected        bool               `json:"protected"`
+	PublicAllowed    bool               `json:"public_allowed"`
+	LiveURL          string             `json:"live_url,omitempty"`
+	LiveSince        *time.Time         `json:"live_since,omitempty"`
+	Latest           *DeploymentSummary `json:"latest,omitempty"`
+	People           *int               `json:"people"`
+	ChecksDeployment string             `json:"checks_deployment,omitempty"`
+	Checks           []CheckResult      `json:"checks,omitempty"`
+	Attention        []string           `json:"attention"`
+	CreatedAt        time.Time          `json:"created_at"`
+}

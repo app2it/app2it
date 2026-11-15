@@ -8,6 +8,7 @@ import {AccessDenied, AdminActivity, AdminAudit, AdminUsers} from '../admin/Admi
 import {AdminUsage} from '../usage/Overview';
 import {AdminStatus} from '../admin/Status';
 import {AdminIdentityPage} from '../admin/Identity';
+import {AdminInventory} from '../admin/Inventory';
 import {DeploymentDetail, ProjectPage, Projects} from '../projects/Projects';
 import {projectHref, projectTabs, type ProjectTab} from '../projects/tabs';
 import {consoleLink, navigation as router, useRoute} from '../shared/navigation';
@@ -22,6 +23,7 @@ export function navigation(admin: boolean): NavItem[] {
     {label: 'Account', href: '/console/account', icon: 'settings', section: 'Workspace'},
     {label: 'Connect the CLI', href: '/console/cli', icon: 'code', section: 'Workspace'},
     ...(admin ? [
+      {label: 'App inventory', href: '/console/admin/apps', icon: 'grid', section: 'Administration'},
       {label: 'All projects', href: '/console/admin/projects', icon: 'box', section: 'Administration'},
       {label: 'Usage', href: '/console/admin/usage', icon: 'activity', section: 'Administration'},
       {label: 'Users', href: '/console/admin/users', icon: 'users', section: 'Administration'},
@@ -68,16 +70,17 @@ export function usagePath(path: string): string | undefined {
   try { return decodeURIComponent(match[1]); } catch { return; }
 }
 
-type AdminKind = 'projects' | 'users' | 'audit' | 'activity' | 'status' | 'quotas' | 'identity' | 'usage';
+type AdminKind = 'apps' | 'projects' | 'users' | 'audit' | 'activity' | 'status' | 'quotas' | 'identity' | 'usage';
 
 export function adminPath(path: string): AdminKind | undefined {
-  const match = path.match(/^\/console\/admin\/(projects|users|audit|activity|status|quotas|identity|usage)$/);
+  const match = path.match(/^\/console\/admin\/(apps|projects|users|audit|activity|status|quotas|identity|usage)$/);
   if (!match) return;
   return match[1] as AdminKind;
 }
 
 function adminScreen(kind: AdminKind) {
   switch (kind) {
+    case 'apps': return <AdminInventory/>;
     case 'projects': return <Projects admin organization=""/>;
     case 'users': return <AdminUsers/>;
     case 'audit': return <AdminAudit/>;

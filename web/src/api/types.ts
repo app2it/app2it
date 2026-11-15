@@ -65,3 +65,5 @@ export interface UsageOverview {
   requests:UsagePoint[]; projects:UsageProjectRow[]; attention:UsageAttention[];
   by_org?:{org_id:string;org_name:string;projects:number;requests:number;cost_usd:number}[];
 }
+export interface AppInventoryItem {slug:string;name:string;org_id:string;org_slug?:string;org_name?:string;owner_email?:string;owner_status?:string;needs_owner:boolean;protected:boolean;public_allowed:boolean;live_url?:string;live_since?:string;latest?:DeploymentSummary;people:number|null;checks_deployment?:string;checks?:CheckResult[];attention:string[];created_at:string}
+export interface AppInventory {people_days:number;apps:AppInventoryItem[]}

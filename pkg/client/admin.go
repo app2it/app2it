@@ -91,6 +91,16 @@ func (c *Client) ListAdminProjects(ctx context.Context, needsOwner bool) ([]mode
 	return projects, nil
 }
 
+// AppInventory is GET /api/admin/apps: every app with its owner, sign-in,
+// people, newest deployment and check results.
+func (c *Client) AppInventory(ctx context.Context) (*models.AppInventory, error) {
+	var inv models.AppInventory
+	if err := c.do(ctx, http.MethodGet, "/api/admin/apps", nil, &inv); err != nil {
+		return nil, err
+	}
+	return &inv, nil
+}
+
 // TransferProject gives a project to another (active) user.
 func (c *Client) TransferProject(ctx context.Context, slug, owner string) (*models.AdminProject, error) {
 	var p models.AdminProject

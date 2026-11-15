@@ -77,6 +77,12 @@ func TestAdminUserManagementEndToEnd(t *testing.T) {
 	if out := admin.run(dir, "app2it", "admin", "projects", "--needs-owner"); !strings.Contains(out, "shop") {
 		t.Fatalf("projects --needs-owner:\n%s", out)
 	}
+	if out := admin.run(dir, "app2it", "admin", "apps", "--attention"); !strings.Contains(out, "shop") || !strings.Contains(out, "needs an owner") {
+		t.Fatalf("apps --attention:\n%s", out)
+	}
+	if out := admin.run(dir, "app2it", "admin", "apps", "--json"); !strings.Contains(out, `"people_days": 30`) {
+		t.Fatalf("apps --json:\n%s", out)
+	}
 	if out := admin.run(dir, "app2it", "admin", "transfer", "shop", "--to", "heir@example.com"); !strings.Contains(out, "shop now belongs to heir@example.com") {
 		t.Fatalf("transfer:\n%s", out)
 	}

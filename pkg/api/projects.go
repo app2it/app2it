@@ -60,6 +60,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("POST /api/admin/users/{user}/delete", h.deleteUser)
 	mux.HandleFunc("POST /api/admin/users/{user}/tokens/reset", h.resetTokens)
 	mux.HandleFunc("GET /api/admin/projects", h.listAdminProjects)
+	mux.HandleFunc("GET /api/admin/apps", h.adminApps)
 	mux.HandleFunc("POST /api/admin/projects/{slug}/transfer", h.transferProject)
 	mux.HandleFunc("GET /api/admin/audit", h.listAudit)
 	mux.HandleFunc("GET /api/admin/activity", h.adminActivity)

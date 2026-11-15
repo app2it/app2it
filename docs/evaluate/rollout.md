@@ -14,7 +14,7 @@ This is a suggested order for when the code is released. Start small: a security
 5. **Connect sign-in.** Connect your identity provider, and add SCIM if you want accounts and teams to follow it.
 6. **Set the checks.** See below.
 7. **Pilot with a few builders.** Pick people with an app already stuck on a laptop, and have them deploy it.
-8. **Widen it.** Add teams, make the [app inventory](/docs/evaluate/what-it-is/#whats-proven-and-what-isnt) part of your regular review once it's available, and watch usage and cost.
+8. **Widen it.** Add teams, make the [app inventory](../operators/app-inventory.md) part of your regular review, and watch usage and cost.
 
 ## Setting the checks
 

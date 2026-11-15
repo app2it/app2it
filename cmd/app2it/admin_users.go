@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -218,6 +219,98 @@ func newAdminProjectsCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&needsOwner, "needs-owner", false, "only projects without an owner or whose owner is deleted")
 	return cmd
+}
+
+func newAdminAppsCmd() *cobra.Command {
+	var attention, asJSON bool
+	cmd := &cobra.Command{
+		Use:   "apps",
+		Short: "The app inventory: every app's owner, sign-in, people, last deploy and checks",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				inv, err := api.AppInventory(ctx)
+				if err != nil {
+					return err
+				}
+				apps := inv.Apps
+				if attention {
+					apps = apps[:0:0]
+					for _, a := range inv.Apps {
+						if len(a.Attention) > 0 {
+							apps = append(apps, a)
+						}
+					}
+				}
+				if asJSON {
+					enc := json.NewEncoder(os.Stdout)
+					enc.SetIndent("", "  ")
+					return enc.Encode(models.AppInventory{PeopleDays: inv.PeopleDays, Apps: apps})
+				}
+				tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+				fmt.Fprintf(tw, "APP\tOWNER\tSIGN-IN\tPEOPLE (%dD)\tLAST DEPLOY\tCHECKS\tNEEDS ATTENTION\n", inv.PeopleDays)
+				for _, a := range apps {
+					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", a.Slug, dashIfEmpty(a.OwnerEmail), inventorySignIn(a),
+						inventoryPeople(a), inventoryLatest(a), inventoryChecks(a), dashIfEmpty(strings.Join(a.Attention, "; ")))
+				}
+				return tw.Flush()
+			})
+		},
+	}
+	cmd.Flags().BoolVar(&attention, "attention", false, "only apps that need attention")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	return cmd
+}
+
+func dashIfEmpty(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func inventorySignIn(a models.AppInventoryItem) string {
+	switch {
+	case a.Protected:
+		return "protected"
+	case a.PublicAllowed:
+		return "public (allowed)"
+	default:
+		return "public"
+	}
+}
+
+func inventoryPeople(a models.AppInventoryItem) string {
+	if a.People == nil {
+		return "-"
+	}
+	if !a.Protected {
+		return "n/a"
+	}
+	return strconv.Itoa(*a.People)
+}
+
+func inventoryLatest(a models.AppInventoryItem) string {
+	if a.Latest == nil {
+		return "never"
+	}
+	return strings.ToLower(string(a.Latest.Status)) + " " + ago(a.Latest.CreatedAt)
+}
+
+func inventoryChecks(a models.AppInventoryItem) string {
+	if len(a.Checks) == 0 {
+		return "-"
+	}
+	var bad []string
+	for _, c := range a.Checks {
+		if c.Result != models.CheckPassed {
+			bad = append(bad, c.Check+" "+c.Result)
+		}
+	}
+	if len(bad) == 0 {
+		return "passed"
+	}
+	return strings.Join(bad, ", ")
 }
 
 func newAdminTransferCmd() *cobra.Command {

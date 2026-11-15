@@ -56,7 +56,7 @@ An environment with no traffic stops after about 5 minutes, so the next visitor 
 | Deploying from the command line | Works, and tested on real AWS |
 | Single sign-on | Live-tested with Okta; our automated tests use Keycloak |
 | Deploying through an AI agent | The commands work, but this hasn't been tested with real agents, and instructions for agents are still to come |
-| One view of every app | Usage, sign-in, checks and audit exist; the combined inventory is in development |
+| One view of every app | The [app inventory](../operators/app-inventory.md) lists each app's owner, sign-in, people, last deployment and checks; it doesn't know what data an app touches |
 | Blocking deploys on failed checks | Tested in automated tests; report mode has been tested on AWS, block mode hasn't yet |
 | Partners through guest accounts | Designed, but not tested with a real guest |
 
