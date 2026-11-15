@@ -59,3 +59,5 @@ b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:53
 b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:54
 b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:55
 b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:56
+49c9ccd3886a3c4eb3d998909e6be5468661a13e:internal/testutil/keycloak.go:generic-api-key:24
+fe942cf12bfcf5346914ed26c2b38c9fc0bf00bf:internal/testutil/keycloak.go:generic-api-key:24
