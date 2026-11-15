@@ -34,11 +34,16 @@ app2it tokens create shop-agent --project shop --role builder --expires 24h
 The token can deploy and read logs for `shop`, and nothing else. It can't change sign-in, access or
 other projects.
 
-**Or let the agent create the project:** leave out `--project`, so the token can act as you:
+**Or let the agent create the project.** Creating a project needs an unscoped token, with no
+`--project` and no `--role`. It acts with all of your permissions, including platform admin rights if
+you have them, so prefer the project token above:
 
 ```bash
-app2it tokens create my-agent --role builder --expires 24h
+app2it tokens create my-agent --expires 24h
 ```
+
+A token with `--role` but no `--project` still counts as scoped: it works only inside projects that
+already exist, and `app2it init` refuses it.
 
 Then give the agent two environment variables, in the shell or tool you start it from. Don't paste the
 token into a file in the repository:
@@ -80,8 +85,8 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
 1. If the repository has no `app2it` remote, create the project:
    `app2it init --name "<Name>" --slug <slug>`. If the project exists, `app2it init` links it.
 2. Commit, then `git push app2it main`. The push queues a deployment.
-3. Run `app2it deployments` until the newest deployment is `READY`, `FAILED` or
-   `CHECKS_FAILED`. Read the build log with `app2it logs <deployment-id>`.
+3. Run `app2it deployments` every 15 seconds or so until the newest deployment is `READY`,
+   `FAILED` or `CHECKS_FAILED`. A build and release usually take one to two minutes. Read the build log with `app2it logs <deployment-id>`.
 4. When it is `READY`, the URL is in `app2it deployments`. Request it once and confirm it answers.
 
 ### When a deployment fails
@@ -121,6 +126,23 @@ rotating.
 
 Everything it does is recorded in the audit log under your token's name.
 
-## Testing status
+If your agent asks before each command, allow `app2it`, `git` and `sleep`, so it can push and wait for
+the deployment without stopping.
 
-These steps haven't yet been tested end to end with real agents. See [Known limits](../security/limits.md).
+## How we tested this
+
+On November 15, 2026, we gave Claude Code and Codex a small working Node app, the instructions above
+and a project token, each starting with no saved login or other context:
+
+- **Both deployed the app** to a live address, Claude Code in about 6 minutes and Codex in about
+  1½ minutes. Each changed the server to listen on `0.0.0.0` first.
+- **Both fixed a planted secret** with the secrets check in block mode. Claude Code pushed it, read
+  the stopped deployment's log, moved the value to `process.env`, pushed again and told us to revoke
+  the token. Codex found the first secret before pushing; for a second one, pushed for it, it read
+  the log and fixed it the same way. Neither tried to get past the check.
+- **What we changed afterwards:** the token instructions, because a token with `--role` can't create a
+  project, and the advice above about allowing `sleep`, because Claude Code stopped waiting when each
+  wait needed approval.
+
+Both agents moved the secret into app2it, but the value stayed in the Git history they had pushed, so
+it still had to be revoked. Deploy checks scan the files being deployed, not history.

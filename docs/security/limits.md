@@ -47,7 +47,7 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 
 ## Untested
 
-- Deploying through real AI agents.
+- AI agents other than Claude Code and Codex.
 - Partners using a real guest account.
 - Live single sign-on with providers other than Okta.
 - A brand-new AWS account, end to end.

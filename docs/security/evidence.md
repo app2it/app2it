@@ -47,6 +47,7 @@ Our browser and conformance suites also run on every change, using Keycloak and 
 |---|---|---|
 | Stopped, then overridden | In block mode on AWS, a live deploy of an app without sign-in was stopped with a message saying how to fix it, the previous release kept serving, and an admin override with a reason deployed it. Both were recorded in the audit log, and the log's hash chain verified | November 2026 |
 | Report mode | Findings were recorded without stopping deploys | November 2026 |
+| 2 of 2 agents | Claude Code and Codex each took an app live with a project token, then fixed a planted secret after the check stopped the deploy, without trying to get past it | November 2026 |
 
 ## Review
 
@@ -57,7 +58,7 @@ An internal security review in October 2026 covered the API, Git server, build p
 - A control-plane host outage.
 - A fresh, brand-new AWS account.
 - Partner access with a real guest account.
-- Deploying through real AI agents.
+- AI agents other than Claude Code and Codex.
 - Restoring from backup, as a full drill.
 
 See [known limits](/docs/security/limits/).

@@ -55,7 +55,7 @@ An environment with no traffic stops after about 5 minutes, so the next visitor 
 |---|---|
 | Deploying from the command line | Works, and tested on real AWS |
 | Single sign-on | Live-tested with Okta; our automated tests use Keycloak |
-| Deploying through an AI agent | The commands work and [instructions for agents](../users/agents.md) exist, but they haven't been tested end to end with real agents |
+| Deploying through an AI agent | Tested with Claude Code and Codex: each took an app live and fixed a planted secret from the check's message. See [Deploying with your agent](../users/agents.md) |
 | One view of every app | The [app inventory](../operators/app-inventory.md) lists each app's owner, sign-in, people, last deployment and checks; it doesn't know what data an app touches |
 | Blocking deploys on failed checks | Report and block modes, and an admin override, have been tested on AWS |
 | Partners through guest accounts | Designed, but not tested with a real guest |
