@@ -3,7 +3,7 @@
 #
 #   scripts/release.sh v0.2.0 [--allow-dirty]
 #
-#   appit-<os>-<arch>                 CLI for macOS and Linux (arm64, amd64)
+#   app2it-<os>-<arch>                CLI for macOS and Linux (arm64, amd64)
 #   control-plane-linux-arm64.tar.gz  control plane and git server
 #   build-agent-linux-arm64           disposable build VM agent
 #   build-proxy-linux-arm64           separate registry CONNECT proxy
