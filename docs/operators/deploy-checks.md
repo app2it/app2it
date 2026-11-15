@@ -63,6 +63,9 @@ that deployment only, and the next push is checked as normal:
 app2it deploy <deployment-id> --override-checks --reason "test key, not a real credential"
 ```
 
+In the console, the deployment's page lists each check's result and findings, and shows platform
+admins an **Override checks** button that asks for the same reason.
+
 To let an app be public under the sign-in check:
 
 ```bash

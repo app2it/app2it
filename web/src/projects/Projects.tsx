@@ -10,6 +10,8 @@ import {TransferDialog} from '../admin/Admin';
 import {activitySubject, activityTitle, ago, createdLabel, deploymentTarget, duration, loadedCapabilities, roleAtLeast, shortCommit, statusLabel, statusTone} from './format';
 import {AccessGrants, DatabasePanel, DeployForm, EnvironmentSection, GitHubPanel, JobsPanel, Previews, ReleaseActions, SettingsForm} from './Operations';
 import {RoutedUsage} from './Usage';
+import {DeploymentChecks} from './Checks';
+import {useSession} from '../auth/session';
 import {projectHref, projectTabs, type ProjectTab} from './tabs';
 
 export {navigation};
@@ -268,6 +270,8 @@ export function DeploymentDetail({slug, id, organization}: {slug: string; id: st
   const base = '/api/projects/' + encodeURIComponent(slug);
   const project = useResource<Project>(base);
   const deployment = useResource<Deployment>(base + '/deployments/' + encodeURIComponent(id));
+  const {state} = useSession();
+  const isAdmin = state.kind === 'ready' && state.session.user.is_admin;
   if (project.error) return <Problem error={project.error}/>;
   if (deployment.error) return <Problem error={deployment.error}/>;
   if (!project.data || !deployment.data) return <Loading/>;
@@ -278,6 +282,7 @@ export function DeploymentDetail({slug, id, organization}: {slug: string; id: st
     <ProjectHeader project={current} tab="deployments"/>
     <div className="pagehead"><div><h2>Deployment {shortCommit(item.commit_sha)}</h2><p><span className={item.status === 'READY' ? 'badge good' : 'badge'}>{item.status}</span> {item.trigger} · {deploymentTarget(item.target)}{item.wait_reason ? ' · ' + item.wait_reason : ''}</p></div></div>
     {item.error_message ? <section className="card card-body" role="alert"><h2>Failure</h2><p>{item.error_message}</p></section> : null}
+    <DeploymentChecks slug={slug} deployment={item} isAdmin={isAdmin}/>
     <section className="card"><div className="card-head"><h2>Build log</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{item.build_log}</pre> : <p>This deployment has no build log.</p>}</div></section>
     <RuntimeLogs path={base + '/deployments/' + encodeURIComponent(id) + '/logs/history'}/>
   </>;

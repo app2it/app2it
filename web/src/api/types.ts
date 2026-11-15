@@ -3,7 +3,9 @@ export interface Organization {id:string; name:string; slug:string; role?:string
 export interface Session {user:User;csrf_token:string;idle_expires_at:string;expires_at:string;idle_timeout_seconds:number;max_lifetime_seconds:number;organizations:Organization[];can_administer_platform:boolean}
 export interface DeploymentSummary {id:string;status:string;commit_sha:string;branch:string;target?:string;created_at:string}
 export interface Project {id:string;name:string;slug:string;org_id:string;default_branch:string;database_enabled:boolean;git_url:string;role?:string;created_at:string;manual_deploy?:boolean;verify_first?:boolean;root_dir?:string;github_repo?:string;latest?:DeploymentSummary;live_url?:string;app_protected?:boolean;owner_id?:string}
-export interface Deployment {id:string;project_id:string;commit_sha:string;branch:string;trigger:string;status:string;target?:string;wait_reason?:string;created_at:string;started_at?:string;completed_at?:string;cold_response_ms?:number;warm_response_ms?:number;error_message?:string;deployed_url?:string;build_log?:string;revision_id?:string;source_deployment_id?:string}
+export interface Deployment {id:string;project_id:string;commit_sha:string;branch:string;trigger:string;status:string;target?:string;wait_reason?:string;created_at:string;started_at?:string;completed_at?:string;cold_response_ms?:number;warm_response_ms?:number;error_message?:string;deployed_url?:string;build_log?:string;revision_id?:string;source_deployment_id?:string;checks?:CheckResult[];checks_override?:string}
+export interface CheckFinding {file:string;line:number;rule:string}
+export interface CheckResult {check:string;result:'passed'|'failed'|'blocked'|'not_run'|string;message?:string;findings?:CheckFinding[]}
 export interface Capabilities {databases:boolean;github:boolean;preview_links:boolean;jobs:boolean;runtime_history:boolean}
 export interface Preview {branch:string;commit_sha?:string;url?:string}
 export interface Job {name:string}
