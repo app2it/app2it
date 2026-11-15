@@ -41,6 +41,13 @@ Tested once, in October 2026, on disposable EC2 builds through the filtering pro
 
 Our browser and conformance suites also run on every change, using Keycloak and replayed Okta requests.
 
+## Deploy checks
+
+| Result | What it shows | Date |
+|---|---|---|
+| Stopped, then overridden | In block mode on AWS, a live deploy of an app without sign-in was stopped with a message saying how to fix it, the previous release kept serving, and an admin override with a reason deployed it. Both were recorded in the audit log, and the log's hash chain verified | November 2026 |
+| Report mode | Findings were recorded without stopping deploys | November 2026 |
+
 ## Review
 
 An internal security review in October 2026 covered the API, Git server, build pipeline, log ingestion, secrets, the host, and IAM and networking. It found nine issues, including one high-severity issue, which was fixed. Most were fixed at the time. Two were left open: the shared runtime role, since addressed by opt-in per-project roles, and secrets being readable by AWS principals who can read a function's configuration, which we accepted and list under [known limits](/docs/security/limits/). The review wasn't independent.
@@ -50,7 +57,6 @@ An internal security review in October 2026 covered the API, Git server, build p
 - A control-plane host outage.
 - A fresh, brand-new AWS account.
 - Partner access with a real guest account.
-- Block mode on AWS.
 - Deploying through real AI agents.
 - Restoring from backup, as a full drill.
 

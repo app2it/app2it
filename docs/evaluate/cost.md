@@ -115,4 +115,35 @@ Previews and the private next host cost nothing while nobody opens them.
 - Data transfer between Regions or accounts, if you set that up.
 - Support, which isn't offered today. Any future support plan would be based on usage, not users.
 
-A worked comparison with today's alternatives is coming, so we aren't quoting a savings figure.
+## Compared with other approaches
+
+This compares approaches, not products, for one example organization. Where we name a product's
+price, it's to show the shape of its pricing. Prices change often, so check the linked page before
+relying on any figure.
+
+**The example:** 10 people build apps with AI agents, 15 internal apps are live, and 200 staff use
+them, each app having 10 to 100 users. Every app needs company sign-in and some need a database.
+
+| Approach | How it's priced | The example, per month | What you get |
+|---|---|---|---|
+| **app2it** in your AWS account | AWS usage. No per-user or per-app fee | About **$225 to $260**: the $204 base, about $1 per quiet app, plus logs and database storage | Your account, your single sign-on, one inventory. Your team runs it |
+| **Per-seat app builders** (low-code tools for internal apps) | Per builder and per end user | **About $1,100 to $3,500** at [Retool](https://retool.com/pricing)'s Team and Business list prices of $10 and $50 per builder plus $5 and $15 per internal user, billed annually | A hosted visual builder. Apps are built in its editor rather than as code your agent writes |
+| **Per-seat hosting platforms** (frontend and serverless hosts) | Per deploying member, plus usage | **From about $200** at [Vercel](https://vercel.com/pricing) Pro's $20 per deploying seat; viewers are free | Hosted for you. Company sign-in for every app, databases and private networking may need add-ons or a higher plan |
+| **Per-app hosting** (a small always-on server per app) | Per service, plus a workspace plan | **From about $130** at [Render](https://render.com/pricing)'s $7 Starter instance for each of 15 apps plus a $25 workspace plan, before databases | Hosted for you. Each app's sign-in, database and access are set up separately |
+
+What this shows:
+
+- **Per-user pricing is what grows.** At 200 users, per-seat app builders cost several times more than
+  app2it, and the gap widens with every person added. app2it's bill doesn't change when people are added.
+- **app2it isn't always the cheapest.** With a few apps and few builders, a per-app or per-seat host can
+  cost less, because app2it's base platform runs around the clock. The base is roughly the price of
+  15 to 30 small always-on servers.
+- **The costs that matter most aren't on the bill:** sign-in and access done once for every app, data
+  staying in your account, and one view of every app. Your team's time to run app2it is real too. See
+  [Running it](operating.md).
+
+**How we got these figures:** app2it's come from this page. The others come from published list
+prices, checked on November 15, 2026 through third-party price summaries, because the vendors' pages
+weren't read directly. They're list prices before discounts, taxes and usage, and the plans may have
+changed since. We don't quote a savings figure, because it depends on your apps, users and current
+contracts.

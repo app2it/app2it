@@ -10,6 +10,7 @@ These pages are for people who deploy applications. They assume someone else run
 | Guide | What it covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Install the CLI, log in, create a project, push, and open the app |
+| [Deploying with your agent](agents.md) | Letting an AI coding agent deploy with a token, the instructions to give it, and what it can't do |
 | [Web console](console.md) | Sign in with SSO and manage projects, deploys, access, and administration in the browser |
 | [Your app](your-app.md) | The Node server the platform runs, `package.json`, and `app2it.toml` |
 | [Databases](databases.md) | The project Postgres database, TLS, and how to migrate and seed |

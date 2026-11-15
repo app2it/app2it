@@ -20,7 +20,7 @@ This is a suggested order for when the code is released. Start small: a security
 
 A new install starts with the secrets and owner checks in `block`. The sign-in check starts in `block` if you set up single sign-on at install, and in `report` if you connect it later; one command then switches it. An upgrade keeps your existing settings.
 
-For a pilot, you can put checks in `report` to see what they'd find in real apps, then move them to `block`. Block mode has been tested in automated tests but not yet on AWS, so try it in your pilot before relying on it.
+For a pilot, you can put checks in `report` to see what they'd find in real apps, then move them to `block`. Block mode has been tested on AWS, including an admin override, so a pilot is a good time to switch to it.
 
 ## What to tell builders
 

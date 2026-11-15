@@ -47,7 +47,6 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 
 ## Untested
 
-- Block mode for checks on AWS.
 - Deploying through real AI agents.
 - Partners using a real guest account.
 - Live single sign-on with providers other than Okta.
