@@ -17,6 +17,8 @@ You connect your identity provider once. It then covers the console, the CLI and
 
 ## SCIM provisioning
 
+The recommended setup with Okta is one OIDC app with SCIM turned on, so a single assignment both creates the account and allows sign-in. A setup with a separate provisioning app is the tested fallback. See [Single sign-on](/docs/administrators/sso/#recommended-setup-one-okta-app-for-sign-in-and-provisioning).
+
 With SCIM 2.0, your provider creates, updates and deactivates accounts, and teams can follow pushed groups. Admins manage its token in the console: it can expire, rotate with a 24-hour overlap, and be revoked. Setup is in the [administrator guide](/docs/administrators/scim/).
 
 **What's been tested:** user creation, sign-in, group push, project grants, membership removal, and deactivation and reactivation have been accepted against a real Okta organization, as reported by the person running the test. Our automated suite replays Okta's requests.

@@ -26,20 +26,18 @@ On the console's **Identity & provisioning** page, under Administration, or with
 
 ## 2. Connect Okta
 
-There are two ways, and both use the same settings.
-
-**One app (not yet tested with app2it).** Okta's documentation says SCIM can be added to an OIDC app
-integration created in the Okta Integration Wizard, but not one created in the Classic experience. On
-the single sign-on app's **General** tab, edit **App Settings** and set **Provisioning** to **SCIM**.
-If the option doesn't appear, Okta support may need to enable it for your org. See
+**Recommended: one app.** Use the single sign-on app from [Single sign-on](sso.md#set-up-okta). It
+must be an OIDC app created in the Okta Integration Wizard, not the Classic experience, with
+**Provisioning** set to **SCIM** on its **General** tab. If the option doesn't appear, Okta support may
+need to enable it for your org. See
 [Okta's guide](https://help.okta.com/en-us/content/topics/apps/apps_app_integration_wizard_scim.htm).
-We plan to test this and make it the recommended setup, because one app is simpler.
 
-**Two apps (tested).** This is the setup we've verified against a real Okta org. Add the catalog app
-**SCIM 2.0 Test App (OAuth Bearer Token)**, named for example "app2it provisioning", and hide it from
-users.
+**Fallback: two apps.** If your org can't add SCIM to the OIDC app, add the catalog app
+**SCIM 2.0 Test App (OAuth Bearer Token)** as a second app, named for example "app2it provisioning",
+and hide it from users. This is the setup tested so far against a real Okta org (see
+[Limits](#limits)).
 
-Then, on the app's **Provisioning** tab, choose **Configure API Integration** and enter:
+Either way, on the app's **Provisioning** tab, choose **Configure API Integration** and enter:
 
 - **Base URL:** the URL shown on the page, `https://api.<domain>/scim/v2`.
 - **Token:** the SCIM token. The Header Auth variant also works, because app2it accepts the token with
@@ -55,7 +53,8 @@ Under **To App**, enable **Create Users**, **Update User Attributes** and **Deac
 
 Assign people and groups to provision them:
 
-- **One app:** assign them to the single sign-on app, once.
+- **One app (recommended):** assign them to the app, once. That both provisions them and lets them
+  sign in. For example, assign an `app2it-access` group.
 - **Two apps:** assign them to the provisioning app, so they're provisioned, and to the single sign-on
   app, so they can sign in. For example, assign an `app2it-access` group to both.
 
@@ -93,7 +92,8 @@ Every change is in the audit log, with the actor `scim`.
 ## Limits
 
 - **Tested providers:** SCIM has been accepted against a real Okta organization with the two-app
-  setup. The one-app setup isn't tested yet. Automated tests replay Okta's requests.
+  setup. The recommended one-app setup uses the same endpoints; its live test is scheduled, and this
+  page will record the result. Automated tests replay Okta's requests.
 - **Groups grant nothing until linked** to a team.
 - **Removing app access can take up to 15 minutes** for protected apps after an account is disabled.
   See [sign-in and access](../security/sign-in.md#how-fast-access-ends).

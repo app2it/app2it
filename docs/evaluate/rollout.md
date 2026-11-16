@@ -11,7 +11,7 @@ This is a suggested order for when the code is released. Start small: a security
 2. **Choose an owner and an account.** Name who owns the platform, and give it a dedicated AWS account in a supported Region.
 3. **Pick a domain.** Apps get addresses under one platform domain, with a Route 53 hosted zone, such as `apps.example.com`.
 4. **Install with least privilege.** Your security team applies a small bootstrap, and a restricted role installs the platform. See [permissions](/docs/security/permissions/).
-5. **Connect sign-in.** Connect your identity provider, and add SCIM if you want accounts and teams to follow it.
+5. **Connect sign-in.** The recommended setup with Okta is one app that does both OpenID Connect sign-in and SCIM provisioning, so accounts and teams follow its assignments. See [Single sign-on](../operators/sso.md#recommended-setup-one-okta-app-for-sign-in-and-provisioning).
 6. **Set the checks.** See below.
 7. **Pilot with a few builders.** Pick people with an app already stuck on a laptop, and have them deploy it.
 8. **Widen it.** Add teams, make the [app inventory](../operators/app-inventory.md) part of your regular review, and watch usage and cost.

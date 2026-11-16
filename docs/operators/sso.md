@@ -20,15 +20,38 @@ remove accounts from your provider as well, set up [SCIM provisioning](scim.md) 
   working. Disabled and deleted users are refused.
 - Personal API tokens (`app2it tokens create`) keep working for CI.
 
+## Recommended setup: one Okta app for sign-in and provisioning
+
+The preferred deployment is **one Okta app** that does both jobs:
+
+- **OpenID Connect** signs people in to the console, the CLI and protected apps.
+- **SCIM** on the same app creates, updates and deactivates their app2it accounts, and pushes groups
+  that become teams.
+
+Assigning a person or group to that one app is then the only step to give someone access, and
+removing the assignment takes it away. Set up the app on this page, then turn on provisioning in
+[SCIM provisioning](scim.md#2-connect-okta).
+
+**Testing status:** a real Okta org has been tested with two apps, one for sign-in and a separate one
+for SCIM. The one-app setup uses the same app2it endpoints, and its live test is scheduled. Until it's
+recorded under [Limits](scim.md#limits), the two-app setup remains the fallback if your org can't add
+SCIM to an OIDC app.
+
+Other OpenID Connect providers work for sign-in. SCIM is tested with Okta.
+
 ## Set up Okta
 
 1. In the Okta Admin Console: **Applications → Create App Integration → OIDC - OpenID Connect → Web
-   Application**. Creating it here, in the Okta Integration Wizard, also lets the same app handle
-   [SCIM provisioning](scim.md#2-connect-okta).
+   Application**. Create it here, in the Okta Integration Wizard, not in the Classic experience: only
+   an app made in the wizard can also handle [SCIM provisioning](scim.md#2-connect-okta).
 2. **Grant type:** Authorization Code. **Sign-in redirect URI:** `https://api.<domain>/auth/callback`.
    No sign-out redirect is needed.
-3. Assign the people, or groups, who may use app2it.
-4. Note the **client ID** and **client secret**. The issuer is your Okta org URL, for example
+3. On the **General** tab, edit **App Settings** and set **Provisioning** to **SCIM**. You'll finish
+   the SCIM settings after app2it is installed. If the option doesn't appear, Okta support may need
+   to enable it for your org; use the two-app setup in [SCIM provisioning](scim.md#2-connect-okta)
+   meanwhile.
+4. Assign the people, or groups, who may use app2it.
+5. Note the **client ID** and **client secret**. The issuer is your Okta org URL, for example
    `https://example.okta.com`. The org authorization server is enough; a custom authorization server
    works too.
 
