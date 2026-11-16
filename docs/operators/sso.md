@@ -41,17 +41,25 @@ Other OpenID Connect providers work for sign-in. SCIM is tested with Okta.
 
 ## Set up Okta
 
-1. In the Okta Admin Console: **Applications → Create App Integration → OIDC - OpenID Connect → Web
-   Application**. Create it here, in the Okta Integration Wizard, not in the Classic experience: only
-   an app made in the wizard can also handle [SCIM provisioning](scim.md#2-connect-okta).
-2. **Grant type:** Authorization Code. **Sign-in redirect URI:** `https://api.<domain>/auth/callback`.
-   No sign-out redirect is needed.
-3. On the **General** tab, edit **App Settings** and set **Provisioning** to **SCIM**. You'll finish
-   the SCIM settings after app2it is installed. If the option doesn't appear, Okta support may need
-   to enable it for your org; use the two-app setup in [SCIM provisioning](scim.md#2-connect-okta)
-   meanwhile.
-4. Assign the people, or groups, who may use app2it.
-5. Note the **client ID** and **client secret**. The issuer is your Okta org URL, for example
+**Recommended: the Okta Integration Wizard.** Only an OIDC app made in this wizard can also carry
+SCIM. An OIDC app made in the Classic experience can't, and can't be converted, so recreate it.
+
+1. In the Okta Admin Console: **Applications → Create App Integration**, then choose **Okta
+   Integration Wizard** (not Classic).
+2. Select the **OIDC** sign-in and **SCIM 2.0** provisioning capabilities.
+3. **SSO settings:** app type **Web Application**, redirect URI `https://api.<domain>/auth/callback`.
+   No post-logout URI is needed.
+4. **Provisioning settings:** base URL `https://api.<domain>/scim/v2`; manage **Users** and
+   **Groups**; user operations Create, Read, Update, Deactivate and Support PATCH for User; group
+   operations Create, Read, Update and Delete. The rest is in [SCIM provisioning](scim.md#2-connect-okta).
+5. Deploy the integration, then add an **app instance** of it when prompted (or from **Browse App
+   Catalog → Private apps**). People are assigned to the instance.
+6. Assign the people, or groups, who may use app2it, to the instance.
+7. Note the instance's **client ID** and **client secret**.
+
+**Sign-in only (Classic):** **Applications → Create App Integration → OIDC - OpenID Connect → Web
+Application**, grant type Authorization Code, the same redirect URI, then steps 6 and 7. Use this for
+the two-app fallback, or if you don't want provisioning. The issuer is your Okta org URL, for example
    `https://example.okta.com`. The org authorization server is enough; a custom authorization server
    works too.
 

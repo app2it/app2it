@@ -26,18 +26,19 @@ On the console's **Identity & provisioning** page, under Administration, or with
 
 ## 2. Connect Okta
 
-**Recommended: one app.** Use the single sign-on app from [Single sign-on](sso.md#set-up-okta). It
-must be an OIDC app created in the Okta Integration Wizard, not the Classic experience, with
-**Provisioning** set to **SCIM** on its **General** tab. If the option doesn't appear, Okta support may
-need to enable it for your org. See
-[Okta's guide](https://help.okta.com/en-us/content/topics/apps/apps_app_integration_wizard_scim.htm).
+**Recommended: one app.** Use the app from [Single sign-on](sso.md#set-up-okta), created in the
+**Okta Integration Wizard** with both OIDC and SCIM 2.0. An OIDC app made in the Classic experience
+can't carry SCIM. If the wizard or its SCIM capability doesn't appear, your subscription may not
+include it. See Okta's
+[Integration Wizard guide](https://help.okta.com/oie/en-us/content/topics/apps/oiw/oiw-overview.htm).
 
 **Fallback: two apps.** If your org can't add SCIM to the OIDC app, add the catalog app
 **SCIM 2.0 Test App (OAuth Bearer Token)** as a second app, named for example "app2it provisioning",
 and hide it from users. This is the setup tested so far against a real Okta org (see
 [Limits](#limits)).
 
-Either way, on the app's **Provisioning** tab, choose **Configure API Integration** and enter:
+Then, on the app instance's **Provisioning** tab (for two apps, the provisioning app's tab, under
+**Configure API Integration**), enter:
 
 - **Base URL:** the URL shown on the page, `https://api.<domain>/scim/v2`.
 - **Token:** the SCIM token. The Header Auth variant also works, because app2it accepts the token with
