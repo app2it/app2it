@@ -107,7 +107,8 @@ func TestExchangeReadsEmailFromUserInfoWhenTheIDTokenOmitsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.Subject != "user-1" || id.Email != "ada@example.com" || !id.EmailVerified || id.Name != "Ada" {
+	if id.Subject != "user-1" || id.Email != "ada@example.com" || !id.EmailVerified || id.Name != "Ada" ||
+		id.VerifiedFrom != "id_token=absent userinfo=true" {
 		t.Fatalf("identity = %+v", id)
 	}
 }
@@ -133,7 +134,7 @@ func TestExchangeKeepsAnUnverifiedEmailUnverified(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.EmailVerified || f.userInfoCalls.Load() != 0 {
+	if id.EmailVerified || f.userInfoCalls.Load() != 0 || id.VerifiedFrom != "id_token=false" {
 		t.Fatalf("identity = %+v, userinfo calls = %d: an explicit false in the ID token must win", id, f.userInfoCalls.Load())
 	}
 }
@@ -143,5 +144,13 @@ func TestExchangeSkipsUserInfoWhenTheIDTokenHasTheEmailClaims(t *testing.T) {
 	id, err := f.exchange(t)
 	if err != nil || !id.EmailVerified || f.userInfoCalls.Load() != 0 {
 		t.Fatalf("identity = %+v, err = %v, userinfo calls = %d", id, err, f.userInfoCalls.Load())
+	}
+}
+
+func TestExchangeRecordsAClaimMissingFromBothPlaces(t *testing.T) {
+	f := newFakeIdP(t, map[string]any{"email": "ada@example.com"}, map[string]any{"sub": "user-1", "email": "ada@example.com"})
+	id, err := f.exchange(t)
+	if err != nil || id.EmailVerified || id.VerifiedFrom != "id_token=absent userinfo=absent" {
+		t.Fatalf("identity = %+v, err = %v", id, err)
 	}
 }

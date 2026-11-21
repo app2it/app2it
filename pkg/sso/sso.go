@@ -30,6 +30,9 @@ type Identity struct {
 	Email         string
 	EmailVerified bool
 	Name          string
+	// VerifiedFrom says where email_verified came from, for the refusal log:
+	// for example "id_token=absent userinfo=false". It holds no secrets.
+	VerifiedFrom string
 }
 
 // Provider is a discovered OIDC provider.
@@ -100,6 +103,7 @@ func (p *Provider) Exchange(ctx context.Context, code, verifier, nonce string) (
 	if err := idt.Claims(&claims); err != nil {
 		return nil, fmt.Errorf("sso: read ID token claims: %w", err)
 	}
+	from := "id_token=" + describeVerified(claims.EmailVerified)
 	if claims.Email == "" || claims.EmailVerified == nil {
 		info, err := p.provider.UserInfo(ctx, oauth2.StaticTokenSource(tok))
 		if err != nil {
@@ -115,6 +119,7 @@ func (p *Provider) Exchange(ctx context.Context, code, verifier, nonce string) (
 		if claims.Email == "" {
 			claims.Email = more.Email
 		}
+		from += " userinfo=" + describeVerified(more.EmailVerified)
 		if claims.EmailVerified == nil {
 			claims.EmailVerified = more.EmailVerified
 		}
@@ -123,7 +128,19 @@ func (p *Provider) Exchange(ctx context.Context, code, verifier, nonce string) (
 		}
 	}
 	verified := claims.EmailVerified != nil && bool(*claims.EmailVerified)
-	return &Identity{Subject: idt.Subject, Email: claims.Email, EmailVerified: verified, Name: claims.Name}, nil
+	return &Identity{Subject: idt.Subject, Email: claims.Email, EmailVerified: verified, Name: claims.Name, VerifiedFrom: from}, nil
+}
+
+// describeVerified renders an email_verified claim for logs.
+func describeVerified(b *flexBool) string {
+	switch {
+	case b == nil:
+		return "absent"
+	case bool(*b):
+		return "true"
+	default:
+		return "false"
+	}
 }
 
 type identityClaims struct {

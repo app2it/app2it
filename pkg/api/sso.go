@@ -191,7 +191,7 @@ func (h *ssoHandler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	user, msg := h.resolveUser(r.Context(), id)
 	if user == nil {
-		log.Printf("[sso] refused sign-in of %q (sub %s): %s", id.Email, id.Subject, msg)
+		log.Printf("[sso] refused sign-in of %q (sub %s; email_verified %s): %s", id.Email, id.Subject, id.VerifiedFrom, msg)
 		page(w, http.StatusForbidden, "No access", msg, nil)
 		return
 	}
