@@ -188,6 +188,40 @@ func TestAdminSoftDeleteAndTransfer(t *testing.T) {
 	}
 }
 
+func TestAdminLinkSSO(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	admin := withToken(f.h, f.adminToken)
+	const path = "/api/admin/users/other@example.com/sso-subject"
+	got := decode[models.UserSummary](t, do(admin, http.MethodPost, path, `{"subject":" 00u1 "}`), http.StatusOK)
+	if got.SSOSubject != "00u1" {
+		t.Fatalf("linked = %+v", got)
+	}
+	if rec := do(admin, http.MethodPost, path, `{"subject":"00u1"}`); rec.Code != http.StatusOK {
+		t.Fatalf("relink to the same subject: status %d", rec.Code)
+	}
+	if rec := do(admin, http.MethodPost, path, `{"subject":"00u2"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("change without replace: status %d", rec.Code)
+	}
+	if rec := do(admin, http.MethodPost, path, `{"subject":""}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty subject: status %d", rec.Code)
+	}
+	if rec := do(admin, http.MethodPost, "/api/admin/users/admin@example.com/sso-subject", `{"subject":"00u1"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("subject of another user: status %d", rec.Code)
+	}
+	if rec := do(withToken(f.h, f.other), http.MethodPost, path, `{"subject":"00u9"}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin: status %d", rec.Code)
+	}
+	got = decode[models.UserSummary](t, do(admin, http.MethodPost, path, `{"subject":"00u2","replace":true}`), http.StatusOK)
+	if got.SSOSubject != "00u2" {
+		t.Fatalf("replaced = %+v", got)
+	}
+	events := decode[[]*models.AuditEvent](t, do(admin, http.MethodGet, "/api/admin/audit", ""), http.StatusOK)
+	if len(events) != 2 || events[0].Action != models.AuditUserSSOLink || events[0].Detail["subject"] != "00u1" || events[0].Detail["previous"] != "" ||
+		events[1].Detail["subject"] != "00u2" || events[1].Detail["previous"] != "00u1" {
+		t.Fatalf("audit = %+v", events)
+	}
+}
+
 func TestAdminResetTokens(t *testing.T) {
 	f := newFixture(t, &fakeResolver{})
 	admin := withToken(f.h, f.adminToken)

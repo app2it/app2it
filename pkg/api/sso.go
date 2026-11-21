@@ -207,11 +207,20 @@ func (h *ssoHandler) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 // resolveUser finds the app2it user for a verified identity: by subject, or
-// on first sign-in by verified email (then linked). There are no
-// just-in-time accounts. It returns a message for the user when refusing.
+// on first sign-in by the externalId SCIM sent (D100) or by verified email
+// (then linked). There are no just-in-time accounts. It returns a message for
+// the user when refusing.
 func (h *ssoHandler) resolveUser(ctx context.Context, id *sso.Identity) (*models.User, string) {
 	user, err := h.store.GetUserBySSOSubject(ctx, id.Subject)
 	if errors.Is(err, store.ErrNotFound) {
+		var msg string
+		if user, msg = h.matchSCIMExternalID(ctx, id.Subject); msg != "" {
+			return nil, msg
+		}
+	}
+	if user != nil {
+		err = nil
+	} else if errors.Is(err, store.ErrNotFound) {
 		if !id.EmailVerified || id.Email == "" {
 			return nil, "Your identity provider did not confirm your email address, so app2it cannot match your account."
 		}
@@ -245,6 +254,42 @@ func (h *ssoHandler) resolveUser(ctx context.Context, id *sso.Identity) (*models
 	}
 	if !user.Active() {
 		return nil, "Your app2it account is disabled. Ask your platform admin."
+	}
+	return user, ""
+}
+
+// matchSCIMExternalID finds the user whose SCIM externalId is the sign-in's
+// subject and links it. Okta sends its user ID as externalId, and that is the
+// subject its org authorization server issues, so a user Okta provisioned
+// needs no verified email (D100). Both values come from parties the operator
+// configured (the SCIM token and the OIDC issuer). It returns (nil, "") when
+// no profile matches, so sign-in falls back to verified email.
+func (h *ssoHandler) matchSCIMExternalID(ctx context.Context, subject string) (*models.User, string) {
+	profiles, err := h.store.ListSCIMProfilesByExternalID(ctx, subject)
+	if err != nil {
+		log.Printf("[sso] look up SCIM externalId: %v", err)
+		return nil, "Something went wrong. Try again."
+	}
+	switch len(profiles) {
+	case 0:
+		return nil, ""
+	case 1:
+	default:
+		return nil, "More than one app2it account matches your sign-in. Ask your platform admin."
+	}
+	user, err := h.store.GetUserByID(ctx, profiles[0].UserID)
+	if err != nil {
+		log.Printf("[sso] look up %s: %v", profiles[0].UserID, err)
+		return nil, "Something went wrong. Try again."
+	}
+	if user.SSOSubject != "" {
+		return nil, "The app2it account for " + user.Email + " is linked to a different sign-in. Ask your platform admin."
+	}
+	if user.Active() && !user.IsService {
+		if err := h.store.SetUserSSOSubject(ctx, user.ID, subject); err != nil {
+			log.Printf("[sso] link %s: %v", user.Email, err)
+			return nil, "Something went wrong. Try again."
+		}
 	}
 	return user, ""
 }

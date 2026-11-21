@@ -281,6 +281,58 @@ func (h *handler) resetTokens(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, models.ResetTokensResponse{Revoked: revoked, Token: plaintext, APIToken: replacement})
 }
 
+// linkSSO links a user to their identity provider's user ID (D100), for a
+// provider that does not report verified email addresses.
+func (h *handler) linkSSO(w http.ResponseWriter, r *http.Request) {
+	if requireAdmin(w, r) == nil {
+		return
+	}
+	var req models.LinkSSORequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	subject := strings.TrimSpace(req.Subject)
+	if subject == "" || len(subject) > 255 {
+		writeJSON(w, http.StatusBadRequest, apiError{"subject is required (at most 255 characters)"})
+		return
+	}
+	u := h.targetUser(w, r)
+	if u == nil {
+		return
+	}
+	if u.DeletedAt != nil || u.IsService {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s cannot sign in, so it cannot be linked", u.Email)})
+		return
+	}
+	if u.SSOSubject == subject {
+		h.writeUser(w, r, u.ID)
+		return
+	}
+	if u.SSOSubject != "" && !req.Replace {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s is already linked to another sign-in; pass replace to change it", u.Email)})
+		return
+	}
+	detail := map[string]string{"email": u.Email, "subject": subject}
+	if u.SSOSubject != "" {
+		detail["previous"] = u.SSOSubject
+	}
+	ev := auditEvent(r, models.AuditUserSSOLink, "user", u.ID, detail)
+	err := h.store.LinkUserSSOSubject(r.Context(), u.ID, subject, ev)
+	switch {
+	case errors.Is(err, store.ErrAlreadyExists):
+		writeJSON(w, http.StatusConflict, apiError{"another user is already linked to that subject"})
+		return
+	case errors.Is(err, store.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("user %q is deleted", u.Email)})
+		return
+	case err != nil:
+		internalError(w, "link sign-in", err)
+		return
+	}
+	log.Printf("[api] %s linked %s to sign-in subject %s", ev.ActorEmail, u.Email, subject)
+	h.writeUser(w, r, u.ID)
+}
+
 // adminProject describes p with its owner's state; users maps IDs to users.
 func adminProject(p *models.Project, users map[string]*models.User) models.AdminProject {
 	out := models.AdminProject{Project: *p, NeedsOwner: true}

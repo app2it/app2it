@@ -568,6 +568,15 @@ type DeleteUserRequest struct {
 	Reason string `json:"reason"`
 }
 
+// LinkSSORequest is the body of POST /api/admin/users/{user}/sso-subject: the
+// identity provider's user ID (the OIDC subject) to link the account to, so
+// its first sign-in needs no verified email (D100). Replace allows changing
+// an existing link.
+type LinkSSORequest struct {
+	Subject string `json:"subject"`
+	Replace bool   `json:"replace,omitempty"`
+}
+
 // ResetTokensRequest is the body of POST /api/admin/users/{user}/tokens/reset.
 // Issue creates a replacement token, returned once.
 type ResetTokensRequest struct {

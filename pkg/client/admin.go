@@ -69,6 +69,15 @@ func (c *Client) DeleteUser(ctx context.Context, user, reason string) (*models.U
 	return &u, nil
 }
 
+// LinkUserSSO links a user to their identity provider's user ID (D100).
+func (c *Client) LinkUserSSO(ctx context.Context, user string, req models.LinkSSORequest) (*models.UserSummary, error) {
+	var res models.UserSummary
+	if err := c.post(ctx, userPath(user)+"/sso-subject", req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 // ResetUserTokens revokes all of a user's tokens and optionally issues one.
 func (c *Client) ResetUserTokens(ctx context.Context, user string, req models.ResetTokensRequest) (*models.ResetTokensResponse, error) {
 	var res models.ResetTokensResponse

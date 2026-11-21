@@ -15,9 +15,15 @@ remove accounts from your provider as well, set up [SCIM provisioning](scim.md) 
   (`SSO_CLI_TOKEN_TTL`). Your provider sees only a normal browser sign-in, so no extra Okta product
   is needed.
 - **Who can sign in:** only people who already have an app2it account, created by an admin or by
-  [SCIM provisioning](scim.md). The first sign-in matches the account by **verified** email address
-  and links the provider's user ID to it; later sign-ins use that ID, so a changed email address keeps
-  working. Disabled and deleted users are refused.
+  [SCIM provisioning](scim.md). The first sign-in finds the account by the provider's user ID, then
+  links that ID to it; later sign-ins use the ID, so a changed email address keeps working. The ID is
+  known when Okta provisioned the account over SCIM (Okta sends its user ID as `externalId`) or when an
+  admin linked it with `app2it admin link-sso`. Otherwise the first sign-in matches a **verified** email
+  address. Disabled and deleted users are refused.
+- **Okta and unverified email:** Okta reports `email_verified: false` for users an admin created with a
+  password, until they verify their address. Those users can't match by email. Provision them over SCIM,
+  or link them: `app2it admin link-sso <email> --subject <Okta user ID>` (the ID starting with `00u`,
+  in the address of the user's page in the Okta admin console).
 - Personal API tokens (`app2it tokens create`) keep working for CI.
 
 ## Recommended setup: one Okta app for sign-in and provisioning

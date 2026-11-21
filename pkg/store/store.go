@@ -44,6 +44,9 @@ type Store interface {
 
 	// Single sign-on (DECISIONS.md D33).
 	SetUserSSOSubject(ctx context.Context, userID, subject string) error // ErrAlreadyExists if another user has it
+	// LinkUserSSOSubject is SetUserSSOSubject by an admin, with its audit
+	// event (D100): ErrNotFound for unknown or deleted users.
+	LinkUserSSOSubject(ctx context.Context, userID, subject string, ev *models.AuditEvent) error
 	GetUserBySSOSubject(ctx context.Context, subject string) (*models.User, error)
 	CreateLoginRequest(ctx context.Context, r *models.LoginRequest) error
 	// TakeLoginRequest returns and removes an unexpired request (single use).
@@ -72,6 +75,9 @@ type Store interface {
 	SetSCIMProfile(ctx context.Context, p *models.SCIMProfile) error
 	GetSCIMProfile(ctx context.Context, userID string) (*models.SCIMProfile, error)
 	GetSCIMProfileByUserName(ctx context.Context, userName string) (*models.SCIMProfile, error)
+	// ListSCIMProfilesByExternalID returns the profiles of live users whose
+	// externalId is exactly externalID (never matching an empty one).
+	ListSCIMProfilesByExternalID(ctx context.Context, externalID string) ([]*models.SCIMProfile, error)
 	// UpdateUserIdentity changes a user's email and name with its audit
 	// event: ErrAlreadyExists if the email is taken, ErrNotFound for unknown
 	// or deleted users.

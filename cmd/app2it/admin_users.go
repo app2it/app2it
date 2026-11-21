@@ -192,6 +192,34 @@ func newAdminResetTokensCmd() *cobra.Command {
 	return cmd
 }
 
+func newAdminLinkSSOCmd() *cobra.Command {
+	var subject string
+	var replace bool
+	cmd := &cobra.Command{
+		Use:   "link-sso <email|id> --subject <id>",
+		Short: "Link a user to their identity provider user ID (for providers that don't verify email)",
+		Long: `Link an app2it account to the identity provider's user ID (the OIDC "sub"
+claim; in Okta, the user ID that starts with 00u). The user's first sign-in
+then matches by that ID and needs no verified email address. Users that Okta
+provisions over SCIM are linked automatically.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				u, err := api.LinkUserSSO(ctx, args[0], models.LinkSSORequest{Subject: subject, Replace: replace})
+				if err != nil {
+					return err
+				}
+				fmt.Printf("Linked %s to sign-in subject %s.\n", u.Email, u.SSOSubject)
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringVar(&subject, "subject", "", "the identity provider's user ID (required)")
+	cmd.Flags().BoolVar(&replace, "replace", false, "replace an existing link")
+	_ = cmd.MarkFlagRequired("subject")
+	return cmd
+}
+
 func newAdminProjectsCmd() *cobra.Command {
 	var needsOwner bool
 	cmd := &cobra.Command{

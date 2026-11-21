@@ -62,6 +62,23 @@ func (s *MemStore) GetSCIMProfileByUserName(_ context.Context, userName string) 
 	return nil, ErrNotFound
 }
 
+func (s *MemStore) ListSCIMProfilesByExternalID(_ context.Context, externalID string) ([]*models.SCIMProfile, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []*models.SCIMProfile
+	if externalID == "" {
+		return out, nil
+	}
+	for id, p := range s.scim().profiles {
+		if _, err := s.liveUser(id); err == nil && p.ExternalID == externalID {
+			c := *p
+			out = append(out, &c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].UserID < out[j].UserID })
+	return out, nil
+}
+
 func (s *MemStore) UpdateUserIdentity(_ context.Context, userID, email, name string, ev *models.AuditEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

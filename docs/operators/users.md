@@ -21,6 +21,18 @@ app2it admin user dev@example.com  # details and owned projects
 `create-user` prints the new user's first token once. Send it to them over a
 channel you trust; they sign in with `app2it login`.
 
+With [single sign-on](sso.md), a person's first sign-in matches their account by
+verified email address. If your provider doesn't verify addresses, link the
+account to the provider's user ID instead (in Okta, the ID starting with `00u`):
+
+```bash
+app2it admin link-sso dev@example.com --subject 00u1abcd2EFGH3ijk4l5
+```
+
+`--replace` changes an existing link. Accounts that Okta provisions over
+[SCIM](scim.md) are linked automatically on first sign-in. Each link is in the
+audit log as `user.sso.link`.
+
 ## Removing access
 
 Nothing is ever erased. Choose by whether the person might come back.
@@ -60,7 +72,7 @@ are never logged; environment changes record key names only.
 
 | Recorded | Actions |
 |---|---|
-| In the same transaction as the change | `user.disable`, `user.enable`, `user.delete`, `user.tokens.reset`, `project.transfer`, `project.delete` (detail: original slug and reason), `deploy.rollback` (its detail records whether it paused auto-deploy) |
+| In the same transaction as the change | `user.disable`, `user.enable`, `user.delete`, `user.tokens.reset`, `user.sso.link`, `project.transfer`, `project.delete` (detail: original slug and reason), `deploy.rollback` (its detail records whether it paused auto-deploy) |
 | Right after the action succeeds | `user.create`, `project.create`, `project.update`, `deploy.request`, `deploy.promote`, `preview.link`, `preview.remove`, `github.connect`, `github.disconnect`, `job.run`, `git.push` (including ignored pushes), `env.set`, `env.unset`, `database.create`, `database.delete`, `database.credentials.read`, `token.create`, `token.revoke` |
 
 If an event in the second group cannot be written, the action still stands

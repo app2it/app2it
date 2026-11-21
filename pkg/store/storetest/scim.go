@@ -23,6 +23,14 @@ func testSCIMProfiles(t *testing.T, s store.Store) {
 		t.Fatalf("by userName, case-insensitively: %+v, %v", got, err)
 	}
 	wantErr(t, s.SetSCIMProfile(ctx, &models.SCIMProfile{UserID: "usr_2", UserName: "ADA.L"}), store.ErrAlreadyExists, "userName of another user")
+	if got, err := s.ListSCIMProfilesByExternalID(ctx, "00u1"); err != nil || len(got) != 1 || got[0].UserID != "usr_1" {
+		t.Fatalf("by externalId: %+v, %v", got, err)
+	}
+	for _, id := range []string{"00U1", ""} {
+		if got, err := s.ListSCIMProfilesByExternalID(ctx, id); err != nil || len(got) != 0 {
+			t.Fatalf("by externalId %q (exact, never empty): %+v, %v", id, got, err)
+		}
+	}
 	wantErr(t, s.SetSCIMProfile(ctx, &models.SCIMProfile{UserID: "ghost", UserName: "g"}), store.ErrNotFound, "unknown user")
 	p.GivenName = "Augusta"
 	if err := s.SetSCIMProfile(ctx, p); err != nil {
@@ -51,6 +59,9 @@ func testSCIMProfiles(t *testing.T, s store.Store) {
 	wantErr(t, s.UpdateUserIdentity(ctx, "usr_2", "new@example.com", "x", event(models.AuditUserUpdate, "user", "usr_2")), store.ErrNotFound, "deleted user")
 	// Provisioning deletes too, as the actor "scim".
 	mustCreateUser(t, s, "usr_3", "cy@example.com")
+	if err := s.SetSCIMProfile(ctx, &models.SCIMProfile{UserID: "usr_3", UserName: "cy", ExternalID: "00u3"}); err != nil {
+		t.Fatal(err)
+	}
 	byIdP := event(models.AuditUserDelete, "user", "usr_3")
 	byIdP.ActorID, byIdP.ActorEmail = "scim", "scim"
 	if err := s.SoftDeleteUser(ctx, "usr_3", "deprovisioned by SCIM", byIdP); err != nil {
@@ -60,7 +71,18 @@ func testSCIMProfiles(t *testing.T, s store.Store) {
 		t.Errorf("DeletedBy = %q", u.DeletedBy)
 	}
 	wantErr(t, s.SetSCIMProfile(ctx, &models.SCIMProfile{UserID: "usr_2", UserName: "bob"}), store.ErrNotFound, "profile for deleted user")
-	wantAudit(t, s, models.AuditUserUpdate, models.AuditUserDelete, models.AuditUserDelete)
+	if err := s.LinkUserSSOSubject(ctx, "usr_1", "00u1", event(models.AuditUserSSOLink, "user", "usr_1")); err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	if u, err := s.GetUserBySSOSubject(ctx, "00u1"); err != nil || u.ID != "usr_1" {
+		t.Fatalf("linked user = %+v, %v", u, err)
+	}
+	wantErr(t, s.LinkUserSSOSubject(ctx, "usr_admin", "00u1", event(models.AuditUserSSOLink, "user", "usr_admin")), store.ErrAlreadyExists, "subject of another user")
+	wantErr(t, s.LinkUserSSOSubject(ctx, "usr_2", "00u2", event(models.AuditUserSSOLink, "user", "usr_2")), store.ErrNotFound, "link a deleted user")
+	if got, err := s.ListSCIMProfilesByExternalID(ctx, "00u3"); err != nil || len(got) != 0 {
+		t.Fatalf("by externalId skips deleted users: %+v, %v", got, err)
+	}
+	wantAudit(t, s, models.AuditUserUpdate, models.AuditUserDelete, models.AuditUserDelete, models.AuditUserSSOLink)
 }
 
 func testSCIMGroups(t *testing.T, s store.Store) {

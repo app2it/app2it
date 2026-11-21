@@ -15,6 +15,7 @@ const (
 	AuditUserEnable      = "user.enable"
 	AuditUserDelete      = "user.delete"
 	AuditUserTokensReset = "user.tokens.reset"
+	AuditUserSSOLink     = "user.sso.link"
 	AuditProjectTransfer = "project.transfer"
 
 	AuditProjectCreate       = "project.create"

@@ -76,7 +76,7 @@ Then link the pushed groups to app2it teams, and grant project roles, as describ
 | From the provider | In app2it |
 |---|---|
 | Create user | Creates the account, never an admin and with no tokens. An account that already exists with that email, created by an admin, is **adopted** and keeps its projects |
-| Update user | Updates the email address and name. The provider's `userName` and IDs are kept alongside |
+| Update user | Updates the email address and name. The provider's `userName` and IDs are kept alongside. Okta's user ID (`externalId`) lets that person's first sign-in match without a verified email |
 | Deactivate (`active: false`) | **Disables** the account: API and Git access stop. Reactivating enables it again |
 | Delete (other providers; Okta never deletes) | **Soft-deletes** the account, with the reason "deprovisioned by SCIM" |
 | Groups | Stored with their members. They grant access once linked to a team |

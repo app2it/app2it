@@ -13,6 +13,12 @@ func (s *Postgres) SetUserSSOSubject(ctx context.Context, userID, subject string
 	return s.execOne(ctx, `UPDATE users SET sso_subject = $2 WHERE id = $1`, userID, subject)
 }
 
+func (s *Postgres) LinkUserSSOSubject(ctx context.Context, userID, subject string, ev *models.AuditEvent) error {
+	return s.audited(ctx, ev, func(tx pgx.Tx) error {
+		return execOneTx(ctx, tx, `UPDATE users SET sso_subject = $2 WHERE id = $1 AND deleted_at IS NULL`, userID, subject)
+	})
+}
+
 func (s *Postgres) GetUserBySSOSubject(ctx context.Context, subject string) (*models.User, error) {
 	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE sso_subject = $1`, subject))
 }

@@ -40,6 +40,25 @@ func (s *MemStore) SetUserSSOSubject(_ context.Context, userID, subject string) 
 	return nil
 }
 
+func (s *MemStore) LinkUserSSOSubject(_ context.Context, userID, subject string, ev *models.AuditEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, err := s.liveUser(userID)
+	if err != nil {
+		return err
+	}
+	for _, other := range s.users {
+		if other.ID != userID && other.SSOSubject == subject {
+			return ErrAlreadyExists
+		}
+	}
+	if s.auditIDs[ev.ID] {
+		return ErrAlreadyExists
+	}
+	u.SSOSubject = subject
+	return s.appendAudit(ev)
+}
+
 func (s *MemStore) GetUserBySSOSubject(_ context.Context, subject string) (*models.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

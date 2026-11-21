@@ -42,6 +42,28 @@ func (s *Postgres) GetSCIMProfileByUserName(ctx context.Context, userName string
 	return scanSCIMProfile(s.pool.QueryRow(ctx, `SELECT `+scimProfileColumns+` FROM scim_profiles WHERE lower(user_name) = lower($1)`, userName))
 }
 
+func (s *Postgres) ListSCIMProfilesByExternalID(ctx context.Context, externalID string) ([]*models.SCIMProfile, error) {
+	if externalID == "" {
+		return nil, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT p.user_id, p.user_name, p.external_id, p.given_name, p.family_name
+		FROM scim_profiles p JOIN users u ON u.id = p.user_id
+		WHERE p.external_id = $1 AND u.deleted_at IS NULL ORDER BY p.user_id`, externalID)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	var out []*models.SCIMProfile
+	for rows.Next() {
+		p, err := scanSCIMProfile(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, mapErr(rows.Err())
+}
+
 func (s *Postgres) UpdateUserIdentity(ctx context.Context, userID, email, name string, ev *models.AuditEvent) error {
 	return s.audited(ctx, ev, func(tx pgx.Tx) error {
 		return execOneTx(ctx, tx, `UPDATE users SET email = $2, name = $3 WHERE id = $1 AND deleted_at IS NULL`, userID, email, name)

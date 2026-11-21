@@ -12,7 +12,7 @@ You connect your identity provider once. It then covers the console, the CLI and
 - **Protocol:** OpenID Connect, with PKCE and a nonce.
 - **Providers:** live-tested with Okta. Other standards-compliant OIDC providers work by configuration, and our automated tests use Keycloak. We haven't tested Entra or others live.
 - **Passwords and MFA:** these stay with your provider. app2it never sees a password, and MFA is enforced by your provider.
-- **Who can sign in:** only people with an app2it account, created by SCIM or an admin. The first sign-in matches a verified email address, and later ones use the provider's user ID. Disabled and deleted users are refused.
+- **Who can sign in:** only people with an app2it account, created by SCIM or an admin. The first sign-in matches the provider's user ID when SCIM or an admin recorded it, otherwise a verified email address; later ones use the provider's user ID. Disabled and deleted users are refused.
 - **The CLI:** `app2it login --sso` shows a link and a code to approve in a browser. That token expires after 12 hours.
 
 ## SCIM provisioning

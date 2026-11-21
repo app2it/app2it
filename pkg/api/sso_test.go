@@ -235,6 +235,26 @@ func TestSignInMatching(t *testing.T) {
 		{"email linked to another subject", sso.Identity{Subject: "sub-other", Email: "ada@example.com", EmailVerified: true}, func(f *ssoFixture) {
 			_ = f.st.SetUserSSOSubject(context.Background(), f.ada.ID, "sub-ada")
 		}, http.StatusForbidden},
+		{"SCIM externalId links without a verified email", sso.Identity{Subject: "00u-ada", Email: "ada@example.com"}, func(f *ssoFixture) {
+			_ = f.st.SetSCIMProfile(context.Background(), &models.SCIMProfile{UserID: f.ada.ID, UserName: "ada", ExternalID: "00u-ada"})
+		}, http.StatusOK},
+		{"SCIM externalId, account linked to another subject", sso.Identity{Subject: "00u-ada", Email: "ada@example.com"}, func(f *ssoFixture) {
+			_ = f.st.SetSCIMProfile(context.Background(), &models.SCIMProfile{UserID: f.ada.ID, UserName: "ada", ExternalID: "00u-ada"})
+			_ = f.st.SetUserSSOSubject(context.Background(), f.ada.ID, "sub-ada")
+		}, http.StatusForbidden},
+		{"SCIM externalId of a disabled user", sso.Identity{Subject: "00u-ada", Email: "ada@example.com"}, func(f *ssoFixture) {
+			_ = f.st.SetSCIMProfile(context.Background(), &models.SCIMProfile{UserID: f.ada.ID, UserName: "ada", ExternalID: "00u-ada"})
+			_ = f.st.SetUserDisabled(context.Background(), f.ada.ID, true, &models.AuditEvent{ID: "aud_d", Action: models.AuditUserDisable})
+		}, http.StatusForbidden},
+		{"SCIM externalId matching two accounts", sso.Identity{Subject: "00u-ada", Email: "ada@example.com", EmailVerified: true}, func(f *ssoFixture) {
+			ctx := context.Background()
+			_ = f.st.SetSCIMProfile(ctx, &models.SCIMProfile{UserID: f.ada.ID, UserName: "ada", ExternalID: "00u-ada"})
+			adm, _ := f.st.GetUserByEmail(ctx, "admin@example.com")
+			_ = f.st.SetSCIMProfile(ctx, &models.SCIMProfile{UserID: adm.ID, UserName: "admin", ExternalID: "00u-ada"})
+		}, http.StatusForbidden},
+		{"SCIM externalId that doesn't match falls back to verified email", sso.Identity{Subject: "sub-ada", Email: "ada@example.com", EmailVerified: true}, func(f *ssoFixture) {
+			_ = f.st.SetSCIMProfile(context.Background(), &models.SCIMProfile{UserID: f.ada.ID, UserName: "ada", ExternalID: "something-else"})
+		}, http.StatusOK},
 		{"disabled user", sso.Identity{Subject: "sub-ada", Email: "ada@example.com", EmailVerified: true}, func(f *ssoFixture) {
 			_ = f.st.SetUserDisabled(context.Background(), f.ada.ID, true, &models.AuditEvent{ID: "aud_d", Action: models.AuditUserDisable})
 		}, http.StatusForbidden},
@@ -253,6 +273,9 @@ func TestSignInMatching(t *testing.T) {
 			}
 			if tc.want == http.StatusOK && !strings.Contains(rec.Body.String(), "signed in to app2it as ada@example.com") {
 				t.Errorf("done page:\n%s", rec.Body)
+			}
+			if u, _ := f.st.GetUserByID(context.Background(), f.ada.ID); tc.want == http.StatusOK && u.SSOSubject != tc.id.Subject {
+				t.Errorf("linked subject = %q, want %q", u.SSOSubject, tc.id.Subject)
 			}
 		})
 	}
