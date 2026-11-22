@@ -38,10 +38,9 @@ Assigning a person or group to that one app is then the only step to give someon
 removing the assignment takes it away. Set up the app on this page, then turn on provisioning in
 [SCIM provisioning](scim.md#2-connect-okta).
 
-**Testing status:** a real Okta org has been tested with two apps, one for sign-in and a separate one
-for SCIM. The one-app setup uses the same app2it endpoints, and its live test is scheduled. Until it's
-recorded under [Limits](scim.md#limits), the two-app setup remains the fallback if your org can't add
-SCIM to an OIDC app.
+**Testing status:** both setups have passed live tests against a real Okta org: two apps in October,
+and one app (built in the OIN Wizard, below) on November 22. Keep the two-app setup as the fallback
+if your org can't add SCIM to an OIDC app.
 
 Other OpenID Connect providers work for sign-in. SCIM is tested with Okta.
 
@@ -62,6 +61,14 @@ SCIM. An OIDC app made in the Classic experience can't, and can't be converted, 
    Catalog → Private apps**). People are assigned to the instance.
 6. Assign the people, or groups, who may use app2it, to the instance.
 7. Note the instance's **client ID** and **client secret**.
+
+**If your org has no Integration Wizard** (some developer and integrator orgs don't), the **OIN
+Wizard** does the same job: **Applications → Your OIN Integrations → Build new OIN integration**,
+with **OIDC** and **SCIM 2.0**. Enter the same redirect URI and SCIM base URL, and set the sign-in
+initiate URL to `https://api.<domain>/auth/login`. Under the SCIM settings, declare the provisioning
+features (create users, update user attributes, deactivate users, and group push). The app instance
+only offers what the integration declares. Then test the integration and use its **test instance**;
+you don't need to submit it to the Okta Integration Network. This is the setup tested on November 22.
 
 **Sign-in only (Classic):** **Applications → Create App Integration → OIDC - OpenID Connect → Web
 Application**, grant type Authorization Code, the same redirect URI, then steps 6 and 7. Use this for

@@ -40,7 +40,8 @@ and hide it from users. This is the setup tested so far against a real Okta org 
 Then, on the app instance's **Provisioning** tab (for two apps, the provisioning app's tab, under
 **Configure API Integration**), enter:
 
-- **Base URL:** the URL shown on the page, `https://api.<domain>/scim/v2`.
+- **Base URL:** the URL shown on the page, `https://api.<domain>/scim/v2`. An app built in the OIN
+  Wizard takes it from the wizard and asks only for the token.
 - **Token:** the SCIM token. The Header Auth variant also works, because app2it accepts the token with
   or without `Bearer`.
 
@@ -48,7 +49,13 @@ Choose **Test API Credentials**, then save.
 
 ## 3. Choose what Okta may do
 
-Under **To App**, enable **Create Users**, **Update User Attributes** and **Deactivate Users**.
+Under **To App**, choose **Edit**, then enable **Create Users**, **Update User Attributes** and
+**Deactivate Users**. With an app built in the OIN Wizard, these options appear only if the
+integration declares those provisioning features; if **To App** shows only attribute mappings, add
+them in the wizard and update the test instance. Group Push is a separate **Push Groups** tab.
+
+In the attribute mappings, Okta may apply some attributes (such as the given name) on **Create**
+only. Set them to **Create and update** if name changes in Okta should reach app2it.
 
 ## 4. Assign people
 
@@ -92,9 +99,10 @@ Every change is in the audit log, with the actor `scim`.
 
 ## Limits
 
-- **Tested providers:** SCIM has been accepted against a real Okta organization with the two-app
-  setup. The recommended one-app setup uses the same endpoints; its live test is scheduled, and this
-  page will record the result. Automated tests replay Okta's requests.
+- **Tested providers:** SCIM has been accepted against a real Okta organization with both setups:
+  two apps (October) and one app built in the OIN Wizard (November 22: user creation by assignment,
+  adoption of existing accounts, sign-in, Group Push to a team, a project grant through it, membership
+  removal, deactivation and reactivation, and token rotation). Automated tests replay Okta's requests.
 - **Groups grant nothing until linked** to a team.
 - **Removing app access can take up to 15 minutes** for protected apps after an account is disabled.
   See [sign-in and access](../security/sign-in.md#how-fast-access-ends).
