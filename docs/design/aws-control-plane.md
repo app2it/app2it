@@ -97,7 +97,7 @@ First deployment (each apply needs explicit approval):
    and other `/internal/*` paths → 404 from the ALB; `GET /internal/logs` → 404.
 4. Verify on the host (SSM session): both units are active; `journalctl -t appit-bootstrap`;
    a build container cannot reach 169.254.169.254, the VPC or host ports;
-   Git push, deploy and `appit logs` work; and after a push the repository
+   Git push, deploy and `app2it logs` work; and after a push the repository
    appears under `s3://<repo backup bucket>/repos/`.
 
 Upgrading a running host (both scripts act on `APPIT_ENV`, default `dev`, and

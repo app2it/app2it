@@ -10,7 +10,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 )
 
-// Token contract version 1 (docs/design/appit-managed-authentication.md).
+// Token contract version 1 (docs/design/app2it-managed-authentication.md).
 const (
 	TokenType     = "appit-id+jwt"
 	TokenVersion  = 1

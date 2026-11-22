@@ -1,7 +1,7 @@
 # Phase 7 log streaming
 
 Status: verified live on October 14, 2026. With the forwarder deployed
-(user-approved apply), a hosted app's stdout reached `appit logs -f` through
+(user-approved apply), a hosted app's stdout reached `app2it logs -f` through
 CloudWatch subscription → forwarder Lambda → `POST /internal/logs` → broker → SSE
 in about 40s, which is mostly CloudWatch batching. The forwarder logged no errors.
 Runtime history (`logs --source runtime`) is also verified on the hosted API.

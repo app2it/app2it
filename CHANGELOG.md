@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to appit. Versions follow [Semantic Versioning](https://semver.org/);
+All notable changes to app2it. Versions follow [Semantic Versioning](https://semver.org/);
 `scripts/release.sh vX.Y.Z` publishes the section with that heading as the
 release notes. Add entries under **Unreleased** as changes merge, and rename it
 to the version when releasing.
@@ -37,7 +37,7 @@ V2 track E1 (installable in any AWS account), and the first part of E2/E3
   simulation checks (D46). Full provisioning policy remains in progress.
 - Per-project Lambda execution roles under mandatory permissions boundaries,
   ownership/trust checks and project-only log grants. Customers can supply
-  platform/runtime boundaries; Web Functions management is scoped to appit
+  platform/runtime boundaries; Web Functions management is scoped to app2it
   ARNs. Customer IAM/installation guidance added (D43; AWS acceptance pending).
 - Separate build registry CONNECT proxy with exact-host policy, IPv4 address
   checks and pinned dialing, tunnel resource/time limits and graceful cleanup.
@@ -60,29 +60,29 @@ V2 track E1 (installable in any AWS account), and the first part of E2/E3
   their own and retires the bootstrap token for good.
 - Versioned, checksummed and signed releases (`scripts/release.sh`,
   `scripts/verify-release.sh`). Binaries report their version
-  (`appit version`, daemon startup logs).
-- `appit admin users | user | disable | enable | delete --reason |
+  (`app2it version`, daemon startup logs).
+- `app2it admin users | user | disable | enable | delete --reason |
   reset-tokens | projects --needs-owner | transfer --to | audit`, with the
   matching `/api/admin/` endpoints. Users are disabled or soft-deleted, never
   removed; a disabled or deleted user loses API and Git access at once.
 - An append-only, hash-chained audit log: admin user changes (written in the
   same transaction as the change), plus project, deploy, push, env (key names
-  only), database and token actions. `appit admin audit --verify` checks it.
+  only), database and token actions. `app2it admin audit --verify` checks it.
   Guide: `docs/operators/users.md`.
 
 - Single sign-on through OIDC (Okta first; tested with Keycloak):
-  `appit login --sso` signs the CLI in through the browser with a 12-hour
+  `app2it login --sso` signs the CLI in through the browser with a 12-hour
   token, and `/auth/login` signs in browsers. Configure with
   `host-config --oidc-issuer --oidc-client-id --oidc-client-secret-file`.
   Guide: `docs/operators/sso.md`.
-- Tokens can expire; `appit tokens list` shows when.
+- Tokens can expire; `app2it tokens list` shows when.
 - SCIM 2.0 provisioning at `/scim/v2/` (Okta first): the identity provider
   creates, updates, deactivates (disables) and deletes (soft-deletes) users
-  and pushes groups. `appit admin scim-token` creates its token.
+  and pushes groups. `app2it admin scim-token` creates its token.
 
 - Organizations, teams and project roles (viewer, developer, maintainer,
-  owner): `appit orgs`, `appit org`, `appit team`, `appit access`,
-  `appit projects`, `appit init --org`. Teams can follow SCIM groups.
+  owner): `app2it orgs`, `app2it org`, `app2it team`, `app2it access`,
+  `app2it projects`, `app2it init --org`. Teams can follow SCIM groups.
   Guide: `docs/operators/access.md`.
 
 - The audit log is exported to CloudWatch Logs (`/appit-<env>/audit`) with
@@ -93,11 +93,11 @@ V2 track E1 (installable in any AWS account), and the first part of E2/E3
   (`data_kms_key_arn`), Aurora (`database_kms_key_arn`, new installations) and
   Terraform state (`bootstrap-state.sh --kms-key-arn`); a security guide with
   an ISO 27001 Annex A mapping (`docs/operators/security.md`).
-- Scoped tokens (`appit tokens create --project --role --expires`) and
-  service accounts for CI (`appit sa`).
+- Scoped tokens (`app2it tokens create --project --role --expires`) and
+  service accounts for CI (`app2it sa`).
 
 ### Changed
-- `appit` project lists and access checks follow roles: team members see and
+- `app2it` project lists and access checks follow roles: team members see and
   use projects they are granted, and Git pushes need the developer role.
 - The Terraform S3 backend is a partial configuration; nothing
   account-specific remains in the code.
@@ -117,7 +117,7 @@ V1: the first complete platform, running live.
 - Opt-in persistent Aurora PostgreSQL database per project.
 - Wildcard routing at `https://<slug>.<domain>` through CloudFront.
 - Live and historical logs over Server-Sent Events.
-- The `appit` CLI (`init`, `deploy`, `logs -f`, `env`, `db`, `tokens`,
+- The `app2it` CLI (`init`, `deploy`, `logs -f`, `env`, `db`, `tokens`,
   `admin`), HTTPS-only Git with a credential helper.
 - A hosted control plane behind an ALB with WAF, encrypted secrets, and
   repository backups to S3.

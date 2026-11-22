@@ -62,7 +62,6 @@ app2it/
 ├── infra/aws/                 # Terraform: artifact bucket, execution role, control-plane policy
 ├── scripts/                   # Helper scripts (e.g. aws-real-test.sh)
 ├── Makefile                   # Automation for build and test workflows
-├── IMPLEMENTATION_PLAN.md      # Detailed multi-phase blueprint
 ├── SESSION_HANDOFF.md         # Current status & handoff instructions
 └── AGENTS.md                  # This file
 ```
@@ -123,7 +122,7 @@ app2it/
 * **V4 (web console)**: **DONE** (D85, Oct 22). Release `989153bd…` is on `example-dev`
   after a rollout and rollback drill. The screen-reader pass is deferred to Future.
 * **NEXT UP**: see `SESSION_HANDOFF.md` (start there) and the Future section of [`docs/design/roadmap.md`](./docs/design/roadmap.md). Read `DECISIONS.md` D58–D62 for V3.
-* **Appit-managed authentication (D84, D86)**: MA1–MA3 live on dev; **MA4 controls live on dev (D88); MA5 acceptance passed on dev November 3 (D89)**; **live platform health (D90) released to example-dev November 3**; **usage analytics (D91) released to example-dev November 4**; **platform-wide usage overview (D92) released to example-dev November 5**; **customer bootstrap as Terraform (D93) live acceptance passed November 6**; **deploy checks (D95) and the builder role (D96) released to example-dev November 7; public launch spec approved (D94)** — see `SESSION_HANDOFF.md`. App2it owns
+* **App2it-managed authentication (D84, D86)**: MA1–MA3 live on dev; **MA4 controls live on dev (D88); MA5 acceptance passed on dev November 3 (D89)**; **live platform health (D90) released to example-dev November 3**; **usage analytics (D91) released to example-dev November 4**; **platform-wide usage overview (D92) released to example-dev November 5**; **customer bootstrap as Terraform (D93) live acceptance passed November 6**; **deploy checks (D95) and the builder role (D96) released to example-dev November 7; public launch spec approved (D94)** — see `SESSION_HANDOFF.md`. App2it owns
   hosted-app sessions, access and app-scoped tokens; Okta is upstream sign-in
-  only. See [`appit-managed-authentication.md`](./docs/design/appit-managed-authentication.md).
+  only. See [`app2it-managed-authentication.md`](./docs/design/app2it-managed-authentication.md).
   Roadmap/design approval does not authorize implementation or deployment.

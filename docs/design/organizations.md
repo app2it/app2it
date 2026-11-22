@@ -52,13 +52,13 @@ All changes are audited (in the same transaction as the change, D31).
 
 | What | API | CLI |
 |---|---|---|
-| Organizations (admins create) | `GET/POST /api/orgs`, `GET /api/orgs/{org}` | `appit orgs`, `appit org create/show` |
-| Org members (org owners) | `PUT/DELETE /api/orgs/{org}/members/{user}` | `appit org add-member/remove-member` |
-| Teams (org owners) | `GET/POST /api/orgs/{org}/teams`, `DELETE …/teams/{team}` | `appit teams [--org]`, `appit team create/delete` |
-| Team members | `PUT/DELETE …/teams/{team}/members/{user}` | `appit team add/remove` |
-| Link a team to a SCIM group | `PUT/DELETE …/teams/{team}/scim-group` | `appit team link/unlink` |
-| Project access (project owners) | `GET /api/projects/{slug}/access`, `PUT/DELETE …/access/{team}` | `appit access`, `appit access grant/revoke` |
-| Create a project in an organization | `POST /api/projects` with `org` | `appit init --org` |
+| Organizations (admins create) | `GET/POST /api/orgs`, `GET /api/orgs/{org}` | `app2it orgs`, `app2it org create/show` |
+| Org members (org owners) | `PUT/DELETE /api/orgs/{org}/members/{user}` | `app2it org add-member/remove-member` |
+| Teams (org owners) | `GET/POST /api/orgs/{org}/teams`, `DELETE …/teams/{team}` | `app2it teams [--org]`, `app2it team create/delete` |
+| Team members | `PUT/DELETE …/teams/{team}/members/{user}` | `app2it team add/remove` |
+| Link a team to a SCIM group | `PUT/DELETE …/teams/{team}/scim-group` | `app2it team link/unlink` |
+| Project access (project owners) | `GET /api/projects/{slug}/access`, `PUT/DELETE …/access/{team}` | `app2it access`, `app2it access grant/revoke` |
+| Create a project in an organization | `POST /api/projects` with `org` | `app2it init --org` |
 
 ## Not in this step
 

@@ -3,7 +3,7 @@
 > **As of October 13, 2026.** Lambda Web Functions launched on October 12, 2026, so details will change. Every fact below carries one of three labels:
 > * **Verified:** confirmed in this repository (SDK types, tests, or a probe).
 > * **Reported:** from AWS's announcement or launch-week write-ups (see [Sources](#sources)).
-> * **Unverified:** an assumption appit relies on that still needs a real AWS deploy.
+> * **Unverified:** an assumption app2it relies on that still needs a real AWS deploy.
 >
 > Related decisions: [`DECISIONS.md`](../../DECISIONS.md) D9 (deployer) and D14 (cold starts). Implementation: [`pkg/deployer`](../../pkg/deployer/deployer.go).
 
@@ -67,7 +67,7 @@ WebFunction  (name, state: Pending|Active|Failed|Deleting)
 | Shutdown | 1s after `SIGTERM`, then `Runtime.SpinDownTimeout` | Reported |
 | Billing | Active CPU time, plus memory for as long as the environment exists | Reported |
 
-**How appit fits the contract (D9):** it sets `PORT=3000`, so existing `process.env.PORT` apps work. It sets `AWS_LAMBDA_NODEJS_ENTRYPOINT=<entry>`, using the entry file the builder detected. Builds run in `public.ecr.aws/lambda/nodejs:24` on linux/arm64, so native modules match production (D10).
+**How app2it fits the contract (D9):** it sets `PORT=3000`, so existing `process.env.PORT` apps work. It sets `AWS_LAMBDA_NODEJS_ENTRYPOINT=<entry>`, using the entry file the builder detected. Builds run in `public.ecr.aws/lambda/nodejs:24` on linux/arm64, so native modules match production (D10).
 
 ## Gotchas **Reported**
 
@@ -84,7 +84,7 @@ WebFunction  (name, state: Pending|Active|Failed|Deleting)
 
 * **Endpoint domains** have the form `<domain-id>.<shard-id>.lambda-web.<region>.on.aws`. `MultiRegion` endpoints also get `<domain-id>.lambda-web.global.on.aws`, routed by latency on a best-effort basis. **Reported.**
 * **VPC access** goes through a **Lambda network connector**: `ServiceConfig.EgressNetworkConnectorArn` takes a fully qualified ARN, including the connector version. Revisions that use a connector support only `HomeRegion` endpoints. **Verified** (SDK docs). How a connector is created isn't covered by the `lambdaweb` SDK. **Unverified** (Phase 5).
-* **Serving under your own domain** (appit uses `*.apps.example.com`): endpoints have no native custom-domain option that I found. The recommended front door is CloudFront with an `IamAuth` endpoint, an origin access control of type `lambda` that always signs, and a resource policy granting `cloudfront.amazonaws.com` the `lambda:InvokeWebFunctionEndpoint` action. **Reported.** appit's analysis is in [`docs/design/phase6-routing.md`](../design/phase6-routing.md).
+* **Serving under your own domain** (app2it uses `*.apps.example.com`): endpoints have no native custom-domain option that I found. The recommended front door is CloudFront with an `IamAuth` endpoint, an origin access control of type `lambda` that always signs, and a resource policy granting `cloudfront.amazonaws.com` the `lambda:InvokeWebFunctionEndpoint` action. **Reported.** app2it's analysis is in [`docs/design/phase6-routing.md`](../design/phase6-routing.md).
 
 ## Pricing **Reported** (October 18, 2026)
 
@@ -109,13 +109,13 @@ User-facing guidance: [cold-starts.md](../users/cold-starts.md).
   CloudFront. Whether warm environments carry over between endpoints is
   unknown: the first live request after warming at `next` was only 30–80 ms
   faster for a small app.
-* **Per function (verified Oct 19, `GetWebAccountSettings` on the reference account):** `MaxEndpointsPerFunction` 10 and `MaxRevisionsPerFunction` 50. appit caps previews at 8 per project and prunes revisions no endpoint serves beyond the newest 10 (D61).
+* **Per function (verified Oct 19, `GetWebAccountSettings` on the reference account):** `MaxEndpointsPerFunction` 10 and `MaxRevisionsPerFunction` 50. app2it caps previews at 8 per project and prunes revisions no endpoint serves beyond the newest 10 (D61).
 
 ## Local emulation
 
 * **Floci** (2.2.0, community edition) doesn't emulate `lambda-web`: its health list has no such service, and a probe returned 404. **Verified.** See [`floci.md`](floci.md).
 * **LocalStack** announced Web Functions support for "LocalStack for AWS" customers (paid). **Reported.**
-* **appit tests** use a fake of the `deployer.API` interface, plus an opt-in real-AWS test (`APPIT_TEST_LAMBDAWEB=1`), now passed for first and subsequent deployments in us-east-1.
+* **app2it tests** use a fake of the `deployer.API` interface, plus an opt-in real-AWS test (`APPIT_TEST_LAMBDAWEB=1`), now passed for first and subsequent deployments in us-east-1.
 
 ## Real-AWS verification (October 13, 2026)
 
@@ -128,11 +128,11 @@ versions. Terraform prerequisites remain available for later work.
 
 | Finding | Evidence and status |
 |---|---|
-| Entrypoint | `dist/server.js` relative to the bundle root works on both revisions. **Verified in AWS**, consistent with [AWS environment-variable documentation](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-revisions-env-vars.html). appit now uses this documented form; absolute paths were not tested. |
-| Disabled auto-deployment | First endpoint had `{initial revision: 100}` before appit switched; second deployment retained `{old revision: 100}` until the explicit update. **Verified in AWS.** |
+| Entrypoint | `dist/server.js` relative to the bundle root works on both revisions. **Verified in AWS**, consistent with [AWS environment-variable documentation](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-revisions-env-vars.html). app2it now uses this documented form; absolute paths were not tested. |
+| Disabled auto-deployment | First endpoint had `{initial revision: 100}` before app2it switched; second deployment retained `{old revision: 100}` until the explicit update. **Verified in AWS.** |
 | Execution-role trust | `aws:SourceAccount` on the trust policy caused two assume-role validation failures. The documented Lambda service trust without that condition worked. **Verified in AWS**, following [AWS execution-role instructions](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-permissions.html). |
 | Bucket policy | `lambda.amazonaws.com` read access with `aws:SourceAccount`, versioning, TLS-only access, and SSE-S3 allowed both revisions to load. **Verified in AWS.** |
-| Readiness | An active revision still had a pending endpoint; AWS rejected its update with `ConflictException`. appit now waits separately for the endpoint to be active and idle. Both deployments then passed. **Verified in AWS.** |
+| Readiness | An active revision still had a pending endpoint; AWS rejected its update with `ConflictException`. app2it now waits separately for the endpoint to be active and idle. Both deployments then passed. **Verified in AWS.** |
 | Operator IAM policy | Terraform created it; AWS Access Analyzer returned no findings. **Validated policy**, but the real test used existing operator credentials, not credentials restricted exclusively to this policy. |
 
 For the minimal Node HTTP server, the first response after each switch took
@@ -142,7 +142,7 @@ Typical framework apps and idle cold starts remain unmeasured.
 
 ## Still unverified (later phases)
 
-1. VPC networking against Aurora. The [AWS networking documentation](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-networking.html) now describes connectors, but appit has not provisioned or exercised one.
+1. VPC networking against Aurora. The [AWS networking documentation](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-networking.html) now describes connectors, but app2it has not provisioned or exercised one.
 2. Dynamic CloudFront origins with OAC (Phase 6 prototype).
 3. Aurora-specific admin behavior; Postgres 17 with a non-superuser admin has passed locally (M10/D19).
 
@@ -159,13 +159,13 @@ Typical framework apps and idle cold starts remain unmeasured.
 **Documentation verified, AWS acceptance pending:** AWS's current
 [Web Function permissions guide](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-permissions.html)
 shows the three log write actions scoped to the centralized group and its
-`.local` counterpart. Appit currently serves HomeRegion endpoints, so D43
+`.local` counterpart. App2it currently serves HomeRegion endpoints, so D43
 restricts both to the home region. Multi-region endpoints would need revisiting
 that scope. The new roles retain the Lambda service trust verified in D9.
 
 The [Lambda authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_lambda.html)
 supports Web Function resource-level permissions. D43 replaces the former
-service-wide management wildcard with explicit actions and appit Web Function
+service-wide management wildcard with explicit actions and app2it Web Function
 ARNs; read-only inventory actions without resource scoping are separated.
 Principal tags in the boundary follow
 [IAM policy variables](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_variables.html).

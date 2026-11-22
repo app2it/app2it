@@ -10,7 +10,7 @@ import (
 )
 
 // cloudFrontFunctionLimit is CloudFront's maximum function size, 10 KB; the
-// quota can't be raised (docs/design/appit-managed-authentication.md,
+// quota can't be raised (docs/design/app2it-managed-authentication.md,
 // "Route-store capacity").
 const cloudFrontFunctionLimit = 10 * 1024
 

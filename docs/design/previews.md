@@ -9,12 +9,12 @@ Status: **implemented and verified on example-dev** (D58, D59, D61), October 19,
 |---|---|
 | Push a branch other than the default | Builds and serves it at `https://<project>--<branch>.<domain>` (private) |
 | Push again | Updates that preview |
-| Delete the branch, 7 days without a push, or `appit preview rm <branch>` | The preview is torn down |
-| `appit deploy --no-traffic` | Builds the default branch and serves it only at `https://<project>--next.<domain>` (private) |
+| Delete the branch, 7 days without a push, or `app2it preview rm <branch>` | The preview is torn down |
+| `app2it deploy --no-traffic` | Builds the default branch and serves it only at `https://<project>--next.<domain>` (private) |
 | Project setting `verify-first on` | Every default-branch deploy, pushes included, waits at `--next` |
-| `appit promote` | Moves live traffic to the revision at `--next` (the exact revision you tested; no rebuild) |
-| `appit preview url [branch]` | Prints a signed link valid 24 hours (`--ttl`, up to 7 days) |
-| `appit preview list` | Previews with branch, URL, commit and last push |
+| `app2it promote` | Moves live traffic to the revision at `--next` (the exact revision you tested; no rebuild) |
+| `app2it preview url [branch]` | Prints a signed link valid 24 hours (`--ttl`, up to 7 days) |
+| `app2it preview list` | Previews with branch, URL, commit and last push |
 
 Previews deploy on push regardless of the auto-deploy setting, which only
 governs the default branch. Previews and `--next` share the production database
@@ -40,7 +40,7 @@ governs the default branch. Previews and `--next` share the production database
   deploy creates a new revision and points only its endpoint at it, so live
   traffic never moves (endpoints use disabled auto-deployment).
 - The function's resource policy grants CloudFront `InvokeWebFunctionEndpoint`
-  on `…/endpoint/*` (all of the function's endpoints, which are all appit's).
+  on `…/endpoint/*` (all of the function's endpoints, which are all app2it's).
 - Route store values for private hosts are `p:<endpoint domain>`. Public routes
   stay a bare domain. Startup reconciliation only touches bare-domain values, so
   it never removes private routes; previews remove their own.
@@ -70,16 +70,16 @@ governs the default branch. Previews and `--next` share the production database
   `preview`. New field `revision_id`.
 - A push of a non-default branch queues a `preview` deployment. A default-branch
   push queues `next` when verify-first is on, otherwise `live` (as today).
-  `appit deploy --no-traffic` queues `next`.
+  `app2it deploy --no-traffic` queues `next`.
 - The "newer push supersedes an older queued push" rule now applies per
   branch, so a preview push never skips a production push.
-- `appit promote` queues a `promote` deployment (target `live`, source the
+- `app2it promote` queues a `promote` deployment (target `live`, source the
   READY `next` deployment that the next endpoint currently serves). The worker
   skips the build and points the live endpoint at the source's revision; the
   D25 health check applies. Rollback (D58) only considers `live` deployments.
 - A deploy to `live` first serves the revision at `next`, probes it there
   (warming it and recording the first response), then switches live and probes
-  again. Both times are stored and shown in `appit deployments`. If the `next`
+  again. Both times are stored and shown in `app2it deployments`. If the `next`
   probe returns 502/504, the deploy fails and live traffic never moves.
 
 ## Teardown

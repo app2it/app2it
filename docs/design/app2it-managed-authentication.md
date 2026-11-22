@@ -1,10 +1,10 @@
-# appit-managed authentication
+# app2it-managed authentication
 
 Status (October 22 PDT / October 23 UTC, 2026): **MA1–MA3 implemented; MA3
 rolled out on example-dev** (D84/D86, PRs #21, #23 and #30). This is opt-in.
 The platform supplies app-scoped sessions, ES256 identities, protected edge
 routing, owner APIs, Node SDK and browser helpers. Owners manage
-protection in the console and with `appit protect` (MA4, merged and released
+protection in the console and with `app2it protect` (MA4, merged and released
 to example-dev on November 2, 2026). MA5 release acceptance passed on
 example-dev on November 3, 2026 (D89). No general-availability version or delivery date is assigned.
 
@@ -44,13 +44,13 @@ has been rerun or that a fresh automated real-provider browser suite ran here.
 
 ## Purpose and approved direction
 
-A hosted application can recognize the same user who signs into the appit
+A hosted application can recognize the same user who signs into the app2it
 console, using authentication managed by appit. The user approved the name
-**appit-managed authentication** and explicitly required it to be **opt-in only**.
+**app2it-managed authentication** and explicitly required it to be **opt-in only**.
 
-Appit owns the sessions, application-access decisions and tokens supplied to
+App2it owns the sessions, application-access decisions and tokens supplied to
 hosted applications. Okta is an upstream sign-in provider; hosted applications
-trust appit and do not integrate with Okta or receive its tokens or credentials.
+trust app2it and do not integrate with Okta or receive its tokens or credentials.
 The same approach should work with another configured upstream OIDC provider.
 
 Existing sites keep their current behavior unless an authorized operator
@@ -60,14 +60,14 @@ as a side effect of SSO configuration, SCIM provisioning, an upgrade or deployme
 ## User journey
 
 1. A person opens a protected hosted app, such as Lantern.
-2. The appit authentication integration directs them through appit's sign-in
-   flow. A valid existing appit session, or an upstream SSO session accepted
+2. The app2it authentication integration directs them through app2it's sign-in
+   flow. A valid existing app2it session, or an upstream SSO session accepted
    by the configured provider policy, may avoid another password prompt.
-3. Appit checks the person's current appit account and access to this application.
-4. Appit establishes a separate application-specific session and supplies a
+3. App2it checks the person's current app2it account and access to this application.
+4. App2it establishes a separate application-specific session and supplies a
    signed identity token scoped to that application.
 5. The Lambda application verifies the appit-issued identity and receives a
-   stable appit user ID, name, email and explicitly approved application roles.
+   stable app2it user ID, name, email and explicitly approved application roles.
 
 An illustrative developer API is:
 
@@ -84,7 +84,7 @@ expired-session and temporarily unavailable authentication clear to developers.
 
 Project roles authorize console, API, Git and deployment actions. Hosted sites
 remain public unless protection is explicitly enabled. Protected projects use
-appit sign-in on live, next and preview hosts; explicit app grants carry app
+app2it sign-in on live, next and preview hosts; explicit app grants carry app
 roles, while management access also grants the default app role. Unprotected
 private previews and releases awaiting promotion continue to use signed links.
 
@@ -98,8 +98,8 @@ site-access policy.
 
 - A per-project opt-in setting, available through API, CLI and console, with an
   explicit indication of whether a site is public or protected.
-- Appit-controlled application-access policy using appit identities and grants.
-  SCIM may update appit's records; authorization is evaluated by appit.
+- Appit-controlled application-access policy using app2it identities and grants.
+  SCIM may update app2it's records; authorization is evaluated by appit.
 - Application-specific sessions and signed tokens, with verification support
   for hosted applications and a documented way to obtain the current user.
 - Auditing of policy changes, sign-in outcomes, access refusals and revocations,
@@ -116,12 +116,12 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 ## Security and isolation requirements for the design
 
 - The console's session cookie and CLI/API bearer credentials stay private to
-  appit's control plane. Each app has its own host-scoped session; do not share
+  app2it's control plane. Each app has its own host-scoped session; do not share
   a parent-domain cookie across tenant apps.
 - Identity tokens are issued and signed by appit. Apps validate the signature,
   issuer, exact application audience, expiry and the required claims. A token
   issued for Lantern must not authenticate a request to another project or
-  installation. Email is profile data; the stable subject is the appit user ID.
+  installation. Email is profile data; the stable subject is the app2it user ID.
 - Do not forward raw Okta tokens or expose provider client secrets to hosted apps.
   Minimize claims and expose only the roles relevant to the receiving app.
 - Choose a redirect and exchange protocol that binds the transaction to the
@@ -148,15 +148,15 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 | Milestone | Deliverable | Acceptance gate |
 |---|---|---|
 | MA1: contracts and threat model | Choose app-access policy, sessions, revocation bounds, token/exchange protocol and gateway/middleware placement; document trust boundaries. | Reviewed design and test matrix covering forgery, replay, cross-app access, disabling and upstream outages. |
-| MA2: appit identity service | Implement app sessions, token issuance and verification keys, access evaluation, logout/revocation and audit events. | Backend tests prove appit is authoritative, with explicit lifetimes, key rotation and isolation. **Implemented (backend tests).** |
-| MA3: hosted-app integration | Integrate protected routing and the first supported SDK/middleware with current-user access. | A reference Lambda app recognizes the correct appit user; direct-origin and spoofed-header attempts fail. |
+| MA2: app2it identity service | Implement app sessions, token issuance and verification keys, access evaluation, logout/revocation and audit events. | Backend tests prove app2it is authoritative, with explicit lifetimes, key rotation and isolation. **Implemented (backend tests).** |
+| MA3: hosted-app integration | Integrate protected routing and the first supported SDK/middleware with current-user access. | A reference Lambda app recognizes the correct app2it user; direct-origin and spoofed-header attempts fail. |
 | MA4: project controls | API/CLI/console opt-in and access management, clear public/protected status and operator docs. | Authorized users can enable/disable the feature; existing projects stay unchanged by upgrade. **Implemented (PRs #36, #37, #39); released to example-dev November 2, 2026.** |
 | MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. **Passed on example-dev November 3, 2026** (release `9be83e74…`; `scripts/ma5-live.sh` against real Okta: `11 passed (1.0m)`; reviewed by the user). |
 
 **MA4 operator notes (D88).** Every member sees a project's protection: in the
-console's Public/Protected badge, in `appit protect`, and as `app_protected` on
+console's Public/Protected badge, in `app2it protect`, and as `app_protected` on
 `GET /api/projects` (an admin with `?all=1` sees every project). Owners change
-it in the console's Access tab or with `appit protect on|off|grant|revoke`.
+it in the console's Access tab or with `app2it protect on|off|grant|revoke`.
 The upgrade gate (existing projects stay public) is covered by
 `TestProjectsShowAppProtection` (pkg/api) and `TestPublishFollowsProtection`
 (pkg/router/protection_test.go). MA4 merged in PRs #36, #37 and #39; it reaches an installation
@@ -179,9 +179,9 @@ six questions this brief left open.
    `user`). The token lists the distinct role names of all grants that match
    the user; when access comes only from a management role, it lists `user`. The app decides what each role means.
 3. **Revocation bound:** an already-open app stops serving a user **within
-   15 minutes** of disabling, deletion, grant or membership removal, appit
+   15 minutes** of disabling, deletion, grant or membership removal, app2it
    logout or root-session expiry.
-4. **Session lifetimes:** app sessions ride on the appit browser session (the
+4. **Session lifetimes:** app sessions ride on the app2it browser session (the
    console's, D66: 1 hour idle, 24 hours maximum, operator-configurable).
    Using an app is activity for the idle timer. There are no per-app lifetime
    settings.
@@ -220,7 +220,7 @@ six questions this brief left open.
    value also carries the project ID, so the edge knows the audience.
 3. **Edge function** (the existing viewer-request function), new branch for
    marked hosts. It checks the session cookie, redirects browsers to sign in,
-   answers other requests 401, removes appit cookies and incoming identity
+   answers other requests 401, removes app2it cookies and incoming identity
    headers, forwards the identity token, and sends `/_appit/*` to the control
    plane. Unmarked hosts keep today's exact code path.
 4. **Control-plane endpoints.** `/_appit/start`, `/_appit/callback` and
@@ -239,7 +239,7 @@ six questions this brief left open.
 | Browser | Nothing | Usable credentials for other hosts |
 | Edge | Gating; the HMAC seal key (in the route store) | The token-signing key; user data beyond the token |
 | Control plane | Issuing tokens; evaluating access; the ES256 private key | Okta passwords |
-| App (tenant code) | Its own users' identity for its own host | appit cookies, codes, state, keys, Okta tokens |
+| App (tenant code) | Its own users' identity for its own host | app2it cookies, codes, state, keys, Okta tokens |
 | Okta (or another OIDC provider) | Upstream sign-in only | Anything hosted apps receive |
 
 The app depends only on a versioned token format and the JWKS URL. Requests
@@ -257,11 +257,11 @@ An ES256 JWT. Header: `alg: ES256`, `kid`, `typ: appit-id+jwt`.
 | `iss` | `https://api.<platform domain>` |
 | `aud` | `appit:project:<project ID>` |
 | `host` | The exact hostname it was issued for (live, next or a preview) |
-| `sub` | The appit user ID (stable; email is profile data only) |
+| `sub` | The app2it user ID (stable; email is profile data only) |
 | `email`, `name` | Profile data |
 | `roles` | The distinct role names of every grant that matches the user (directly or through a team); `["user"]` when access comes only from a management role |
 | `iat`, `exp` | At most 15 minutes apart, never past the root session's absolute expiry |
-| `jti`, `sid` | Token ID; the appit session it rides on |
+| `jti`, `sid` | Token ID; the app2it session it rides on |
 | `v` | `1` |
 
 No Okta claims and nothing about other projects. Verifiers check the signature,
@@ -293,7 +293,7 @@ seal keys are accepted during a rotation. The edge checks the seal, `exp` and
    transaction (host, `next`, SHA-256 of a random state value, 10-minute
    expiry), sets `__Host-appit-state` (same attributes, 10 minutes) and
    redirects to `https://api.<domain>/auth/app/authorize?txn=<id>`.
-3. **`/auth/app/authorize`** (API host): requires the appit browser session;
+3. **`/auth/app/authorize`** (API host): requires the app2it browser session;
    without one it runs the existing SSO sign-in and returns. It checks that
    the user is active and has app access. Without access it shows a refusal
    page that names the app and says to ask its owner, with no details of who
@@ -320,11 +320,11 @@ Only the transaction ID and the one-time code ever appear in a URL.
   never redirect; the SDK's browser helper treats `appit_auth_required` as
   "reload to renew".
 - **Logout:** `POST /_appit/logout` (Origin must equal the host) clears that
-  host's cookie and offers to sign out of appit too. Signing out of appit ends
+  host's cookie and offers to sign out of app2it too. Signing out of app2it ends
   every app at its next renewal, within 15 minutes.
 - **Redirect safety:** `next` must be a path starting with `/` and not with `//` or
   `/\`. `authorize` redirects only to protected hosts of this installation.
-- **Caching:** appit doesn't cache protected hosts, and `Appit-Identity` is
+- **Caching:** app2it doesn't cache protected hosts, and `Appit-Identity` is
   part of the cache key. The app cache policy allows up to one second of
   app-requested caching, and the edge removes the sign-in cookie before the
   cache key is computed, so without the header one user's response could be
@@ -337,7 +337,7 @@ Only the transaction ID and the one-time code ever appear in a URL.
 
 | Event | Effect on an already-open app |
 |---|---|
-| User disabled or deleted (including SCIM), grant or membership removed, appit logout, root session expired | Within 15 minutes, at the next renewal |
+| User disabled or deleted (including SCIM), grant or membership removed, app2it logout, root session expired | Within 15 minutes, at the next renewal |
 | App logout | Immediate on that host |
 | Protection turned on | Within seconds; visitors must sign in |
 | Protection turned off | Within seconds; requests are public and carry no identity |
@@ -353,7 +353,7 @@ Protected hosts fail closed; public hosts are unaffected.
 
 - **Control plane down:** existing cookies work until they expire; `/_appit/*`
   shows "Sign-in is temporarily unavailable" instead of a CloudFront 502.
-- **Upstream provider down:** users with a live appit session are unaffected;
+- **Upstream provider down:** users with a live app2it session are unaffected;
   new sign-ins fail.
 - **Seal key missing at the edge:** protected hosts answer 503.
 - **SDK results:** `user`, `anonymous` (no identity header), `invalid` (bad signature,
@@ -397,7 +397,7 @@ fetch per cold start.
 | T8 | Open redirect | Relative `next` only; redirects only to this installation's protected hosts |
 | T9 | Access after revocation | Re-checked at every renewal; 15-minute bound; seal-key rotation |
 | T10 | Cache serving one user's response to another | `Appit-Identity` in the cache key; gate responses are `no-store` |
-| T11 | Tenant code stealing appit credentials | The app never sees appit cookies, codes, keys or Okta tokens |
+| T11 | Tenant code stealing app2it credentials | The app never sees app2it cookies, codes, keys or Okta tokens |
 | T12 | Share link bypassing protection | Share links are refused on protected projects |
 | T13 | A failure leaves the app open | Fail closed (503, error page) |
 | T14 | Logout CSRF | `POST` only with an exact Origin check |
@@ -413,7 +413,7 @@ fetch per cold start.
 | API handlers | Who may change protection and grants; refusal for disabled users and missing access; `X-Appit-Edge` required |
 | Edge function (Node unit tests against the deployed source) | T1, T4, T5, T12, T13, renewal timing, cookie removal, 401 for background requests |
 | SDK | Each result type, unknown-`kid` refetch, clock skew, wrong audience or host |
-| Browser end-to-end (`scripts/ma3b-e2e.sh`: local Keycloak, the real edge function in a harness, public and protected fixture apps) | Sign-in, silent renewal, refusal, app logout, appit logout within the bound, disabled user, cross-app cookie rejection, open-redirect and replay attempts |
+| Browser end-to-end (`scripts/ma3b-e2e.sh`: local Keycloak, the real edge function in a harness, public and protected fixture apps) | Sign-in, silent renewal, refusal, app logout, app2it logout within the bound, disabled user, cross-app cookie rejection, open-redirect and replay attempts |
 | Live dev acceptance (needs the user's approval) | A disposable protected reference app beside public apps; direct-origin and forged-header attempts; real Okta sign-in |
 
 ### Prerequisite before MA3: routing probe (passed October 22, 2026)
@@ -487,11 +487,11 @@ function is 10,144 bytes, which leaves 96.
 ## Future acceptance scenarios
 
 - An unchanged public site stays public before and after platform upgrades.
-- An authorized user already signed into appit can enter a protected app without
+- An authorized user already signed into app2it can enter a protected app without
   an unnecessary second credential prompt; provider policy can still require it.
 - An unauthenticated visitor is sent through sign-in, and an authenticated user
   without app access receives a clear refusal.
-- The app receives the correct appit subject and only its approved profile and
+- The app receives the correct app2it subject and only its approved profile and
   application roles. Tokens and cookies from another app or installation fail.
 - Disabling a user, removing an app grant, logout and session/token expiry take
   effect within the documented revocation contract, including an already-open app.

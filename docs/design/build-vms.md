@@ -28,7 +28,7 @@ resources were created for this spike.
 | Startup | EC2 provisioning and guest startup; must benchmark end to end | Potentially lower microVM startup; published minimal-guest figures are not npm build readiness measurements |
 | Capacity | EC2 quotas and regional availability; no idle build host required | Pre-provisioned host capacity and placement; idle hosts still cost money |
 | Billing | Instance lifetime plus EBS/network; supported Linux On-Demand instances have a 60-second minimum | Host lifetime plus storage/network, amortized across builds |
-| Fit for appit | Native AWS orchestration; control plane can lose its container socket | Additional privileged host service and failure domain |
+| Fit for app2it | Native AWS orchestration; control plane can lose its container socket | Additional privileged host service and failure domain |
 
 Firecracker requires Linux KVM; production guidance requires jailer or
 comparably restrictive constraints. Bare-metal EC2 hosts are a conservative
@@ -133,6 +133,6 @@ Primary documentation reviewed October 15, 2026; documentation evidence only:
 - [Firecracker getting started](https://github.com/firecracker-microvm/firecracker/blob/main/docs/getting-started.md): KVM, guest kernel and filesystem requirements.
 - [Firecracker production hosts](https://github.com/firecracker-microvm/firecracker/blob/main/docs/prod-host-setup.md): host hardening, jailer and resource isolation.
 
-Unverified: provisioning latency, availability in each supported appit region,
+Unverified: provisioning latency, availability in each supported app2it region,
 AMI bootstrap on AWS, network enforcement, IAM policy, cost and AWS failure drills.
 These are implementation/acceptance gates, not completed controls.

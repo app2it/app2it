@@ -15,7 +15,7 @@ flow (D34), SCIM (D35). Organizations and teams need their own proposal.
 
 ## Findings that change the plan
 
-1. **Keycloak cannot test SCIM provisioning out of the box.** appit is the
+1. **Keycloak cannot test SCIM provisioning out of the box.** app2it is the
    SCIM *server*; the identity provider is the *client* that pushes users.
    Keycloak's native SCIM work (preview in 26.7, reportedly supported in 26.8)
    is inbound only: Keycloak as a SCIM server. Outbound provisioning needs a
@@ -31,7 +31,7 @@ flow (D34), SCIM (D35). Organizations and teams need their own proposal.
    ([Okta device authorization guide](https://developer.okta.com/docs/guides/device-authorization-grant/main/);
    [developer forum on org vs custom servers](https://devforum.okta.com/t/device-authorization-grant-flow-custom-claims/19793))
    Requiring that add-on would be a real cost for customers.
-   **Proposal:** appit runs the device flow itself (below). Okta, or any OIDC
+   **Proposal:** app2it runs the device flow itself (below). Okta, or any OIDC
    provider, only sees a standard authorization-code login from the browser,
    which every Okta plan supports.
 3. **Okta's SCIM wizard requires `PATCH` on users** and supports only SCIM 2.0,
@@ -54,22 +54,22 @@ flow (D34), SCIM (D35). Organizations and teams need their own proposal.
   need a CSRF token. The browser UIs (E6) are the first consumers.
 - Unknown users are rejected unless SCIM (or an admin) created them. No
   just-in-time accounts by default, so access stays under the IdP's
-  assignment and appit's own records.
+  assignment and app2it's own records.
 - Configuration: issuer URL, client ID and secret (Secrets Manager through
   `host-config`), allowed email domains, and the claim that carries groups.
 
-### CLI sign-in (device flow run by appit)
+### CLI sign-in (device flow run by app2it)
 
-1. `appit login --sso` calls `POST /auth/device` and gets a device code, a
+1. `app2it login --sso` calls `POST /auth/device` and gets a device code, a
    short user code and a URL.
 2. The user opens `https://api.<domain>/auth/device?code=ABCD-EFGH`, signs in
    through the browser flow above, and approves the request.
-3. The CLI polls `POST /auth/device/token` and receives an appit token named
+3. The CLI polls `POST /auth/device/token` and receives an app2it token named
    `sso:<host>` that **expires** (proposed: 12 hours), plus no refresh token.
    Signing in again is one browser approval.
 
 This needs token expiry (`expires_at` on `api_tokens`, which E2 scoped tokens
-want anyway). Disabling a user in the IdP and appit's 30-second Git cache
+want anyway). Disabling a user in the IdP and app2it's 30-second Git cache
 bound how long a removed user keeps access: until SCIM deactivates them, or
 until the token expires.
 
@@ -91,7 +91,7 @@ until the token expires.
 1. Token expiry and the sessions table (small; needed by both flows).
 2. OIDC browser flow, tested against Keycloak in a container (the same
    pattern as the Floci and Postgres test helpers).
-3. The device flow and `appit login --sso`.
+3. The device flow and `app2it login --sso`.
 4. SCIM users, then groups, with the replayed Okta conformance suite.
 5. A verification run against an Okta developer org (needs the user's Okta
    account).
@@ -100,7 +100,7 @@ until the token expires.
 
 ## Questions for the user (answered: the recommendations, D33)
 
-1. **Device flow run by appit** (no Okta add-on) rather than Okta's native
+1. **Device flow run by app2it** (no Okta add-on) rather than Okta's native
    device grant: agreed?
 2. **SCIM test strategy:** replayed Okta conformance tests plus a final run
    against a real Okta org, instead of Keycloak as the SCIM client: agreed?

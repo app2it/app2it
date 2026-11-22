@@ -4,7 +4,7 @@ Date: November 3, 2026. Purpose: inputs for usage analytics (D91).
 
 ## Metrics (verified on example-dev)
 
-`aws cloudwatch list-metrics` (us-east-1) for the appit app functions
+`aws cloudwatch list-metrics` (us-east-1) for the app2it app functions
 (`appit-prj-*`) lists these metrics. The list covers metrics with data in
 roughly the last two weeks.
 
@@ -12,7 +12,7 @@ roughly the last two weeks.
 |---|---|---|---|
 | `AWS/Lambda/Web` | `ExecutedRequests` | `FunctionName`, `EndpointName` (`production`, `next`) | Requests served per endpoint |
 | `AWS/Lambda/Web` | `HTTPResponseStatusClass4XX` | `FunctionName`, `EndpointName` | Appears only once 4xx responses occur |
-| `AWS/Lambda/Web` | `HTTPResponseStatusClass5XX` | `FunctionName`, `EndpointName` | Confirmed November 4: published about 80 s after lantern's test route (`/test/server-error`) returned three 500s; appit's usage report then showed `errors_5xx: 3` |
+| `AWS/Lambda/Web` | `HTTPResponseStatusClass5XX` | `FunctionName`, `EndpointName` | Confirmed November 4: published about 80 s after lantern's test route (`/test/server-error`) returned three 500s; app2it's usage report then showed `errors_5xx: 3` |
 | `AWS/Lambda/Web` | `ResponseBytes` | `FunctionName` | Data served |
 | `AWS/Lambda/Web` | `EnvironmentCPUTime` | `FunctionName` | Unit: Milliseconds (checked with `get-metric-statistics`) |
 | `AWS/Lambda/Web` | `EnvironmentActiveTime` | `FunctionName` | Time environments run |

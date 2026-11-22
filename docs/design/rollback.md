@@ -6,20 +6,20 @@ and promote ([roadmap](roadmap.md#v3-developer-experience)).
 
 ## Goal
 
-Undo a bad release in seconds without rebuilding: `appit rollback` puts an
+Undo a bad release in seconds without rebuilding: `app2it rollback` puts an
 earlier deployment's bundle back live. Most apps are low traffic, so a quick
 undo is worth more than gradual rollouts.
 
 ## Behavior
 
-- `appit rollback [deployment-id] [--yes]`
+- `app2it rollback [deployment-id] [--yes]`
   - Without an ID, the target is the release that was live before the current
     one. Repeated rollbacks keep walking back (A → B → C) rather than
     flipping between the last two (see [Target selection](#target-selection)).
   - Shows the target's commit, branch and age and asks for confirmation
-    unless `--yes`; then follows progress like `appit deploy`.
+    unless `--yes`; then follows progress like `app2it deploy`.
   - Ends by saying auto-deploy is paused and how to resume
-    (`appit auto-deploy on`, or `appit deploy`).
+    (`app2it auto-deploy on`, or `app2it deploy`).
 - The restored release runs with **today's** environment variables, secrets
   and `DATABASE_URL`, not the ones it was deployed with. A rotated secret stays
   rotated. (User decision: current env over an exact old revision.)

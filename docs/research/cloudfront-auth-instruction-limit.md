@@ -75,5 +75,5 @@ forged-identity auth-demo requests 401; navigation and start 302; existing
 private-next host 401. No control-plane release was needed.
 
 Real-Okta success after the live update still requires browser verification by
-the user. Signing out of Okta is separate from ending appit and hosted-app
+the user. Signing out of Okta is separate from ending app2it and hosted-app
 sessions; do not interpret a retained app cookie as a new provider login.

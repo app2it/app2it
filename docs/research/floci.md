@@ -1,6 +1,6 @@
 # Floci: Local AWS Emulation
 
-> **As of October 13, 2026.** What appit uses [Floci](https://floci.io/) for, what's verified, and what a fork would need to add Lambda Web Functions.
+> **As of October 13, 2026.** What app2it uses [Floci](https://floci.io/) for, what's verified, and what a fork would need to add Lambda Web Functions.
 
 ## Running it
 
@@ -12,7 +12,7 @@
 
 Use `AWS_ACCESS_KEY_ID=test` and `AWS_SECRET_ACCESS_KEY=test`, any launch region, and path-style S3 addressing (`builder.NewS3Client` enables it whenever an endpoint is set).
 
-## Coverage relevant to appit
+## Coverage relevant to app2it
 
 | Service | Status | Used for |
 |---|---|---|
@@ -26,7 +26,7 @@ The full health service list (Floci 2.2.0 community edition) covers more than 10
 
 ## Forking Floci to add Lambda Web Functions
 
-Floci is open source (Java / Quarkus, GraalVM native image). A fork could make the whole push → deploy → request loop testable locally. appit is ready for it: `LAMBDAWEB_ENDPOINT_URL` points the deployer at any endpoint (D9).
+Floci is open source (Java / Quarkus, GraalVM native image). A fork could make the whole push → deploy → request loop testable locally. app2it is ready for it: `LAMBDAWEB_ENDPOINT_URL` points the deployer at any endpoint (D9).
 
 ### Scope
 1. **Control-plane API, about 20 operations**, modeled on the `lambdaweb` SDK (see [`lambda-web-functions.md`](lambda-web-functions.md#operations-sdk-v121-verified)):
@@ -45,6 +45,6 @@ Floci is open source (Java / Quarkus, GraalVM native image). A fork could make t
 * **How the request and response shapes are generated** (from the AWS service model, or by hand), to keep the fork in step with SDK updates.
 * **Whether LocalStack's Web Functions support** (paid) is an acceptable alternative for CI.
 
-### What appit would gain
+### What app2it would gain
 * An end-to-end test with no AWS account: `git push` → container build → S3 on Floci → Web Function on Floci → HTTP 200.
 * Fast iteration on the deployer's real request and response handling (field names, error types), which the fake currently assumes.

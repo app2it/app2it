@@ -17,7 +17,7 @@ import (
 )
 
 // Appit-managed authentication (DECISIONS.md D86;
-// docs/design/appit-managed-authentication.md, "MA1 design").
+// docs/design/app2it-managed-authentication.md, "MA1 design").
 
 // AppAuthOptions configure the managed-authentication endpoints.
 type AppAuthOptions struct {

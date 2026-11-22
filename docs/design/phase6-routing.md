@@ -1,6 +1,6 @@
 # Phase 6 Design: Routing `*.apps.example.com` to Web Functions
 
-> **Status: implemented and verified against AWS, October 13, 2026.** This replaces the routing strategy in `IMPLEMENTATION_PLAN.md` (Subsystem 5), which predates Lambda Web Functions. Option A needs a prototype before it's adopted. Background: [`docs/research/lambda-web-functions.md`](../research/lambda-web-functions.md).
+> **Status: implemented and verified against AWS, October 13, 2026.** This replaces the routing strategy in `implementation-plan.md` (Subsystem 5), which predates Lambda Web Functions. Option A needs a prototype before it's adopted. Background: [`docs/research/lambda-web-functions.md`](../research/lambda-web-functions.md).
 
 ## Problem
 
@@ -16,7 +16,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 
 * **Rollout speed:** routes change on every new project, slug rename, and first deploy, so updates must take seconds, not minutes.
 * **Scale:** thousands of projects per account, which rules out one AWS resource per project that has a low quota.
-* **Security:** once routing is in place, endpoints should accept only CloudFront (`IamAuth` + OAC), so nobody bypasses appit's edge.
+* **Security:** once routing is in place, endpoints should accept only CloudFront (`IamAuth` + OAC), so nobody bypasses app2it's edge.
 * **VPC-connected apps are limited to their home region**, because network connectors force `HomeRegion` endpoints. So routing doesn't need multi-region origins for database-backed apps.
 
 ## Options
@@ -24,7 +24,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 ### A. One wildcard distribution that chooses the origin per request (recommended, pending a prototype)
 
 * **The distribution:** alternate domain `*.apps.example.com`, a wildcard ACM certificate (us-east-1), and Route 53 `*.apps.example.com` as an alias to it.
-* **A CloudFront KeyValueStore** maps `slug → endpoint domain`. appit's router writes it when a project's endpoint is created or its slug changes. KeyValueStore updates propagate in seconds.
+* **A CloudFront KeyValueStore** maps `slug → endpoint domain`. app2it's router writes it when a project's endpoint is created or its slug changes. KeyValueStore updates propagate in seconds.
 * **A viewer-request CloudFront Function:**
   1. read `Host`
   2. extract the slug
@@ -38,7 +38,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
   * whether OAC signing (type `lambda`) applies to an origin selected by `updateRequestOrigin`
   * whether the signed request's `Host` and SigV4 scope match what the endpoint expects
   * caching behavior with per-request origins (`Host` must be part of the cache key)
-  * KeyValueStore size and key limits at appit's scale
+  * KeyValueStore size and key limits at app2it's scale
 * **If the CloudFront Function can't apply OAC:** fall back to a single origin that is a small Lambda@Edge router signing requests itself (more latency and cost), or to option D.
 
 ### B. One distribution per project
@@ -56,7 +56,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 
 * A fleet (for example on Fargate behind an NLB) that terminates TLS for `*.apps.example.com`, then proxies to endpoints with SigV4.
 * Works with any endpoint auth, and gives full control over headers and logging.
-* But it adds a network hop, always-on infrastructure, and certificate automation appit must run. **Fallback only.**
+* But it adds a network hop, always-on infrastructure, and certificate automation app2it must run. **Fallback only.**
 
 ## Why no custom domains simplifies this
 
@@ -73,9 +73,9 @@ With every app under `*.apps.example.com` (D15), one distribution, one wildcard 
    * how long a KeyValueStore update takes to apply
 4. Record the results here and in `DECISIONS.md`, then implement `pkg/router` around the chosen option.
 
-## Effect on appit until then
+## Effect on app2it until then
 
-* Endpoints stay `ApplicationManaged` (D9), so apps are reachable directly at their `on.aws` URL, which `appit deployments` shows.
+* Endpoints stay `ApplicationManaged` (D9), so apps are reachable directly at their `on.aws` URL, which `app2it deployments` shows.
 * Phase 6 switches existing endpoints to `IamAuth` and backfills resource policies and KeyValueStore entries for all projects.
 
 ## Live prototype checkpoint
@@ -108,7 +108,7 @@ Startup backfill now reconciles READY deployment URLs without changing revision
 ARNs, statuses or completion timestamps. Memory and real Postgres conformance
 tests cover that invariant; routing backfill integration test covers the URL update.
 Slug-rename route synchronization is still an explicit outstanding requirement
-in IMPLEMENTATION_PLAN.md and must be handled before marking Phase6 complete.
+in implementation-plan.md and must be handled before marking Phase6 complete.
 
 ## Slug synchronization
 
