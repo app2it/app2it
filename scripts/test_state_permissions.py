@@ -24,6 +24,12 @@ class StatePermissions(unittest.TestCase):
         self.assertTrue(all("*" not in action + resource for action, resource in grants))
         self.assertEqual(len(grants), 6)
 
+    def test_cli_defaults_to_the_app2it_prefix(self):
+        out = subprocess.run(["python3", str(ROOT / "scripts/state-policy.py"), "--bucket", "customer-state",
+                              "--environment", "prod"], capture_output=True, text=True, check=True).stdout
+        self.assertIn("app2it/prod/terraform.tfstate", out)
+        self.assertNotIn("appit/", out)
+
     def test_reject_wildcards_and_injection(self):
         for bucket, prefix, env in [("*", "app2it", "prod"), ("customer-state", "*", "prod"),
                                     ("customer-state", "app2it", 'prod"\nkey="other')]:

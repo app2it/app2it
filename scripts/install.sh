@@ -141,7 +141,11 @@ if [ -n "$check" ]; then
   state=0
   if [ -f "$backend" ]; then
     bucket=$(sed -n 's/^[[:space:]]*bucket[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$backend")
-    aws s3api head-bucket --bucket "$bucket" --region "$region" >/dev/null 2>&1 && state=1
+    key=$(sed -n 's/^[[:space:]]*key[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$backend")
+    # Listing only the state key needs no more than the installer's grant
+    # (s3:ListBucket limited to that prefix); head-bucket would need it unlimited.
+    aws s3api list-objects-v2 --bucket "$bucket" --prefix "$key" --max-keys 1 --region "$region" \
+      >/dev/null 2>&1 && state=1
   fi
   base=1
   for flag in enable_databases enable_routing enable_log_forwarder; do [ "$(is_true $flag)" = 1 ] || base=0; done
@@ -180,9 +184,15 @@ fi
 
 step "1/6 Terraform state"
 if [ -n "${APP2IT_STATE_BUCKET:-}" ]; then
+  # Keep the prefix of an existing backend file (installs from before the
+  # rename used "appit"), so a rerun finds the same state.
+  state_prefix=${APP2IT_STATE_PREFIX:-}
+  if [ -z "$state_prefix" ] && [ -f "infra/aws/$env.tfbackend" ]; then
+    state_prefix=$(sed -n "s|^[[:space:]]*key[[:space:]]*=[[:space:]]*\"\([a-z0-9-]*\)/$env/terraform.tfstate\".*|\1|p" "infra/aws/$env.tfbackend")
+  fi
   scripts/bootstrap-state.sh --region "$region" --environment "$env" \
     --existing-bucket --bucket "$APP2IT_STATE_BUCKET" \
-    --name-prefix "${APP2IT_STATE_PREFIX:-appit}" \
+    --name-prefix "${state_prefix:-app2it}" \
     --kms-key-arn "${APP2IT_STATE_KMS_KEY_ARN:-}" >/dev/null
 else
   scripts/bootstrap-state.sh --region "$region" --environment "$env" >/dev/null
