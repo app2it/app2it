@@ -7,8 +7,7 @@ description: How invited guests sign in to the app2it demo, look around and depl
 demo's Okta org has seats for guests (it is full at 10 of 10 users), and once the CLI
 has a public release for "Install the CLI from the releases page" to point to. -->
 
-The app2it demo is a real installation, in its own AWS account, run the way a company would run
-it. It's **invite only**: we create your account and send you a sign-in.
+The app2it demo is a real installation in AWS, set up the way a company would run it. It's **invite only**: we create your account and send you a sign-in.
 
 ## Sign in
 
