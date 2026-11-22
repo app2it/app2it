@@ -274,6 +274,14 @@ func TestSignInMatching(t *testing.T) {
 			if tc.want == http.StatusOK && !strings.Contains(rec.Body.String(), "signed in to app2it as ada@example.com") {
 				t.Errorf("done page:\n%s", rec.Body)
 			}
+			events, _ := f.st.ListAuditEvents(context.Background(), 0, 100)
+			last := events[len(events)-1]
+			if tc.want == http.StatusForbidden && (last.Action != models.AuditSignInRefused || last.Detail["subject"] != tc.id.Subject || last.Detail["reason"] == "" || last.TargetType != "identity" || last.TargetID != tc.id.Email) {
+				t.Errorf("last audit event = %+v, want a refused sign-in", last)
+			}
+			if tc.want == http.StatusOK && last.Action != models.AuditSignIn {
+				t.Errorf("last audit event = %+v, want a sign-in", last)
+			}
 			if u, _ := f.st.GetUserByID(context.Background(), f.ada.ID); tc.want == http.StatusOK && u.SSOSubject != tc.id.Subject {
 				t.Errorf("linked subject = %q, want %q", u.SSOSubject, tc.id.Subject)
 			}

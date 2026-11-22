@@ -47,7 +47,7 @@ func FlociURL() (url string, skip bool, err error) {
 		flociErr = waitForHTTP(ctx, flociURL)
 	})
 	if flociErr == errNoRuntime {
-		return "", true, fmt.Errorf("no container runtime available and %s not set", TestFlociEnv)
+		return "", true, noRuntime(TestFlociEnv)
 	}
 	return flociURL, false, flociErr
 }

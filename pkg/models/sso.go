@@ -81,7 +81,10 @@ type DeviceTokenResponse struct {
 
 // Audit actions of single sign-on.
 const (
-	AuditSignIn        = "user.signin"
+	AuditSignIn = "user.signin"
+	// AuditSignInRefused records a sign-in the provider confirmed but app2it
+	// refused (no matching account, unverified email, disabled user...).
+	AuditSignInRefused = "user.signin.refused"
 	AuditDeviceApprove = "device.approve"
 	AuditDeviceDeny    = "device.deny"
 )

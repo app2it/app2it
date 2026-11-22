@@ -192,6 +192,15 @@ func (h *ssoHandler) callback(w http.ResponseWriter, r *http.Request) {
 	user, msg := h.resolveUser(r.Context(), id)
 	if user == nil {
 		log.Printf("[sso] refused sign-in of %q (sub %s; email_verified %s): %s", id.Email, id.Subject, id.VerifiedFrom, msg)
+		// The provider authenticated this person, so only its users can add
+		// these events. The email is what the provider sent, not an app2it account.
+		who := id.Email
+		if who == "" {
+			who = id.Subject
+		}
+		recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: "sso", ActorEmail: "sso", Source: clientIP(r),
+			Action: models.AuditSignInRefused, TargetType: "identity", TargetID: who,
+			Detail: map[string]string{"email": id.Email, "subject": id.Subject, "email_verified": id.VerifiedFrom, "reason": msg}})
 		page(w, http.StatusForbidden, "No access", msg, nil)
 		return
 	}

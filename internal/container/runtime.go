@@ -5,6 +5,7 @@ package container
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,22 +22,40 @@ const RuntimeEnv = "APP2IT_CONTAINER_RUNTIME"
 // macOS Apple's `container` is preferred; elsewhere the first of docker,
 // podman, or nerdctl whose daemon or service is reachable.
 func Detect() string {
+	rt, _ := DetectWithReason()
+	return rt
+}
+
+// DetectWithReason is Detect, and when no runtime is usable it says why: each
+// installed candidate's probe error, or that none is installed.
+func DetectWithReason() (string, error) {
 	if rt := os.Getenv(RuntimeEnv); rt != "" {
-		if _, err := exec.LookPath(rt); err == nil {
-			return rt
+		if _, err := exec.LookPath(rt); err != nil {
+			return "", fmt.Errorf("%s=%s: %w", RuntimeEnv, rt, err)
 		}
-		return ""
+		return rt, nil
 	}
 	candidates := []string{"docker", "podman", "nerdctl"}
 	if runtime.GOOS == "darwin" {
 		candidates = append([]string{"container"}, candidates...)
 	}
+	var reasons []string
 	for _, c := range candidates {
-		if _, err := exec.LookPath(c); err == nil && ready(c) {
-			return c
+		if _, err := exec.LookPath(c); err != nil {
+			continue
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := Ready(ctx, c)
+		cancel()
+		if err == nil {
+			return c, nil
+		}
+		reasons = append(reasons, err.Error())
 	}
-	return ""
+	if len(reasons) == 0 {
+		return "", fmt.Errorf("none of %s is installed", strings.Join(candidates, ", "))
+	}
+	return "", errors.New(strings.Join(reasons, "; "))
 }
 
 // IsApple reports whether rt is Apple's container CLI, which maps file
@@ -90,12 +109,6 @@ func Ready(ctx context.Context, rt string) error {
 }
 
 // ready reports whether the runtime's daemon or system service is up.
-func ready(rt string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	return Ready(ctx, rt) == nil
-}
-
 // Kill stops a running container by name, ignoring "not found" errors.
 func Kill(rt, name string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

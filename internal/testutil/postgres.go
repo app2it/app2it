@@ -51,7 +51,7 @@ func PostgresAdminURL() (url string, skip bool, err error) {
 		pgErr = waitForPostgres(ctx, pgAdminURL)
 	})
 	if pgErr == errNoRuntime {
-		return "", true, fmt.Errorf("no container runtime available and %s not set", TestDatabaseEnv)
+		return "", true, noRuntime(TestDatabaseEnv)
 	}
 	return pgAdminURL, false, pgErr
 }

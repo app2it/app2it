@@ -104,7 +104,8 @@ app2it admin audit --verify           # check the hash chain from the first even
   your SIEM at that group, or subscribe it to S3 with Object Lock for
   write-once archives. The export resumes where it stopped after any outage.
 
-Single sign-on adds `user.signin`, `device.approve` and `device.deny`
+Single sign-on adds `user.signin`, `user.signin.refused` (a person your provider signed in but
+app2it refused, with the email the provider sent and the reason), `device.approve` and `device.deny`
 ([Single sign-on](sso.md)), and SCIM adds events with the actor `scim` ([SCIM provisioning](scim.md)).
 
 **Not yet logged:** sign-ins with personal tokens (they are not sign-ins:

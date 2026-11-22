@@ -59,7 +59,7 @@ func KeycloakURL() (url string, skip bool, err error) {
 		keycloakErr = waitForHTTP(ctx, keycloakURL+"/realms/master/.well-known/openid-configuration")
 	})
 	if keycloakErr == errNoRuntime {
-		return "", true, fmt.Errorf("no container runtime available and %s not set", TestKeycloakEnv)
+		return "", true, noRuntime(TestKeycloakEnv)
 	}
 	return keycloakURL, false, keycloakErr
 }

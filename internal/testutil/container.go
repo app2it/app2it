@@ -9,6 +9,7 @@ import (
 	"net"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/app2it/app2it/internal/container"
@@ -17,10 +18,28 @@ import (
 // RuntimeEnv overrides container runtime detection, e.g. "docker" or "podman".
 const RuntimeEnv = container.RuntimeEnv
 
+var (
+	runtimeMu  sync.Mutex
+	runtimeWhy error // why the last ContainerRuntime call found none
+)
+
 // ContainerRuntime returns the CLI used to run test containers, or "" when
 // none is available. See container.Detect.
 func ContainerRuntime() string {
-	return container.Detect()
+	rt, why := container.DetectWithReason()
+	runtimeMu.Lock()
+	runtimeWhy = why
+	runtimeMu.Unlock()
+	return rt
+}
+
+// noRuntime is the skip reason when no container runtime is usable and the
+// test's environment variable (envVar) is unset; it says why, so a runtime
+// that is installed but not answering doesn't skip tests silently.
+func noRuntime(envVar string) error {
+	runtimeMu.Lock()
+	defer runtimeMu.Unlock()
+	return fmt.Errorf("no container runtime available (%v) and %s not set", runtimeWhy, envVar)
 }
 
 // Container is a running test container with one published TCP port.

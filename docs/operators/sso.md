@@ -149,7 +149,7 @@ before the console existed need one Terraform apply to add those rules.
 
 ```bash
 app2it login <your platform domain>
-app2it admin audit        # user.signin and device.approve events
+app2it admin audit        # user.signin, user.signin.refused and device.approve events
 ```
 
 ## Limits
