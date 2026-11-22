@@ -317,14 +317,14 @@ type DatabaseResource struct {
 
 ### Subsystem 5: Edge Routing & DNS (`pkg/router`)
 * **Core Responsibilities:**
-  * Route requests to `https://<slug>.appit.dev` to the corresponding Lambda Web Function. This is the only public address an app has: custom domains are out of scope (DECISIONS.md D15).
+  * Route requests to `https://<slug>.apps.example.com` to the corresponding Lambda Web Function. This is the only public address an app has: custom domains are out of scope (DECISIONS.md D15).
 * **Go Libraries:**
   * `aws-sdk-go-v2/service/cloudfront`
   * `aws-sdk-go-v2/service/route53`
   * `aws-sdk-go-v2/service/acm`
 * **Routing Strategy:** *superseded; see [`docs/design/phase6-routing.md`](./docs/design/phase6-routing.md).*
   * Each project's Web Function endpoint has its own `…lambda-web.<region>.on.aws` domain, so the wildcard distribution must pick a different OAC-signed origin per request.
-  * Proposed: one `*.appit.dev` distribution whose CloudFront Function looks up the slug in a KeyValueStore and switches the origin, with endpoints on `IamAuth`. Needs a prototype first.
+  * Proposed: one `*.apps.example.com` distribution whose CloudFront Function looks up the slug in a KeyValueStore and switches the origin, with endpoints on `IamAuth`. Needs a prototype first.
 
 ### Subsystem 6: Real-Time Telemetry & Log Broker (`pkg/logger`)
 * **Core Responsibilities:**
@@ -450,7 +450,7 @@ To ensure rapid delivery of a rock-solid, production-grade foundation, features 
   * **Opt-in database provisioning**: Projects only get a database if explicitly enabled via `appit db create` or `appit.toml`.
   * Automatic injection of `DATABASE_URL` routing through Amazon RDS Proxy.
 * **Lambda Web Functions Engine**: Native HTTP server model on `process.env.PORT || 3000`, multi-request concurrency, and active-CPU billing.
-* **Edge DNS**: Every app at `<project>.appit.dev` through one wildcard CloudFront distribution with dynamic origin routing. No custom domains (D15).
+* **Edge DNS**: Every app at `<project>.apps.example.com` through one wildcard CloudFront distribution with dynamic origin routing. No custom domains (D15).
 * **Telemetry**: Real-time log streaming over Server-Sent Events (SSE) via `appit logs -f`.
 * **Developer CLI**: Commands: `init`, `deploy`, `logs`, `env`, `db`.
 
@@ -461,7 +461,7 @@ To ensure rapid delivery of a rock-solid, production-grade foundation, features 
 
 ### V2 (Advanced Capabilities & Preview Environments) — historical
 * **Ephemeral Branch / PR Preview Environments**:
-  * Any push to a non-main branch (or GitHub Pull Request webhook) automatically provisions an isolated preview URL: `https://pr-123.<project>.appit.dev`.
+  * Any push to a non-main branch (or GitHub Pull Request webhook) automatically provisions an isolated preview URL: `https://pr-123.<project>.apps.example.com`.
 * **Ephemeral Preview Databases**:
   * Automatically spin up a dedicated preview database (`db_<project>_pr123`) for testing pull requests.
   * Automated cleanup routine that drops `db_<project>_pr123` when the pull request is merged or closed.

@@ -32,7 +32,7 @@ type ProjectSettings struct {
 
 // NewHandler returns the builder-facing API used by the app2it CLI. Every
 // route requires a bearer token. gitPublicURL is the git server origin that
-// builders push to, e.g. https://git.appit.dev.
+// builders push to, e.g. https://git.apps.example.com.
 func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opts ...Option) http.Handler {
 	h := &handler{store: st, commits: commits, gitURL: strings.TrimSuffix(gitPublicURL, "/"), opts: buildOptions(opts)}
 	if h.opts.usage == nil {

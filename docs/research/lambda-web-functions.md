@@ -84,7 +84,7 @@ WebFunction  (name, state: Pending|Active|Failed|Deleting)
 
 * **Endpoint domains** have the form `<domain-id>.<shard-id>.lambda-web.<region>.on.aws`. `MultiRegion` endpoints also get `<domain-id>.lambda-web.global.on.aws`, routed by latency on a best-effort basis. **Reported.**
 * **VPC access** goes through a **Lambda network connector**: `ServiceConfig.EgressNetworkConnectorArn` takes a fully qualified ARN, including the connector version. Revisions that use a connector support only `HomeRegion` endpoints. **Verified** (SDK docs). How a connector is created isn't covered by the `lambdaweb` SDK. **Unverified** (Phase 5).
-* **Serving under your own domain** (appit uses `*.appit.dev`): endpoints have no native custom-domain option that I found. The recommended front door is CloudFront with an `IamAuth` endpoint, an origin access control of type `lambda` that always signs, and a resource policy granting `cloudfront.amazonaws.com` the `lambda:InvokeWebFunctionEndpoint` action. **Reported.** appit's analysis is in [`docs/design/phase6-routing.md`](../design/phase6-routing.md).
+* **Serving under your own domain** (appit uses `*.apps.example.com`): endpoints have no native custom-domain option that I found. The recommended front door is CloudFront with an `IamAuth` endpoint, an origin access control of type `lambda` that always signs, and a resource policy granting `cloudfront.amazonaws.com` the `lambda:InvokeWebFunctionEndpoint` action. **Reported.** appit's analysis is in [`docs/design/phase6-routing.md`](../design/phase6-routing.md).
 
 ## Pricing **Reported** (October 18, 2026)
 

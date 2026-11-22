@@ -261,7 +261,7 @@ func testDeployments(t *testing.T, s store.Store) {
 		t.Fatalf("non-terminal status must not set CompletedAt: %+v", got)
 	}
 
-	arn, url := "arn:aws:lambda:us-east-1:123:function:appit-proj_1", "https://app.appit.dev"
+	arn, url := "arn:aws:lambda:us-east-1:123:function:appit-proj_1", "https://app.apps.example.com"
 	if err := s.UpdateDeploymentSuccess(ctx, "dep_001", arn, url); err != nil {
 		t.Fatalf("update success: %v", err)
 	}

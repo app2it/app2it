@@ -12,7 +12,7 @@ Welcome, AI Agent! This document outlines the architecture, toolchains, operatio
   * Single/main branch deployments (`git push app2it main` or `app2it deploy`).
   * Persistent per-project database lifecycle (databases are **opt-in** and provisioned **once per project**, never recreated per deployment).
   * Direct port-listening serverless compute on AWS Lambda Web Functions.
-  * Wildcard subdomain routing (`*.appit.dev`) via CloudFront and Route 53.
+  * Wildcard subdomain routing (`*.apps.example.com`) via CloudFront and Route 53.
   * Real-time build and application log streaming over Server-Sent Events (SSE).
   * Developer CLI (`app2it init`, `app2it deploy`, `app2it logs -f`, `app2it env`, `app2it db`).
 * **Direction (D26):** open source, single-tenant installs in the customer's own AWS account. Roadmap: [`docs/design/roadmap.md`](./docs/design/roadmap.md).

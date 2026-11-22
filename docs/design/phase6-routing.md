@@ -1,10 +1,10 @@
-# Phase 6 Design: Routing `*.appit.dev` to Web Functions
+# Phase 6 Design: Routing `*.apps.example.com` to Web Functions
 
 > **Status: implemented and verified against AWS, October 13, 2026.** This replaces the routing strategy in `IMPLEMENTATION_PLAN.md` (Subsystem 5), which predates Lambda Web Functions. Option A needs a prototype before it's adopted. Background: [`docs/research/lambda-web-functions.md`](../research/lambda-web-functions.md).
 
 ## Problem
 
-Every project is reachable at `https://<slug>.appit.dev`, its only public address. Custom domains are out of scope (DECISIONS.md D15). With Web Functions:
+Every project is reachable at `https://<slug>.apps.example.com`, its only public address. Custom domains are out of scope (DECISIONS.md D15). With Web Functions:
 
 * **Each project's `production` endpoint has its own AWS domain**, `<id>.<shard>.lambda-web.<region>.on.aws`, with a certificate for `*.on.aws`.
 * **Endpoints have no custom-domain feature** that I found, so a front door is needed.
@@ -23,7 +23,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 
 ### A. One wildcard distribution that chooses the origin per request (recommended, pending a prototype)
 
-* **The distribution:** alternate domain `*.appit.dev`, a wildcard ACM certificate (us-east-1), and Route 53 `*.appit.dev` as an alias to it.
+* **The distribution:** alternate domain `*.apps.example.com`, a wildcard ACM certificate (us-east-1), and Route 53 `*.apps.example.com` as an alias to it.
 * **A CloudFront KeyValueStore** maps `slug → endpoint domain`. appit's router writes it when a project's endpoint is created or its slug changes. KeyValueStore updates propagate in seconds.
 * **A viewer-request CloudFront Function:**
   1. read `Host`
@@ -49,18 +49,18 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 
 ### C. DNS CNAME straight to the endpoint
 
-* `myapp.appit.dev → <endpoint>.on.aws`
-* **Doesn't work:** the endpoint presents a `*.on.aws` certificate, so browsers reject `myapp.appit.dev`. **Rejected.**
+* `myapp.apps.example.com → <endpoint>.on.aws`
+* **Doesn't work:** the endpoint presents a `*.on.aws` certificate, so browsers reject `myapp.apps.example.com`. **Rejected.**
 
 ### D. appit-operated reverse proxy
 
-* A fleet (for example on Fargate behind an NLB) that terminates TLS for `*.appit.dev`, then proxies to endpoints with SigV4.
+* A fleet (for example on Fargate behind an NLB) that terminates TLS for `*.apps.example.com`, then proxies to endpoints with SigV4.
 * Works with any endpoint auth, and gives full control over headers and logging.
 * But it adds a network hop, always-on infrastructure, and certificate automation appit must run. **Fallback only.**
 
 ## Why no custom domains simplifies this
 
-With every app under `*.appit.dev` (D15), one distribution, one wildcard certificate, and one Route 53 wildcard record make up the entire front door. There's no per-customer certificate issuance, DNS validation, or CNAME onboarding, and no CloudFront multi-tenant distributions. Adding an app only means writing one KeyValueStore entry and one resource policy.
+With every app under `*.apps.example.com` (D15), one distribution, one wildcard certificate, and one Route 53 wildcard record make up the entire front door. There's no per-customer certificate issuance, DNS validation, or CNAME onboarding, and no CloudFront multi-tenant distributions. Adding an app only means writing one KeyValueStore entry and one resource policy.
 
 ## Prototype plan (before Phase 6 implementation)
 

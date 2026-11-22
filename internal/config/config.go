@@ -213,7 +213,7 @@ func Load() *Config {
 		CloudFrontDistributionARN:  getEnv("CLOUDFRONT_DISTRIBUTION_ARN", ""),
 		CloudFrontKeyValueStoreARN: getEnv("CLOUDFRONT_KEY_VALUE_STORE_ARN", ""),
 		CloudFrontDistributionID:   getEnv("CLOUDFRONT_DISTRIBUTION_ID", ""),
-		CloudFrontWildcardDomain:   getEnv("CLOUDFRONT_WILDCARD_DOMAIN", "appit.dev"),
+		CloudFrontWildcardDomain:   getEnv("CLOUDFRONT_WILDCARD_DOMAIN", ""),
 		TenantDBAdminURL:           getEnv("TENANT_DB_ADMIN_URL", ""),
 		AuroraMasterSecretARN:      getEnv("AURORA_MASTER_SECRET_ARN", ""),
 		TenantDBHost:               getEnv("TENANT_DB_HOST", ""),

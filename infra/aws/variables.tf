@@ -117,8 +117,7 @@ variable "enable_routing" {
 }
 variable "app_domain" {
   type        = string
-  default     = "appit.dev"
-  description = "One platform domain for all projects; no per-project custom domains."
+  description = "One platform domain for all projects (apps at <slug>.<app_domain>, the API at api.<app_domain>); no per-project custom domains. Required."
   validation {
     # ACM limits a certificate's first name ("*.<app_domain>") to 64
     # characters. The route function embeds the domain and must stay within

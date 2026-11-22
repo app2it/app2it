@@ -6,7 +6,7 @@ mock_provider "aws" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
   }
   mock_resource "aws_acm_certificate" {
-    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000", domain_validation_options = [{ domain_name = "api.appit.dev", resource_record_name = "_mock.appit.dev", resource_record_type = "CNAME", resource_record_value = "_mock.aws" }] }
+    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000", domain_validation_options = [{ domain_name = "api.apps.example.com", resource_record_name = "_mock.apps.example.com", resource_record_type = "CNAME", resource_record_value = "_mock.aws" }] }
   }
   mock_data "aws_partition" {
     defaults = { partition = "aws", dns_suffix = "amazonaws.com", reverse_dns_prefix = "com.amazonaws" }
@@ -55,11 +55,12 @@ mock_provider "aws" {
   alias           = "edge"
   override_during = plan
   mock_resource "aws_acm_certificate" {
-    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000", domain_validation_options = [{ domain_name = "appit.dev", resource_record_name = "_mock.appit.dev", resource_record_type = "CNAME", resource_record_value = "_mock.aws" }] }
+    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000", domain_validation_options = [{ domain_name = "apps.example.com", resource_record_name = "_mock.apps.example.com", resource_record_type = "CNAME", resource_record_value = "_mock.aws" }] }
   }
 }
 variables {
   account_id                     = "123456789012"
+  app_domain                     = "apps.example.com"
   enable_databases               = true
   enable_control_plane_host      = true
   control_plane_release_digest   = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -368,7 +369,7 @@ run "app_sign_in_reaches_the_control_plane" {
     error_message = "Sign-in behaviors must use the control-plane origin and the route function, which signs them."
   }
   assert {
-    condition     = contains([for o in aws_cloudfront_distribution.apps[0].origin : o.domain_name], "api.appit.dev")
+    condition     = contains([for o in aws_cloudfront_distribution.apps[0].origin : o.domain_name], "api.apps.example.com")
     error_message = "The control-plane origin must be api.<app domain>."
   }
   assert {
@@ -385,7 +386,7 @@ run "route_function_fits_cloudfront" {
     values          = { outputs = { Id = "E2MOCKOAC" } }
   }
   assert {
-    condition     = length(aws_cloudfront_function.route[0].code) <= 10240 && strcontains(aws_cloudfront_function.route[0].code, "const rootDomain = \"appit.dev\";")
+    condition     = length(aws_cloudfront_function.route[0].code) <= 10240 && strcontains(aws_cloudfront_function.route[0].code, "const rootDomain = \"apps.example.com\";")
     error_message = "The route function must embed the quoted domain and fit CloudFront's 10 KB limit."
   }
 }

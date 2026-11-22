@@ -16,7 +16,7 @@ func TestCredentialsRoundTrip(t *testing.T) {
 		t.Fatalf("missing file: %+v, %v", empty, err)
 	}
 
-	want := Credentials{APIURL: "https://api.appit.dev", Token: "appit_secret"}
+	want := Credentials{APIURL: "https://api.apps.example.com", Token: "appit_secret"}
 	if err := SaveCredentials(path, want); err != nil {
 		t.Fatal(err)
 	}
