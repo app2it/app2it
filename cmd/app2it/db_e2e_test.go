@@ -43,7 +43,7 @@ func testControlPlaneDatabase(t *testing.T, adminURL string) string {
 	if _, err := rand.Read(suffix); err != nil {
 		t.Fatal(err)
 	}
-	name := "appit_test_" + hex.EncodeToString(suffix)
+	name := "app2it_test_" + hex.EncodeToString(suffix)
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}

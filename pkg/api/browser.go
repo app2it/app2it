@@ -67,7 +67,7 @@ func NewBrowserSessions(st store.Store, opts BrowserOptions) (*BrowserSessions, 
 
 // loopbackHost reports whether host is a loopback IP, localhost, or a
 // *.localhost name (RFC 6761), which browsers resolve to loopback. The
-// sign-in browser tests serve api.appit.localhost.
+// sign-in browser tests serve api.app2it.localhost.
 func loopbackHost(host string) bool {
 	host = strings.ToLower(host)
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {

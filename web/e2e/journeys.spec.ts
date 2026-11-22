@@ -49,8 +49,8 @@ test('console links and Back change pages without reloading or rechecking the se
   page.on('request', (request) => {
     if (request.url().includes('/auth/browser/session')) sessionChecks.push(request.url());
   });
-  await page.evaluate(() => { (window as unknown as { appitMarker: number }).appitMarker = 1; });
-  const marker = () => page.evaluate(() => (window as unknown as { appitMarker?: number }).appitMarker);
+  await page.evaluate(() => { (window as unknown as { app2itMarker: number }).app2itMarker = 1; });
+  const marker = () => page.evaluate(() => (window as unknown as { app2itMarker?: number }).app2itMarker);
 
   await page.getByRole('link', { name: 'Organizations' }).click();
   await expect(page).toHaveURL(/\/console\/organizations$/);
@@ -326,7 +326,7 @@ test('owner creates a project, deploys a commit, reads logs, promotes a no-traff
   await expect(activity.nth(1)).toContainText('Environment changed');
   await expect(activity.nth(1)).toContainText('SECRET_TOKEN');
   await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText('Rolled back');
-  await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText('owner@appit.test');
+  await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText('owner@app2it.test');
   await expect(page.getByText('super-secret-value')).toHaveCount(0);
 });
 
@@ -337,7 +337,7 @@ test('organization owner grants a team and a SCIM membership is read-only', asyn
   await expect(page.getByRole('heading', { name: 'Harbor' })).toBeVisible();
   const directory = page.getByRole('region', { name: 'Directory' });
   await expect(directory).toContainText('Managed by your identity provider');
-  await expect(directory).toContainText('viewer@appit.test');
+  await expect(directory).toContainText('viewer@app2it.test');
   await expect(directory.getByRole('button', {name: /^Remove /})).toHaveCount(0);
   await expect(directory.getByRole('textbox')).toHaveCount(0);
   await page.getByLabel('Team name').fill('Pilots');
@@ -393,7 +393,7 @@ test('platform admin reviews operations and transfers a project', async ({ page 
   await signIn(page, fixtures, 'admin');
   await page.goto('/console/admin/users');
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'owner@appit.test', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'owner@app2it.test', exact: true })).toBeVisible();
   await expect(page.getByRole('row', { name: /owner@appit\.test/ }).getByRole('cell').first()).toHaveText('Owner');
   await page.goto('/console/admin/projects');
   await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();

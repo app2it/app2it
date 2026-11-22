@@ -3,7 +3,7 @@
 #   * the execution role every Web Function assumes
 #   * optionally, an IAM policy for the control plane / operator
 #
-# Web Functions themselves are created by appit's deployer at deploy time, not
+# Web Functions themselves are created by app2it's deployer at deploy time, not
 # by Terraform. First and subsequent releases passed against real AWS on
 # Oct 13, 2026; see docs/research/lambda-web-functions.md for evidence and
 # the execution-role trust correction.

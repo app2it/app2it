@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 // App2it sign-in end to end: the control-plane test server, the edge harness
 // running pkg/router/edge.js, and an app using the Node SDK. App hosts are
-// http://<label>.appit.localhost:4191; Chromium resolves *.localhost to
+// http://<label>.app2it.localhost:4191; Chromium resolves *.localhost to
 // loopback and keeps __Host- cookies there.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.join(root, 'output', 'playwright-appauth');

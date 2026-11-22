@@ -115,7 +115,7 @@ func (r *fakeRemote) Build(ctx context.Context, _ string, _ Credentials, spec bu
 	return r.buildErr
 }
 func vmConfig() Config {
-	return Config{Installation: "appit-test", AMI: "ami-pinned", InstanceType: "m7g.large", SubnetID: "subnet-build", SecurityGroupID: "sg-build", DiskGiB: 24, WorkspaceLimit: 1 << 20, ProxyURL: "http://10.0.1.5:3128"}
+	return Config{Installation: "app2it-test", AMI: "ami-pinned", InstanceType: "m7g.large", SubnetID: "subnet-build", SecurityGroupID: "sg-build", DiskGiB: 24, WorkspaceLimit: 1 << 20, ProxyURL: "http://10.0.1.5:3128"}
 }
 func buildSpec() builder.BuildSpec {
 	return builder.BuildSpec{ProjectID: "prj_one", DeploymentID: "dep_one", Env: []string{"SECRET=never-in-user-data"}}
@@ -188,7 +188,7 @@ func TestReaperIsolationPaginationAndRetry(t *testing.T) {
 	mk := func(id, install, purpose, expires string) types.Instance {
 		return types.Instance{InstanceId: aws.String(id), Tags: []types.Tag{{Key: aws.String("app2it:installation"), Value: aws.String(install)}, {Key: aws.String("app2it:purpose"), Value: aws.String(purpose)}, {Key: aws.String("app2it:expires"), Value: aws.String(expires)}}}
 	}
-	api.instances = []types.Instance{mk("expired", "appit-test", "build", "1"), mk("active", "appit-test", "build", "9999999999"), mk("other", "other", "build", "1"), mk("host", "appit-test", "control-plane", "1"), mk("bad", "appit-test", "build", "bad")}
+	api.instances = []types.Instance{mk("expired", "app2it-test", "build", "1"), mk("active", "app2it-test", "build", "9999999999"), mk("other", "other", "build", "1"), mk("host", "app2it-test", "control-plane", "1"), mk("bad", "app2it-test", "build", "bad")}
 	api.terminateErr = errors.New("offline")
 	if err := e.Reap(context.Background(), time.Now()); err == nil {
 		t.Fatal("lost cleanup failure")
@@ -274,7 +274,7 @@ func TestExecutorReadyQueriesBuildInstances(t *testing.T) {
 	}
 	found := false
 	for _, fl := range in.Filters {
-		if aws.ToString(fl.Name) == "tag:app2it:installation" && len(fl.Values) == 1 && fl.Values[0] == "appit-test" {
+		if aws.ToString(fl.Name) == "tag:app2it:installation" && len(fl.Values) == 1 && fl.Values[0] == "app2it-test" {
 			found = true
 		}
 	}

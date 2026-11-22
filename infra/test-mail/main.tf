@@ -1,6 +1,6 @@
 # Test inboxes for SSO acceptance (Okta, Keycloak): SES receives mail for a
 # fixed list of addresses on a Route 53 domain and stores each message in a
-# private S3 bucket for 30 days. It is separate from the appit stack in
+# private S3 bucket for 30 days. It is separate from the app2it stack in
 # infra/aws and never sends mail. Read messages with scripts/test-mail.sh.
 
 terraform {

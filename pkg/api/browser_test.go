@@ -228,14 +228,14 @@ func TestBrowserSafeReturn(t *testing.T) {
 func TestBrowserSessionsPlainHTTPOnlyOnLoopback(t *testing.T) {
 	st := store.NewMemStore()
 	for origin, ok := range map[string]bool{
-		"https://api.example.test":        true,
-		"http://localhost:4173":           true,
-		"http://127.0.0.1:4173":           true,
-		"http://[::1]:4173":               true,
-		"http://api.appit.localhost:4190": true,
-		"http://api.example.test":         false,
-		"http://localhost.example.test":   false,
-		"http://10.0.0.1:4173":            false,
+		"https://api.example.test":         true,
+		"http://localhost:4173":            true,
+		"http://127.0.0.1:4173":            true,
+		"http://[::1]:4173":                true,
+		"http://api.app2it.localhost:4190": true,
+		"http://api.example.test":          false,
+		"http://localhost.example.test":    false,
+		"http://10.0.0.1:4173":             false,
 	} {
 		_, err := NewBrowserSessions(st, BrowserOptions{Enabled: true, PublicURL: origin})
 		if (err == nil) != ok {

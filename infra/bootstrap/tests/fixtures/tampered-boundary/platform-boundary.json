@@ -41,7 +41,7 @@
       "Resource": "arn:aws:iam::123456789012:role/app2it-acc-runtime-*"
     },
     {
-      "Sid": "PassAppitRolesToLambda",
+      "Sid": "PassApp2itRolesToLambda",
       "Effect": "Allow",
       "Action": [
         "iam:PassRole"

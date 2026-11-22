@@ -372,7 +372,7 @@ func testDatabaseResource(t *testing.T, s store.Store) {
 		ID:            "db_res_1",
 		ProjectID:     "proj_1",
 		Engine:        "AURORA_POSTGRESQL",
-		Host:          "rds-proxy.appit.internal",
+		Host:          "rds-proxy.app2it.internal",
 		Port:          5432,
 		DBName:        "db_app",
 		DBUser:        "usr_app",
@@ -388,11 +388,11 @@ func testDatabaseResource(t *testing.T, s store.Store) {
 	}
 
 	// Saving again replaces the project's single resource.
-	db.Host = "new-proxy.appit.internal"
+	db.Host = "new-proxy.app2it.internal"
 	if err := s.SaveDatabaseResource(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.GetDatabaseResourceByProject(ctx, "proj_1"); got.Host != "new-proxy.appit.internal" {
+	if got, _ := s.GetDatabaseResourceByProject(ctx, "proj_1"); got.Host != "new-proxy.app2it.internal" {
 		t.Fatalf("save should replace, got %+v", got)
 	}
 

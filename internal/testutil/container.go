@@ -60,7 +60,7 @@ func RunContainer(ctx context.Context, rt, image string, containerPort int, env 
 	}
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
-	name := "appit-test-" + hex.EncodeToString(b)
+	name := "app2it-test-" + hex.EncodeToString(b)
 
 	run := []string{"run", "-d", "--rm", "--name", name,
 		"-p", fmt.Sprintf("127.0.0.1:%d:%d", port, containerPort)}

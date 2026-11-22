@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page, type Request } from '@playwright/test';
 
-const app = (label: string, path = '/') => `http://${label}.appit.localhost:4191${path}`;
-const api = 'http://api.appit.localhost:4193';
+const app = (label: string, path = '/') => `http://${label}.app2it.localhost:4191${path}`;
+const api = 'http://api.app2it.localhost:4193';
 const controlPlane = 'http://127.0.0.1:4193';
 const fixtureApp = 'http://127.0.0.1:4192';
 // Tokens live 60 s and renew in their last 20 (playwright.appauth.config.ts).
@@ -49,7 +49,7 @@ async function forgedIdentity(request: APIRequestContext) {
   const now = Math.floor(Date.now() / 1000);
   return [
     part({ alg: 'ES256', typ: 'appit-id+jwt', kid }),
-    part({ v: 1, iss: api, aud: 'appit:project:prj_shop', host: 'shop.appit.localhost', sub: 'usr_mallory', email: 'mallory@example.test', name: 'Mallory', roles: ['admin'], iat: now, exp: now + 60 }),
+    part({ v: 1, iss: api, aud: 'appit:project:prj_shop', host: 'shop.app2it.localhost', sub: 'usr_mallory', email: 'mallory@example.test', name: 'Mallory', roles: ['admin'], iat: now, exp: now + 60 }),
     Buffer.alloc(64, 1).toString('base64url'),
   ].join('.');
 }
@@ -80,7 +80,7 @@ test('signing in gives the app the right user and roles, and no app2it cookie', 
 
 test('a user without a grant is refused', async ({ page }) => {
   await open(page, 'shop', 'bob');
-  await expect(page.getByText("You don't have access to shop.appit.localhost")).toBeVisible();
+  await expect(page.getByText("You don't have access to shop.app2it.localhost")).toBeVisible();
   await expect(page.locator('#result')).toHaveCount(0);
 });
 
@@ -137,7 +137,7 @@ test('signing out of an app clears only that app', async ({ page }) => {
   await open(page, 'kite');
   await open(page, 'shop');
   await page.locator('#logout').click();
-  await expect(page.getByText('You are signed out of shop.appit.localhost')).toBeVisible();
+  await expect(page.getByText('You are signed out of shop.app2it.localhost')).toBeVisible();
   expect(await authCookie(page, 'shop')).toBeUndefined();
   expect(await authCookie(page, 'kite')).toBeTruthy();
 });
@@ -178,7 +178,7 @@ test('sign-in never redirects off the app', async ({ page }) => {
   for (const next of ['%2F%2Fevil.example%2F', '%2F%5Cevil.example', 'https%3A%2F%2Fevil.example', '%09%2F%2Fevil.example']) {
     await page.goto(app('shop', `/_app2it/start?next=${next}`));
     await expect(page.locator('#result'), next).toBeVisible();
-    expect(new URL(page.url()).host, next).toBe('shop.appit.localhost:4191');
+    expect(new URL(page.url()).host, next).toBe('shop.app2it.localhost:4191');
     expect(new URL(page.url()).pathname, next).toBe('/');
     expect((await result(page)).status, next).toBe('user');
   }
@@ -203,21 +203,21 @@ test('a one-time code cannot be replayed', async ({ page, request }) => {
 });
 
 test('the control plane refuses sign-in that bypasses the edge', async ({ request }) => {
-  const host = 'shop.appit.localhost';
+  const host = 'shop.app2it.localhost';
   const start = (assertion?: string) => request.get(`${controlPlane}/_app2it/start?next=/`, {
     headers: { 'x-forwarded-host': host, ...(assertion ? { 'x-app2it-edge': assertion } : {}) }, maxRedirects: 0 });
   const now = Math.floor(Date.now() / 1000);
   expect((await start()).status()).toBe(403);
   expect((await start(`${now}.forged`)).status()).toBe(403);
   expect((await start(await edgeAssertion(request, host, now - 120))).status()).toBe(403); // stale
-  expect((await start(await edgeAssertion(request, 'kite.appit.localhost', now))).status()).toBe(403); // another host's
+  expect((await start(await edgeAssertion(request, 'kite.app2it.localhost', now))).status()).toBe(403); // another host's
   // A fresh assertion for the host is what the edge sends, and is accepted.
   expect((await start(await edgeAssertion(request, host, now))).status()).toBe(302);
 });
 
 test('the app refuses an identity that did not come from app2it', async ({ request }) => {
   const response = await request.get(`${fixtureApp}/`, {
-    headers: { 'app2it-identity': await forgedIdentity(request), 'x-forwarded-host': 'shop.appit.localhost' } });
+    headers: { 'app2it-identity': await forgedIdentity(request), 'x-forwarded-host': 'shop.app2it.localhost' } });
   expect(response.status()).toBe(200);
   expect(await response.text()).toContain(`${JSON.stringify({ status: 'invalid' }).replace(/"/g, '&quot;')}`);
 });

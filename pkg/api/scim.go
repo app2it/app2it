@@ -176,8 +176,8 @@ func primaryEmail(emails []scimEmail) string {
 	return ""
 }
 
-// appitName is the user's display name in app2it.
-func (d *desiredUser) appitName() string {
+// app2itName is the user's display name in app2it.
+func (d *desiredUser) app2itName() string {
 	if n := strings.TrimSpace(d.displayName); n != "" {
 		return n
 	}
@@ -207,7 +207,7 @@ func (h *scimHandler) current(ctx context.Context, id string) (*models.User, des
 
 func (h *scimHandler) resource(u *models.User, d desiredUser) scimUser {
 	return scimUser{Schemas: []string{scimUserSchema}, ID: u.ID, ExternalID: d.externalID, UserName: d.userName,
-		Name:        scimName{GivenName: d.givenName, FamilyName: d.familyName, Formatted: d.appitName()},
+		Name:        scimName{GivenName: d.givenName, FamilyName: d.familyName, Formatted: d.app2itName()},
 		DisplayName: u.Name, Emails: []scimEmail{{Value: u.Email, Type: "work", Primary: true}}, Active: u.DisabledAt == nil,
 		Meta: &scimMeta{ResourceType: "User", Created: u.CreatedAt, LastModified: u.CreatedAt, Location: h.base + "/Users/" + u.ID}}
 }
@@ -232,7 +232,7 @@ func (h *scimHandler) apply(r *http.Request, u *models.User, have, want desiredU
 	if err != nil {
 		return http.StatusBadRequest, "a valid work email address is required"
 	}
-	name := want.appitName()
+	name := want.app2itName()
 	if email != u.Email || name != u.Name {
 		ev := scimEvent(r, models.AuditUserUpdate, "user", u.ID, map[string]string{"email": email, "previous_email": u.Email})
 		err := h.store.UpdateUserIdentity(ctx, u.ID, email, name, ev)
@@ -313,7 +313,7 @@ func (h *scimHandler) createUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case errors.Is(err, store.ErrNotFound):
-		u = &models.User{ID: ids.New("usr"), Email: email, Name: want.appitName()}
+		u = &models.User{ID: ids.New("usr"), Email: email, Name: want.app2itName()}
 		if err := h.store.CreateUser(ctx, u); err != nil {
 			scimInternal(w, "create user", err)
 			return

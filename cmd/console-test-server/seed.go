@@ -54,17 +54,17 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 		Orgs: map[string]fixtureOrg{"harbor": {Name: "Harbor"}, "pier": {Name: "Pier"}},
 	}
 	people := []account{
-		{"owner", "owner", "owner@appit.test", "Owner", false, true},
-		{"viewer", "viewer", "viewer@appit.test", "Viewer", false, true},
-		{"builder", "builder", "builder@appit.test", "Builder", false, true},
-		{"maintainer", "maintainer", "maintainer@appit.test", "Maintainer", false, true},
-		{"orgowner", "orgowner", "orgowner@appit.test", "Org Owner", false, true},
-		{"admin", "admin", "admin@appit.test", "Platform Admin", true, true},
-		{"member", "member", "member@appit.test", "Member", false, true},
-		{"retire", "retire", "retire@appit.test", "Retire", false, true},
-		{"expire", "expire", "expire@appit.test", "Expire", false, true},
-		{"keeper", "keeper", "keeper@appit.test", "Keeper", false, false},
-		{"pierowner", "pierowner", "pierowner@appit.test", "Pier Owner", false, false},
+		{"owner", "owner", "owner@app2it.test", "Owner", false, true},
+		{"viewer", "viewer", "viewer@app2it.test", "Viewer", false, true},
+		{"builder", "builder", "builder@app2it.test", "Builder", false, true},
+		{"maintainer", "maintainer", "maintainer@app2it.test", "Maintainer", false, true},
+		{"orgowner", "orgowner", "orgowner@app2it.test", "Org Owner", false, true},
+		{"admin", "admin", "admin@app2it.test", "Platform Admin", true, true},
+		{"member", "member", "member@app2it.test", "Member", false, true},
+		{"retire", "retire", "retire@app2it.test", "Retire", false, true},
+		{"expire", "expire", "expire@app2it.test", "Expire", false, true},
+		{"keeper", "keeper", "keeper@app2it.test", "Keeper", false, false},
+		{"pierowner", "pierowner", "pierowner@app2it.test", "Pier Owner", false, false},
 	}
 	users := map[string]*models.User{}
 	var keycloakUsers []testutil.KeycloakUser

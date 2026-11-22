@@ -9,9 +9,9 @@ test('organization owner links and unlinks a pushed group with membership change
   await page.getByLabel('Team slug', {exact: true}).fill('scim-console');
   await page.getByRole('button', {name: 'Create team', exact: true}).click();
   const team = page.getByRole('region', {name: 'SCIM Console', exact: true});
-  await team.getByLabel('Member email').fill('builder@appit.test');
+  await team.getByLabel('Member email').fill('builder@app2it.test');
   await team.getByRole('button', {name: 'Add member', exact: true}).click();
-  await expect(team).toContainText('builder@appit.test');
+  await expect(team).toContainText('builder@app2it.test');
 
   await team.getByRole('button', {name: 'Link identity provider group'}).click();
   let dialog = page.getByRole('dialog', {name: 'Link a group to SCIM Console'});
@@ -25,8 +25,8 @@ test('organization owner links and unlinks a pushed group with membership change
   await page.screenshot({path: testInfo.outputPath('link-group-mobile.png')});
   await dialog.getByRole('button', {name: 'Link group', exact: true}).click();
   await expect(team).toContainText('Managed by your identity provider · Console Viewers');
-  await expect(team).toContainText('viewer@appit.test');
-  await expect(team).not.toContainText('builder@appit.test');
+  await expect(team).toContainText('viewer@app2it.test');
+  await expect(team).not.toContainText('builder@app2it.test');
   await expect(team.getByLabel('Member email')).toHaveCount(0);
 
   await team.getByRole('button', {name: 'Unlink group', exact: true}).click();
@@ -39,8 +39,8 @@ test('organization owner links and unlinks a pushed group with membership change
   await team.getByRole('button', {name: 'Unlink group', exact: true}).click();
   await page.getByRole('dialog').getByRole('button', {name: 'Unlink group', exact: true}).click();
   await expect(team).not.toContainText('Managed by your identity provider');
-  await expect(team).toContainText('builder@appit.test');
-  await expect(team).not.toContainText('viewer@appit.test');
+  await expect(team).toContainText('builder@app2it.test');
+  await expect(team).not.toContainText('viewer@app2it.test');
 
   await page.route('**/api/orgs/harbor/scim-groups', route => route.fulfill({json: []}));
   await team.getByRole('button', {name: 'Link identity provider group'}).click();

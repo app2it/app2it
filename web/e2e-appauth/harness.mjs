@@ -21,7 +21,7 @@ function patch(from, to) {
 }
 patch("import cf from 'cloudfront';", '');
 patch("import crypto from 'crypto';", '');
-patch('__APP2IT_DOMAIN__', JSON.stringify('appit.localhost'));
+patch('__APP2IT_DOMAIN__', JSON.stringify('app2it.localhost'));
 // Tokens live a minute here (appauth-test-server -token-lifetime).
 patch('const renewBefore = 300;', `const renewBefore = ${renewBefore};`);
 

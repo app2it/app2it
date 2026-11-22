@@ -245,7 +245,7 @@ func TestNonSuperuserAdmin(t *testing.T) {
 
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
-	adminName := "appit_test_admin_" + hex.EncodeToString(b)
+	adminName := "app2it_test_admin_" + hex.EncodeToString(b)
 	ident := pgx.Identifier{adminName}.Sanitize()
 	if _, err := super.Exec(ctx, "CREATE ROLE "+ident+" LOGIN CREATEROLE CREATEDB PASSWORD 'adminpw'"); err != nil {
 		t.Fatal(err)

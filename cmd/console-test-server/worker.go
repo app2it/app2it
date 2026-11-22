@@ -99,7 +99,7 @@ func settleDeployments(st store.Store) {
 		}
 		if err := st.FinishDeploy(ctx, d.ID, models.DeployOutcome{
 			Status:      models.StatusReady,
-			FunctionARN: "arn:aws:lambda:us-east-1:000000000000:function:appit-test:" + d.ID,
+			FunctionARN: "arn:aws:lambda:us-east-1:000000000000:function:app2it-test:" + d.ID,
 			RevisionID:  revision,
 			Log:         text,
 		}); err != nil {

@@ -49,16 +49,16 @@ import (
 func main() {
 	cfg := config.Load()
 
-	log.Printf("[appit-control-plane] app2it %s initializing in %s mode on port %d...", version.String(), cfg.AppEnv, cfg.HTTPPort)
+	log.Printf("[app2it-control-plane] app2it %s initializing in %s mode on port %d...", version.String(), cfg.AppEnv, cfg.HTTPPort)
 
 	if err := cfg.Validate(); err != nil {
-		log.Fatalf("[appit-control-plane] Invalid configuration: %v", err)
+		log.Fatalf("[app2it-control-plane] Invalid configuration: %v", err)
 	}
 	if len(os.Args) > 1 && os.Args[1] == "init-metadata" {
 		if err := initMetadata(cfg); err != nil {
-			log.Fatalf("[appit-control-plane] Initialize metadata database: %v", err)
+			log.Fatalf("[app2it-control-plane] Initialize metadata database: %v", err)
 		}
-		log.Printf("[appit-control-plane] Metadata database initialized and migrated")
+		log.Printf("[app2it-control-plane] Metadata database initialized and migrated")
 		return
 	}
 
@@ -67,43 +67,43 @@ func main() {
 	st, err := store.Open(openCtx, cfg.StoreDriver, cfg.DatabaseURL)
 	cancelOpen()
 	if err != nil {
-		log.Fatalf("[appit-control-plane] Failed to open %s store: %v", cfg.StoreDriver, err)
+		log.Fatalf("[app2it-control-plane] Failed to open %s store: %v", cfg.StoreDriver, err)
 	}
 	defer st.Close()
-	log.Printf("[appit-control-plane] Using %s store", cfg.StoreDriver)
+	log.Printf("[app2it-control-plane] Using %s store", cfg.StoreDriver)
 
 	// Encrypt secrets at rest.
 	var keys secrets.KeyWrapper
 	if cfg.SecretsKMSKeyID != "" {
 		keys, err = secrets.NewKMSKey(context.Background(), cfg.AWSRegion, cfg.AWSEndpointURL, cfg.SecretsKMSKeyID)
 		if err != nil {
-			log.Fatalf("[appit-control-plane] Secrets KMS key: %v", err)
+			log.Fatalf("[app2it-control-plane] Secrets KMS key: %v", err)
 		}
-		log.Printf("[appit-control-plane] Secrets encrypted with KMS key %s", cfg.SecretsKMSKeyID)
+		log.Printf("[app2it-control-plane] Secrets encrypted with KMS key %s", cfg.SecretsKMSKeyID)
 	} else {
 		local, created, err := secrets.LoadLocalKey(cfg.SecretsKey, cfg.SecretsKeyFile)
 		if err != nil {
-			log.Fatalf("[appit-control-plane] Secrets key: %v", err)
+			log.Fatalf("[app2it-control-plane] Secrets key: %v", err)
 		}
 		if created {
-			log.Printf("[appit-control-plane] Created secrets key %s; keep it, or encrypted values become unreadable", cfg.SecretsKeyFile)
+			log.Printf("[app2it-control-plane] Created secrets key %s; keep it, or encrypted values become unreadable", cfg.SecretsKeyFile)
 		}
 		keys = local
-		log.Printf("[appit-control-plane] Secrets encrypted with a local key (development only)")
+		log.Printf("[app2it-control-plane] Secrets encrypted with a local key (development only)")
 	}
 	encrypted := store.NewEncrypted(st, secrets.New(keys))
 	migCtx, cancelMig := context.WithTimeout(context.Background(), time.Minute)
 	if n, err := encrypted.ReencryptPlaintext(migCtx); err != nil {
-		log.Fatalf("[appit-control-plane] Encrypt existing secrets: %v", err)
+		log.Fatalf("[app2it-control-plane] Encrypt existing secrets: %v", err)
 	} else if n > 0 {
-		log.Printf("[appit-control-plane] Encrypted %d existing plaintext value(s)", n)
+		log.Printf("[app2it-control-plane] Encrypted %d existing plaintext value(s)", n)
 	}
 	cancelMig()
 	// From here on, everything uses the encrypting store. (The deferred Close
 	// above already captured the underlying store.)
 	st = encrypted
 	if cfg.StoreDriver == "memory" {
-		log.Printf("[appit-control-plane] WARNING: memory store loses all state on restart")
+		log.Printf("[app2it-control-plane] WARNING: memory store loses all state on restart")
 	}
 
 	bootCtx, cancelBoot := context.WithTimeout(context.Background(), 10*time.Second)
@@ -111,17 +111,17 @@ func main() {
 	cancelBoot()
 	switch {
 	case err != nil:
-		log.Fatalf("[appit-control-plane] Bootstrap admin: %v", err)
+		log.Fatalf("[app2it-control-plane] Bootstrap admin: %v", err)
 	case created:
-		log.Printf("[appit-control-plane] Created bootstrap admin %s", cfg.BootstrapAdminEmail)
+		log.Printf("[app2it-control-plane] Created bootstrap admin %s", cfg.BootstrapAdminEmail)
 	case cfg.BootstrapAdminEmail != "":
-		log.Printf("[appit-control-plane] Users already exist; ignoring APP2IT_BOOTSTRAP_ADMIN_* settings")
+		log.Printf("[app2it-control-plane] Users already exist; ignoring APP2IT_BOOTSTRAP_ADMIN_* settings")
 	}
 
 	artifacts, err := builder.OpenArtifactStore(context.Background(), cfg.ArtifactStore, cfg.ArtifactDir,
 		cfg.AWSRegion, cfg.AWSEndpointURL, cfg.AWSArtifactBucket)
 	if err != nil {
-		log.Fatalf("[appit-control-plane] Artifact store: %v", err)
+		log.Fatalf("[app2it-control-plane] Artifact store: %v", err)
 	}
 	var executor builder.Executor
 	var vmExecutor *buildvm.Executor
@@ -129,21 +129,21 @@ func main() {
 	case "ec2":
 		awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), awsconfig.WithRegion(cfg.AWSRegion))
 		if err != nil {
-			log.Fatalf("[appit-control-plane] EC2 builder: %v", err)
+			log.Fatalf("[app2it-control-plane] EC2 builder: %v", err)
 		}
 		vmExecutor = &buildvm.Executor{API: ec2.NewFromConfig(awsCfg), Config: cfg.BuildEC2}
 		executor = vmExecutor
-		log.Printf("[appit-control-plane] Builds run on disposable EC2 instances (%s)", cfg.BuildEC2.InstanceType)
+		log.Printf("[app2it-control-plane] Builds run on disposable EC2 instances (%s)", cfg.BuildEC2.InstanceType)
 	case "container":
 		rt := container.Detect()
 		if rt == "" {
-			log.Fatalf("[appit-control-plane] BUILD_EXECUTOR=container but no container runtime was found (install Apple container on macOS or Docker elsewhere, or set BUILD_EXECUTOR=local)")
+			log.Fatalf("[app2it-control-plane] BUILD_EXECUTOR=container but no container runtime was found (install Apple container on macOS or Docker elsewhere, or set BUILD_EXECUTOR=local)")
 		}
 		executor = &builder.ContainerExecutor{Runtime: rt, Image: cfg.BuildImage, CPUs: cfg.BuildCPUs, Memory: cfg.BuildMemory, CacheDir: cfg.BuildCacheDir}
-		log.Printf("[appit-control-plane] Builds run in containers via %q (%s, %s)", rt, cfg.BuildImage, builder.DefaultBuildPlatform)
+		log.Printf("[app2it-control-plane] Builds run in containers via %q (%s, %s)", rt, cfg.BuildImage, builder.DefaultBuildPlatform)
 	case "local":
 		executor = &builder.LocalExecutor{CacheDir: cfg.BuildCacheDir}
-		log.Printf("[appit-control-plane] WARNING: builds run unsandboxed on this machine (BUILD_EXECUTOR=local); do not build untrusted code, and native modules will not match Lambda")
+		log.Printf("[app2it-control-plane] WARNING: builds run unsandboxed on this machine (BUILD_EXECUTOR=local); do not build untrusted code, and native modules will not match Lambda")
 	}
 	gitServer := &gitengine.Client{BaseURL: cfg.GitServerURL, Token: cfg.InternalAPIToken}
 	logs := logger.NewBroker(256, 1<<20, 128)
@@ -167,8 +167,8 @@ func main() {
 	ownerMode, _ := checks.ParseMode(cfg.CheckOwner)
 	pool.Checks = &checks.Checker{Policy: checks.Policy{Secrets: secretsMode, SignIn: signInMode, Owner: ownerMode},
 		Scanner: &checks.Gitleaks{Path: gitleaksPath(cfg.GitleaksPath)}, Store: st}
-	log.Printf("[appit-control-plane] Deploy checks: secrets %s, sign-in %s, owner %s", secretsMode, signInMode, ownerMode)
-	log.Printf("[appit-control-plane] Builder: %d worker(s), %s timeout, %s artifacts, %s workspace cap", cfg.BuildConcurrency, cfg.BuildTimeout, cfg.ArtifactStore, cfg.BuildMaxWorkspace)
+	log.Printf("[app2it-control-plane] Deploy checks: secrets %s, sign-in %s, owner %s", secretsMode, signInMode, ownerMode)
+	log.Printf("[app2it-control-plane] Builder: %d worker(s), %s timeout, %s artifacts, %s workspace cap", cfg.BuildConcurrency, cfg.BuildTimeout, cfg.ArtifactStore, cfg.BuildMaxWorkspace)
 	routeRunCtx, stopRouting := context.WithCancel(context.Background())
 	defer stopRouting()
 	var routeRunDone chan struct{}
@@ -192,7 +192,7 @@ func main() {
 			AppAuthIssuer:          strings.TrimSuffix(cfg.PublicURL, "/"),
 		})
 		if err != nil {
-			log.Fatalf("[appit-control-plane] Deployer: %v", err)
+			log.Fatalf("[app2it-control-plane] Deployer: %v", err)
 		}
 		if cfg.CloudFrontDistributionARN != "" {
 			routeCtx, cancelRoutes := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -203,7 +203,7 @@ func main() {
 			}
 			cancelRoutes()
 			if routeErr != nil {
-				log.Fatalf("[appit-control-plane] Routing: %v", routeErr)
+				log.Fatalf("[app2it-control-plane] Routing: %v", routeErr)
 			}
 			d.Routes = routes
 			reaper.Routes, links, cleaner.Routes = routes, routes, routes
@@ -219,7 +219,7 @@ func main() {
 		if cfg.LogForwarderARN != "" || cfg.AppLogRetentionDays > 0 {
 			subscriptions, err := logger.NewSubscriptions(context.Background(), cfg.AWSRegion, cfg.LogForwarderARN, int32(cfg.AppLogRetentionDays))
 			if err != nil {
-				log.Fatalf("[appit-control-plane] Log subscriptions: %v", err)
+				log.Fatalf("[app2it-control-plane] Log subscriptions: %v", err)
 			}
 			d.Logs = subscriptions
 		}
@@ -228,16 +228,16 @@ func main() {
 		cleaner.Functions = d
 		groups, err := logger.NewLogGroups(context.Background(), cfg.AWSRegion)
 		if err != nil {
-			log.Fatalf("[appit-control-plane] Log groups: %v", err)
+			log.Fatalf("[app2it-control-plane] Log groups: %v", err)
 		}
 		cleaner.LogGroups = groups
 		pool.DeployTimeout = cfg.DeployTimeout
-		log.Printf("[appit-control-plane] Deploying to Lambda Web Functions in %s (bucket %s)", cfg.AWSRegion, cfg.AWSArtifactBucket)
+		log.Printf("[app2it-control-plane] Deploying to Lambda Web Functions in %s (bucket %s)", cfg.AWSRegion, cfg.AWSArtifactBucket)
 		if !deployer.LaunchRegion(cfg.AWSRegion) {
-			log.Printf("[appit-control-plane] WARNING: %s is not one of the Lambda Web Functions launch regions (%s)", cfg.AWSRegion, strings.Join(deployer.LaunchRegions, ", "))
+			log.Printf("[app2it-control-plane] WARNING: %s is not one of the Lambda Web Functions launch regions (%s)", cfg.AWSRegion, strings.Join(deployer.LaunchRegions, ", "))
 		}
 	} else {
-		log.Printf("[appit-control-plane] No deployer configured (DEPLOYER=none): successful builds end as BUILT")
+		log.Printf("[app2it-control-plane] No deployer configured (DEPLOYER=none): successful builds end as BUILT")
 	}
 	ingest := api.NewLogIngestionHandler(st, logs, cfg.LogIngestToken, cfg.LogOwnerAccount, cfg.AWSRegion)
 	apiOpts := []api.Option{api.WithOnQueued(pool.Notify), api.WithLogs(logs), api.WithTrees(gitServer),
@@ -256,12 +256,12 @@ func main() {
 	if cfg.GitHubAppID != 0 {
 		app, err := github.NewApp(cfg.GitHubAppID, []byte(cfg.GitHubAppPrivateKey), cfg.GitHubAPIURL)
 		if err != nil {
-			log.Fatalf("[appit-control-plane] GitHub App: %v", err)
+			log.Fatalf("[app2it-control-plane] GitHub App: %v", err)
 		}
 		apiOpts = append(apiOpts, api.WithGitHub(api.GitHubSettings{App: app, Mirror: gitServer,
 			WebhookSecret: []byte(cfg.GitHubWebhookSecret), WebURL: cfg.GitHubWebURL}))
 		pool.Events = (&github.Notifier{App: app, Store: st, HostURL: hostURL}).Deployment
-		log.Printf("[appit-control-plane] GitHub App %d enabled (%s)", cfg.GitHubAppID, cfg.GitHubWebURL)
+		log.Printf("[app2it-control-plane] GitHub App %d enabled (%s)", cfg.GitHubAppID, cfg.GitHubWebURL)
 	}
 	jobKeys := &jobs.Keys{Store: st}
 	pool.JobKeys = jobKeys
@@ -278,12 +278,12 @@ func main() {
 	if cfg.Deployer == "lambdaweb" {
 		usageCfg, err := awsconfig.LoadDefaultConfig(context.Background(), awsconfig.WithRegion(cfg.AWSRegion))
 		if err != nil {
-			log.Fatalf("[appit-control-plane] Usage analytics: load AWS config: %v", err)
+			log.Fatalf("[app2it-control-plane] Usage analytics: load AWS config: %v", err)
 		}
 		usageMetrics = usage.CloudWatch{API: cloudwatch.NewFromConfig(usageCfg)}
 		h, err := logger.NewHistory(context.Background(), cfg.AWSRegion, cfg.LogOwnerAccount)
 		if err != nil {
-			log.Fatalf("[appit-control-plane] Log history: %v", err)
+			log.Fatalf("[app2it-control-plane] Log history: %v", err)
 		}
 		history = h
 		apiOpts = append(apiOpts, api.WithLogHistory(history))
@@ -291,7 +291,7 @@ func main() {
 	if cfg.TenantDBEnabled() {
 		prov, err := newProvisioner(cfg)
 		if err != nil {
-			log.Fatalf("[appit-control-plane] Tenant databases: %v", err)
+			log.Fatalf("[app2it-control-plane] Tenant databases: %v", err)
 		}
 		pool.Databases = prov
 		if cfg.AuroraMasterSecretARN != "" {
@@ -299,9 +299,9 @@ func main() {
 			pool.DatabaseCA = dbprov.RDSCABundle
 		}
 		apiOpts = append(apiOpts, api.WithDatabases(prov))
-		log.Printf("[appit-control-plane] Tenant databases on %s:%d (sslmode=%s, %d connections per project)", prov.Host, prov.Port, prov.SSLMode, prov.ConnectionLimit)
+		log.Printf("[app2it-control-plane] Tenant databases on %s:%d (sslmode=%s, %d connections per project)", prov.Host, prov.Port, prov.SSLMode, prov.ConnectionLimit)
 	} else {
-		log.Printf("[appit-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)")
+		log.Printf("[app2it-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)")
 	}
 	started := time.Now()
 	checks := []health.Check{
@@ -326,22 +326,22 @@ func main() {
 	pruneDone := make(chan struct{})
 	go func() { defer close(pruneDone); (&usage.Pruner{Store: st}).Run(routeRunCtx) }()
 	if usageMetrics != nil {
-		log.Printf("[appit-control-plane] Usage analytics: CloudWatch metrics")
+		log.Printf("[app2it-control-plane] Usage analytics: CloudWatch metrics")
 	} else {
-		log.Printf("[appit-control-plane] Usage analytics: metrics not configured")
+		log.Printf("[app2it-control-plane] Usage analytics: metrics not configured")
 	}
-	log.Printf("[appit-control-plane] Health: %d checks (executor %s reports readiness: %t)", len(checks), cfg.BuildExecutor, builds.Executor != nil)
+	log.Printf("[app2it-control-plane] Health: %d checks (executor %s reports readiness: %t)", len(checks), cfg.BuildExecutor, builds.Executor != nil)
 	auditCtx, stopAudit := context.WithCancel(context.Background())
 	defer stopAudit()
 	if cfg.AuditLogGroup != "" {
 		awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), awsconfig.WithRegion(cfg.AWSRegion))
 		if err != nil {
-			log.Fatalf("[appit-control-plane] audit export: load AWS config: %v", err)
+			log.Fatalf("[app2it-control-plane] audit export: load AWS config: %v", err)
 		}
 		exporter := &auditexport.Exporter{Store: st, Sink: &auditexport.CloudWatch{
 			API: cloudwatchlogs.NewFromConfig(awsCfg), Group: cfg.AuditLogGroup}}
 		go exporter.Run(auditCtx)
-		log.Printf("[appit-control-plane] Exporting the audit log to CloudWatch Logs group %s", cfg.AuditLogGroup)
+		log.Printf("[app2it-control-plane] Exporting the audit log to CloudWatch Logs group %s", cfg.AuditLogGroup)
 	}
 	poolCtx, stopPool := context.WithCancel(context.Background())
 	poolDone := make(chan struct{})
@@ -359,7 +359,7 @@ func main() {
 	mux := http.NewServeMux()
 	console, err := web.NewHandler()
 	if err != nil {
-		log.Fatalf("[appit-control-plane] Console bundle: %v", err)
+		log.Fatalf("[app2it-control-plane] Console bundle: %v", err)
 	}
 	mux.Handle("/console", console)
 	mux.Handle("/console/", console)
@@ -368,7 +368,7 @@ func main() {
 		fmt.Fprintf(w, `{"status":"ok","time":"%s"}`+"\n", time.Now().UTC().Format(time.RFC3339))
 	})
 	if cfg.InternalAPIToken == "" {
-		log.Printf("[appit-control-plane] WARNING: APP2IT_INTERNAL_TOKEN is not set; /internal/ endpoints are unauthenticated")
+		log.Printf("[app2it-control-plane] WARNING: APP2IT_INTERNAL_TOKEN is not set; /internal/ endpoints are unauthenticated")
 	}
 	mux.Handle("GET /readyz", api.NewReadyzHandler(monitor))
 	mux.Handle("POST /internal/logs", ingest)
@@ -378,14 +378,14 @@ func main() {
 	if cfg.OIDCIssuerURL != "" {
 		provider = sso.NewLazy(sso.Config{IssuerURL: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID,
 			ClientSecret: cfg.OIDCClientSecret, RedirectURL: strings.TrimSuffix(cfg.PublicURL, "/") + "/auth/callback"})
-		log.Printf("[appit-control-plane] Single sign-on through %s", cfg.OIDCIssuerURL)
+		log.Printf("[app2it-control-plane] Single sign-on through %s", cfg.OIDCIssuerURL)
 	}
 	browserSessions, err := api.NewBrowserSessions(st, api.BrowserOptions{
 		Enabled: provider != nil, PublicURL: cfg.PublicURL,
 		IdleTimeout: cfg.SSOBrowserIdleTimeout, MaxLifetime: cfg.SSOBrowserMaxLifetime,
 	})
 	if err != nil {
-		log.Fatalf("[appit-control-plane] Browser session configuration: %v", err)
+		log.Fatalf("[app2it-control-plane] Browser session configuration: %v", err)
 	}
 	apiOpts = append(apiOpts, api.WithBrowserSessions(browserSessions))
 	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, apiOpts...))
@@ -393,7 +393,7 @@ func main() {
 	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: cfg.PublicURL, CLITokenTTL: cfg.SSOCLITokenTTL, Browser: browserSessions}))
 	appKeys := appauth.NewKeyRing(st)
 	if err := appKeys.Ensure(context.Background()); err != nil {
-		log.Printf("[appit-control-plane] WARNING: app auth signing key: %v", err)
+		log.Printf("[app2it-control-plane] WARNING: app auth signing key: %v", err)
 	}
 	appAuth := api.NewAppAuthHandler(st, api.AppAuthOptions{Domain: cfg.CloudFrontWildcardDomain, PublicURL: cfg.PublicURL,
 		Seals: seals, Keys: appKeys, Browser: browserSessions, SSO: provider != nil})
@@ -407,7 +407,7 @@ func main() {
 		defer ticker.Stop()
 		for range ticker.C {
 			if err := appKeys.Prune(context.Background()); err != nil {
-				log.Printf("[appit-control-plane] app auth key prune: %v", err)
+				log.Printf("[app2it-control-plane] app auth key prune: %v", err)
 			}
 		}
 	}()
@@ -420,9 +420,9 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("[appit-control-plane] Listening on http://localhost:%d", cfg.HTTPPort)
+		log.Printf("[app2it-control-plane] Listening on http://localhost:%d", cfg.HTTPPort)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("[appit-control-plane] HTTP server failed: %v", err)
+			log.Fatalf("[app2it-control-plane] HTTP server failed: %v", err)
 		}
 	}()
 
@@ -464,19 +464,19 @@ func main() {
 		log.Printf("[usage] shutdown timed out")
 	}
 
-	log.Println("[appit-control-plane] Shutting down gracefully...")
+	log.Println("[app2it-control-plane] Shutting down gracefully...")
 	logs.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Printf("[appit-control-plane] Forced shutdown: %v", err)
+		log.Printf("[app2it-control-plane] Forced shutdown: %v", err)
 	}
 	// Running builds are cancelled and recorded as FAILED; they can be redeployed.
 	stopPool()
 	select {
 	case <-poolDone:
 	case <-time.After(70 * time.Second):
-		log.Printf("[appit-control-plane] Builder did not stop in time")
+		log.Printf("[app2it-control-plane] Builder did not stop in time")
 	}
 	<-vmReaperDone
 }

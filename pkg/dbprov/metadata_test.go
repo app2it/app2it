@@ -29,7 +29,7 @@ func randomSuffix() string {
 // not a superuser) and returns its URL.
 func nonSuperuserAdmin(t *testing.T, super *pgx.Conn, superURL string) string {
 	t.Helper()
-	name := "appit_test_admin_" + randomSuffix()
+	name := "app2it_test_admin_" + randomSuffix()
 	ident := pgx.Identifier{name}.Sanitize()
 	if _, err := super.Exec(ctx, "CREATE ROLE "+ident+" LOGIN CREATEROLE CREATEDB PASSWORD 'adminpw'"); err != nil {
 		t.Fatal(err)

@@ -1,5 +1,5 @@
-// Reads the appit user from the App2it-Identity header that appit's edge adds
-// on hosts protected by appit sign-in (docs/users/app-sign-in.md). No
+// Reads the app2it user from the App2it-Identity header that app2it's edge adds
+// on hosts protected by app2it sign-in (docs/users/app-sign-in.md). No
 // dependencies: Node 24's fetch and crypto verify the ES256 token.
 import { createPublicKey, verify as verifySignature, type JsonWebKey, type KeyObject } from 'node:crypto';
 
@@ -14,11 +14,11 @@ export interface App2itUser {
 /** The name before the rename to app2it. */
 export type AppitUser = App2itUser;
 
-export type AppitResult =
+export type App2itResult =
   | { status: 'user'; user: App2itUser }
   | { status: 'anonymous' | 'invalid' | 'expired' | 'unavailable' };
 
-export interface AppitAuthOptions {
+export interface App2itAuthOptions {
   issuer?: string; // default: process.env.APP2IT_ISSUER
   projectId?: string; // default: process.env.APP2IT_PROJECT_ID
   jwksUrl?: string; // default: process.env.APP2IT_JWKS_URL
@@ -36,8 +36,8 @@ export interface ResponseLike {
   end(body?: string): unknown;
 }
 
-export interface AppitAuth {
-  verify(headers: HeaderBag): Promise<AppitResult>;
+export interface App2itAuth {
+  verify(headers: HeaderBag): Promise<App2itResult>;
   // middleware returns Connect-style middleware (Express and similar). On a
   // user it sets req.app2itUser (and the earlier req.appitUser) and calls next
   // to continue; otherwise it
@@ -53,12 +53,12 @@ const refetchAfter = 60_000; // milliseconds between key fetches
 const maxKeyAge = 10 * 60_000; // milliseconds before loaded keys are refetched, so a revoked key stops verifying
 const fetchTimeout = 3_000; // milliseconds a key fetch may take
 
-export function app2itAuth(options: AppitAuthOptions = {}): AppitAuth {
+export function app2itAuth(options: App2itAuthOptions = {}): App2itAuth {
   const issuer = options.issuer ?? process.env.APP2IT_ISSUER ?? process.env.APPIT_ISSUER;
   const projectId = options.projectId ?? process.env.APP2IT_PROJECT_ID ?? process.env.APPIT_PROJECT_ID;
   const jwksUrl = options.jwksUrl ?? process.env.APP2IT_JWKS_URL ?? process.env.APPIT_JWKS_URL;
   if (!issuer || !projectId || !jwksUrl) {
-    throw new Error('app2it sign-in needs APP2IT_ISSUER, APP2IT_PROJECT_ID and APP2IT_JWKS_URL; appit sets them on every deployment');
+    throw new Error('app2it sign-in needs APP2IT_ISSUER, APP2IT_PROJECT_ID and APP2IT_JWKS_URL; app2it sets them on every deployment');
   }
   const audience = `appit:project:${projectId}`;
   const fetchKeys = options.fetch ?? fetch;
@@ -111,7 +111,7 @@ export function app2itAuth(options: AppitAuthOptions = {}): AppitAuth {
     return keys.get(kid) ?? (keys.size === 0 ? 'unavailable' : 'unknown');
   }
 
-  async function verify(headers: HeaderBag): Promise<AppitResult> {
+  async function verify(headers: HeaderBag): Promise<App2itResult> {
     const token = header(headers, 'app2it-identity') ?? header(headers, 'appit-identity');
     if (token === undefined) return { status: 'anonymous' };
     if (token === repeated) return { status: 'invalid' };

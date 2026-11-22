@@ -20,24 +20,24 @@ import (
 func main() {
 	cfg := config.Load()
 
-	log.Printf("[appit-git-server] app2it %s starting Git Smart HTTP server on port %d...", version.String(), cfg.GitHTTPPort)
-	log.Printf("[appit-git-server] Repositories directory: %s", cfg.GitReposRoot)
-	log.Printf("[appit-git-server] Dispatching push events to %s", cfg.ControlPlaneURL)
+	log.Printf("[app2it-git-server] app2it %s starting Git Smart HTTP server on port %d...", version.String(), cfg.GitHTTPPort)
+	log.Printf("[app2it-git-server] Repositories directory: %s", cfg.GitReposRoot)
+	log.Printf("[app2it-git-server] Dispatching push events to %s", cfg.ControlPlaneURL)
 
 	repos, err := gitengine.NewManager(cfg.GitReposRoot)
 	if err != nil {
-		log.Fatalf("[appit-git-server] Failed to open repo root: %v", err)
+		log.Fatalf("[app2it-git-server] Failed to open repo root: %v", err)
 	}
 	if cfg.AppEnv == "production" && len(cfg.InternalAPIToken) < 32 {
-		log.Fatalf("[appit-git-server] APP2IT_INTERNAL_TOKEN of at least 32 characters is required when APP_ENV=production")
+		log.Fatalf("[app2it-git-server] APP2IT_INTERNAL_TOKEN of at least 32 characters is required when APP_ENV=production")
 	}
 	if cfg.InternalAPIToken == "" {
-		log.Printf("[appit-git-server] WARNING: APP2IT_INTERNAL_TOKEN is not set; control plane calls are unauthenticated")
+		log.Printf("[app2it-git-server] WARNING: APP2IT_INTERNAL_TOKEN is not set; control plane calls are unauthenticated")
 	}
 
 	backups, err := openBackups(cfg, repos)
 	if err != nil {
-		log.Fatalf("[appit-git-server] Repository backups: %v", err)
+		log.Fatalf("[app2it-git-server] Repository backups: %v", err)
 	}
 	var afterPush func(string)
 	backupCtx, stopBackups := context.WithCancel(context.Background())
@@ -49,16 +49,16 @@ func main() {
 		restored, err := backups.RestoreMissing(restoreCtx)
 		cancel()
 		if err != nil {
-			log.Fatalf("[appit-git-server] Restore repositories from backup: %v", err)
+			log.Fatalf("[app2it-git-server] Restore repositories from backup: %v", err)
 		}
 		if len(restored) > 0 {
-			log.Printf("[appit-git-server] Restored %d repositories from backup: %v", len(restored), restored)
+			log.Printf("[app2it-git-server] Restored %d repositories from backup: %v", len(restored), restored)
 		}
 		// Re-upload everything once, covering pushes whose backup was lost
 		// to an earlier crash.
 		local, err := backups.Local()
 		if err != nil {
-			log.Fatalf("[appit-git-server] List repositories: %v", err)
+			log.Fatalf("[app2it-git-server] List repositories: %v", err)
 		}
 		for _, slug := range local {
 			backups.Notify(slug)
@@ -68,9 +68,9 @@ func main() {
 	} else {
 		close(backupDone)
 		if cfg.AppEnv == "production" {
-			log.Fatalf("[appit-git-server] GIT_BACKUP_BUCKET is required when APP_ENV=production")
+			log.Fatalf("[app2it-git-server] GIT_BACKUP_BUCKET is required when APP_ENV=production")
 		}
-		log.Printf("[appit-git-server] WARNING: repository backups are disabled (set GIT_BACKUP_BUCKET or GIT_BACKUP_DIR)")
+		log.Printf("[app2it-git-server] WARNING: repository backups are disabled (set GIT_BACKUP_BUCKET or GIT_BACKUP_DIR)")
 	}
 
 	controlPlane := &gitengine.ControlPlane{BaseURL: cfg.ControlPlaneURL, Token: cfg.InternalAPIToken}
@@ -103,9 +103,9 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("[appit-git-server] Listening for git push/clone on http://localhost:%d", cfg.GitHTTPPort)
+		log.Printf("[app2it-git-server] Listening for git push/clone on http://localhost:%d", cfg.GitHTTPPort)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("[appit-git-server] Server error: %v", err)
+			log.Fatalf("[app2it-git-server] Server error: %v", err)
 		}
 	}()
 
@@ -113,11 +113,11 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
-	log.Println("[appit-git-server] Shutting down...")
+	log.Println("[app2it-git-server] Shutting down...")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Printf("[appit-git-server] Forced shutdown: %v", err)
+		log.Printf("[app2it-git-server] Forced shutdown: %v", err)
 	}
 	// Upload backups for the last pushes before exiting.
 	stopBackups()
@@ -134,10 +134,10 @@ func openBackups(cfg *config.Config, repos *gitengine.Manager) (*repobackup.Serv
 		if err != nil {
 			return nil, err
 		}
-		log.Printf("[appit-git-server] Backing up repositories to s3://%s/repos/", cfg.GitBackupBucket)
+		log.Printf("[app2it-git-server] Backing up repositories to s3://%s/repos/", cfg.GitBackupBucket)
 		return &repobackup.Service{Repos: repos, Store: repobackup.NewS3Store(client, cfg.GitBackupBucket)}, nil
 	case cfg.GitBackupDir != "":
-		log.Printf("[appit-git-server] Backing up repositories to %s", cfg.GitBackupDir)
+		log.Printf("[app2it-git-server] Backing up repositories to %s", cfg.GitBackupDir)
 		return &repobackup.Service{Repos: repos, Store: repobackup.FileStore{Dir: cfg.GitBackupDir}}, nil
 	}
 	return nil, nil

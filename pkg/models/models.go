@@ -489,8 +489,8 @@ type AuthorizeResponse struct {
 	Email  string `json:"email"`
 }
 
-// AppitManifest models the optional `app2it.toml` project manifest file.
-type AppitManifest struct {
+// App2itManifest models the optional `app2it.toml` project manifest file.
+type App2itManifest struct {
 	Project struct {
 		Name string `toml:"name"` // informational
 	} `toml:"project"`

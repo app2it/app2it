@@ -1,4 +1,4 @@
-# Optional shared Aurora infrastructure. Appit owns logical tenant lifecycle;
+# Optional shared Aurora infrastructure. App2it owns logical tenant lifecycle;
 # Terraform owns the cluster, private network, and WebFunction connector.
 data "aws_availability_zones" "available" { state = "available" }
 

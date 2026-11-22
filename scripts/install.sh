@@ -185,7 +185,7 @@ fi
 step "1/6 Terraform state"
 if [ -n "${APP2IT_STATE_BUCKET:-}" ]; then
   # Keep the prefix of an existing backend file (installs from before the
-  # rename used "appit"), so a rerun finds the same state.
+  # rename used "app2it"), so a rerun finds the same state.
   state_prefix=${APP2IT_STATE_PREFIX:-}
   if [ -z "$state_prefix" ] && [ -f "infra/aws/$env.tfbackend" ]; then
     state_prefix=$(sed -n "s|^[[:space:]]*key[[:space:]]*=[[:space:]]*\"\([a-z0-9-]*\)/$env/terraform.tfstate\".*|\1|p" "infra/aws/$env.tfbackend")

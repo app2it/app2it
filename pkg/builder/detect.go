@@ -83,7 +83,7 @@ func Detect(dir string) (*Plan, error) {
 	return plan, nil
 }
 
-func detect(dir string, manifest *models.AppitManifest) (*Plan, error) {
+func detect(dir string, manifest *models.App2itManifest) (*Plan, error) {
 	kind, err := runtimeKind(dir, manifest)
 	if err != nil {
 		return nil, err
@@ -137,8 +137,8 @@ func detect(dir string, manifest *models.AppitManifest) (*Plan, error) {
 
 // LoadManifest reads app2it.toml, or the earlier appit.toml, from dir. A missing file yields an empty
 // manifest; unknown keys are errors, so typos don't silently do nothing.
-func LoadManifest(dir string) (*models.AppitManifest, error) {
-	var m models.AppitManifest
+func LoadManifest(dir string) (*models.App2itManifest, error) {
+	var m models.App2itManifest
 	md, err := toml.DecodeFile(filepath.Join(dir, ManifestFile), &m)
 	if errors.Is(err, fs.ErrNotExist) {
 		md, err = toml.DecodeFile(filepath.Join(dir, EarlierManifestFile), &m)
@@ -231,7 +231,7 @@ func detectPackageManager(dir string, pkg packageJSON) (*packageManager, error) 
 // resolveEntry finds the file the runtime imports: the
 // manifest's run.entry, a "node <file>" start script, package.json main, or
 // a conventional entry file.
-func resolveEntry(dir string, pkg packageJSON, m *models.AppitManifest) (string, []string, error) {
+func resolveEntry(dir string, pkg packageJSON, m *models.App2itManifest) (string, []string, error) {
 	if m.Run.Entry != "" {
 		entry, err := cleanEntry(m.Run.Entry)
 		return entry, nil, err

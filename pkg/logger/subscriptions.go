@@ -55,7 +55,7 @@ func (s *Subscriptions) Configure(ctx context.Context, functionName string) erro
 		if s.ForwarderARN != "" {
 			return fmt.Errorf("create runtime log group: %w", err)
 		}
-		log.Printf("[appit-control-plane] WARNING: couldn't create log group %s, so its retention isn't set: %v", group, err)
+		log.Printf("[app2it-control-plane] WARNING: couldn't create log group %s, so its retention isn't set: %v", group, err)
 		return nil
 	}
 	if s.RetentionDays > 0 {
@@ -64,7 +64,7 @@ func (s *Subscriptions) Configure(ctx context.Context, functionName string) erro
 		// creates on the first run; create it now so its retention is set too.
 		local := group + ".local"
 		if _, err := s.API.CreateLogGroup(ctx, &cloudwatchlogs.CreateLogGroupInput{LogGroupName: aws.String(local)}); err != nil && !errors.As(err, &exists) {
-			log.Printf("[appit-control-plane] WARNING: couldn't create log group %s, so its retention isn't set: %v", local, err)
+			log.Printf("[app2it-control-plane] WARNING: couldn't create log group %s, so its retention isn't set: %v", local, err)
 		} else {
 			s.setRetention(ctx, local)
 		}
@@ -82,6 +82,6 @@ func (s *Subscriptions) Configure(ctx context.Context, functionName string) erro
 // setRetention is best effort: a missing permission logs a warning.
 func (s *Subscriptions) setRetention(ctx context.Context, group string) {
 	if _, err := s.API.PutRetentionPolicy(ctx, &cloudwatchlogs.PutRetentionPolicyInput{LogGroupName: aws.String(group), RetentionInDays: aws.Int32(s.RetentionDays)}); err != nil {
-		log.Printf("[appit-control-plane] WARNING: couldn't set %d-day retention on %s (grant logs:PutRetentionPolicy): %v", s.RetentionDays, group, err)
+		log.Printf("[app2it-control-plane] WARNING: couldn't set %d-day retention on %s (grant logs:PutRetentionPolicy): %v", s.RetentionDays, group, err)
 	}
 }

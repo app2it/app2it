@@ -45,7 +45,7 @@ func newPostgresURL(t *testing.T) (*store.Postgres, string) {
 
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	name := "appit_test_" + hex.EncodeToString(b)
+	name := "app2it_test_" + hex.EncodeToString(b)
 
 	admin, err := pgx.Connect(ctx, adminURL)
 	if err != nil {

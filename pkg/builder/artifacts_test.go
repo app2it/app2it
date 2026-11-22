@@ -60,7 +60,7 @@ func newFlociS3(t *testing.T) (*s3.Client, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bucket := "appit-test-" + randomSuffix()
+	bucket := "app2it-test-" + randomSuffix()
 	if _, err := client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)}); err != nil {
 		t.Fatalf("create bucket: %v", err)
 	}

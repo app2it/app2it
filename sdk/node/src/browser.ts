@@ -1,7 +1,7 @@
-// Browser helpers for pages served behind appit sign-in. When a background
+// Browser helpers for pages served behind app2it sign-in. When a background
 // request's sign-in has lapsed, the edge answers 401
 // {"error":"app2it_auth_required"}. Reloading the page signs in again,
-// silently while the appit session lasts.
+// silently while the app2it session lasts.
 const reloadMarker = 'appit-auth-reload';
 const reloadEvery = 30_000; // milliseconds; never reload in a loop
 
@@ -13,7 +13,7 @@ export async function app2itFetch(input: RequestInfo | URL, init?: RequestInit):
 }
 
 // logout signs out of this app. The page that follows offers signing out of
-// appit everywhere.
+// app2it everywhere.
 export function logout(): void {
   const form = document.createElement('form');
   form.method = 'POST';

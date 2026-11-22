@@ -272,7 +272,7 @@ func TestAuditExportSettingReachesTheControlPlane(t *testing.T) {
 func TestEC2BuildConfiguration(t *testing.T) {
 	tf := parse(t)
 	for key, value := range map[string]string{
-		"BUILD_EXECUTOR": "ec2", "BUILD_EC2_INSTALLATION": "appit-test", "BUILD_EC2_AMI": "ami-1234", "BUILD_EC2_INSTANCE_TYPE": "m7g.large", "BUILD_EC2_SUBNET_ID": "subnet-build", "BUILD_EC2_SECURITY_GROUP_ID": "sg-build", "BUILD_EC2_DISK_GIB": "24", "BUILD_EC2_PROXY_URL": "http://10.0.1.5:3128",
+		"BUILD_EXECUTOR": "ec2", "BUILD_EC2_INSTALLATION": "app2it-test", "BUILD_EC2_AMI": "ami-1234", "BUILD_EC2_INSTANCE_TYPE": "m7g.large", "BUILD_EC2_SUBNET_ID": "subnet-build", "BUILD_EC2_SECURITY_GROUP_ID": "sg-build", "BUILD_EC2_DISK_GIB": "24", "BUILD_EC2_PROXY_URL": "http://10.0.1.5:3128",
 	} {
 		tf[key] = value
 	}
@@ -297,7 +297,7 @@ func TestEC2BuildConfiguration(t *testing.T) {
 
 func TestProjectRoleSettingsSurviveHostConfiguration(t *testing.T) {
 	tf := parse(t)
-	tf["PROJECT_EXECUTION_ROLE_PREFIX"] = "appit-test-runtime-"
+	tf["PROJECT_EXECUTION_ROLE_PREFIX"] = "app2it-test-runtime-"
 	tf["PROJECT_EXECUTION_BOUNDARY_ARN"] = "arn:aws:iam::123456789012:policy/runtime-boundary"
 	c, err := Build(tf, nil, opts)
 	if err != nil {

@@ -30,7 +30,7 @@ var binaryLauncher []byte
 
 // runtimeKind is "nodejs", "static" or "binary" from appit.toml, or static
 // for a project with an index.html and no package.json.
-func runtimeKind(dir string, m *models.AppitManifest) (string, error) {
+func runtimeKind(dir string, m *models.App2itManifest) (string, error) {
 	switch m.Run.Type {
 	case "", "node", "nodejs":
 	case "static":
@@ -54,7 +54,7 @@ func runtimeKind(dir string, m *models.AppitManifest) (string, error) {
 // detectServed plans a static site or binary. A package.json still gets its
 // dependencies installed and build script run (e.g. a Vite site); otherwise
 // only [build] command runs.
-func detectServed(dir string, m *models.AppitManifest, kind string) (*Plan, error) {
+func detectServed(dir string, m *models.App2itManifest, kind string) (*Plan, error) {
 	if m.Run.Entry != "" {
 		return nil, fmt.Errorf("[run] entry does not apply to %s projects; remove it from %s", kind, ManifestFile)
 	}

@@ -79,7 +79,7 @@ func (f *fakeIAMRoles) DeleteRole(_ context.Context, in *iam.DeleteRoleInput, _ 
 }
 func newTestRoles() (*ProjectRoles, *fakeIAMRoles) {
 	api := &fakeIAMRoles{roles: map[string]*iamtypes.Role{}, policies: map[string]string{}}
-	return &ProjectRoles{API: api, Settings: RoleSettings{Prefix: "appit-test-runtime-", BoundaryARN: "arn:aws:iam::123456789012:policy/appit-test-boundary", Region: "us-east-1", PollInterval: time.Millisecond}}, api
+	return &ProjectRoles{API: api, Settings: RoleSettings{Prefix: "app2it-test-runtime-", BoundaryARN: "arn:aws:iam::123456789012:policy/app2it-test-boundary", Region: "us-east-1", PollInterval: time.Millisecond}}, api
 }
 func TestProjectRolesArePersistentAndSeparate(t *testing.T) {
 	p, api := newTestRoles()

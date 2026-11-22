@@ -116,7 +116,7 @@ func TestBuildMaxWorkspaceBytes(t *testing.T) {
 }
 
 func TestEC2BuildConfigValidation(t *testing.T) {
-	for key, value := range map[string]string{"BUILD_EXECUTOR": "ec2", "BUILD_EC2_INSTALLATION": "appit-test", "BUILD_EC2_AMI": "ami-1234", "BUILD_EC2_SUBNET_ID": "subnet-build", "BUILD_EC2_SECURITY_GROUP_ID": "sg-build", "BUILD_EC2_PROXY_URL": "http://10.0.1.5:3128"} {
+	for key, value := range map[string]string{"BUILD_EXECUTOR": "ec2", "BUILD_EC2_INSTALLATION": "app2it-test", "BUILD_EC2_AMI": "ami-1234", "BUILD_EC2_SUBNET_ID": "subnet-build", "BUILD_EC2_SECURITY_GROUP_ID": "sg-build", "BUILD_EC2_PROXY_URL": "http://10.0.1.5:3128"} {
 		t.Setenv(key, value)
 	}
 	cfg := Load()
@@ -137,7 +137,7 @@ func TestEC2BuildConfigValidation(t *testing.T) {
 func TestProjectRoleConfiguration(t *testing.T) {
 	cfg := prod()
 	cfg.AWSRegion = "us-east-1"
-	cfg.ProjectRolePrefix = "appit-test-runtime-"
+	cfg.ProjectRolePrefix = "app2it-test-runtime-"
 	if cfg.Validate() == nil {
 		t.Fatal("accepted missing role boundary")
 	}

@@ -41,7 +41,7 @@ from pathlib import Path
 # infra/aws/*.tf) plus the services of the AWS managed policies below. The tests
 # test_platform_covers_every_service_the_main_stack_grants and
 # test_platform_allows_no_unused_service keep this list exact in both directions.
-# IAM is not here: it is allowed only on appit's own roles (see platform()), and the
+# IAM is not here: it is allowed only on app2it's own roles (see platform()), and the
 # test test_platform_iam_covers_every_iam_grant checks those resources.
 PLATFORM_SERVICES = ["cloudfront-keyvaluestore", "cloudwatch", "ec2", "ec2messages", "kms", "lambda", "logs",
                      "s3", "secretsmanager", "ssm", "ssmmessages"]
@@ -83,7 +83,7 @@ NAME = r"[A-Za-z0-9+=,.@_-]+"  # IAM name characters: no wildcards or path separ
 # confine creation: the controller may still CreateRole /app2it/<name>-runtime-* with
 # any app2it:function value, including another project's. That residual is accepted
 # because the controller already deploys every project's function code and passes
-# that project's role to Lambda (PassAppitRolesToLambda), so it can already write any
+# that project's role to Lambda (PassApp2itRolesToLambda), so it can already write any
 # project's logs through that project's own role. (The boundary only caps
 # permissions; the controller's identity policy, infra/aws/main.tf, grants no
 # PutLogEvents.) The boundary does require all three tags on CreateRole and no other
@@ -172,7 +172,7 @@ def platform(c):
          "Resource": project_roles},
         # GetRole on a role that does not exist yet is evaluated without its path.
         {"Sid": "LookUpProjectRoles", "Effect": "Allow", "Action": ["iam:GetRole"], "Resource": f"{roles}/{name}-runtime-*"},
-        {"Sid": "PassAppitRolesToLambda", "Effect": "Allow", "Action": ["iam:PassRole"],
+        {"Sid": "PassApp2itRolesToLambda", "Effect": "Allow", "Action": ["iam:PassRole"],
          "Resource": [project_roles, f"{roles}/{name}-webfunction-execution"], "Condition": to_lambda},
         # No platform role edits policies; the controller only creates, tags, reads,
         # sets the inline policy of, and deletes project roles (pkg/deployer/roles.go).

@@ -1,7 +1,7 @@
 // Command appauth-test-server is the loopback control plane for the app2it
 // sign-in browser tests (web/e2e-appauth). It serves the real SSO, console,
 // API and sign-in handlers over a memory store with a temporary Keycloak
-// realm. App hosts are http://<label>.appit.localhost:<edge port>, served by
+// realm. App hosts are http://<label>.app2it.localhost:<edge port>, served by
 // the edge harness, and tokens are short-lived. It is not a production
 // entrypoint.
 package main
@@ -34,7 +34,7 @@ import (
 )
 
 const (
-	domain      = "appit.localhost"
+	domain      = "app2it.localhost"
 	fixturePass = "fixture-pass"
 	// Route values name fake WebFunction origins; the harness sends every
 	// one of them to the fixture app.
@@ -163,12 +163,12 @@ func seed(ctx context.Context, st *store.MemStore) (map[string]*models.User, []t
 	users := map[string]*models.User{}
 	var kc []testutil.KeycloakUser
 	for _, name := range []string{"alice", "bob", "carol"} {
-		u, _, err := auth.CreateUser(ctx, st, name+"@appit.test", name, false)
+		u, _, err := auth.CreateUser(ctx, st, name+"@app2it.test", name, false)
 		if err != nil {
 			return nil, nil, fmt.Errorf("create %s: %w", name, err)
 		}
 		users[name] = u
-		kc = append(kc, testutil.KeycloakUser{Username: name, Email: name + "@appit.test", Password: fixturePass, EmailVerified: true})
+		kc = append(kc, testutil.KeycloakUser{Username: name, Email: name + "@app2it.test", Password: fixturePass, EmailVerified: true})
 	}
 	for _, p := range []struct {
 		id, slug  string
