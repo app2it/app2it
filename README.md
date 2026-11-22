@@ -1,78 +1,71 @@
 # app2it
 
-> A high-performance, lightweight Platform-as-a-Service (PaaS) written in **Go**, powered by **AWS Lambda Web Functions**.
+**The production home for AI-built internal tools.** People are building apps with AI. app2it takes
+those apps from a laptop to a production address inside your own AWS account, behind the sign-in you
+already use, where IT can see and govern them. There are no per-user fees.
 
-`app2it` brings the simplicity and ergonomics of platforms like Vercel, Render, or Heroku to serverless AWS infrastructure without the operational burden of managing Kubernetes or container clusters.
+- **Website:** https://www.app2it.com
+- **Documentation:** https://www.app2it.com/docs/
+- **Source:** https://github.com/app2it/app2it
+- **License:** [Apache-2.0](LICENSE)
+- **Security reports:** security@app2it.com (see [SECURITY.md](SECURITY.md)). Please don't open a public issue.
 
-## Deploying an app
+## What it does
 
-Guides for shipping an application are in [docs/users](docs/users/README.md): the first deploy, the Node server the platform runs, databases, and environment variables. This README and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) are for working on app2it itself.
+- **Deploy from Git.** `git push app2it main`, or deploy from a GitHub repository. Each app gets
+  `https://<project>.<your domain>`.
+- **Runs in your AWS account.** Apps run on AWS Lambda Web Functions, with an optional Postgres
+  database per project on Aurora Serverless v2. You install app2it with Terraform; nothing is hosted
+  by us.
+- **Behind your sign-in.** Single sign-on with OpenID Connect (Okta and others) and SCIM provisioning.
+  Apps can require app2it sign-in and see who the user is and their role.
+- **Governed.** Organizations, teams and project roles; deploy checks for secrets, sign-in and
+  ownership; quotas; an audit log; and an inventory of every app.
+- **Observable.** Live build and app logs, platform health and usage.
 
----
+## Documentation
 
-## Key Features
+| For | Start here |
+|---|---|
+| Evaluating app2it | [Evaluate](https://www.app2it.com/docs/evaluate/what-it-is/): what it is, costs, how it compares |
+| People deploying apps (builders) | [Users](https://www.app2it.com/docs/users/): first deploy, databases, environment, sign-in |
+| Installing and running it | [Administrators](https://www.app2it.com/docs/administrators/): install, SSO, SCIM, access, upgrades |
+| Security reviewers | [Security](https://www.app2it.com/security/): isolation, sign-in, permissions, audit, ISO 27001 mapping |
 
-- **Built with Go**: Single static binaries, zero runtime dependencies, low memory footprint, and high-concurrency network streaming.
-- **Powered by Lambda Web Functions**: Native HTTP request handling on a port (`process.env.PORT || 3000`), multi-request concurrency per container, active-CPU billing, and native response streaming.
-- **Git-driven Deployments**: Push code directly via `git push app2it main` or deploy locally using the `app2it` CLI.
-- **Automated Tenant Databases**: Instant provisioning of isolated logical PostgreSQL databases and credentials on Aurora Serverless v2 per project.
-- **Every app on its own subdomain**: each project is served at `https://<slug>.appit.dev` through one wildcard CloudFront distribution (no custom domains).
-- **Real-Time Telemetry**: Live build logs and runtime application logs streamed via Server-Sent Events (SSE).
+The same guides are in this repository under [`docs/`](docs/), and the site is built from them.
 
----
+## Status
 
-## Architecture & Binaries
+app2it runs on a reference installation and a demo installation, both in AWS. It hasn't had a
+versioned public release yet: [CHANGELOG.md](CHANGELOG.md) and the
+[releases page](https://github.com/app2it/app2it/releases) will show the first one. Expect changes
+before 1.0.
 
-`app2it` compiles into three primary binaries:
+## Repository layout
 
-1. **`cmd/app2it`**: The builder CLI tool (`app2it init`, `app2it deploy`, `app2it logs -f`, `app2it env`).
-2. **`cmd/control-plane`**: Central API orchestrator managing projects, deployments, AWS SDK invocations, and database provisioning.
-3. **`cmd/git-server`**: Git Smart HTTP server handling pushes and dispatching build events (HTTPS only; D23).
+| Path | Contents |
+|---|---|
+| `cmd/app2it` | The CLI |
+| `cmd/control-plane`, `cmd/git-server` | The API, console and Git server that run on the control-plane host |
+| `pkg/` | The platform: API, store, builder, deployer, router, database provisioner, SSO and SCIM |
+| `web/` | The web console |
+| `sdk/node` | The Node SDK for app2it sign-in in hosted apps |
+| `infra/` | Terraform for the installation and the installer's AWS permissions |
+| `scripts/` | Install, upgrade, release and test scripts |
+| `docs/` | The guides, plus research and design notes |
 
+Design decisions, with their reasons, are in [`DECISIONS.md`](DECISIONS.md). Code comments refer to
+them by number, for example D17.
+
+## Working on app2it
+
+Setup, the container runtime (Apple `container` on macOS, Docker or Podman elsewhere), running the
+services locally and the test suite are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Before
+sending a change, run:
+
+```bash
+make test
+make build
 ```
-app2it/
-├── cmd/
-│   ├── app2it/                 # Builder CLI binary (Cobra + Bubbletea)
-│   ├── control-plane/         # Central orchestration API daemon
-│   └── git-server/            # Git Smart HTTP daemon
-├── pkg/
-│   ├── models/                # Core domain entities & validation
-│   ├── store/                 # State persistence (in-memory / PostgreSQL)
-│   ├── gitengine/             # Bare repository management & go-git integration
-│   ├── builder/               # Build sandbox, stack detection, zip packaging, S3 upload
-│   ├── deployer/              # AWS Lambda Web Functions lifecycle client (AWS SDK Go v2)
-│   ├── dbprov/                # Dynamic PostgreSQL database & user provisioning (pgx/v5)
-│   ├── router/                # CloudFront, Route 53, and ACM management
-│   ├── logger/                # CloudWatch subscription ingestion & SSE log broker
-│   └── api/                   # HTTP REST handlers & middleware (chi router)
-├── internal/
-│   └── config/                # Environment & configuration parser
-├── IMPLEMENTATION_PLAN.md      # Comprehensive 8-phase implementation plan
-└── README.md
-```
 
----
-
-## ⚠️ Build isolation
-
-By default, builds run in a throwaway Linux arm64 container (`BUILD_EXECUTOR=container`, the Lambda Node 24 image), using Apple `container` on macOS or Docker elsewhere. This keeps build scripts off the host and makes native modules match production. The containers still run on the control plane machine with network access, so hosting builds for untrusted users needs a separate, hardened build fleet or CodeBuild (`DECISIONS.md` D7, D10). `BUILD_EXECUTOR=local` runs builds directly on the host, unsandboxed; use it only for quick local experiments.
-
-## Development
-
-Setup, the container runtime (Apple `container` on macOS, Docker elsewhere), running the services locally, and configuration are covered in [**`docs/DEVELOPMENT.md`**](./docs/DEVELOPMENT.md).
-
-## Research & Design
-
-Background research (Lambda Web Functions, hosting alternatives and cold starts, Floci) is in [`docs/research/`](./docs/research/), and designs are in [`docs/design/`](./docs/design/). Decisions are recorded in [`DECISIONS.md`](./DECISIONS.md).
-
-## Milestone status
-
-M1–M11 are implemented and verified, including two real-AWS Web Function releases
-and local Postgres/container integration. See the [completion audit](docs/design/milestone-completion.md).
-Aurora/VPC infrastructure, wildcard routing, live log streaming and AWS hosting are
-deployed and verified (see SESSION_HANDOFF.md). The Cobra/Bubbletea CLI work remains.
-SSH Git transport is not part of V1 (DECISIONS.md D23).
-
-## Implementation Plan
-
-For the detailed architecture, data structures, Go libraries, and phased roadmap, refer to [**`IMPLEMENTATION_PLAN.md`**](./IMPLEMENTATION_PLAN.md).
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
