@@ -29,7 +29,7 @@ fi
 
 # Internal material that never goes public, in any commit.
 remove=(docs/handoffs docs/history SESSION_HANDOFF.md mockup control-plane bin
-  docs/design/collaboration-artifacts.md)
+  docs/design/collaboration-artifacts.md docs/superpowers)
 args=()
 for p in "${remove[@]}"; do args+=(--path "$p"); done
 

@@ -2,6 +2,7 @@
 # MA5 live acceptance against an installed environment (default dev).
 #   scripts/ma5-live.sh            grant the test users, run the suite, restore
 #   scripts/ma5-live.sh setup      one-time: create test accounts and auth-demo-2
+#                                  (MA5_REFERENCE_APP: path to the auth-demo reference app)
 #   scripts/ma5-live.sh --dry-run  print what a run would do; touches nothing
 # Test users come from Secrets Manager (appit-<env>/ma5-live-users), a JSON
 # object {alice:{username,password,email}, bob:{...}, carol:{...}}. Every run
@@ -92,7 +93,7 @@ if [[ $mode == setup ]]; then
     fi
   done
   if ! app2it protect --project auth-demo-2 >/dev/null 2>&1; then
-    src=${MA5_REFERENCE_APP:-$HOME/Work/code/ai-tools/appit-test-apps/auth-demo}
+    src=${MA5_REFERENCE_APP:?set MA5_REFERENCE_APP to a checkout of the auth-demo reference app}
     git clone -q "$src" "$work/auth-demo-2"
     (cd "$work/auth-demo-2" && app2it init --name auth-demo-2 --slug auth-demo-2 >/dev/null && git push -q app2it HEAD:main)
   fi
