@@ -12,7 +12,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// Quotas (DECISIONS.md D67-D72, D78, D80, D81). Platform admins edit the
+// Quotas. Platform admins edit the
 // installation defaults and each organization's ceilings; organization
 // owners set lower limits and per-member project limits within them.
 
@@ -186,7 +186,7 @@ func (h *handler) setOrgQuota(w http.ResponseWriter, r *http.Request) {
 		}
 		q.Ceilings = *req.Ceilings
 	}
-	// A limit above its ceiling would silently not apply; say so instead (D69).
+	// A limit above its ceiling would silently not apply; say so instead.
 	for _, k := range models.QuotaKinds {
 		if v := req.Limits.Get(k); v != nil && !within(*v, q.Ceiling(defaults, k)) {
 			writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("%s limit %s is above its ceiling %s", k, quotaText(*v), quotaText(q.Ceiling(defaults, k)))})
@@ -237,7 +237,7 @@ type memberQuotaRequest struct {
 }
 
 // setMemberQuota sets (PUT) or clears (DELETE) one member's owned-project
-// limit in the organization (D80).
+// limit in the organization.
 func (h *handler) setMemberQuota(clear bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		org, role := h.orgAs(w, r, true)
@@ -367,7 +367,7 @@ func (h *handler) setQuotaDefaults(w http.ResponseWriter, r *http.Request) {
 	h.writeAdminQuotas(w, r)
 }
 
-// waitReasons marks QUEUED deployments held back by a build limit (D68), so
+// waitReasons marks QUEUED deployments held back by a build limit, so
 // people see why a build has not started.
 func (h *handler) waitReasons(ctx context.Context, deps []*models.Deployment) {
 	type orgState struct {

@@ -19,7 +19,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// SCIM 2.0 provisioning server (RFC 7643/7644; DECISIONS.md D33, D35),
+// SCIM 2.0 provisioning server (RFC 7643/7644),
 // shaped by the requests Okta sends. The identity provider creates, updates
 // and deactivates users; deactivation disables, DELETE soft-deletes. Groups
 // are stored but grant nothing until teams exist. Every change is audited

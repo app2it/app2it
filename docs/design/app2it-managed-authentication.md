@@ -1,12 +1,12 @@
 # app2it-managed authentication
 
 Status (October 22 PDT / October 23 UTC, 2026): **MA1–MA3 implemented; MA3
-rolled out on example-dev** (D84/D86, PRs #21, #23 and #30). This is opt-in.
+rolled out on example-dev** (PRs #21, #23 and #30). This is opt-in.
 The platform supplies app-scoped sessions, ES256 identities, protected edge
 routing, owner APIs, Node SDK and browser helpers. Owners manage
 protection in the console and with `app2it protect` (MA4, merged and released
 to example-dev on November 2, 2026). MA5 release acceptance passed on
-example-dev on November 3, 2026 (D89). No general-availability version or delivery date is assigned.
+example-dev on November 3, 2026. No general-availability version or delivery date is assigned.
 
 ### MA3 dev rollout evidence
 
@@ -153,7 +153,7 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 | MA4: project controls | API/CLI/console opt-in and access management, clear public/protected status and operator docs. | Authorized users can enable/disable the feature; existing projects stay unchanged by upgrade. **Implemented (PRs #36, #37, #39); released to example-dev November 2, 2026.** |
 | MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. **Passed on example-dev November 3, 2026** (release `9be83e74…`; `scripts/ma5-live.sh` against real Okta: `11 passed (1.0m)`; reviewed by the user). |
 
-**MA4 operator notes (D88).** Every member sees a project's protection: in the
+**MA4 operator notes.** Every member sees a project's protection: in the
 console's Public/Protected badge, in `app2it protect`, and as `app_protected` on
 `GET /api/projects` (an admin with `?all=1` sees every project). Owners change
 it in the console's Access tab or with `app2it protect on|off|grant|revoke`.
@@ -163,10 +163,10 @@ The upgrade gate (existing projects stay public) is covered by
 with the next control-plane release.
 
 These are planning milestones, not implementation authorization or a version
-commitment. MA1's design is below (D86); write task-level implementation plans
+commitment. MA1's design is below; write task-level implementation plans
 after the user approves it and the prerequisite prototype succeeds.
 
-## Decisions (D86)
+## Decisions
 
 The user chose these on October 22, 2026, while designing MA1. They answer the
 six questions this brief left open.
@@ -182,7 +182,7 @@ six questions this brief left open.
    15 minutes** of disabling, deletion, grant or membership removal, app2it
    logout or root-session expiry.
 4. **Session lifetimes:** app sessions ride on the app2it browser session (the
-   console's, D66: 1 hour idle, 24 hours maximum, operator-configurable).
+   console's: 1 hour idle, 24 hours maximum, operator-configurable).
    Using an app is activity for the idle timer. There are no per-app lifetime
    settings.
 5. **Administration:** the project owner, organization owners and platform

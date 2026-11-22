@@ -16,7 +16,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// Admin user management (DECISIONS.md D31). Every change is written with an
+// Admin user management. Every change is written with an
 // audit event in one store transaction; users are never removed.
 
 const (
@@ -281,7 +281,7 @@ func (h *handler) resetTokens(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, models.ResetTokensResponse{Revoked: revoked, Token: plaintext, APIToken: replacement})
 }
 
-// linkSSO links a user to their identity provider's user ID (D100), for a
+// linkSSO links a user to their identity provider's user ID, for a
 // provider that does not report verified email addresses.
 func (h *handler) linkSSO(w http.ResponseWriter, r *http.Request) {
 	if requireAdmin(w, r) == nil {

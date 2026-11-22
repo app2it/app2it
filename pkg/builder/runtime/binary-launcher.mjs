@@ -1,4 +1,4 @@
-// app2it binary launcher (DECISIONS.md D59). Web Functions run Node 24 only,
+// app2it binary launcher. Web Functions run Node 24 only,
 // so this file starts the project's linux-arm64 binary, which must listen on
 // 0.0.0.0:$PORT, and finishes importing once that port accepts connections.
 import { spawn } from 'node:child_process';

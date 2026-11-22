@@ -1,4 +1,4 @@
--- SCIM 2.0 provisioning (DECISIONS.md D33): the identity provider's view of
+-- SCIM 2.0 provisioning: the identity provider's view of
 -- each user, its groups (no permissions yet), and installation settings
 -- such as the hash of the SCIM bearer token.
 

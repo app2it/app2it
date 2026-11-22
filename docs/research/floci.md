@@ -16,7 +16,7 @@ Use `AWS_ACCESS_KEY_ID=test` and `AWS_SECRET_ACCESS_KEY=test`, any launch region
 
 | Service | Status | Used for |
 |---|---|---|
-| S3 (including multipart and versioning) | **Verified** under Apple `container`: streamed 20 MiB multipart upload, `PutBucketVersioning`, and `VersionId` returned and readable | Artifact bundles (Phase 3), versioned code for Web Functions (D9) |
+| S3 (including multipart and versioning) | **Verified** under Apple `container`: streamed 20 MiB multipart upload, `PutBucketVersioning`, and `VersionId` returned and readable | Artifact bundles (Phase 3), versioned code for Web Functions |
 | Lambda (Event Functions) | Listed as running in health; not exercised | The fallback deployer (see [`hosting-alternatives.md`](hosting-alternatives.md)) |
 | Lambda Web Functions (`lambda-web`) | **Not supported**: no service in the health list; probe returned 404 | — |
 | RDS / rds-data | Listed as running; not exercised. Floci's RDS emulation launches Postgres containers itself, so whether that works under Apple `container` is **unverified** | Phase 5 tenant databases |
@@ -26,7 +26,7 @@ The full health service list (Floci 2.2.0 community edition) covers more than 10
 
 ## Forking Floci to add Lambda Web Functions
 
-Floci is open source (Java / Quarkus, GraalVM native image). A fork could make the whole push → deploy → request loop testable locally. app2it is ready for it: `LAMBDAWEB_ENDPOINT_URL` points the deployer at any endpoint (D9).
+Floci is open source (Java / Quarkus, GraalVM native image). A fork could make the whole push → deploy → request loop testable locally. app2it is ready for it: `LAMBDAWEB_ENDPOINT_URL` points the deployer at any endpoint.
 
 ### Scope
 1. **Control-plane API, about 20 operations**, modeled on the `lambdaweb` SDK (see [`lambda-web-functions.md`](lambda-web-functions.md#operations-sdk-v121-verified)):

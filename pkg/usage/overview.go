@@ -85,7 +85,7 @@ type OverviewTotals struct {
 	ProjectsTotal   int      `json:"projects_total"`
 }
 
-// Overview is usage across a scope (D92). It is shared between callers;
+// Overview is usage across a scope. It is shared between callers;
 // do not modify it.
 type Overview struct {
 	Range     Range          `json:"range"`

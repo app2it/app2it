@@ -20,7 +20,7 @@ import (
 // ErrUnsupported is returned when no supported project type is detected.
 var ErrUnsupported = errors.New("unsupported project")
 
-// ManifestFile is the optional project configuration file (DECISIONS.md D11).
+// ManifestFile is the optional project configuration file.
 const ManifestFile = "app2it.toml"
 
 // EarlierManifestFile is the name used before the rename. It is still read.
@@ -43,15 +43,15 @@ type Plan struct {
 	// runtime imports. It may be produced by the build, so it is checked
 	// after the build with CheckEntry.
 	Entry string `json:"entry"`
-	// Static and Binary describe "static" and "binary" runtimes (D59), served
+	// Static and Binary describe "static" and "binary" runtimes, served
 	// by app2it's own entry file (RuntimeEntry).
 	StaticDir string `json:"static_dir,omitempty"`
 	SPA       bool   `json:"spa,omitempty"`
 	Binary    string `json:"binary,omitempty"`
-	// Jobs are the validated [[jobs]] entries (D60).
+	// Jobs are the validated [[jobs]] entries.
 	Jobs []models.Job `json:"jobs,omitempty"`
 	// Database is true when appit.toml enables a database ([database]
-	// enabled = true); the pool provisions it on first build (D19).
+	// enabled = true); the pool provisions it on first build.
 	Database bool `json:"database,omitempty"`
 	// Warnings are surfaced in the build log but do not fail the build.
 	Warnings []string `json:"warnings,omitempty"`
@@ -228,7 +228,7 @@ func detectPackageManager(dir string, pkg packageJSON) (*packageManager, error) 
 	}
 }
 
-// resolveEntry finds the file the runtime imports (DECISIONS.md D11): the
+// resolveEntry finds the file the runtime imports: the
 // manifest's run.entry, a "node <file>" start script, package.json main, or
 // a conventional entry file.
 func resolveEntry(dir string, pkg packageJSON, m *models.AppitManifest) (string, []string, error) {

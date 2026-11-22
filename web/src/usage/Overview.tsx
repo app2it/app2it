@@ -28,7 +28,7 @@ function value(r: UsageProjectRow, key: SortKey): number | string {
   }
 }
 
-// OverviewSections renders a usage overview from path (D92).
+// OverviewSections renders a usage overview from path.
 export function OverviewSections({path, range, basePath, level = 2, emptyText = 'No projects in this scope.'}: {path: string; range: UsageRange; basePath: string; level?: 2 | 3; emptyText?: string}) {
   const result = useResource<UsageOverview>(path + '?range=' + range);
   const [sort, setSort] = useState<{key: SortKey; dir: 'ascending' | 'descending'}>({key: 'requests', dir: 'descending'});

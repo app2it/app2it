@@ -1,6 +1,6 @@
 # Organizations, teams and roles (V2 E2)
 
-Status: **decided by recommendation** (October 15, 2026; DECISIONS.md D36).
+Status: **decided by recommendation** (October 15, 2026).
 The user asked for the roadmap to continue without stopping for approval;
 these choices can be revised before V2 is merged.
 
@@ -48,7 +48,7 @@ in. No role means the project does not exist for them (404, as today).
 
 ## API and CLI
 
-All changes are audited (in the same transaction as the change, D31).
+All changes are audited (in the same transaction as the change).
 
 | What | API | CLI |
 |---|---|---|
@@ -63,4 +63,4 @@ All changes are audited (in the same transaction as the change, D31).
 ## Not in this step
 
 Per-organization quotas (E5) and UIs (E6). Scoped tokens and service
-accounts followed in D37.
+accounts followed later.

@@ -454,7 +454,7 @@ func (s *MemStore) ClaimNextDeployment(_ context.Context) (*models.Deployment, e
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Active builds per project, lane and organization (D81).
+	// Active builds per project, lane and organization.
 	perProject := map[string]int{}
 	perOrg := map[string]int{}
 	busyLanes := map[string]map[string]bool{}
@@ -495,7 +495,7 @@ func (s *MemStore) ClaimNextDeployment(_ context.Context) (*models.Deployment, e
 		q := s.orgQuota(orgID)
 		if !models.AtMost(perProject[pid], q.Effective(defaults, models.QuotaProjectBuilds)) ||
 			!models.AtMost(perOrg[orgID], q.Effective(defaults, models.QuotaOrgBuilds)) {
-			continue // waits for capacity; other projects and organizations may run (D68)
+			continue // waits for capacity; other projects and organizations may run
 		}
 		ds := queued[pid]
 		for i, d := range ds {

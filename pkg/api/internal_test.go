@@ -71,7 +71,7 @@ func TestDeployQueuesDefaultBranchPush(t *testing.T) {
 func TestDeployRespectsProjectDefaultBranch(t *testing.T) {
 	h, st := newTestHandler(t, "")
 
-	// On a trunk project, main is just another branch: it gets a preview (D59).
+	// On a trunk project, main is just another branch: it gets a preview.
 	if rec, res := postDeploy(h, "", pushJSON("legacy", "main", testSHA)); rec.Code != http.StatusAccepted || !strings.Contains(res.Message, "preview") {
 		t.Fatalf("push to main on trunk project: got %d %+v", rec.Code, res)
 	}

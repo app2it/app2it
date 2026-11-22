@@ -15,7 +15,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// Limits on project environment variables (DECISIONS.md D16). Lambda Web
+// Limits on project environment variables. Lambda Web
 // Functions' own environment size limit is not documented yet, so these
 // are conservative.
 const (

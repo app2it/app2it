@@ -16,7 +16,7 @@ type LogGroupsAPI interface {
 	DeleteLogGroup(context.Context, *cloudwatchlogs.DeleteLogGroupInput, ...func(*cloudwatchlogs.Options)) (*cloudwatchlogs.DeleteLogGroupOutput, error)
 }
 
-// LogGroups removes a deleted project's runtime log groups (D62).
+// LogGroups removes a deleted project's runtime log groups.
 type LogGroups struct{ API LogGroupsAPI }
 
 // NewLogGroups returns LogGroups for region.

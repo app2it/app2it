@@ -17,7 +17,7 @@ func newAdminUsagePricesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "usage-prices",
 		Short: "Show or change the prices used for usage cost estimates",
-		Long: `Shows the per-unit prices behind each project's estimated cost (D91).
+		Long: `Shows the per-unit prices behind each project's estimated cost.
 Defaults come from the AWS Lambda pricing page; --set overrides one value,
 --reset returns to the defaults.
 

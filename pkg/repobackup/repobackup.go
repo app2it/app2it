@@ -70,7 +70,7 @@ func (s *Service) key(slug string) string { return s.prefix() + slug + suffix }
 // Notify schedules a backup of slug. It never blocks; repeated pushes
 // before the worker runs coalesce into one upload.
 // Delete forgets slug's snapshot, so a deleted project's repository is not
-// restored at the next start (D62), and drops any pending backup of it.
+// restored at the next start, and drops any pending backup of it.
 func (s *Service) Delete(ctx context.Context, slug string) error {
 	s.init()
 	s.mu.Lock()

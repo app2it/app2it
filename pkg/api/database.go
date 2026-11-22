@@ -30,7 +30,7 @@ func (h *handler) databasesConfigured(w http.ResponseWriter) bool {
 }
 
 // createDatabase provisions the project's database, or returns the existing
-// one. DATABASE_URL is injected on the next deploy (D19).
+// one. DATABASE_URL is injected on the next deploy.
 func (h *handler) createDatabase(w http.ResponseWriter, r *http.Request) {
 	p := h.projectAs(w, r, models.RoleMaintainer)
 	if p == nil || !h.databasesConfigured(w) {

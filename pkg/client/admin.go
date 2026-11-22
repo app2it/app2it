@@ -10,7 +10,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Admin calls (platform admins only; DECISIONS.md D31). A user is named by
+// Admin calls (platform admins only). A user is named by
 // email address or ID.
 
 func (c *Client) post(ctx context.Context, path string, in, out any) error {
@@ -69,7 +69,7 @@ func (c *Client) DeleteUser(ctx context.Context, user, reason string) (*models.U
 	return &u, nil
 }
 
-// LinkUserSSO links a user to their identity provider's user ID (D100).
+// LinkUserSSO links a user to their identity provider's user ID.
 func (c *Client) LinkUserSSO(ctx context.Context, user string, req models.LinkSSORequest) (*models.UserSummary, error) {
 	var res models.UserSummary
 	if err := c.post(ctx, userPath(user)+"/sso-subject", req, &res); err != nil {

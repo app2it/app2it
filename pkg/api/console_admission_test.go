@@ -16,7 +16,7 @@ type stubJobs struct{}
 func (stubJobs) RunNow(context.Context, string, string) (*models.JobRun, error) { return nil, nil }
 
 // TestConsoleAdmissionRefusesViewerAndKeepsQuotasAdminOnly calls the real
-// handlers. Platform quotas (D78-D81) are visible to platform admins only.
+// handlers. Platform quotas are visible to platform admins only.
 // Activity and status come from the store and the process options.
 func TestConsoleAdmissionRefusesViewerAndKeepsQuotasAdminOnly(t *testing.T) {
 	f := newFixture(t, &fakeResolver{})

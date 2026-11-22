@@ -1,2 +1,2 @@
--- Monorepos: the subdirectory a project builds from (DECISIONS.md D59).
+-- Monorepos: the subdirectory a project builds from.
 ALTER TABLE projects ADD COLUMN root_dir TEXT NOT NULL DEFAULT '';

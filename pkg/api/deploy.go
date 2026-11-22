@@ -53,7 +53,7 @@ type options struct {
 	jobs       JobRunner
 	protection AppProtection
 	usage      *usage.Service
-	// signInRequired is the sign-in deploy check in block mode (D95).
+	// signInRequired is the sign-in deploy check in block mode.
 	signInRequired bool
 }
 
@@ -67,7 +67,7 @@ type TreeResolver interface {
 // directory unchanged.
 func WithTrees(r TreeResolver) Option { return func(o *options) { o.trees = r } }
 
-// PreviewLinks signs access to private hosts (D59); the router implements it.
+// PreviewLinks signs access to private hosts; the router implements it.
 type PreviewLinks interface {
 	SignedURL(ctx context.Context, label, path string, ttl time.Duration) (string, error)
 	HostURL(label string) string
@@ -77,7 +77,7 @@ type PreviewLinks interface {
 func WithPreviewLinks(l PreviewLinks) Option { return func(o *options) { o.links = l } }
 
 // AppProtection applies a project's app2it sign-in setting to its routes
-// (D86); the router implements it.
+// ; the router implements it.
 type AppProtection interface {
 	ApplyProtection(ctx context.Context, p *models.Project) error
 }
@@ -88,7 +88,7 @@ type AppProtection interface {
 func WithAppProtection(p AppProtection) Option { return func(o *options) { o.protection = p } }
 
 // WithSignInRequired refuses turning off sign-in on an app without an
-// exemption, so it can't be turned off between deploys (D95).
+// exemption, so it can't be turned off between deploys.
 func WithSignInRequired(required bool) Option {
 	return func(o *options) { o.signInRequired = required }
 }

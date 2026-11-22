@@ -26,7 +26,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// Single sign-on (DECISIONS.md D33, docs/design/sso.md): browser sign-in
+// Single sign-on (docs/design/sso.md): browser sign-in
 // through the identity provider, and app2it's own device flow for the CLI.
 
 // SSOProvider is the identity provider (*sso.Lazy).
@@ -216,7 +216,7 @@ func (h *ssoHandler) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 // resolveUser finds the app2it user for a verified identity: by subject, or
-// on first sign-in by the externalId SCIM sent (D100) or by verified email
+// on first sign-in by the externalId SCIM sent or by verified email
 // (then linked). There are no just-in-time accounts. It returns a message for
 // the user when refusing.
 func (h *ssoHandler) resolveUser(ctx context.Context, id *sso.Identity) (*models.User, string) {
@@ -270,7 +270,7 @@ func (h *ssoHandler) resolveUser(ctx context.Context, id *sso.Identity) (*models
 // matchSCIMExternalID finds the user whose SCIM externalId is the sign-in's
 // subject and links it. Okta sends its user ID as externalId, and that is the
 // subject its org authorization server issues, so a user Okta provisioned
-// needs no verified email (D100). Both values come from parties the operator
+// needs no verified email. Both values come from parties the operator
 // configured (the SCIM token and the OIDC issuer). It returns (nil, "") when
 // no profile matches, so sign-in falls back to verified email.
 func (h *ssoHandler) matchSCIMExternalID(ctx context.Context, subject string) (*models.User, string) {

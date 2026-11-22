@@ -1,5 +1,5 @@
 -- SCIM provisioning tokens with expiry, rotation overlap and last use
--- (DECISIONS.md D82). Only a SHA-256 hash of each token is stored.
+--. Only a SHA-256 hash of each token is stored.
 CREATE TABLE scim_tokens (
     id           TEXT PRIMARY KEY,
     hash         TEXT NOT NULL UNIQUE,

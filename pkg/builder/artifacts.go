@@ -76,7 +76,7 @@ func NewS3Artifacts(client *s3.Client, bucket string) *S3Artifacts {
 
 // DeleteProject removes a deleted project's bundles (<projectID>/...). In a
 // versioned bucket this adds delete markers; the lifecycle rule expires the
-// old versions later, so a mistaken deletion stays recoverable (D62).
+// old versions later, so a mistaken deletion stays recoverable.
 func (a *S3Artifacts) DeleteProject(ctx context.Context, projectID string) error {
 	if !strings.HasPrefix(projectID, "prj_") || strings.ContainsAny(projectID, "/.") {
 		return fmt.Errorf("invalid project ID %q", projectID)

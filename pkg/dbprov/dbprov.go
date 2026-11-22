@@ -1,5 +1,5 @@
 // Package dbprov provisions per-project Postgres databases on the shared
-// Aurora cluster (DECISIONS.md D17, D19): each project gets its own login
+// Aurora cluster: each project gets its own login
 // role and database, isolated from other tenants and capped by a
 // connection limit.
 package dbprov

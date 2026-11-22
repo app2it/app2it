@@ -1,5 +1,5 @@
 // Package appauth implements appit-managed authentication for hosted apps
-// (DECISIONS.md D84, D86; docs/design/app2it-managed-authentication.md).
+// (docs/design/app2it-managed-authentication.md).
 package appauth
 
 import (

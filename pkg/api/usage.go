@@ -11,7 +11,7 @@ import (
 	"github.com/app2it/app2it/pkg/usage"
 )
 
-// WithUsage serves project usage reports (D91). Without it, reports still
+// WithUsage serves project usage reports. Without it, reports still
 // show people and deploys, and traffic is "not configured".
 func WithUsage(s *usage.Service) Option { return func(o *options) { o.usage = s } }
 

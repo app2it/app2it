@@ -16,7 +16,7 @@ type DeleteProjectRequest struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// deleteProject turns a project into a tombstone (D62): its slug is freed at
+// deleteProject turns a project into a tombstone: its slug is freed at
 // once, pushes and deploys stop, and the teardown loop removes its resources.
 // The caller must own the project (or be a platform or organization admin)
 // and confirm with ?confirm=<slug>. A project with a database is refused:

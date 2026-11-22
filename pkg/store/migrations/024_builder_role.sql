@@ -1,4 +1,4 @@
--- The project role "developer" is now "builder" (D96). The old value stays
+-- The project role "developer" is now "builder". The old value stays
 -- valid in the constraint, so a rollback to an earlier release can still write.
 ALTER TABLE project_grants DROP CONSTRAINT IF EXISTS project_grants_role_check;
 UPDATE project_grants SET role = 'builder' WHERE role = 'developer';

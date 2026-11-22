@@ -1,6 +1,6 @@
 // Package auditexport copies the audit log to the customer's log store
 // (CloudWatch Logs), so it can be retained, searched and fed to a SIEM
-// outside app2it (DECISIONS.md D38). Events are exported in sequence order,
+// outside app2it. Events are exported in sequence order,
 // at least once: the cursor advances only after the sink accepted a batch.
 package auditexport
 

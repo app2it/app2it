@@ -14,7 +14,7 @@ type HealthMonitor interface {
 	Refresh(ctx context.Context)
 }
 
-// WithHealth adds live observations to the admin status (D90).
+// WithHealth adds live observations to the admin status.
 func WithHealth(m HealthMonitor) Option { return func(o *options) { o.health = m } }
 
 func (h *handler) refreshStatus(w http.ResponseWriter, r *http.Request) {

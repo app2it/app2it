@@ -1,5 +1,5 @@
 // Package cron parses five-field cron expressions (minute hour day-of-month
-// month day-of-week, UTC) for scheduled jobs (DECISIONS.md D60).
+// month day-of-week, UTC) for scheduled jobs.
 package cron
 
 import (

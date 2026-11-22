@@ -106,7 +106,7 @@ func CurrentToken(ctx context.Context) *models.APIToken {
 	return t
 }
 
-// scopedRouteAllowed: a scoped token (DECISIONS.md D37) may read who it is,
+// scopedRouteAllowed: a scoped token may read who it is,
 // list projects, and work inside a project, but not manage tokens, users,
 // organizations, or project access, nor create projects.
 func scopedRouteAllowed(r *http.Request) bool {
@@ -155,7 +155,7 @@ func unauthorized(w http.ResponseWriter, msg string) {
 	writeJSON(w, http.StatusUnauthorized, apiError{msg})
 }
 
-// projectRole is u's role on p (DECISIONS.md D36): owner for platform
+// projectRole is u's role on p: owner for platform
 // admins, the project's owner and owners of its organization; otherwise the
 // highest role any of u's teams is granted; RoleNone if nothing applies.
 func projectRole(ctx context.Context, st store.Store, u *models.User, p *models.Project) (models.ProjectRole, error) {

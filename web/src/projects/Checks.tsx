@@ -23,7 +23,7 @@ export function checkName(check: string) {
 }
 
 // DeploymentChecks shows each deploy check's result on one deployment, and lets
-// a platform admin run a deployment that checks stopped past them (D95).
+// a platform admin run a deployment that checks stopped past them.
 export function DeploymentChecks({slug, deployment, isAdmin}: {slug: string; deployment: Deployment; isAdmin: boolean}) {
   const checks = deployment.checks ?? [];
   const stopped = deployment.status === 'CHECKS_FAILED';

@@ -1,6 +1,6 @@
 # Lambda Web Functions: CloudWatch metrics and pricing
 
-Date: November 3, 2026. Purpose: inputs for usage analytics (D91).
+Date: November 3, 2026. Purpose: inputs for usage analytics.
 
 ## Metrics (verified on example-dev)
 
@@ -58,7 +58,7 @@ Functions. For example:
 [CloudZero](https://www.cloudzero.com/blog/lambda-pricing/) and
 [Wring](https://wring.co/blog/aws-lambda-pricing-guide).
 
-**Estimate used by D91:**
+**Estimate used by usage analytics:**
 - requests × $0.30/M;
 - plus CPU-seconds × $0.0000276944;
 - plus peak memory (GB) × active seconds × $0.0000036667.

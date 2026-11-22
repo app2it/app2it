@@ -36,7 +36,7 @@ type Releaser interface {
 }
 
 // Pool runs builds for QUEUED deployments and, when a Releaser is set,
-// releases them (DECISIONS.md D7, D8, D9).
+// releases them.
 type Pool struct {
 	Store     store.Store
 	Source    Source
@@ -48,7 +48,7 @@ type Pool struct {
 	// Databases provisions databases for projects whose app2it.toml enables
 	// one. Nil means such builds fail with an explanation.
 	Databases dbprov.Manager
-	// Checks runs the deploy checks before any of the app's code (D95). Nil
+	// Checks runs the deploy checks before any of the app's code. Nil
 	// runs none.
 	Checks *checks.Checker
 	// MaxWorkspaceBytes stops a build whose workspace (source, dependencies
@@ -60,7 +60,7 @@ type Pool struct {
 	// pointing at it (dbprov.RDSCABundle on Aurora).
 	DatabaseCA []byte
 	// JobKeys, when set, gives releases APP2IT_JOB_SECRET and registers a live
-	// release's scheduled jobs (D60).
+	// release's scheduled jobs.
 	JobKeys *jobs.Keys
 	// Events, when set, is told about each deployment state change (claimed,
 	// built, released) with the stored deployment. It must not block.
@@ -295,7 +295,7 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 // other release has finished.
 var releasePoll = 2 * time.Second
 
-// awaitRelease waits for the project's release lease (D81): builds of
+// awaitRelease waits for the project's release lease: builds of
 // different lanes run in parallel, but only one release per project talks to
 // the deployer at a time.
 func (p *Pool) awaitRelease(ctx context.Context, id string, logBuf *tailBuffer) error {
@@ -488,7 +488,7 @@ func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer
 // releaseEnv is the environment a release runs with: the project's variables
 // plus DATABASE_URL and, with a CA bundle configured, the variables that
 // point common clients at it. The release (not the build) gets DATABASE_URL:
-// build containers can't reach the database's VPC in production (D19). It
+// build containers can't reach the database's VPC in production. It
 // reports whether the project has a database.
 func (p *Pool) releaseEnv(ctx context.Context, projectID string, vars []*models.EnvVar, logw io.Writer) (map[string]string, bool, error) {
 	vals := make(map[string]string, len(vars)+4)
@@ -522,7 +522,7 @@ func (p *Pool) releaseEnv(ctx context.Context, projectID string, vars []*models.
 	return vals, err == nil, nil
 }
 
-// errChecksFailed marks a build stopped by a deploy check (D95).
+// errChecksFailed marks a build stopped by a deploy check.
 var errChecksFailed = errors.New("deploy checks failed")
 
 // applyChecks logs an outcome and decides whether it stops the deployment. An
@@ -847,7 +847,7 @@ func workspaceSize(dir string, limit int64) int64 {
 }
 
 // Activity reports when a worker last polled the queue and how many builds
-// are running, for platform health (D90).
+// are running, for platform health.
 func (p *Pool) Activity() (last time.Time, busy int) {
 	if n := p.lastPoll.Load(); n != 0 {
 		last = time.Unix(0, n).UTC()

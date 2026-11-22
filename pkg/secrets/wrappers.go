@@ -17,7 +17,7 @@ import (
 )
 
 // LocalKey wraps data keys with a 32-byte key held by the control plane.
-// For development; production uses KMS (DECISIONS.md D18).
+// For development; production uses KMS.
 type LocalKey struct {
 	key []byte
 }

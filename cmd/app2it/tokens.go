@@ -85,7 +85,7 @@ func tokensList() error {
 	return tw.Flush()
 }
 
-// addScopeFlags registers --project, --role and --expires (DECISIONS.md D37).
+// addScopeFlags registers --project, --role and --expires.
 func addScopeFlags(cmd *cobra.Command, req *models.CreateTokenRequest) {
 	cmd.Flags().StringArrayVar(&req.Projects, "project", nil, "limit the token to this project (repeat for several)")
 	cmd.Flags().StringVar(&req.Role, "role", "", "most the token may do: viewer, builder or maintainer")

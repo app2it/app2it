@@ -31,7 +31,7 @@ import (
 )
 
 // TestRealLambdaWebFunctions deploys a tiny app to real AWS and measures its
-// cold start (DECISIONS.md D14). It costs money and needs credentials, so it
+// cold start. It costs money and needs credentials, so it
 // runs only when opted in:
 //
 //	APP2IT_TEST_LAMBDAWEB=1

@@ -7,7 +7,7 @@ import {ConfirmDialog} from '../projects/Operations';
 import {createdLabel} from '../projects/format';
 import {CopyButton} from '../shared/CopyButton';
 
-// Identity & provisioning (DECISIONS.md D82): SCIM tokens are created,
+// Identity & provisioning: SCIM tokens are created,
 // rotated and revoked here; single sign-on is shown read-only.
 
 function failure(error: unknown) {

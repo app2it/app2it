@@ -42,12 +42,12 @@ resource "aws_iam_role_policy" "project_execution_manager" {
       Null         = { "aws:RequestTag/app2it:project" = "false", "aws:RequestTag/app2it:function" = "false" }
     } },
     # GetRole on a role that does not exist yet is evaluated without its /app2it/
-    # path (AWS acceptance, D57); creation itself stays path- and boundary-bound.
+    # path (AWS acceptance); creation itself stays path- and boundary-bound.
     { Sid = "ReadProjectRoles", Effect = "Allow", Action = ["iam:GetRole"], Resource = [local.project_role_arn, "arn:${local.partition}:iam::${local.account_id}:role/${local.project_role_prefix}*"] },
     { Sid = "SetProjectLogPolicy", Effect = "Allow", Action = ["iam:PutRolePolicy"], Resource = local.project_role_arn, Condition = {
       StringEquals = { "aws:ResourceTag/app2it:role-prefix" = local.project_role_prefix, "iam:PermissionsBoundary" = local.project_boundary_arn }
     } },
-    # Deleting a project removes its role (D62); only roles carrying this
+    # Deleting a project removes its role; only roles carrying this
     # installation's project-role tag.
     { Sid = "DeleteProjectRoles", Effect = "Allow", Action = ["iam:DeleteRolePolicy", "iam:DeleteRole"], Resource = local.project_role_arn, Condition = {
       StringEquals = { "aws:ResourceTag/app2it:role-prefix" = local.project_role_prefix }

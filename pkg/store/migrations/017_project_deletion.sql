@@ -1,4 +1,4 @@
--- Project deletion leaves a tombstone (DECISIONS.md D62).
+-- Project deletion leaves a tombstone.
 ALTER TABLE projects
     ADD COLUMN deleted_at    TIMESTAMPTZ,
     ADD COLUMN deleted_by    TEXT NOT NULL DEFAULT '',

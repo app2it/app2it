@@ -6,7 +6,7 @@ import (
 )
 
 // The deployer's first request after a release must reach a protected host
-// without an identity (D86). edge.js accepts this cookie for at most two
+// without an identity. edge.js accepts this cookie for at most two
 // minutes and forwards the request anonymously.
 const (
 	ProbeCookieName = "__Host-app2it-probe"

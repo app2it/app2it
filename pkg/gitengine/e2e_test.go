@@ -48,7 +48,7 @@ func TestPushQueuesDeploymentEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected deployments %+v", deps)
 	}
 
-	// Other branches deploy private previews (D59); deleting one removes it.
+	// Other branches deploy private previews; deleting one removes it.
 	out = g.run(work, "push", base+"/git/demo.git", "main:refs/heads/dev")
 	if !strings.Contains(out, "remote: app2it: preview dep_") || !strings.Contains(out, "at demo--dev (private") {
 		t.Errorf("expected a preview message:\n%s", out)

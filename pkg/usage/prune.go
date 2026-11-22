@@ -1,4 +1,4 @@
-// Package usage builds per-project usage reports (DECISIONS.md D91).
+// Package usage builds per-project usage reports.
 package usage
 
 import (

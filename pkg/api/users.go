@@ -36,7 +36,7 @@ func (h *handler) createToken(w http.ResponseWriter, r *http.Request) {
 const maxTokenLifetime = 366 * 24 * time.Hour
 
 // issueToken creates a token for u with req's optional scope and lifetime
-// (DECISIONS.md D37) and responds with it. Scoped projects are named by
+// and responds with it. Scoped projects are named by
 // slug; the caller must have a role on each and, when orgID is set, they
 // must belong to that organization (service accounts).
 func (h *handler) issueToken(w http.ResponseWriter, r *http.Request, u *models.User, name string, req models.CreateTokenRequest, orgID string) {

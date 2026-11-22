@@ -1,20 +1,20 @@
 # Nitro Sandboxes and Lambda MicroVMs for builds
 
 Researched November 15, 2026, from AWS documentation only. **Nothing here has been measured or run.**
-No AWS resources were created. This is input for a later decision, not an approved change to D41.
+No AWS resources were created. This is input for a later decision, not an approved change to how builds run.
 
 ## Question
 
 Builds run in containers on the control-plane host by default, with disposable EC2 instances as an
-opt-in (D41, D42). AWS announced Nitro Sandboxes on November 9, 2026. Would they be a better build
+opt-in. AWS announced Nitro Sandboxes on November 9, 2026. Would they be a better build
 isolation boundary than either? And would Lambda MicroVMs, which AWS lists as the managed
 alternative, be better still?
 
 ## Summary
 
-- **Nitro Sandboxes are the Firecracker option from D41 without the KVM host.** Each workload is a
+- **Nitro Sandboxes are the Firecracker option considered for build VMs, without the KVM host.** Each workload is a
   Firecracker microVM that the Nitro hypervisor runs as a first-level guest on an ordinary EC2
-  instance, with no bare metal and no nested virtualization. D41 deferred Firecracker mainly because
+  instance, with no bare metal and no nested virtualization. Firecracker was deferred mainly because
   of the host it needed: KVM, a jailer and host hardening.
 - **The most promising use is replacing the default container builds on the control-plane host,**
   rather than the opt-in EC2 builds. Builds would get VM isolation, the same model Lambda uses for
@@ -73,15 +73,15 @@ alternative, be better still?
 Builds today are Node steps (`npm install`, then the build) run by `build-agent`. They don't build
 container images, so the open question of image builds inside a sandbox doesn't arise.
 
-| | Containers on the host (default) | Disposable EC2 (D41, opt-in) | Nitro Sandboxes on the host |
+| | Containers on the host (default) | Disposable EC2 (opt-in) | Nitro Sandboxes on the host |
 |---|---|---|---|
 | Boundary | Shared kernel, container runtime | AWS VM per build | Firecracker microVM per build, Nitro-run |
 | Extra instance cost | None | An instance per build, 60-second minimum | None documented; the host may need to be larger |
 | Start per build | Container start | EC2 launch and boot (unmeasured) | MicroVM boot (unmeasured, expected to be far shorter) |
-| Egress control | Host network rules | Separate subnet, security group and filtering proxy (D42) | Parent nftables, plus the D42 proxy |
+| Egress control | Host network rules | Separate subnet, security group and filtering proxy | Parent nftables, plus the build proxy |
 | Metadata and credentials | Host IMDS reachable unless blocked | No instance profile; IMDS disabled before tenant input | Must reject IMDS on the parent; the control-plane host *has* a role |
 | Operational work | Exists | Build AMI, proxy AMI, reaper | Guest kernel and initrd with Node, Firecracker, TAP and nftables setup, slot and pool sizing |
-| Code | Exists | Exists (`pkg/buildvm`) | New executor; the D41 transfer, bounds and archive code carries over, with vsock or TAP in place of SSH |
+| Code | Exists | Exists (`pkg/buildvm`) | New executor; the EC2 builds' transfer, bounds and archive code carries over, with vsock or TAP in place of SSH |
 
 ### Risks and costs
 
@@ -91,7 +91,7 @@ container images, so the open question of image builds inside a sandbox doesn't 
   boot, with a test that fails if they're absent. This is the main reason a spike comes before any
   design.
 - **Egress:** NAT reaches the VPC, the metadata database and the control plane's own ports unless the
-  parent denies them. Route sandbox traffic only to the D42 proxy, as the EC2 builds already do.
+  parent denies them. Route sandbox traffic only to the build proxy, as the EC2 builds already do.
 - **Memory:** the pool is carved out at boot. On an `m7g.large` (8 GiB), a 4 GiB pool for one build
   leaves the control plane about the same headroom as today's container builds, but it's reserved
   all the time. More than one build at a time needs a larger host, such as `m7g.xlarge` (about $60
@@ -166,9 +166,9 @@ this was planned.
 
 ### Left out of the first spike
 
-- **A comparison with a D41 EC2 build.** That needs the build AMI and the filtering proxy, which dev
+- **A comparison with an EC2 build.** That needs the build AMI and the filtering proxy, which dev
   doesn't run. Use EC2 launch-to-ready figures as a rough stand-in.
-- **Egress through the D42 build proxy.** The spike checks what the sandbox can reach directly; a
+- **Egress through the build proxy.** The spike checks what the sandbox can reach directly; a
   design would route sandbox traffic only to the proxy.
 
 ### Further exploration

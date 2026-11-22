@@ -50,7 +50,7 @@ func (h *handler) previewLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if policy.Protected {
-		// The edge no longer accepts share links on these hosts (D86).
+		// The edge no longer accepts share links on these hosts.
 		writeJSON(w, http.StatusConflict, apiError{p.Slug + " uses app2it sign-in: its next and preview hosts admit the people granted access, so share links are not available"})
 		return
 	}
@@ -111,7 +111,7 @@ func (h *handler) removePreview(w http.ResponseWriter, r *http.Request) {
 }
 
 // promote moves live traffic to the release waiting at the next host: the
-// exact revision that was tested there, without rebuilding (D59).
+// exact revision that was tested there, without rebuilding.
 func (h *handler) promote(w http.ResponseWriter, r *http.Request) {
 	p := h.projectAs(w, r, models.RoleBuilder)
 	if p == nil {

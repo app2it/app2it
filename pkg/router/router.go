@@ -45,7 +45,7 @@ type Router struct {
 	Domain          string
 	PollInterval    time.Duration
 	// Protections enables "a:" routes for projects using app2it sign-in
-	// (D86). Nil: no host is protected.
+	//. Nil: no host is protected.
 	Protections Protections
 	keys        keyCache
 	sealKeys    sealKeyCache
@@ -106,8 +106,8 @@ func New(ctx context.Context, region, kvsARN, distributionARN, domain string) (*
 var originPattern = regexp.MustCompile(`^[a-z0-9.-]+\.lambda-web\.[a-z0-9-]+\.on\.aws$`)
 
 // Publish protects the endpoint before making the host label reachable. A
-// private route needs a signed token at the edge (D59), and a project using
-// app2it sign-in needs a sealed cookie (D86). Route mutation is atomic and
+// private route needs a signed token at the edge, and a project using
+// app2it sign-in needs a sealed cookie. Route mutation is atomic and
 // uses ETag retries, allowing concurrent projects.
 func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, endpoint, domain string, access deployer.RouteAccess) (string, error) {
 	if !models.ValidSlug(slug) || !originPattern.MatchString(domain) {

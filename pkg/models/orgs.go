@@ -2,7 +2,7 @@ package models
 
 import "time"
 
-// Organizations, teams and roles (DECISIONS.md D36,
+// Organizations, teams and roles (
 // docs/design/organizations.md).
 
 // DefaultOrgID is the organization every user and project starts in.
@@ -67,7 +67,7 @@ func ParseGrantRole(s string) (ProjectRole, bool) {
 	switch s {
 	case "viewer":
 		return RoleViewer, true
-	case "builder", "developer": // the role's earlier name, for existing scripts (D96)
+	case "builder", "developer": // the role's earlier name, for existing scripts
 		return RoleBuilder, true
 	case "maintainer":
 		return RoleMaintainer, true

@@ -13,7 +13,7 @@ const (
 	StatusFailed    DeploymentStatus = "FAILED"
 	StatusSkipped   DeploymentStatus = "SKIPPED" // superseded by a newer queued deployment
 	StatusBuilt     DeploymentStatus = "BUILT"   // artifact built; no deployer configured
-	// StatusChecksFailed means a deploy check blocked the build (D95).
+	// StatusChecksFailed means a deploy check blocked the build.
 	StatusChecksFailed DeploymentStatus = "CHECKS_FAILED"
 )
 
@@ -46,7 +46,7 @@ type BuildResult struct {
 	Checks          []CheckResult
 }
 
-// Deploy check names and results (D95).
+// Deploy check names and results.
 const (
 	CheckSecrets = "secrets"
 	CheckSignIn  = "sign-in"
@@ -106,7 +106,7 @@ type User struct {
 	SSOSubject string `json:"sso_subject,omitempty" db:"sso_subject"`
 	// IsService marks a service account (CI and other automation): it signs
 	// in only with tokens, belongs to one organization, and is never matched
-	// by single sign-on or provisioning (DECISIONS.md D37).
+	// by single sign-on or provisioning.
 	IsService bool `json:"is_service,omitempty" db:"is_service"`
 }
 
@@ -138,7 +138,7 @@ type APIToken struct {
 	// sign-ins); personal tokens have none.
 	ExpiresAt *time.Time `json:"expires_at,omitempty" db:"expires_at"`
 	// ScopeProjects limits the token to these project IDs, and ScopeRole caps
-	// its role on them (DECISIONS.md D37). A token with either set is scoped:
+	// its role on them. A token with either set is scoped:
 	// it may only use project endpoints. Unscoped tokens act as their user.
 	ScopeProjects []string `json:"scope_projects,omitempty" db:"scope_projects"`
 	ScopeRole     string   `json:"scope_role,omitempty" db:"scope_role"`
@@ -161,22 +161,22 @@ type Project struct {
 	// an explicit deploy request. The zero value keeps auto-deploy on.
 	ManualDeploy bool `json:"manual_deploy" db:"manual_deploy"`
 	// VerifyFirst makes every default-branch deploy wait at the private
-	// <slug>--next host until promoted (D59).
+	// <slug>--next host until promoted.
 	VerifyFirst bool `json:"verify_first" db:"verify_first"`
-	// GitHubRepo ("owner/name") makes GitHub the project's source (D59):
+	// GitHubRepo ("owner/name") makes GitHub the project's source:
 	// webhooks deploy it and `git push app2it` is refused.
 	GitHubRepo           string `json:"github_repo,omitempty" db:"github_repo"`
 	GitHubInstallationID int64  `json:"github_installation_id,omitempty" db:"github_installation_id"`
 	// RootDir is the repository subdirectory the project builds from
-	// ("" = the root), so several projects can share one repository (D59).
+	// ("" = the root), so several projects can share one repository.
 	RootDir string `json:"root_dir,omitempty" db:"root_dir"`
 	// PublicAllowed exempts the project from the sign-in check, with a reason
-	// a platform admin gave (D95).
+	// a platform admin gave.
 	PublicAllowed bool   `json:"public_allowed,omitempty" db:"public_allowed"`
 	PublicReason  string `json:"public_reason,omitempty" db:"public_reason"`
 	// DeletedAt, DeletedBy (a user ID), DeleteReason and DeletedSlug record a
 	// deleted project's tombstone; its Slug is then "<slug>--deleted-<id>",
-	// freeing the original. CleanedAt is set once its resources are gone (D62).
+	// freeing the original. CleanedAt is set once its resources are gone.
 	DeletedAt    *time.Time `json:"deleted_at,omitempty" db:"deleted_at"`
 	DeletedBy    string     `json:"deleted_by,omitempty" db:"deleted_by"`
 	DeleteReason string     `json:"delete_reason,omitempty" db:"delete_reason"`
@@ -198,7 +198,7 @@ const (
 	TriggerPromote DeploymentTrigger = "promote"
 )
 
-// Deployment targets: which endpoint a deployment serves from (D59).
+// Deployment targets: which endpoint a deployment serves from.
 const (
 	TargetLive    = "live"    // the project's public URL
 	TargetNext    = "next"    // private <slug>--next, awaiting promote
@@ -232,12 +232,12 @@ type Deployment struct {
 	// Jobs are the scheduled jobs the build found in app2it.toml; they take
 	// effect when the deployment goes live.
 	Jobs []Job `json:"jobs,omitempty" db:"jobs"`
-	// Checks are this deployment's deploy check results (D95).
+	// Checks are this deployment's deploy check results.
 	Checks []CheckResult `json:"checks,omitempty" db:"checks"`
 	// ChecksOverride is an admin's reason for running it past failed checks.
 	ChecksOverride string `json:"checks_override,omitempty" db:"checks_override"`
 	// WaitReason says why a QUEUED deployment has not started, when a build
-	// limit holds it back (D68). Filled by the API; not stored.
+	// limit holds it back. Filled by the API; not stored.
 	WaitReason     string     `json:"wait_reason,omitempty" db:"-"`
 	ColdResponseMS int64      `json:"cold_response_ms,omitempty" db:"cold_response_ms"`
 	WarmResponseMS int64      `json:"warm_response_ms,omitempty" db:"warm_response_ms"`
@@ -252,7 +252,7 @@ type Deployment struct {
 // Live reports whether the deployment served (or serves) the public URL.
 func (d *Deployment) Live() bool { return d.Target == "" || d.Target == TargetLive }
 
-// Preview is a branch served at a private <label>.<domain> host (D59).
+// Preview is a branch served at a private <label>.<domain> host.
 type Preview struct {
 	ProjectID    string    `json:"project_id"`
 	Branch       string    `json:"branch"`
@@ -332,7 +332,7 @@ type DeployRequest struct {
 	// project's default branch.
 	Ref string `json:"ref,omitempty"`
 	// NoTraffic serves the release only at the private next host until
-	// promoted (D59).
+	// promoted.
 	NoTraffic bool `json:"no_traffic,omitempty"`
 }
 
@@ -370,7 +370,7 @@ type CreateUserResponse struct {
 // CreateTokenRequest is the body of POST /api/tokens.
 type CreateTokenRequest struct {
 	Name string `json:"name"`
-	// Optional scope (DECISIONS.md D37): project slugs, a role cap (viewer,
+	// Optional scope: project slugs, a role cap (viewer,
 	// builder or maintainer), and a lifetime such as "720h".
 	Projects  []string `json:"projects,omitempty"`
 	Role      string   `json:"role,omitempty"`
@@ -391,7 +391,7 @@ type EnvVarInput struct {
 }
 
 // EnvVarView is how the API shows a variable: secret values are never
-// returned (DECISIONS.md D16).
+// returned.
 type EnvVarView struct {
 	Key    string `json:"key"`
 	Value  string `json:"value,omitempty"`
@@ -446,7 +446,7 @@ type ProjectInfo struct {
 	GitURL string `json:"git_url"`
 	// Role is the caller's role on the project (viewer to owner).
 	Role string `json:"role,omitempty"`
-	// AppProtected reports app2it sign-in protection (D86); every member
+	// AppProtected reports app2it sign-in protection; every member
 	// sees it, only owners change it. Response-only: never stored.
 	AppProtected bool `json:"app_protected"`
 	ProjectActivity
@@ -489,8 +489,7 @@ type AuthorizeResponse struct {
 	Email  string `json:"email"`
 }
 
-// AppitManifest models the optional `app2it.toml` project manifest file
-// (DECISIONS.md D11).
+// AppitManifest models the optional `app2it.toml` project manifest file.
 type AppitManifest struct {
 	Project struct {
 		Name string `toml:"name"` // informational
@@ -500,7 +499,7 @@ type AppitManifest struct {
 	} `toml:"build"`
 	Run struct {
 		Entry string `toml:"entry"` // file the Web Functions runtime imports
-		// Type is "node" (default), "static" or "binary" (D59).
+		// Type is "node" (default), "static" or "binary".
 		Type string `toml:"type"`
 		// Binary is the linux-arm64 executable for type "binary", relative to
 		// the project root; it must listen on 0.0.0.0:$PORT.
@@ -513,7 +512,7 @@ type AppitManifest struct {
 	Database struct {
 		Enabled bool `toml:"enabled"` // Phase 5
 	} `toml:"database"`
-	// Jobs are scheduled HTTP calls to the live app ([[jobs]], D60).
+	// Jobs are scheduled HTTP calls to the live app ([[jobs]]).
 	Jobs []JobSpec `toml:"jobs"`
 }
 
@@ -570,7 +569,7 @@ type DeleteUserRequest struct {
 
 // LinkSSORequest is the body of POST /api/admin/users/{user}/sso-subject: the
 // identity provider's user ID (the OIDC subject) to link the account to, so
-// its first sign-in needs no verified email (D100). Replace allows changing
+// its first sign-in needs no verified email. Replace allows changing
 // an existing link.
 type LinkSSORequest struct {
 	Subject string `json:"subject"`

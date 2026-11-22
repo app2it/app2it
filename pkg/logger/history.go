@@ -96,7 +96,7 @@ func (h *History) revision(revisionARN string) ([]string, error) {
 }
 
 // Probe reads at most one event from the last five minutes of a revision's
-// log group, to show the history backend answers (platform health, D90). A
+// log group, to show the history backend answers (platform health). A
 // group that does not exist yet is not a failure.
 func (h *History) Probe(ctx context.Context, revisionARN string) error {
 	match, err := h.revision(revisionARN)

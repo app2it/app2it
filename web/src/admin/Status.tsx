@@ -27,7 +27,7 @@ function details(o: Observation) {
 
 const configured = (on: boolean) => on ? 'Configured' : 'Not configured';
 
-// AdminStatus is the platform admin's view of live health (D90).
+// AdminStatus is the platform admin's view of live health.
 export function AdminStatus() {
   const [status, setStatus] = useState<PlatformStatus>();
   const [error, setError] = useState<Error>();

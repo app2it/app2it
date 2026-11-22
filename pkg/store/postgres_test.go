@@ -120,7 +120,7 @@ func TestPostgresAuditLogIsAppendOnly(t *testing.T) {
 }
 
 // TestPostgresBuilderRoleMigration: grants and scoped tokens saved under the
-// role's old name keep their access (D96). Rows are written with the old value
+// role's old name keep their access. Rows are written with the old value
 // after migrating, then migration 024 runs again as it did on upgrade.
 func TestPostgresBuilderRoleMigration(t *testing.T) {
 	s, dbURL := newPostgresURL(t)

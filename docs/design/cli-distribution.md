@@ -2,7 +2,7 @@
 
 Status: **notes, recorded November 7, 2026.** The user asked for the gaps and the work to be written
 down. This isn't approved for implementation yet. The work is assigned to the launch spec's phase 1
-and its code release (D97).
+and its code release.
 
 app2it ships one generic CLI, and each organization runs its own instance. Two problems follow:
 people need an easy, trustworthy way to install the CLI, and the CLI needs to know which instance to

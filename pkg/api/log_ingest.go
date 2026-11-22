@@ -18,7 +18,7 @@ import (
 var runtimeStream = regexp.MustCompile(`^\d{4}/\d{2}/\d{2}/([a-zA-Z0-9_-]+)\[(rev-[a-zA-Z0-9_-]+)\][a-zA-Z0-9_-]+$`)
 
 // LogIngestion is the forwarding Lambda's endpoint. LastBatch reports when it
-// last accepted runtime events, for platform health (D90).
+// last accepted runtime events, for platform health.
 type LogIngestion struct {
 	http.Handler
 	last atomic.Int64

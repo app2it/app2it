@@ -36,7 +36,7 @@ type internalHandler struct {
 	opts  options
 }
 
-// deploy handles a push notification (D59): a push to the default branch
+// deploy handles a push notification: a push to the default branch
 // queues a live deployment while auto-deploy is on (or one awaiting promote
 // with verify-first); a push to any other branch updates its private preview,
 // and deleting the branch removes the preview.
@@ -225,7 +225,7 @@ func (h *internalHandler) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Reading needs any role; pushing needs builder (DECISIONS.md D36).
+	// Reading needs any role; pushing needs builder.
 	need := models.RoleViewer
 	if req.Action == models.GitWrite {
 		need = models.RoleBuilder

@@ -27,7 +27,7 @@ func (f PushHookFunc) OnPush(ctx context.Context, ev models.PushEvent) (string, 
 }
 
 // pushEvents builds one event per branch that was successfully created,
-// updated or deleted (deletions remove the branch's preview, D59). Tag updates
+// updated or deleted (deletions remove the branch's preview). Tag updates
 // do not notify the control plane.
 func (m *Manager) pushEvents(slug, pushedBy string, updates []RefUpdate) ([]models.PushEvent, error) {
 	var events []models.PushEvent

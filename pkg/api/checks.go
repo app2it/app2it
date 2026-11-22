@@ -13,7 +13,7 @@ import (
 )
 
 // overrideChecks queues a deployment that checks stopped again, past them. It
-// covers that one deployment, needs a reason and is always audited (D95).
+// covers that one deployment, needs a reason and is always audited.
 func (h *handler) overrideChecks(w http.ResponseWriter, r *http.Request) {
 	if requireAdmin(w, r) == nil {
 		return

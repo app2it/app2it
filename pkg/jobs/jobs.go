@@ -1,4 +1,4 @@
-// Package jobs runs projects' scheduled jobs (DECISIONS.md D60): at each
+// Package jobs runs projects' scheduled jobs: at each
 // schedule the control plane POSTs to a path on the project's live app, signed
 // so the app can tell the call comes from app2it.
 package jobs

@@ -1,5 +1,5 @@
 // Package github connects projects to repositories through a GitHub App
-// (DECISIONS.md D59): webhooks deliver pushes, and app2it reports commit
+// : webhooks deliver pushes, and app2it reports commit
 // statuses and comments preview hosts on pull requests. Only the standard
 // library is used: the App authenticates with an RS256 JWT, exchanged for
 // short-lived installation tokens.

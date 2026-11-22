@@ -13,7 +13,7 @@ import (
 )
 
 // runSSOLogin implements `app2it login --sso`: app2it's device flow
-// (DECISIONS.md D33). The user approves this CLI in a browser signed in
+// . The user approves this CLI in a browser signed in
 // through the identity provider; the CLI receives a token that expires.
 func runSSOLogin(apiURL string, openBrowser bool) error {
 	api, err := client.Resolve(apiURL)

@@ -175,12 +175,12 @@ app2it env unset KEY
 | `HTTP_PORT` | `4000` | control plane |
 | `GIT_HTTP_PORT` | `8080` | git server |
 | `GIT_REPOS_ROOT` | `./data/repos` | git server |
-| `GIT_BACKUP_BUCKET` / `GIT_BACKUP_DIR` | unset (backups off; bucket required in production) | git server: back up repositories after pushes, restore missing ones at startup (D21) |
+| `GIT_BACKUP_BUCKET` / `GIT_BACKUP_DIR` | unset (backups off; bucket required in production) | git server: back up repositories after pushes, restore missing ones at startup |
 | `CONTROL_PLANE_URL` | `http://localhost:4000` | git server → control plane |
 | `GIT_SERVER_URL` | `http://localhost:8080` | control plane → git server |
 | `GIT_PUBLIC_URL` | `http://localhost:8080` | control plane — git server origin used in remote URLs shown to developers |
 | `APP2IT_INTERNAL_TOKEN` | *(empty: unauthenticated)* | both — shared secret for internal calls |
-| `SECRETS_KMS_KEY_ID` | *(none)* | control plane — KMS key wrapping secret data keys; required in production (D18) |
+| `SECRETS_KMS_KEY_ID` | *(none)* | control plane — KMS key wrapping secret data keys; required in production |
 | `SECRETS_KEY`, `SECRETS_KEY_FILE` | *(none)*, `./data/secrets.key` | control plane — development key (base64, 32 bytes); the file is created if neither is set. **Back it up**: losing it makes stored secrets unreadable |
 | `APP2IT_BOOTSTRAP_ADMIN_EMAIL`, `APP2IT_BOOTSTRAP_ADMIN_TOKEN` | *(unset)* | control plane — first admin, only when no users exist; set both or neither |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | *(unset: SSO off)* | control plane — single sign-on ([operators/sso.md](operators/sso.md)) |
@@ -300,7 +300,7 @@ admin URL before starting the control plane. The admin needs `CREATEDB` and
 `CREATEROLE`. This is separate from the control plane's own `DATABASE_URL`.
 In production, use `AURORA_MASTER_SECRET_ARN` and `TENANT_DB_HOST` instead;
 the control plane needs permission to read that secret. Apps connect directly
-to Aurora using a per-project role and connection limit (D17), with VPC access
+to Aurora using a per-project role and connection limit, with VPC access
 through `LAMBDA_NETWORK_CONNECTOR_ARN`.
 
 From an initialized project:
@@ -341,7 +341,7 @@ skips when neither is available.
 ## Squash merges and stacked pull requests
 
 The user's preferred workflow is **squash history with automated restacking**
-(D83). Dependent work goes into explicit stacked PRs managed by GitHub's
+. Dependent work goes into explicit stacked PRs managed by GitHub's
 official extension:
 
 ```sh

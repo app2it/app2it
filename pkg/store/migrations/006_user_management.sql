@@ -1,4 +1,4 @@
--- User management (DECISIONS.md D31): users are disabled or soft-deleted,
+-- User management: users are disabled or soft-deleted,
 -- never removed, and every admin action lands in an append-only audit log.
 
 ALTER TABLE users

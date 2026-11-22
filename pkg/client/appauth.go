@@ -7,7 +7,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// App sign-in (DECISIONS.md D86, D88). Shapes mirror pkg/api's AppAuthInfo
+// App sign-in. Shapes mirror pkg/api's AppAuthInfo
 // and AppGrantInfo.
 
 type AppGrant struct {

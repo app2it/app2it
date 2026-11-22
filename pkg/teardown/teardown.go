@@ -1,5 +1,4 @@
-// Package teardown removes what a deleted project leaves behind (DECISIONS.md
-// D62). Deleting a project in the API only turns it into a tombstone; Cleaner
+// Package teardown removes what a deleted project leaves behind. Deleting a project in the API only turns it into a tombstone; Cleaner
 // then removes its routes, Web Function, logs, bundles and repository, and
 // finally its remaining rows. Every step tolerates "already gone", so a
 // failure part-way is finished on a later sweep.

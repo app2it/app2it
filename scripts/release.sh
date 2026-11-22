@@ -17,7 +17,7 @@
 # Signing (scripts/verify-release.sh checks it):
 #   COSIGN_KEY=<key file or env://VAR>  sign with a key; no transparency-log
 #                                       entry (the default while the repository
-#                                       is private; DECISIONS.md D30)
+#                                       is private)
 #   COSIGN_KEYLESS=1                    Sigstore keyless signing (OIDC identity,
 #                                       public Rekor entry) into
 #                                       SHA256SUMS.sigstore.json

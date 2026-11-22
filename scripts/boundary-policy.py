@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the platform and project permissions boundaries for one installation (D93).
+"""Generate the platform and project permissions boundaries for one installation.
 
 A permissions boundary is a ceiling, not a grant: a role can do only what both its
 own policies and its boundary allow. Each role's own policies stay narrower.
@@ -156,7 +156,7 @@ def platform(c):
     project_roles = f"{roles}/app2it/{name}-runtime-*"
     to_lambda = {"StringEquals": {"iam:PassedToService": "lambda.amazonaws.com"}}
     # One statement per tag: a condition block ANDs its keys. Resource "*" because a
-    # role that does not exist yet can be evaluated without its path (D57).
+    # role that does not exist yet can be evaluated without its path.
     keep_tags = [{"Sid": f"KeepProjectRole{_label(k)}Tag",
                   "Effect": "Deny", "Action": ["iam:TagRole"], "Resource": "*",
                   "Condition": {"Null": {f"aws:RequestTag/{k}": "false", f"aws:ResourceTag/{k}": "false"},
@@ -170,7 +170,7 @@ def platform(c):
         {"Sid": "ManageProjectRoles", "Effect": "Allow",
          "Action": ["iam:CreateRole", "iam:TagRole", "iam:GetRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:DeleteRole"],
          "Resource": project_roles},
-        # GetRole on a role that does not exist yet is evaluated without its path (D57).
+        # GetRole on a role that does not exist yet is evaluated without its path.
         {"Sid": "LookUpProjectRoles", "Effect": "Allow", "Action": ["iam:GetRole"], "Resource": f"{roles}/{name}-runtime-*"},
         {"Sid": "PassAppitRolesToLambda", "Effect": "Allow", "Action": ["iam:PassRole"],
          "Resource": [project_roles, f"{roles}/{name}-webfunction-execution"], "Condition": to_lambda},
@@ -181,7 +181,7 @@ def platform(c):
                     "iam:TagPolicy", "iam:UntagPolicy"],
          "Resource": boundaries},
         # DeleteRole does not require removing the boundary first, so project
-        # deletion (D62) still works.
+        # deletion still works.
         {"Sid": "KeepBoundariesAttached", "Effect": "Deny", "Action": ["iam:DeleteRolePermissionsBoundary"], "Resource": "*"},
         # Every platform role (controller host, log forwarder, connector, database
         # test, shared execution role) is created by the installer with the platform

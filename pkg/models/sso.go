@@ -2,7 +2,7 @@ package models
 
 import "time"
 
-// Single sign-on records (DECISIONS.md D33). Secrets in them (the session
+// Single sign-on records. Secrets in them (the session
 // token, the device code) are stored only as SHA-256 hashes.
 
 // LoginRequest is one browser sign-in in progress: the OIDC state, nonce and

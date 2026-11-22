@@ -1,4 +1,4 @@
-# Git repository backups (DECISIONS.md D21). The git server uploads a
+# Git repository backups. The git server uploads a
 # snapshot of each repository after every push and restores missing ones at
 # startup. Versioning keeps overwritten snapshots for 30 days. Unlike the
 # bundle bucket, no service principal may read it: only the host role.
@@ -81,7 +81,7 @@ resource "aws_s3_bucket_policy" "repo_backups" {
   depends_on = [aws_s3_bucket_public_access_block.repo_backups]
 }
 # Read/write current objects only; the host cannot purge versions. Deleting a
-# project's repository (D62) adds a delete marker, so its snapshot stays
+# project's repository adds a delete marker, so its snapshot stays
 # recoverable until the noncurrent-version lifecycle expires it.
 resource "aws_iam_role_policy" "control_plane_repo_backups" {
   count = var.enable_control_plane_host ? 1 : 0
@@ -101,7 +101,7 @@ resource "aws_iam_role_policy" "control_plane_repo_backups" {
         Condition = { StringLike = { "s3:prefix" = ["repos/*"] } }
       },
       {
-        # SSE-KMS through S3 only (D40).
+        # SSE-KMS through S3 only.
         Effect    = "Allow"
         Action    = ["kms:GenerateDataKey", "kms:Decrypt"]
         Resource  = local.data_kms_key_arn

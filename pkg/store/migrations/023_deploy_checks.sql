@@ -1,4 +1,4 @@
--- Deploy checks (D95). A deployment keeps its own results; the exemption from
+-- Deploy checks. A deployment keeps its own results; the exemption from
 -- the sign-in check belongs to the project.
 ALTER TABLE deployments
     ADD COLUMN checks JSONB NOT NULL DEFAULT '[]',

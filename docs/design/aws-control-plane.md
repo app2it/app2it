@@ -36,10 +36,10 @@ Hosting requires new recurring EC2, EBS, ALB and public IPv4 charges in addition
 to the already provisioned Aurora/NAT/endpoint costs. Produce a concrete Terraform
 plan and estimate before applying. The domain is now ACTIVE and public DNS responds; ACM wildcard issuance succeeded.
 
-Repository backup/restore is implemented (DECISIONS.md D21, `infra/aws/backups.tf`).
+Repository backup/restore is implemented (`infra/aws/backups.tf`).
 Remaining preparation: release upload,
 deployment plan, forwarder integration, and end-to-end verification. Metadata
-credentials and configuration generation are done (DECISIONS.md D20):
+credentials and configuration generation are done:
 
 ```sh
 scripts/tf.sh dev output -raw control_plane_env |
@@ -50,7 +50,7 @@ scripts/tf.sh dev output -raw control_plane_env |
 
 Once the API answers, `host-config --secret-id … --public-url … --retire-bootstrap-admin
 --admin-token-file <file>` gives the first admin a token of their own and
-retires the bootstrap token (D29). `scripts/install.sh` runs all of this; see
+retires the bootstrap token. `scripts/install.sh` runs all of this; see
 [`docs/operators/install.md`](../operators/install.md).
 
 The installer's control-plane unit runs `control-plane init-metadata` as
@@ -90,7 +90,7 @@ First deployment (each apply needs explicit approval):
 1. `scripts/upload-control-plane-release.sh`; set `enable_control_plane_host = true`
    and both digests in `infra/aws/<env>.tfvars`; `scripts/tf.sh <env> plan`; review;
    `scripts/tf.sh <env> apply` (no saved plans: the wrapper passes variables).
-2. Write the configuration (D20) with `cmd/host-config` (see above). The waiting
+2. Write the configuration with `cmd/host-config` (see above). The waiting
    bootstrap then installs and starts the daemons. `init-metadata` gives
    `appit_control_plane` to `appit_metadata` and migrates it.
 3. Verify from outside: `https://api.<domain>/healthz` → 200; `/internal/deploy`
@@ -110,7 +110,7 @@ Rotate generated credentials with `host-config --rotate`, then upgrade or
 restart the daemons. The installer is idempotent; it restarts both daemons, and
 the git server flushes pending backups on stop.
 
-### OS patching (D87)
+### OS patching
 
 The installer enables `appit-os-patch.timer`. Every Sunday at 10:00 UTC (plus
 up to 30 minutes of random delay) it runs `dnf -y --releasever=latest upgrade`
@@ -118,7 +118,7 @@ and reboots only when `dnf needs-restarting -r` reports that the kernel or a
 core library changed. The API, Git pushes, deployments and sign-in to protected
 apps are unavailable for one to three minutes during a reboot; deployed apps
 keep serving from Lambda and CloudFront. A build or deployment running at that
-moment fails and must be retried. Hosts installed before D87 get the timer on
+moment fails and must be retried. Hosts installed before the timer existed get the timer on
 their next `upgrade-control-plane.sh`.
 
 - Check it: `systemctl list-timers appit-os-patch.timer` and

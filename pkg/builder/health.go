@@ -6,7 +6,7 @@ import (
 	"github.com/app2it/app2it/internal/container"
 )
 
-// Ready reports whether the container runtime answers (platform health, D90).
+// Ready reports whether the container runtime answers (platform health).
 func (e *ContainerExecutor) Ready(ctx context.Context) error {
 	return container.Ready(ctx, e.Runtime)
 }

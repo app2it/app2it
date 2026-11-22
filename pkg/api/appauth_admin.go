@@ -12,7 +12,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// AppAuthInfo is a project's app2it sign-in setting (D86) as the API shows it.
+// AppAuthInfo is a project's app2it sign-in setting as the API shows it.
 type AppAuthInfo struct {
 	Protected bool           `json:"protected"`
 	Available bool           `json:"available"` // this installation can enforce it

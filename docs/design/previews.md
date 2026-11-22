@@ -1,6 +1,6 @@
 # Branch previews and verify-before-switch (V3 item 2)
 
-Status: **implemented and verified on example-dev** (D58, D59, D61), October 19, 2026. Builds on
+Status: **implemented and verified on example-dev**, October 19, 2026. Builds on
 [rollback](rollback.md).
 
 ## What users get
@@ -18,7 +18,7 @@ Status: **implemented and verified on example-dev** (D58, D59, D61), October 19,
 
 Previews deploy on push regardless of the auto-deploy setting, which only
 governs the default branch. Previews and `--next` share the production database
-(D58), so migrations must be backward compatible.
+, so migrations must be backward compatible.
 
 ## Hostnames
 
@@ -76,7 +76,7 @@ governs the default branch. Previews and `--next` share the production database
 - `app2it promote` queues a `promote` deployment (target `live`, source the
   READY `next` deployment that the next endpoint currently serves). The worker
   skips the build and points the live endpoint at the source's revision; the
-  D25 health check applies. Rollback (D58) only considers `live` deployments.
+  deploy health check applies. Rollback only considers `live` deployments.
 - A deploy to `live` first serves the revision at `next`, probes it there
   (warming it and recording the first response), then switches live and probes
   again. Both times are stored and shown in `app2it deployments`. If the `next`

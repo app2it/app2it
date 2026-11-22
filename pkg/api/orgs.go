@@ -13,7 +13,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// Organizations, teams and project access (DECISIONS.md D36,
+// Organizations, teams and project access (
 // docs/design/organizations.md). Platform admins create organizations;
 // organization owners manage members and teams; project owners grant teams
 // access. Every change is written with its audit event.
@@ -512,7 +512,7 @@ func (h *handler) setAccess(grant bool) http.HandlerFunc {
 	}
 }
 
-// ServiceAccount is a non-human user of one organization (DECISIONS.md D37).
+// ServiceAccount is a non-human user of one organization.
 type ServiceAccount struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`

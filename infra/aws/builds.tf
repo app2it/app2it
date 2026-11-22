@@ -124,7 +124,7 @@ resource "aws_iam_role_policy" "builds" {
     } },
     { Sid = "DisableMetadata", Effect = "Allow", Action = ["ec2:ModifyInstanceMetadataOptions"], Resource = "${local.build_ec2_arn}:instance/*", Condition = {
       # ec2:MetadataHttpEndpoint is the current state (enabled); the requested
-      # value is ec2:Attribute/HttpEndpoint (AWS acceptance, D57).
+      # value is ec2:Attribute/HttpEndpoint (AWS acceptance).
       StringEquals = { "ec2:ResourceTag/app2it:installation" = local.name, "ec2:ResourceTag/app2it:purpose" = "build", "ec2:Attribute/HttpEndpoint" = "disabled" }
     } },
     { Sid = "TerminateBuildsOnly", Effect = "Allow", Action = ["ec2:TerminateInstances"], Resource = "${local.build_ec2_arn}:instance/*", Condition = {

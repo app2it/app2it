@@ -1,4 +1,4 @@
-# Customer-managed encryption (DECISIONS.md D40). Platform data at rest
+# Customer-managed encryption. Platform data at rest
 # (repository backups and the exported audit log) is encrypted with a key in
 # the customer's account: their own (data_kms_key_arn) or one created here.
 # Control-plane secrets already use their own customer-managed key

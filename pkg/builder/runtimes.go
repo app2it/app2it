@@ -12,7 +12,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Static sites and binaries (D59): Web Functions run Node 24 only, so app2it
+// Static sites and binaries: Web Functions run Node 24 only, so app2it
 // adds its own entry file that serves the files or starts the binary.
 
 // RuntimeEntry is the bundle file the runtime imports for static sites and

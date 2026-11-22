@@ -142,12 +142,12 @@ resource "aws_lb_listener_rule" "hosting_api" {
   }
   condition {
     # /auth/* is single sign-on and /scim/* identity-provider provisioning
-    # (DECISIONS.md D33); /webhooks/github receives signed GitHub deliveries
-    # (D59). An ALB condition takes at most five patterns.
+    #; /webhooks/github receives signed GitHub deliveries
+    #. An ALB condition takes at most five patterns.
     path_pattern { values = ["/api/*", "/healthz", "/auth/*", "/scim/*", "/webhooks/github"] }
   }
 }
-# /readyz lets outside monitors see platform health (DECISIONS.md D90). It has
+# /readyz lets outside monitors see platform health. It has
 # its own rule because hosting_api already uses an ALB condition's five
 # patterns. The target group health check stays on /healthz.
 resource "aws_lb_listener_rule" "hosting_readyz" {
@@ -177,7 +177,7 @@ resource "aws_lb_listener_rule" "hosting_console" {
     path_pattern { values = ["/console", "/console/*"] }
   }
 }
-# Appit-managed authentication (D86): sign-in on app hosts, which CloudFront
+# Appit-managed authentication: sign-in on app hosts, which CloudFront
 # forwards with a signed X-App2it-Edge header, and the token-signing keys.
 resource "aws_lb_listener_rule" "hosting_app_auth" {
   count        = local.app_auth_routing ? 1 : 0

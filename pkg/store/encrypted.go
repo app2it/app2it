@@ -16,7 +16,7 @@ type Cipher interface {
 
 // Encrypted wraps a Store so environment variable values and database
 // connection URLs are encrypted before they are written and decrypted when
-// read (DECISIONS.md D18). Callers see plaintext; the underlying store
+// read. Callers see plaintext; the underlying store
 // never does.
 type Encrypted struct {
 	Store

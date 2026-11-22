@@ -90,7 +90,7 @@ type PreviewLink struct {
 }
 
 // MirrorRequest asks the git server to copy one branch of a connected GitHub
-// repository into the project's repository (D59). Token is a short-lived
+// repository into the project's repository. Token is a short-lived
 // GitHub installation token; it is used once and never logged or stored.
 type MirrorRequest struct {
 	URL     string `json:"url"`

@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Keycloak is the generic OIDC provider for SSO tests (DECISIONS.md D33).
+// Keycloak is the generic OIDC provider for SSO tests.
 
 // TestKeycloakEnv points SSO tests at a running Keycloak (admin/admin)
 // instead of starting a container, e.g. http://localhost:8080.

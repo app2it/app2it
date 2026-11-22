@@ -1,5 +1,5 @@
 // Runs edge.js against an in-memory route store for appit-managed
-// authentication (D86). TestEdgeAppAuth supplies keys and cookies through
+// authentication. TestEdgeAppAuth supplies keys and cookies through
 // the environment and checks the printed EDGE assertions in Go.
 const vm = require('vm');
 const assert = require('assert');

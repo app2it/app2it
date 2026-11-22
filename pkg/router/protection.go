@@ -15,7 +15,7 @@ import (
 )
 
 // Protections is the store data routing reads for appit-managed
-// authentication (D86); store.Store satisfies it.
+// authentication; store.Store satisfies it.
 type Protections interface {
 	GetAppAuthPolicy(ctx context.Context, projectID string) (*models.AppAuthPolicy, error)
 	ListPreviews(ctx context.Context, projectID string) ([]*models.Preview, error)
@@ -44,8 +44,8 @@ func (r *Router) protected(ctx context.Context, projectID string) (bool, error) 
 }
 
 // routeValue is the route-store value of a host: "a:<project ID>:<domain>"
-// when the project uses app2it sign-in (D86), "p:<domain>" for a private
-// host (D59), otherwise the domain. It also reports the protection it used.
+// when the project uses app2it sign-in, "p:<domain>" for a private
+// host, otherwise the domain. It also reports the protection it used.
 // Call it inside a mutation, after the store ETag is read, so a concurrent
 // write by ApplyProtection forces a retry. That does not cover a setting
 // that changes before ApplyProtection finds the host written: a caller
@@ -64,7 +64,7 @@ func (r *Router) routeValue(ctx context.Context, access deployer.RouteAccess, do
 }
 
 // ApplyProtection rewrites the project's existing hosts (live, next and
-// previews) to match its stored protection setting (D86). Call it after the
+// previews) to match its stored protection setting. Call it after the
 // setting changes. Each host is rewritten in its own mutation that reads the
 // setting after the store ETag, as Publish does, so neither can leave a
 // stale value behind. A project whose update fails stays pending until a

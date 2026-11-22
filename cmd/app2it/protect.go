@@ -18,7 +18,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// newProtectCmd manages app2it sign-in for a project's app (D86, D88).
+// newProtectCmd manages app2it sign-in for a project's app.
 func newProtectCmd() *cobra.Command {
 	var project string
 	run := func(fn func(ctx context.Context, api *client.Client, slug string) error) error {

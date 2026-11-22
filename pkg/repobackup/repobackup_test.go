@@ -139,7 +139,7 @@ func TestPushBackupAndRestore(t *testing.T) {
 	}
 
 	// Deleting a project removes its repository and backup through the git
-	// server; a later start must not bring it back (D62).
+	// server; a later start must not bring it back.
 	internal := httptest.NewServer(gitengine.NewInternalHandler(fresh, "tok", gitengine.WithRepoDeleted(restoreSvc.Delete)))
 	t.Cleanup(internal.Close)
 	client := &gitengine.Client{BaseURL: internal.URL, Token: "tok"}

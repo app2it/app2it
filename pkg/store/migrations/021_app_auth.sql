@@ -1,4 +1,4 @@
--- Appit-managed authentication (DECISIONS.md D84, D86). Off for every
+-- Appit-managed authentication. Off for every
 -- project until an explicit, audited change turns it on.
 CREATE TABLE app_protection (
     project_id   TEXT PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,

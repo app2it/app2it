@@ -110,7 +110,7 @@ resource "aws_instance" "build_proxy" {
     delete_on_termination = true
   }
   # Launch-time volume tags: root_block_device tags are added after launch,
-  # so RunInstances would carry no purpose tag (AWS acceptance, D57).
+  # so RunInstances would carry no purpose tag (AWS acceptance).
   volume_tags = local.build_proxy_instance_tags
   tags        = local.build_proxy_instance_tags
   depends_on  = [aws_route_table_association.build_proxy]

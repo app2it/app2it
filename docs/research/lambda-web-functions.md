@@ -5,7 +5,7 @@
 > * **Reported:** from AWS's announcement or launch-week write-ups (see [Sources](#sources)).
 > * **Unverified:** an assumption app2it relies on that still needs a real AWS deploy.
 >
-> Related decisions: [`DECISIONS.md`](../../DECISIONS.md) D9 (deployer) and D14 (cold starts). Implementation: [`pkg/deployer`](../../pkg/deployer/deployer.go).
+> Implementation: [`pkg/deployer`](../../pkg/deployer/deployer.go).
 
 ## What it is
 
@@ -67,7 +67,7 @@ WebFunction  (name, state: Pending|Active|Failed|Deleting)
 | Shutdown | 1s after `SIGTERM`, then `Runtime.SpinDownTimeout` | Reported |
 | Billing | Active CPU time, plus memory for as long as the environment exists | Reported |
 
-**How app2it fits the contract (D9):** it sets `PORT=3000`, so existing `process.env.PORT` apps work. It sets `AWS_LAMBDA_NODEJS_ENTRYPOINT=<entry>`, using the entry file the builder detected. Builds run in `public.ecr.aws/lambda/nodejs:24` on linux/arm64, so native modules match production (D10).
+**How app2it fits the contract:** it sets `PORT=3000`, so existing `process.env.PORT` apps work. It sets `AWS_LAMBDA_NODEJS_ENTRYPOINT=<entry>`, using the entry file the builder detected. Builds run in `public.ecr.aws/lambda/nodejs:24` on linux/arm64, so native modules match production.
 
 ## Gotchas **Reported**
 
@@ -109,7 +109,7 @@ User-facing guidance: [cold-starts.md](../users/cold-starts.md).
   CloudFront. Whether warm environments carry over between endpoints is
   unknown: the first live request after warming at `next` was only 30–80 ms
   faster for a small app.
-* **Per function (verified Oct 19, `GetWebAccountSettings` on the reference account):** `MaxEndpointsPerFunction` 10 and `MaxRevisionsPerFunction` 50. app2it caps previews at 8 per project and prunes revisions no endpoint serves beyond the newest 10 (D61).
+* **Per function (verified Oct 19, `GetWebAccountSettings` on the reference account):** `MaxEndpointsPerFunction` 10 and `MaxRevisionsPerFunction` 50. app2it caps previews at 8 per project and prunes revisions no endpoint serves beyond the newest 10.
 
 ## Local emulation
 
@@ -144,7 +144,7 @@ Typical framework apps and idle cold starts remain unmeasured.
 
 1. VPC networking against Aurora. The [AWS networking documentation](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-networking.html) now describes connectors, but app2it has not provisioned or exercised one.
 2. Dynamic CloudFront origins with OAC (Phase 6 prototype).
-3. Aurora-specific admin behavior; Postgres 17 with a non-superuser admin has passed locally (M10/D19).
+3. Aurora-specific admin behavior; Postgres 17 with a non-superuser admin has passed locally (M10).
 
 ## Sources
 
@@ -159,12 +159,12 @@ Typical framework apps and idle cold starts remain unmeasured.
 **Documentation verified, AWS acceptance pending:** AWS's current
 [Web Function permissions guide](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-permissions.html)
 shows the three log write actions scoped to the centralized group and its
-`.local` counterpart. App2it currently serves HomeRegion endpoints, so D43
+`.local` counterpart. App2it currently serves HomeRegion endpoints, so its policy
 restricts both to the home region. Multi-region endpoints would need revisiting
-that scope. The new roles retain the Lambda service trust verified in D9.
+that scope. The new roles retain the Lambda service trust verified earlier.
 
 The [Lambda authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_lambda.html)
-supports Web Function resource-level permissions. D43 replaces the former
+supports Web Function resource-level permissions. The current design replaces the former
 service-wide management wildcard with explicit actions and app2it Web Function
 ARNs; read-only inventory actions without resource scoping are separated.
 Principal tags in the boundary follow

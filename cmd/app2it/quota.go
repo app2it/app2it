@@ -14,7 +14,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Quotas (DECISIONS.md D78-D81).
+// Quotas.
 
 const quotaHelp = `Kinds: org_projects (projects in the organization), user_projects (projects
 each member may own here), org_builds (builds running at once in the

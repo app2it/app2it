@@ -1,7 +1,7 @@
 # Builds, signs and drafts a GitHub release when a version tag is pushed.
 # The repository is private until app2it is mature, so releases are drafts in
 # a private repository and signatures are key-based with no public
-# transparency-log entry (DECISIONS.md D30). Requires the repository secrets
+# transparency-log entry. Requires the repository secrets
 # COSIGN_PRIVATE_KEY and COSIGN_PASSWORD (docs/operators/releases.md).
 name: release
 

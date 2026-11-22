@@ -1,4 +1,4 @@
-# Prerequisites for DEPLOYER=lambdaweb (DECISIONS.md D9):
+# Prerequisites for DEPLOYER=lambdaweb:
 #   * a versioned S3 bucket for build bundles that Lambda can read
 #   * the execution role every Web Function assumes
 #   * optionally, an IAM policy for the control plane / operator
@@ -126,7 +126,7 @@ resource "aws_s3_bucket_policy" "artifacts" {
 }
 
 # ---------------------------------------------------------------------------
-# Execution role assumed by every Web Function (V1 shares one role, D9)
+# Execution role assumed by every Web Function (V1 shares one role)
 # ---------------------------------------------------------------------------
 
 data "aws_iam_policy_document" "lambda_assume" {
@@ -235,7 +235,7 @@ data "aws_iam_policy_document" "operator" {
   statement {
     sid       = "ReadApplicationMetrics"
     actions   = ["cloudwatch:GetMetricData"]
-    resources = ["*"] # GetMetricData has no resource-level permissions (D91)
+    resources = ["*"] # GetMetricData has no resource-level permissions
   }
 
   # Each app's log group: created before first use, with the installation's
@@ -273,7 +273,7 @@ data "aws_iam_policy_document" "operator" {
     resources = [aws_s3_bucket.artifacts.arn]
   }
 
-  # Deleting a project removes its bundles (D62). DeleteObject only adds a
+  # Deleting a project removes its bundles. DeleteObject only adds a
   # delete marker in this versioned bucket; old versions stay until the
   # lifecycle rule expires them, and versions can never be purged.
   statement {
@@ -282,7 +282,7 @@ data "aws_iam_policy_document" "operator" {
     resources = ["${aws_s3_bucket.artifacts.arn}/prj_*"]
   }
 
-  # Deleting a project removes its runtime log groups (D62).
+  # Deleting a project removes its runtime log groups.
   statement {
     sid     = "DeleteProjectLogGroups"
     actions = ["logs:DeleteLogGroup"]

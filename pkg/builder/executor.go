@@ -28,7 +28,7 @@ type Executor interface {
 //
 // It is NOT a sandbox: build scripts run with this process's privileges and
 // network access. It must be replaced by an isolated executor before app2it
-// builds code from untrusted users (DECISIONS.md D7).
+// builds code from untrusted users.
 type LocalExecutor struct {
 	// CacheDir holds the npm cache shared between builds. Optional.
 	CacheDir string

@@ -16,7 +16,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// Appit-managed authentication (DECISIONS.md D86;
+// Appit-managed authentication (
 // docs/design/app2it-managed-authentication.md, "MA1 design").
 
 // AppAuthOptions configure the managed-authentication endpoints.
@@ -232,7 +232,7 @@ func (h *appAuthHandler) authorize(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/auth/login?return_to="+url.QueryEscape("/auth/app/authorize?txn="+txn), http.StatusFound)
 		return
 	}
-	// Using an app is activity for the app2it session's idle timer (D86).
+	// Using an app is activity for the app2it session's idle timer.
 	if _, err := h.store.TouchActiveSession(ctx, hashSecret(secret), h.opts.Browser.now(), h.opts.Browser.opts.IdleTimeout); err != nil {
 		http.Redirect(w, r, "/auth/login?return_to="+url.QueryEscape("/auth/app/authorize?txn="+txn), http.StatusFound)
 		return
@@ -351,7 +351,7 @@ func (h *appAuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: appauth.CookieName, Value: appauth.Seal(keys, host, token), Path: "/",
 		MaxAge: int(exp.Sub(now).Seconds()), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: appauth.StateCookieName, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	// Usage analytics counts people per day (D91); never block sign-in on it.
+	// Usage analytics counts people per day; never block sign-in on it.
 	if err := h.store.RecordAppVisit(ctx, p.ID, user.ID, now); err != nil {
 		log.Printf("[appauth] record visit: %v", err)
 	}

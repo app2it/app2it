@@ -10,7 +10,7 @@
 * **Private network access** to the tenant databases (RDS Proxy, Aurora).
 * **Little infrastructure for app2it to operate.**
 
-## Option 1: Lambda Web Functions (chosen; D9)
+## Option 1: Lambda Web Functions (chosen)
 
 * **Fit:** port-listening apps; up to 128 concurrent requests per environment; billing on active CPU plus memory while an environment exists; immutable revisions with weighted endpoints, which give rollback and canaries for free; VPC access through a network connector.
 * **Costs:**
@@ -19,7 +19,7 @@
   * no WebSockets
   * a week-old service with thin documentation and no free emulator
   * serving apps under `*.apps.example.com` needs CloudFront in front ([`phase6-routing.md`](../design/phase6-routing.md))
-* **app2it impact:** the builder must produce Linux arm64 output (D10), artifacts must be versioned in S3 (D9), and an entry file replaces the start command (D11).
+* **app2it impact:** the builder must produce Linux arm64 output, artifacts must be versioned in S3, and an entry file replaces the start command.
 
 ## Option 2: Classic Lambda (Event Functions) with the Lambda Web Adapter
 
@@ -81,13 +81,13 @@ Every option that scales to zero pays a cold start when a request arrives with n
 
 ### Where the time goes
 1. **Placing and booting the microVM:** Firecracker boots in about 125 ms, and AWS keeps pools warm, so this is rarely dominant.
-2. **Fetching and unpacking the bundle:** this grows with bundle size. That's why app2it prunes dev dependencies (`npm prune --omit=dev`, `pnpm prune --prod`); yarn bundles keep dev dependencies (D12).
+2. **Fetching and unpacking the bundle:** this grows with bundle size. That's why app2it prunes dev dependencies (`npm prune --omit=dev`, `pnpm prune --prod`); yarn bundles keep dev dependencies.
 3. **Starting Node and importing the app:** usually the biggest part. Tens of milliseconds for a small Express or Hono app; often 1–3 s or more for Next.js or anything that loads large dependency trees at import. Web Functions also fail an import that takes longer than **9 seconds**.
 4. **App initialization before listening:** database connections, config fetches, and so on.
 
 ### When it happens on Web Functions
 * **After about 5 minutes without traffic**, environments are reclaimed (reported). Low-traffic apps, the typical hobby app, will often take a cold start on their first request after a quiet spell.
-* **After every deploy:** a new revision starts with no warm environments. app2it switches traffic first and then times the first request (D14), so users see that cold start unless someone else's request takes it first.
+* **After every deploy:** a new revision starts with no warm environments. app2it switches traffic first and then times the first request, so users see that cold start unless someone else's request takes it first.
 * **During scale-out:** a burst beyond the current environments' concurrency starts new ones. With up to 128 requests per environment, this is far rarer than on classic Lambda.
 
 ### Mitigations

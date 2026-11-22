@@ -1,6 +1,6 @@
 # Rollback (V3 item 1)
 
-Status: **implemented**, October 18, 2026 (D58); not yet exercised on AWS. First V3 feature; the
+Status: **implemented**, October 18, 2026; not yet exercised on AWS. First V3 feature; the
 "point live at a release" step it adds is reused later by verify-before-switch
 and promote ([roadmap](roadmap.md#v3-developer-experience)).
 
@@ -78,7 +78,7 @@ rollback restores A, not C.
 - Release environment assembly (project variables, `DATABASE_URL`, database CA
   variables) moves out of `runBuild` into one function used by builds and
   rollbacks.
-- The deployer path is unchanged. A rollback creates a new revision, so the D25
+- The deployer path is unchanged. A rollback creates a new revision, so the deploy
   502/504 health check also guards it.
 - **Fallback:** a source deployment without a recorded `entry` (built before
   this change) is rebuilt from its commit. The log says why.

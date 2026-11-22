@@ -39,13 +39,13 @@ type Store interface {
 	ReplaceUserTokens(ctx context.Context, userID string, replacement *models.APIToken, ev *models.AuditEvent) (int, error)
 	// TransferProject makes newOwnerID (an existing, undeleted user) the owner.
 	// It returns a *models.QuotaError when the recipient is at their
-	// owned-project limit in the project's organization (D72).
+	// owned-project limit in the project's organization.
 	TransferProject(ctx context.Context, projectID, newOwnerID string, ev *models.AuditEvent) error
 
-	// Single sign-on (DECISIONS.md D33).
+	// Single sign-on.
 	SetUserSSOSubject(ctx context.Context, userID, subject string) error // ErrAlreadyExists if another user has it
 	// LinkUserSSOSubject is SetUserSSOSubject by an admin, with its audit
-	// event (D100): ErrNotFound for unknown or deleted users.
+	// event: ErrNotFound for unknown or deleted users.
 	LinkUserSSOSubject(ctx context.Context, userID, subject string, ev *models.AuditEvent) error
 	GetUserBySSOSubject(ctx context.Context, subject string) (*models.User, error)
 	CreateLoginRequest(ctx context.Context, r *models.LoginRequest) error
@@ -68,7 +68,7 @@ type Store interface {
 	// issued one returns ErrNotFound, so a token is issued at most once.
 	ClaimDeviceToken(ctx context.Context, deviceCodeHash string) (*models.DeviceAuthorization, error)
 
-	// SCIM provisioning (DECISIONS.md D33).
+	// SCIM provisioning.
 	// SetSCIMProfile creates or replaces a user's profile: ErrNotFound for
 	// unknown or deleted users, ErrAlreadyExists if another user has the
 	// userName (compared case-insensitively).
@@ -89,7 +89,7 @@ type Store interface {
 	ListSCIMGroups(ctx context.Context) ([]*models.SCIMGroup, error)
 	UpdateSCIMGroup(ctx context.Context, g *models.SCIMGroup) error // name, external ID and the full member set
 	DeleteSCIMGroup(ctx context.Context, id string) error
-	// SCIM provisioning tokens (D82). CreateSCIMToken stores t and limits
+	// SCIM provisioning tokens. CreateSCIMToken stores t and limits
 	// every other active token to expire no later than overlapUntil.
 	// RevokeSCIMTokens revokes every active token. AuthenticateSCIM returns
 	// the active token with this hash at now (ErrNotFound otherwise) and
@@ -105,7 +105,7 @@ type Store interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 	SetSetting(ctx context.Context, key, value string, ev *models.AuditEvent) error
 
-	// Quotas (DECISIONS.md D67-D72, D78, D80, D81). GetOrgQuota returns empty
+	// Quotas. GetOrgQuota returns empty
 	// settings for an organization without any; ErrNotFound for an unknown
 	// organization. SetMemberQuota with nil projects removes the member's limit.
 	GetQuotaDefaults(ctx context.Context) (models.QuotaValues, error)
@@ -116,7 +116,7 @@ type Store interface {
 	SetMemberQuota(ctx context.Context, orgID, userID string, projects *int, ev *models.AuditEvent) error
 	GetQuotaUsage(ctx context.Context, orgID string) (*models.QuotaUsage, error)
 
-	// Organizations, teams and project grants (DECISIONS.md D36). Every
+	// Organizations, teams and project grants. Every
 	// change is written with its audit event. New users join the default
 	// organization as members (CreateUser).
 	CreateOrg(ctx context.Context, o *models.Organization, ev *models.AuditEvent) error // ErrAlreadyExists on a used slug
@@ -148,7 +148,7 @@ type Store interface {
 	// there was none).
 	SetProjectGrant(ctx context.Context, projectID, teamID, role string, ev *models.AuditEvent) error
 	ListProjectGrants(ctx context.Context, projectID string) ([]*models.ProjectGrant, error)
-	// Appit-managed authentication (DECISIONS.md D86). GetAppAuthPolicy
+	// Appit-managed authentication. GetAppAuthPolicy
 	// returns an unprotected policy without grants for a project that has
 	// none; ErrNotFound for an unknown project. SetAppProtection and
 	// SetAppGrant refuse unknown or deleted projects (ErrNotFound) and are
@@ -159,7 +159,7 @@ type Store interface {
 	GetAppAuthPolicy(ctx context.Context, projectID string) (*models.AppAuthPolicy, error)
 	SetAppProtection(ctx context.Context, projectID string, protected bool, ev *models.AuditEvent) error
 	// SetProjectPublic records or revokes the exemption from the sign-in
-	// deploy check, in one transaction with ev (D95).
+	// deploy check, in one transaction with ev.
 	SetProjectPublic(ctx context.Context, projectID string, allowed bool, reason string, ev *models.AuditEvent) error
 	SetAppGrant(ctx context.Context, g *models.AppGrant, add bool, ev *models.AuditEvent) error
 	// ListAppProtectedProjects returns the IDs of undeleted projects with
@@ -179,7 +179,7 @@ type Store interface {
 	// reports whether it is the first time; ErrNotFound for an unknown session.
 	MarkAppSignIn(ctx context.Context, sessionID, host string) (first bool, err error)
 	// RecordAppVisit notes that userID used projectID's protected app on the
-	// UTC day of at (usage analytics, D91). Repeats are no-ops.
+	// UTC day of at (usage analytics). Repeats are no-ops.
 	RecordAppVisit(ctx context.Context, projectID, userID string, at time.Time) error
 	// AppVisitCounts returns people per UTC day in [from, to), oldest first
 	// (days without visits omitted), and distinct people over the range. The
@@ -213,7 +213,7 @@ type Store interface {
 
 	// Projects
 	// CreateProject returns a *models.QuotaError when the organization or the
-	// owner is at its project limit (D71, D72).
+	// owner is at its project limit.
 	CreateProject(ctx context.Context, p *models.Project) error
 	GetProjectByID(ctx context.Context, id string) (*models.Project, error)
 	GetProjectBySlug(ctx context.Context, slug string) (*models.Project, error)
@@ -221,7 +221,7 @@ type Store interface {
 	ListProjectsByOwner(ctx context.Context, ownerID string) ([]*models.Project, error) // oldest first
 	UpdateProject(ctx context.Context, p *models.Project) error
 	DeleteProject(ctx context.Context, id string) error
-	// SoftDeleteProject turns the project into a tombstone (D62): it renames
+	// SoftDeleteProject turns the project into a tombstone: it renames
 	// the slug (models.TombstoneSlug), records who deleted it and why, fails
 	// its queued deployments, and appends ev, atomically. It returns
 	// ErrHasDatabase while a database exists and ErrNotFound for unknown or
@@ -252,7 +252,7 @@ type Store interface {
 	// ClaimNextDeployment atomically picks the next deployment to build and
 	// marks it BUILDING with StartedAt set. A lane (models.DeploymentLane)
 	// with a deployment BUILDING or DEPLOYING is passed over, as is a project
-	// or organization at its build limit (D68, D81): those deployments stay
+	// or organization at its build limit: those deployments stay
 	// QUEUED. A project's QUEUED deployments are considered oldest first; a
 	// push-triggered one with a newer QUEUED deployment of the same branch
 	// behind it is marked SKIPPED instead (other triggers are never skipped).
@@ -270,7 +270,7 @@ type Store interface {
 	// BuildLog is not populated.
 	LatestRelease(ctx context.Context) (*models.Deployment, error)
 	// AcquireRelease gives a DEPLOYING deployment its project's release lease
-	// (D81) and reports whether it holds it: one release per project at a
+	// and reports whether it holds it: one release per project at a
 	// time. A lease held by a deployment no longer DEPLOYING is free.
 	// ErrNotFound unless the deployment is DEPLOYING.
 	AcquireRelease(ctx context.Context, deploymentID string) (bool, error)
@@ -285,7 +285,7 @@ type Store interface {
 	// returns how many were failed.
 	FailStaleBuilds(ctx context.Context, cutoff time.Time, errMsg string) (int, error)
 
-	// Previews (D59). TouchPreview creates the branch's preview, allocating a
+	// Previews. TouchPreview creates the branch's preview, allocating a
 	// unique label that no project slug uses, or records a new push to it; it
 	// clears any removal request. ListExpiredPreviews returns previews whose
 	// removal was requested or whose last push is before idleBefore.
@@ -297,7 +297,7 @@ type Store interface {
 	ListExpiredPreviews(ctx context.Context, idleBefore time.Time) ([]*models.Preview, error)
 	DeletePreview(ctx context.Context, projectID, branch string) error
 
-	// Scheduled jobs (D60). SetJobs replaces the project's jobs with jobs,
+	// Scheduled jobs. SetJobs replaces the project's jobs with jobs,
 	// keeping NextRun of a job whose schedule did not change. ClaimJob moves a
 	// job's NextRun from due to next only if it is still due, so one run
 	// starts per scheduled time.

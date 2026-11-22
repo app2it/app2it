@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Quotas (DECISIONS.md D67–D72, D78, D80, D81). A limit is a count, or
+// Quotas. A limit is a count, or
 // Unlimited. In an override, nil means "inherit".
 
 // Unlimited is the stored value of a limit with no maximum. Only the
@@ -17,13 +17,13 @@ type QuotaKind string
 
 const (
 	QuotaOrgProjects       QuotaKind = "org_projects"   // non-deleted projects in an organization
-	QuotaUserProjects      QuotaKind = "user_projects"  // projects a user owns in an organization (D72)
+	QuotaUserProjects      QuotaKind = "user_projects"  // projects a user owns in an organization
 	QuotaOrgBuilds         QuotaKind = "org_builds"     // active builds in an organization
 	QuotaProjectBuilds     QuotaKind = "project_builds" // active builds of a project
-	DefaultOrgProjects               = 100              // D78
-	DefaultUserProjects              = 10               // D78
-	DefaultOrgBuilds                 = 5                // D80
-	DefaultProjectBuilds             = 2                // D80
+	DefaultOrgProjects               = 100
+	DefaultUserProjects              = 10
+	DefaultOrgBuilds                 = 5
+	DefaultProjectBuilds             = 2
 	maxQuotaValue                    = 1_000_000
 	QuotaWaitBuildCapacity           = "waiting for build capacity"
 )
@@ -40,7 +40,7 @@ func (k QuotaKind) Valid() bool {
 	return false
 }
 
-// AllowsUnlimited reports whether k may be set to Unlimited (D78, D80).
+// AllowsUnlimited reports whether k may be set to Unlimited.
 func (k QuotaKind) AllowsUnlimited() bool { return k == QuotaOrgProjects || k == QuotaOrgBuilds }
 
 // CheckValue validates v as a value for k.
@@ -141,7 +141,7 @@ func (o QuotaOverrides) Check() error {
 
 // OrgQuota is an organization's quota settings: Ceilings are set by platform
 // admins (nil inherits the installation default) and Limits by organization
-// owners within them (D69).
+// owners within them.
 type OrgQuota struct {
 	OrgID     string         `json:"org_id"`
 	Ceilings  QuotaOverrides `json:"ceilings"`
@@ -149,7 +149,7 @@ type OrgQuota struct {
 	UpdatedAt time.Time      `json:"updated_at"`
 }
 
-// MemberQuota is one member's owned-project limit in an organization (D80).
+// MemberQuota is one member's owned-project limit in an organization.
 type MemberQuota struct {
 	OrgID    string `json:"org_id"`
 	UserID   string `json:"user_id"`
@@ -241,7 +241,7 @@ type QuotaUsage struct {
 	BuildsByProject map[string]int `json:"builds_by_project"` // project ID -> active builds
 }
 
-// DeploymentLane is the build lane of d (D81): each preview branch has its
+// DeploymentLane is the build lane of d: each preview branch has its
 // own lane; everything else shares the production lane.
 func DeploymentLane(d *Deployment) string {
 	if d.Target == TargetPreview {

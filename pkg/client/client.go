@@ -200,7 +200,7 @@ func (c *Client) CreateToken(ctx context.Context, name string) (*models.CreateTo
 }
 
 // CreateScopedToken creates a token, optionally limited to projects and a
-// role and expiring (DECISIONS.md D37).
+// role and expiring.
 func (c *Client) CreateScopedToken(ctx context.Context, req models.CreateTokenRequest) (*models.CreateTokenResponse, error) {
 	body, err := json.Marshal(req)
 	if err != nil {

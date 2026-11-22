@@ -9,7 +9,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Organizations, teams and project access (DECISIONS.md D36). The response
+// Organizations, teams and project access. The response
 // shapes mirror pkg/api's OrgInfo, OrgDetail, TeamInfo and AccessEntry.
 
 type OrgInfo struct {

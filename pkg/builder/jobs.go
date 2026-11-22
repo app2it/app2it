@@ -10,7 +10,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Job limits (D60). The timeout cannot exceed the 15-minute request limit.
+// Job limits. The timeout cannot exceed the 15-minute request limit.
 const (
 	MaxJobs           = 20
 	DefaultJobTimeout = time.Minute

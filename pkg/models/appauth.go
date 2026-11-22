@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Appit-managed authentication (DECISIONS.md D84, D86;
+// Appit-managed authentication (
 // docs/design/app2it-managed-authentication.md).
 
 // DefaultAppRole is the role of a grant without one, and of a visitor whose

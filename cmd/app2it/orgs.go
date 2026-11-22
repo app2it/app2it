@@ -13,7 +13,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Organizations, teams and project access (DECISIONS.md D36).
+// Organizations, teams and project access.
 
 func newProjectsCmd() *cobra.Command {
 	var all bool

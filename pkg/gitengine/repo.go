@@ -88,7 +88,7 @@ func (m *Manager) EnsureRepo(slug string) (bool, error) {
 }
 
 // DeleteRepo removes slug's bare repository; one that does not exist is not
-// an error (D62).
+// an error.
 func (m *Manager) DeleteRepo(slug string) error {
 	if !ValidSlug(slug) {
 		return ErrInvalidSlug

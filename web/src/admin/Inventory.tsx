@@ -5,7 +5,7 @@ import {ago, createdLabel, shortCommit, statusLabel, statusTone} from '../projec
 import {checkName} from '../projects/Checks';
 
 // AdminInventory is Administration → App inventory: every app on the
-// installation in one table, with what needs attention first (D98).
+// installation in one table, with what needs attention first.
 export function AdminInventory() {
   const result = useResource<AppInventory>('/api/admin/apps');
   const [filter, setFilter] = useState<'all' | 'attention'>('all');

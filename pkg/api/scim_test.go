@@ -15,7 +15,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// The SCIM tests replay the requests Okta sends (DECISIONS.md D33): bodies
+// The SCIM tests replay the requests Okta sends: bodies
 // follow Okta's SCIM 2.0 reference, including the PUT-based updates of App
 // Integration Wizard apps and the PATCH-based ones of OIN apps.
 
@@ -89,7 +89,7 @@ func TestSCIMRequiresToken(t *testing.T) {
 			t.Errorf("token %q: %d %s", token, rec.Code, rec.Body)
 		}
 	}
-	// A rotated token replaces the old one after a 24-hour overlap (D82);
+	// A rotated token replaces the old one after a 24-hour overlap;
 	// revoking turns SCIM off at once.
 	old := f.token
 	current := decode[models.SCIMTokenResponse](t, do(f.admin, http.MethodPost, "/api/admin/scim/token", ""), http.StatusCreated).Token

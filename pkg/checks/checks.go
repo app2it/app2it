@@ -1,4 +1,4 @@
-// Package checks runs the deploy checks (DECISIONS.md D95): a secrets scan of
+// Package checks runs the deploy checks: a secrets scan of
 // the source, required sign-in and an active owner. They run before any of the
 // app's own code, and each is off, report or block for the whole installation.
 package checks

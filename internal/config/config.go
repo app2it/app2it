@@ -38,7 +38,7 @@ type Config struct {
 	// Shared secret for internal service-to-service calls (empty disables the check)
 	InternalAPIToken string
 
-	// Secret encryption at rest (D18): KMS in production, a local key otherwise
+	// Secret encryption at rest: KMS in production, a local key otherwise
 	SecretsKMSKeyID string
 	SecretsKey      string // base64 32-byte key
 	SecretsKeyFile  string // created if missing and no other key is configured
@@ -47,7 +47,7 @@ type Config struct {
 	BootstrapAdminEmail string
 	BootstrapAdminToken string
 
-	// Single sign-on (DECISIONS.md D33): off unless OIDCIssuerURL is set.
+	// Single sign-on: off unless OIDCIssuerURL is set.
 	OIDCIssuerURL    string
 	OIDCClientID     string
 	OIDCClientSecret string
@@ -58,7 +58,7 @@ type Config struct {
 	SSOBrowserIdleTimeout time.Duration
 	SSOBrowserMaxLifetime time.Duration
 
-	// GitHub App (DECISIONS.md D59): off unless GitHubAppID is set. The key
+	// GitHub App: off unless GitHubAppID is set. The key
 	// is the App's PEM private key; GitHubAPIURL and GitHubWebURL default to
 	// github.com (set both for GitHub Enterprise Server).
 	GitHubAppID         int64
@@ -68,7 +68,7 @@ type Config struct {
 	GitHubWebURL        string
 
 	// AuditLogGroup is the CloudWatch Logs group the audit log is exported
-	// to (DECISIONS.md D38); empty disables the export.
+	// to; empty disables the export.
 	AuditLogGroup string
 
 	// State Database (for app2it control plane metadata)
@@ -88,7 +88,7 @@ type Config struct {
 	BuildMaxWorkspace string
 	BuildWorkDir      string // temporary build directories; empty = OS temp dir
 
-	// Deploy checks (D95): off, report or block for the installation. Unset
+	// Deploy checks: off, report or block for the installation. Unset
 	// means report, so an upgrade never starts blocking deploys.
 	CheckSecrets string
 	CheckSignIn  string
@@ -124,7 +124,7 @@ type Config struct {
 	CloudFrontDistributionID   string
 	CloudFrontWildcardDomain   string
 
-	// Tenant databases on the shared Aurora cluster (D17, D19). Configure
+	// Tenant databases on the shared Aurora cluster. Configure
 	// TenantDBAdminURL (development) or AuroraMasterSecretARN (production).
 	TenantDBAdminURL        string
 	AuroraMasterSecretARN   string
@@ -443,7 +443,7 @@ func (c *Config) TenantSSLMode() string {
 }
 
 // lookupEnv reads a setting. An installation configured before the rename to
-// app2it keeps working: APP2IT_X falls back to APPIT_X (D94).
+// app2it keeps working: APP2IT_X falls back to APPIT_X.
 func lookupEnv(key string) string {
 	if val := os.Getenv(key); val != "" {
 		return val

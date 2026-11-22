@@ -13,7 +13,7 @@ import subprocess
 PURPOSES = {"controller": "control-plane", "proxy": "build-proxy"}
 READS = ["DescribeInstances", "DescribeImages", "DescribeInstanceStatus", "DescribeInstanceCreditSpecifications",
          "DescribeIamInstanceProfileAssociations", "DescribeVolumes", "DescribeVolumeStatus",
-         "DescribeInstanceTypes"]  # instance refresh (AWS acceptance, D57)
+         "DescribeInstanceTypes"]  # instance refresh (AWS acceptance)
 
 
 def validate(config):

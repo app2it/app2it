@@ -2,7 +2,7 @@ package models
 
 import "time"
 
-// SCIM provisioning records (DECISIONS.md D33). app2it users are SCIM Users;
+// SCIM provisioning records. app2it users are SCIM Users;
 // SCIM Groups are stored and listed but grant nothing until teams exist.
 
 // SCIMProfile is what the identity provider manages about a user beyond
@@ -50,7 +50,7 @@ type SCIMTokenResponse struct {
 	ExpiresAt *time.Time `json:"expires_at"` // nil never expires
 }
 
-// SCIMToken is one provisioning token's record (D82). Only the hash of the
+// SCIMToken is one provisioning token's record. Only the hash of the
 // secret is stored; Prefix identifies it in lists.
 type SCIMToken struct {
 	ID         string     `json:"id"`
@@ -64,10 +64,10 @@ type SCIMToken struct {
 }
 
 // SCIMTokenOverlap is how long earlier tokens keep working after a rotation,
-// so the identity provider can be updated without failed pushes (D82).
+// so the identity provider can be updated without failed pushes.
 const SCIMTokenOverlap = 24 * time.Hour
 
-// SCIMTokenLifetimes are the expiry choices in days; 0 means never (D82).
+// SCIMTokenLifetimes are the expiry choices in days; 0 means never.
 var SCIMTokenLifetimes = []int{30, 90, 180, 365, 0}
 
 // Active reports whether the token authenticates at t.

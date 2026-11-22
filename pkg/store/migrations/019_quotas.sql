@@ -1,4 +1,4 @@
--- Quotas (DECISIONS.md D67-D72, D78, D80, D81). -1 means unlimited; NULL in
+-- Quotas. -1 means unlimited; NULL in
 -- an override means "inherit".
 CREATE TABLE quota_defaults (
     singleton      BOOLEAN PRIMARY KEY DEFAULT true CHECK (singleton),
@@ -32,5 +32,5 @@ CREATE TABLE quota_members (
 );
 
 -- The deployment allowed to release this project: one release at a time
--- (D81). It frees itself once that deployment is no longer DEPLOYING.
+--. It frees itself once that deployment is no longer DEPLOYING.
 ALTER TABLE projects ADD COLUMN release_lock TEXT;

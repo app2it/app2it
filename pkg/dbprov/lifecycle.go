@@ -14,7 +14,7 @@ import (
 const EnvKey = "DATABASE_URL"
 
 // ErrEnvConflict means the project already sets DATABASE_URL itself (for
-// example to an external database), so app2it won't override it (D19).
+// example to an external database), so app2it won't override it.
 var ErrEnvConflict = errors.New("the project already sets DATABASE_URL; remove it with `app2it env unset DATABASE_URL` to use an app2it database")
 
 // Manager creates and removes provisioned databases.

@@ -13,7 +13,7 @@ type AccessStore interface {
 	ListUserTeams(ctx context.Context, userID string) ([]*models.Team, error)
 }
 
-// Roles returns u's app roles on project p (D86): the distinct role names
+// Roles returns u's app roles on project p: the distinct role names
 // of every grant that names u or one of u's teams, sorted; otherwise
 // [DefaultAppRole] when management (u's project management role) is at
 // least viewer; otherwise nil, meaning no access. Disabled, deleted and

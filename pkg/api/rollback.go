@@ -12,7 +12,7 @@ import (
 
 // rollback releases an earlier deployment's bundle again without building,
 // with the project's current environment, and pauses auto-deploy so the next
-// push does not redeploy the release being undone (D58).
+// push does not redeploy the release being undone.
 func (h *handler) rollback(w http.ResponseWriter, r *http.Request) {
 	p := h.projectAs(w, r, models.RoleBuilder)
 	if p == nil {

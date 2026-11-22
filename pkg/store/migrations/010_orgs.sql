@@ -1,4 +1,4 @@
--- Organizations, teams and project roles (DECISIONS.md D36). Everything
+-- Organizations, teams and project roles. Everything
 -- that exists starts in the "default" organization, so access is unchanged:
 -- projects keep their owners, and everyone may still create projects.
 

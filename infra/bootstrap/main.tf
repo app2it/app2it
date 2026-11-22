@@ -1,4 +1,4 @@
-# Customer bootstrap (D93). Applied by a customer security or admin identity,
+# Customer bootstrap. Applied by a customer security or admin identity,
 # never by the installer: it creates the installer role, its generated grant,
 # the two permissions boundaries, and optionally the data key, a delegated zone
 # and first-use service-linked roles. It reads only reviewed generator output
@@ -93,7 +93,7 @@ check "generated_boundaries" {
 }
 
 # Boundaries: created here, attached by the main stack to the roles it creates
-# (D43, D46). The installer grant denies changing them.
+#. The installer grant denies changing them.
 resource "aws_iam_policy" "platform_boundary" {
   name        = local.platform_boundary_name
   description = "Permissions boundary for ${local.name} platform roles (D93)"
@@ -295,7 +295,7 @@ resource "aws_route53_record" "delegation" {
 # carry no installation tag. The admin names the missing ones rather than the
 # module detecting them: a role this module created would read as present on the
 # next plan, which would then delete it. The names follow AWS documentation and
-# the main stack's needs. The D57 acceptance account already had all four, so
+# the main stack's needs. The first acceptance account already had all four, so
 # fresh-account necessity is not yet live-verified.
 locals {
   service_linked = {

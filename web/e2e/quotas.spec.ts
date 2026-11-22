@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { failOnPageError, loadFixtures, signIn, type Fixtures } from './support';
 
-// Quotas (DECISIONS.md D78-D81). Journeys share one server, so every limit a
+// Quotas. Journeys share one server, so every limit a
 // test changes is put back before it ends.
 
 let fixtures: Fixtures;

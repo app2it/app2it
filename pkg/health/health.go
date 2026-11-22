@@ -1,5 +1,5 @@
 // Package health observes the platform's own components for the admin
-// Platform status page and /readyz (DECISIONS.md D90). A Monitor runs each
+// Platform status page and /readyz. A Monitor runs each
 // registered Check on a schedule and keeps only the latest result in memory.
 package health
 

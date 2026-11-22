@@ -47,7 +47,7 @@ type Options struct {
 	// Rotate discards the existing generated credentials (internal token,
 	// metadata password, bootstrap admin token) and generates new ones.
 	Rotate bool
-	// Single sign-on (DECISIONS.md D33). Empty values keep the current
+	// Single sign-on. Empty values keep the current
 	// settings; DisableSSO removes them.
 	OIDCIssuerURL         string
 	OIDCClientID          string
@@ -55,7 +55,7 @@ type Options struct {
 	DisableSSO            bool
 	SSOBrowserIdleTimeout string
 	SSOBrowserMaxLifetime string
-	// GitHub App (D59). Empty values keep the current settings;
+	// GitHub App. Empty values keep the current settings;
 	// DisableGitHub removes them. The private key is stored base64-encoded
 	// (systemd environment files cannot hold PEM line breaks).
 	GitHubAppID         string
@@ -378,7 +378,7 @@ func setBrowserPolicy(cp, old map[string]string, opts Options) error {
 
 // setChecks sets an installation's deploy check modes. A first install starts
 // blocking; an existing one keeps what it has, and with no setting stays in
-// report mode, so an upgrade never starts blocking deploys (D95). Options set
+// report mode, so an upgrade never starts blocking deploys. Options set
 // a mode explicitly. Sign-in can only block with single sign-on, because the
 // control plane refuses to start otherwise.
 func setChecks(cp map[string]string, existing Config, opts Options) error {

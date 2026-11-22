@@ -89,7 +89,7 @@ resource "aws_instance" "control_plane" {
     delete_on_termination = false
   }
   # Launch-time volume tags: root_block_device tags are added after launch,
-  # so RunInstances would carry no purpose tag (AWS acceptance, D57).
+  # so RunInstances would carry no purpose tag (AWS acceptance).
   volume_tags = local.control_plane_instance_tags
   lifecycle {
     # Never replace or restart the host for a new release; its disk holds

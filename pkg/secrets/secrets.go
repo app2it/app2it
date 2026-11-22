@@ -1,5 +1,5 @@
 // Package secrets encrypts values at rest with envelope encryption
-// (DECISIONS.md D18): each value gets its own random AES-256-GCM data key,
+// : each value gets its own random AES-256-GCM data key,
 // which is wrapped by a key-encryption key held locally (development) or in
 // AWS KMS (production).
 package secrets

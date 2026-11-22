@@ -340,7 +340,7 @@ func replaceWorkspace(src, stage string) error {
 
 // Ready proves the EC2 API is reachable and accepts this installation's
 // credentials, using the DescribeInstances permission builds already need
-// (platform health, D90). It does not prove that launches will succeed.
+// (platform health). It does not prove that launches will succeed.
 func (e *Executor) Ready(ctx context.Context) error {
 	if e.Config.Installation == "" {
 		return errors.New("missing installation for build instances")

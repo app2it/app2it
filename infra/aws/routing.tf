@@ -5,7 +5,7 @@ provider "aws" {
 }
 
 locals {
-  # Appit-managed authentication (D86): the sign-in paths reach the control
+  # Appit-managed authentication: the sign-in paths reach the control
   # plane through their own behaviors; the route function signs them.
   app_auth_routing = var.enable_routing && var.enable_control_plane_host
   app_auth_paths   = ["/_app2it/start", "/_app2it/callback", "/_app2it/logout", "/_appit/start", "/_appit/callback", "/_appit/logout"]
@@ -75,7 +75,7 @@ resource "aws_cloudfront_function" "route" {
 
 # Default TTL is zero; explicit app caching is capped at one second. Include Authorization,
 # X-Forwarded-Host and App2it-Identity explicitly so viewer auth survives OAC and cache entries
-# remain tenant- and user-scoped (the edge removes the sign-in cookie, D86). Cookies and query
+# remain tenant- and user-scoped (the edge removes the sign-in cookie). Cookies and query
 # strings reach the origin.
 resource "aws_cloudfront_cache_policy" "apps" {
   count       = var.enable_routing ? 1 : 0

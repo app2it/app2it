@@ -874,7 +874,7 @@ func TestPoolBuildsLanesInParallelButReleasesOneAtATime(t *testing.T) {
 		t.Fatalf("builds = %d, want both lanes built", len(f.exe.Builds()))
 	}
 	if rel.most != 1 {
-		t.Fatalf("%d releases of one project overlapped, want 1 at a time (D81)", rel.most)
+		t.Fatalf("%d releases of one project overlapped, want 1 at a time", rel.most)
 	}
 }
 

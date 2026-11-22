@@ -15,7 +15,7 @@ var (
 	// it. Both are reported to git clients as "repository not found".
 	ErrNoAccess = errors.New("repository not found")
 	// ErrReadOnly means the user may read the repository but not push to it
-	// (a viewer; DECISIONS.md D36).
+	// (a viewer).
 	ErrReadOnly = errors.New("your role on this project does not allow pushing")
 )
 

@@ -1,4 +1,4 @@
-# Audit log export (DECISIONS.md D38): the control plane copies every audit
+# Audit log export: the control plane copies every audit
 # event to this log group as a JSON line. CloudWatch Logs keeps it for the
 # retention below, independent of the control plane's database; the host may
 # write to it but never delete from it.

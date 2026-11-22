@@ -48,7 +48,7 @@ func createOwned(s store.Store, id, orgID, ownerID string) error {
 func testQuotaSettings(t *testing.T, s store.Store) {
 	d, err := s.GetQuotaDefaults(ctx)
 	if err != nil || d != models.DefaultQuotas {
-		t.Fatalf("defaults = %+v, %v; want D78/D80 values", d, err)
+		t.Fatalf("defaults = %+v, %v; want the default values", d, err)
 	}
 	d.OrgProjects = models.Unlimited
 	if err := s.SetQuotaDefaults(ctx, d, event(models.AuditQuotaDefaults, "quota", "defaults")); err != nil {
@@ -140,7 +140,7 @@ func testProjectQuotas(t *testing.T, s store.Store) {
 	if _, err := s.GetProjectByID(ctx, "a3"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("a refused project must not be stored")
 	}
-	// Ownership in another organization uses a separate allowance (D72).
+	// Ownership in another organization uses a separate allowance.
 	if err := createOwned(s, "a-ops", "org_ops", "usr_1"); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func testProjectQuotas(t *testing.T, s store.Store) {
 		t.Fatalf("after deleting one: %v", err)
 	}
 
-	// Lowering below usage keeps existing projects and blocks new ones (D70).
+	// Lowering below usage keeps existing projects and blocks new ones.
 	setOrgQuota(t, s, "org_pay", func(q *models.OrgQuota) { q.Limits.OrgProjects = intp(1) })
 	if ps, _ := s.ListProjects(ctx); len(ps) != 4 {
 		t.Fatalf("projects after lowering the limit = %d, want 4 kept", len(ps))
@@ -261,7 +261,7 @@ func testClaimLanesAndBuildLimits(t *testing.T, s store.Store) {
 	}
 
 	// The organization limit counts every project in it, and a full
-	// organization does not block another one (D68).
+	// organization does not block another one.
 	setOrgQuota(t, s, "org_pay", func(q *models.OrgQuota) { q.Limits.OrgBuilds = intp(2) })
 	queueTo(t, s, "api", "api1", "", "main", base.Add(4*time.Minute))
 	queueTo(t, s, "ops", "ops1", "", "main", base.Add(5*time.Minute))
@@ -276,7 +276,7 @@ func testClaimLanesAndBuildLimits(t *testing.T, s store.Store) {
 	if d := claim(t, s); d.ID != "pb" {
 		t.Fatalf("after pa finished: claim = %s, want pb", d.ID)
 	}
-	// Lowering the limit below usage keeps running builds (D70).
+	// Lowering the limit below usage keeps running builds.
 	setOrgQuota(t, s, "org_pay", func(q *models.OrgQuota) { q.Limits.OrgBuilds = intp(1) })
 	if d := status(t, s, "live1"); d.Status != models.StatusBuilding {
 		t.Fatalf("live1 = %s after lowering the limit, want BUILDING", d.Status)

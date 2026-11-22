@@ -22,7 +22,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Private hosts (D59). The edge function (edge.js) checks the same tokens.
+// Private hosts. The edge function (edge.js) checks the same tokens.
 const (
 	// signingKeyName holds the HMAC key in the route store. It is not a valid
 	// host label, so it is never routable.
@@ -104,7 +104,7 @@ func (r *Router) SignedURL(ctx context.Context, label, path string, ttl time.Dur
 
 // ProbeCookie returns a short-lived Cookie header value for the deployer's
 // first-request probe of label: an app2it probe token when the project uses
-// app2it sign-in (D86), a preview token for a private host, otherwise "".
+// app2it sign-in, a preview token for a private host, otherwise "".
 func (r *Router) ProbeCookie(ctx context.Context, label string, access deployer.RouteAccess) (string, error) {
 	// This reads protection separately from Publish; a change in between only
 	// affects the probe's timing (a 401 or 302 is not treated as unhealthy).

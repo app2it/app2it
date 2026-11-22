@@ -6,7 +6,7 @@ import {Bars, Card, RangeNav, bytes, count, parseRange, percent, stepLabel, traf
 
 export {parseRange};
 
-// ProjectUsage is the project's Usage tab (D91).
+// ProjectUsage is the project's Usage tab.
 export function ProjectUsage({slug, range}: {slug: string; range: UsageRange}) {
   const result = useResource<UsageReport>('/api/projects/' + encodeURIComponent(slug) + '/usage?range=' + range);
   if (result.error) return <Problem error={result.error}/>;

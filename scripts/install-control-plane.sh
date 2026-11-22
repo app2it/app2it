@@ -207,7 +207,7 @@ ProtectHome=true
 WantedBy=multi-user.target
 UNIT
 done
-# Weekly OS security patching (D87). The host is long-lived and Terraform never
+# Weekly OS security patching. The host is long-lived and Terraform never
 # replaces it, so it upgrades to the latest Amazon Linux release and reboots
 # only when a kernel or core library needs it. Daemons start again at boot.
 cat > /usr/local/sbin/appit-os-patch <<'PATCH'

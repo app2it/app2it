@@ -9,7 +9,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/control-plane/git-server ./cmd/git-server
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/build-agent-linux-arm64 ./cmd/build-agent
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/build-proxy-linux-arm64 ./cmd/build-proxy
-# The secrets scanner for deploy checks (D95), pinned and verified.
+# The secrets scanner for deploy checks, pinned and verified.
 gitleaks_version=8.30.1
 gitleaks_sha256=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
 gitleaks_tar="dist/gitleaks_${gitleaks_version}_linux_arm64.tar.gz"

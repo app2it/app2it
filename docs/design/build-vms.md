@@ -1,6 +1,6 @@
 # Disposable build VMs (V2 E5 design spike)
 
-October 15, 2026. **EC2 selected by the user (D41).**
+October 15, 2026. **EC2 selected by the user.**
 The initial executor is implemented; AWS acceptance remains outstanding. See
 [the operator guide](../operators/builds.md) for the implemented transport and
 current limits. The lifecycle below records the original design targets.

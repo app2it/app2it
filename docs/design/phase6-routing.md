@@ -4,7 +4,7 @@
 
 ## Problem
 
-Every project is reachable at `https://<slug>.apps.example.com`, its only public address. Custom domains are out of scope (DECISIONS.md D15). With Web Functions:
+Every project is reachable at `https://<slug>.apps.example.com`, its only public address. Custom domains are out of scope. With Web Functions:
 
 * **Each project's `production` endpoint has its own AWS domain**, `<id>.<shard>.lambda-web.<region>.on.aws`, with a certificate for `*.on.aws`.
 * **Endpoints have no custom-domain feature** that I found, so a front door is needed.
@@ -60,7 +60,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 
 ## Why no custom domains simplifies this
 
-With every app under `*.apps.example.com` (D15), one distribution, one wildcard certificate, and one Route 53 wildcard record make up the entire front door. There's no per-customer certificate issuance, DNS validation, or CNAME onboarding, and no CloudFront multi-tenant distributions. Adding an app only means writing one KeyValueStore entry and one resource policy.
+With every app under `*.apps.example.com`, one distribution, one wildcard certificate, and one Route 53 wildcard record make up the entire front door. There's no per-customer certificate issuance, DNS validation, or CNAME onboarding, and no CloudFront multi-tenant distributions. Adding an app only means writing one KeyValueStore entry and one resource policy.
 
 ## Prototype plan (before Phase 6 implementation)
 
@@ -71,11 +71,11 @@ With every app under `*.apps.example.com` (D15), one distribution, one wildcard 
    * a direct request to the endpoint returns 403
    * a second function served through the same distribution under a different hostname works
    * how long a KeyValueStore update takes to apply
-4. Record the results here and in `DECISIONS.md`, then implement `pkg/router` around the chosen option.
+4. Record the results here, then implement `pkg/router` around the chosen option.
 
 ## Effect on app2it until then
 
-* Endpoints stay `ApplicationManaged` (D9), so apps are reachable directly at their `on.aws` URL, which `app2it deployments` shows.
+* Endpoints stay `ApplicationManaged`, so apps are reachable directly at their `on.aws` URL, which `app2it deployments` shows.
 * Phase 6 switches existing endpoints to `IamAuth` and backfills resource policies and KeyValueStore entries for all projects.
 
 ## Live prototype checkpoint

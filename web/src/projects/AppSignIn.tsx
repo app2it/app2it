@@ -5,7 +5,7 @@ import {Loading, Problem, useResource} from '../shared/Resource';
 import {failure, useLock} from '../shared/operations';
 import {ProtectionBadge} from './ProtectionBadge';
 
-// AppSignIn is the owner's control for app2it sign-in (D86, D88): protection
+// AppSignIn is the owner's control for app2it sign-in: protection
 // and app-access grants. Each change shows the policy the API returns and
 // reports the new protection to onChange.
 export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: string; onChange?: (protectedNow: boolean) => void}) {

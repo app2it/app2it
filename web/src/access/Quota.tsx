@@ -7,7 +7,7 @@ import {Loading, Problem, useResource} from '../shared/Resource';
 import {Icon} from '../shared/Icon';
 import {failure, useLock} from '../shared/operations';
 
-// Quotas (DECISIONS.md D78-D81): owners lower limits within the ceilings a
+// Quotas: owners lower limits within the ceilings a
 // platform admin sets; blank inherits.
 
 export const quotaKinds: {kind: QuotaKind; label: string; unlimited: boolean}[] = [

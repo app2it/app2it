@@ -7,7 +7,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Quotas (DECISIONS.md D78-D81). The shapes mirror pkg/api's OrgQuotaInfo
+// Quotas. The shapes mirror pkg/api's OrgQuotaInfo
 // and AdminQuotas.
 
 type OrgQuotaInfo struct {

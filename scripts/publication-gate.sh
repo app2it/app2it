@@ -29,7 +29,8 @@ fi
 
 # Internal material that never goes public, in any commit.
 remove=(docs/handoffs docs/history SESSION_HANDOFF.md mockup control-plane bin
-  docs/design/collaboration-artifacts.md docs/superpowers)
+  docs/design/collaboration-artifacts.md docs/superpowers DECISIONS.md MAINTAINERS-NOTES.md
+  docs/design/admin-configuration-gaps.md docs/design/aws-acceptance-plan.md docs/design/aws-hosting-costs.md docs/design/implementation-plan.md docs/design/live-signin-acceptance.md docs/design/milestone-completion.md docs/design/remaining-roadmap.md docs/design/roadmap.md docs/design/v4-foundation.md docs/design/v4-mockup-review.md docs/design/installer-permissions.md docs/design/security-checks.md docs/design/v4-web-console.md)
 args=()
 for p in "${remove[@]}"; do args+=(--path "$p"); done
 

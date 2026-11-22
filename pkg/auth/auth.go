@@ -73,7 +73,7 @@ func IssueToken(ctx context.Context, st store.Store, userID, name string) (strin
 }
 
 // IssueExpiringToken is IssueToken for a token that stops working after ttl
-// (single sign-on; DECISIONS.md D33).
+// (single sign-on).
 func IssueExpiringToken(ctx context.Context, st store.Store, userID, name string, ttl time.Duration) (string, *models.APIToken, error) {
 	plaintext, tok := NewTokenRecord(userID, name)
 	expires := time.Now().Add(ttl).UTC().Truncate(time.Microsecond)

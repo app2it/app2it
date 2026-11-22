@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { failOnPageError, loadFixtures, signIn, type Fixtures } from './support';
 
-// Identity & provisioning (DECISIONS.md D82): SCIM tokens are managed in the
+// Identity & provisioning: SCIM tokens are managed in the
 // console, expire as chosen, and overlap for 24 hours on rotation.
 
 let fixtures: Fixtures;

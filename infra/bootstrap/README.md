@@ -1,15 +1,15 @@
 # Customer bootstrap (Terraform)
 
 This root module brings a fresh AWS account to the point where appit's
-restricted installer can install the platform (D93). A customer security or
+restricted installer can install the platform. A customer security or
 admin identity applies it once per installation. It replaces the hand-run AWS
-CLI bootstrap from the D57 acceptance run.
+CLI bootstrap from the first acceptance run.
 
 It creates:
 
 | Resource | Notes |
 |---|---|
-| `<name>-platform-boundary`, `<name>-project-boundary` | Permissions boundaries. Created here and attached to nothing; the main stack attaches them to the roles it creates (D43, D46). |
+| `<name>-platform-boundary`, `<name>-project-boundary` | Permissions boundaries. Created here and attached to nothing; the main stack attaches them to the roles it creates. |
 | `<name>-installer` role | Trusted by `installer_trusted_principal_arns`, with optional MFA and external-ID conditions. |
 | `<name>-installer-managed-NN` policies, optional `<name>-installer-inline-01` | The generated installer grant, attached to the installer role. |
 | KMS key and `alias/<name>-data` (`create_data_key`, default on) | The customer data key for the main stack's audit log and backups. |
@@ -18,7 +18,7 @@ It creates:
 
 The service-linked role names follow AWS's documented names and the main
 stack's needs. Their necessity in a completely fresh account has **not** been
-live-verified: the account used for the D57 and D93 acceptance runs already had
+live-verified: the account used for the acceptance runs already had
 all four. Name only the roles the account lacks, from
 `aws iam list-roles --path-prefix /aws-service-role/`; creating one that exists
 fails. Destroying this module deletes the ones it created, unless AWS refuses

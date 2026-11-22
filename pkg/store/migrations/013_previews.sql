@@ -1,4 +1,4 @@
--- Branch previews and verify-before-switch (DECISIONS.md D59).
+-- Branch previews and verify-before-switch.
 ALTER TABLE projects ADD COLUMN verify_first BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE deployments
     ADD COLUMN target           TEXT NOT NULL DEFAULT 'live',

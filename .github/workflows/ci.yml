@@ -1,6 +1,6 @@
 # Checks every pull request and every push to main: vet, the full test suite
 # (it starts Postgres, Floci and Keycloak containers with Docker), the build,
-# and a vulnerability scan (DECISIONS.md D39). Draft PRs are skipped.
+# and a vulnerability scan. Draft PRs are skipped.
 name: ci
 
 on:

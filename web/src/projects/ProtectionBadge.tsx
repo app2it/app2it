@@ -1,4 +1,4 @@
-// Public or Protected (app2it sign-in, D86). The text carries the meaning;
+// Public or Protected (app2it sign-in). The text carries the meaning;
 // the colour only repeats it.
 export function ProtectionBadge({protected: on}: {protected?: boolean}) {
   return on

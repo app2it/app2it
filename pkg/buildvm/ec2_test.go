@@ -232,7 +232,7 @@ func TestUnsafeConfigurationRejected(t *testing.T) {
 }
 
 // EC2 is eventually consistent: a just-launched instance can be briefly unknown
-// to DescribeInstances (seen on AWS during acceptance, D57).
+// to DescribeInstances (seen on AWS during acceptance).
 func TestNewInstanceNotYetVisibleIsRetried(t *testing.T) {
 	api := &fakeEC2{notVisible: 3}
 	remote := &fakeRemote{api: api}

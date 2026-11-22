@@ -1,6 +1,6 @@
 # AWS Infrastructure for appit (Terraform)
 
-Creates the account-level prerequisites for deploying to Lambda Web Functions (`DEPLOYER=lambdaweb`, DECISIONS.md D9):
+Creates the account-level prerequisites for deploying to Lambda Web Functions (`DEPLOYER=lambdaweb`):
 
 | Resource | Purpose |
 |---|---|

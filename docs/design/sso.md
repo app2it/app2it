@@ -1,8 +1,8 @@
 # Single sign-on and SCIM: design proposal (V2 E2)
 
-Status: **approved** (October 15, 2026; DECISIONS.md D33) and **implemented**
+Status: **approved** (October 15, 2026) and **implemented**
 except the Okta-org verification: token expiry, OIDC sign-in and the device
-flow (D34), SCIM (D35). Organizations and teams need their own proposal.
+flow, SCIM. Organizations and teams need their own proposal.
 
 ## What the roadmap asks for
 
@@ -81,7 +81,7 @@ until the token expires.
 - Authenticated by a dedicated bearer token per installation (stored hashed;
   rotated through the admin API), not a user token.
 - `active: false` **disables** the user. `DELETE` **soft-deletes** with the
-  reason "deprovisioned by SCIM". Both reuse D31 and are audited, with the
+  reason "deprovisioned by SCIM". Both reuse admin user management and are audited, with the
   actor recorded as `scim`.
 - Groups become teams once organizations and teams exist. Until then, SCIM
   groups are stored and listed, but grant nothing.
@@ -98,7 +98,7 @@ until the token expires.
 6. Organizations, teams and roles (a separate proposal), which give SCIM
    groups their meaning.
 
-## Questions for the user (answered: the recommendations, D33)
+## Questions for the user (answered: the recommendations)
 
 1. **Device flow run by app2it** (no Okta add-on) rather than Okta's native
    device grant: agreed?

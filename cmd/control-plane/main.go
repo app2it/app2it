@@ -72,7 +72,7 @@ func main() {
 	defer st.Close()
 	log.Printf("[appit-control-plane] Using %s store", cfg.StoreDriver)
 
-	// Encrypt secrets at rest (D18).
+	// Encrypt secrets at rest.
 	var keys secrets.KeyWrapper
 	if cfg.SecretsKMSKeyID != "" {
 		keys, err = secrets.NewKMSKey(context.Background(), cfg.AWSRegion, cfg.AWSEndpointURL, cfg.SecretsKMSKeyID)
@@ -208,7 +208,7 @@ func main() {
 			d.Routes = routes
 			reaper.Routes, links, cleaner.Routes = routes, routes, routes
 			seals = routes
-			// The edge sends sign-in to api.<domain> (D86); protection is
+			// The edge sends sign-in to api.<domain>; protection is
 			// enforceable only when that is this control plane.
 			if strings.TrimSuffix(cfg.PublicURL, "/") == "https://api."+cfg.CloudFrontWildcardDomain {
 				protection = routes
@@ -295,7 +295,7 @@ func main() {
 		}
 		pool.Databases = prov
 		if cfg.AuroraMasterSecretARN != "" {
-			// Let tenant clients verify Aurora's certificate (D22).
+			// Let tenant clients verify Aurora's certificate.
 			pool.DatabaseCA = dbprov.RDSCABundle
 		}
 		apiOpts = append(apiOpts, api.WithDatabases(prov))
@@ -510,7 +510,7 @@ func initMetadata(cfg *config.Config) error {
 
 // newProvisioner builds the tenant database provisioner from configuration:
 // a fixed admin URL in development, or the Aurora master secret in
-// production (D19).
+// production.
 func newProvisioner(cfg *config.Config) (*dbprov.Provisioner, error) {
 	prov := &dbprov.Provisioner{
 		Host:            cfg.TenantDBHost,

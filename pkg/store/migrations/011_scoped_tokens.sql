@@ -1,4 +1,4 @@
--- Scoped tokens and service accounts (DECISIONS.md D37).
+-- Scoped tokens and service accounts.
 ALTER TABLE api_tokens
     ADD COLUMN scope_projects TEXT[] NOT NULL DEFAULT '{}',
     ADD COLUMN scope_role     TEXT NOT NULL DEFAULT '';

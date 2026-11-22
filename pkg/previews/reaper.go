@@ -1,4 +1,4 @@
-// Package previews tears down branch previews (DECISIONS.md D59) whose branch
+// Package previews tears down branch previews whose branch
 // was deleted, that a user removed, or that saw no push for IdleAfter.
 package previews
 

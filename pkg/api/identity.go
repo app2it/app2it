@@ -12,7 +12,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Identity & provisioning (DECISIONS.md D82): SCIM tokens are created,
+// Identity & provisioning: SCIM tokens are created,
 // rotated and revoked here; single sign-on is shown read-only and changed
 // with host-config.
 

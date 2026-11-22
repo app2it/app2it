@@ -107,7 +107,7 @@ cat >"$tmp/public-access.json" <<'JSON'
 {"BlockPublicAcls": true, "IgnorePublicAcls": true, "BlockPublicPolicy": true, "RestrictPublicBuckets": true}
 JSON
 if [ -n "$kms_key" ]; then
-  # A customer-managed key (DECISIONS.md D40); Terraform must be able to use it.
+  # A customer-managed key; Terraform must be able to use it.
   cat >"$tmp/encryption.json" <<JSON
 {"Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "aws:kms", "KMSMasterKeyID": "$kms_key"}, "BucketKeyEnabled": true}]}
 JSON

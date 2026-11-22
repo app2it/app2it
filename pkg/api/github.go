@@ -29,7 +29,7 @@ type Mirrorer interface {
 	Mirror(ctx context.Context, slug string, req models.MirrorRequest) error
 }
 
-// GitHubSettings configures the GitHub integration (D59).
+// GitHubSettings configures the GitHub integration.
 type GitHubSettings struct {
 	App           GitHubApp
 	Mirror        Mirrorer

@@ -159,7 +159,7 @@ def simulate(documents, account, region, prefix, environment):
         ("reject-unowned-secret", "secretsmanager:UpdateSecret", secret, regional, "implicitDeny"),
         ("reject-secret-deletion", "secretsmanager:DeleteSecret", secret, owned, "implicitDeny"),
         ("reject-secret-policy", "secretsmanager:PutResourcePolicy", secret, owned, "implicitDeny"),
-        # The D47 operations component reads/writes these two values; no other secret's.
+        # The operations component reads/writes these two values; no other secret's.
         ("reject-other-secret-read", "secretsmanager:GetSecretValue", secret.replace("host-config", "other"), owned,
          "implicitDeny"),
         ("reject-secret-ownership-change", "secretsmanager:TagResource", secret,

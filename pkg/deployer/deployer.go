@@ -1,5 +1,5 @@
 // Package deployer releases built bundles to AWS Lambda Web Functions
-// (DECISIONS.md D9): one Web Function per project with a "production"
+// : one Web Function per project with a "production"
 // endpoint, a new revision per deployment, and traffic switched to it once
 // the revision is active.
 package deployer
@@ -41,7 +41,7 @@ type API interface {
 
 // DeleteProject removes a deleted project's Web Function (with its endpoints
 // and revisions) and, when project roles are in use, its execution role. Both
-// tolerate "already gone" (D62).
+// tolerate "already gone".
 func (d *Deployer) DeleteProject(ctx context.Context, projectID string) error {
 	_, err := d.API.DeleteWebFunction(ctx, &lambdaweb.DeleteWebFunctionInput{FunctionName: aws.String(FunctionName(projectID))})
 	if err != nil && !isNotFound(err) {
@@ -126,7 +126,7 @@ func (d *Deployer) RemoveEndpoint(ctx context.Context, projectID, endpoint strin
 	return nil
 }
 
-// Defaults (DECISIONS.md D9).
+// Defaults.
 const (
 	DefaultRuntime      = "nodejs24.x"
 	DefaultEndpointName = "production"
@@ -160,20 +160,20 @@ type Config struct {
 	TimeoutSeconds         int32  // per request; 0 = service default (30)
 	MaxConcurrency         int32  // per environment; 0 = service default (64)
 	PollInterval           time.Duration
-	// ProbeClient times the first request after a deploy (D14). Optional.
+	// ProbeClient times the first request after a deploy. Optional.
 	ProbeClient *http.Client
 	// AppAuthIssuer is the control plane's public origin, the app2it sign-in
-	// token issuer (D86). When set, every function gets APP2IT_ISSUER and
+	// token issuer. When set, every function gets APP2IT_ISSUER and
 	// APP2IT_JWKS_URL; APP2IT_PROJECT_ID is always set.
 	AppAuthIssuer string
 }
 
 // RouteAccess says who may reach a published host. The router reads the
-// project's app2it sign-in setting (D86) itself, when it writes the route,
+// project's app2it sign-in setting itself, when it writes the route,
 // so a release and a protection change can never leave a host open.
 type RouteAccess struct {
 	ProjectID string
-	Private   bool // a next or preview host: needs a share link (D59) unless protected
+	Private   bool // a next or preview host: needs a share link unless protected
 }
 
 type RoutePublisher interface {
@@ -437,7 +437,7 @@ func (d *Deployer) route(ctx context.Context, req Request, name string, res *Res
 }
 
 // serve points endpoint at the revision, publishes label and times the first
-// request. If that request shows the release failed to start (D25), the
+// request. If that request shows the release failed to start, the
 // endpoint's previous revision is restored unless noRestore is set.
 func (d *Deployer) serve(ctx context.Context, req Request, name string, res *Result, endpoint, label string, private, noRestore bool, log io.Writer) (string, time.Duration, error) {
 	weights := []types.RevisionWeight{{RevisionId: aws.String(res.RevisionID), Weight: aws.Int32(100)}}
@@ -507,7 +507,7 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 	// runtime must import the detected entry file.
 	env["PORT"] = AppPort
 	env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = req.Entry
-	// What the app2it sign-in SDK needs to verify App2it-Identity (D86). Not
+	// What the app2it sign-in SDK needs to verify App2it-Identity. Not
 	// secret, and set on every function, so apps need no configuration.
 	// Each is also set under its earlier name, for apps built before the rename.
 	env["APP2IT_PROJECT_ID"], env["APPIT_PROJECT_ID"] = req.ProjectID, req.ProjectID
@@ -660,7 +660,7 @@ func sameWeights(got, want []types.RevisionWeight) bool {
 	return true
 }
 
-// probe times the first request after traffic switches (DECISIONS.md D14).
+// probe times the first request after traffic switches.
 // The new revision has no warm environments yet, so this approximates a
 // cold start. It returns the time and HTTP status (0 when no response
 // arrived; network problems are only logged, as they may be local).

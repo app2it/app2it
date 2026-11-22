@@ -76,7 +76,7 @@ def generate(account, region, prefix, environment, component, data_kms_key_arn="
     everything = [arn["loadbalancer"], *arn["targetgroups"], arn["listener"], arn["rule"]]
     if component == "load-balancer-create":
         add("CreateLoadBalancer", ["elasticloadbalancing:CreateLoadBalancer"], [arn["loadbalancer"]],
-            # Terraform omits Scheme for the internet-facing default (AWS acceptance, D57).
+            # Terraform omits Scheme for the internet-facing default (AWS acceptance).
             {"StringEquals": request, "StringEqualsIfExists": {"elasticloadbalancing:Scheme": "internet-facing"}})
         add("CreateTargetGroups", ["elasticloadbalancing:CreateTargetGroup"], arn["targetgroups"], {"StringEquals": request})
         # Listeners are authorized on their owned load balancer; HTTPS uses the reviewed TLS policy.
@@ -121,7 +121,7 @@ def generate(account, region, prefix, environment, component, data_kms_key_arn="
         add("UseManagedRuleGroups", ["wafv2:CreateWebACL", "wafv2:UpdateWebACL"], [arn["managed"]],
             {"StringEquals": regional})
         # WAFv2 does not supply aws:ResourceTag for these calls on a tagged ACL (AWS
-        # acceptance, D57); the exact installation ACL name scopes them instead.
+        # acceptance); the exact installation ACL name scopes them instead.
         add("ManageWebAcl",
             ["wafv2:GetWebACL", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:ListTagsForResource",
              "wafv2:TagResource", "wafv2:UntagResource", "wafv2:AssociateWebACL", "wafv2:GetWebACLForResource"],
@@ -129,7 +129,7 @@ def generate(account, region, prefix, environment, component, data_kms_key_arn="
         add("AssociateApiLoadBalancer",
             ["wafv2:AssociateWebACL", "wafv2:DisassociateWebACL", "wafv2:GetWebACLForResource"],
             [arn["loadbalancer"]], {"StringEquals": regional})
-        # The association refresh is authorized against an unspecified ACL as well (AWS acceptance, D57).
+        # The association refresh is authorized against an unspecified ACL as well (AWS acceptance).
         add("ReadLoadBalancerWebAcl", ["wafv2:GetWebACLForResource"],
             [f"arn:aws:wafv2:{region}:{account}:regional/webacl/*/*"], {"StringEquals": regional})
         add("SetLoadBalancerWebAcl", ["elasticloadbalancing:SetWebAcl", "wafv2:ListWebACLs"], ["*"],
@@ -138,17 +138,17 @@ def generate(account, region, prefix, environment, component, data_kms_key_arn="
         groups = [arn["loggroup"], arn["loggroup"] + ":*"]
         add("CreateAuditLogGroup", ["logs:CreateLogGroup", "logs:TagResource"], groups, {"StringEquals": request})
         if data_kms_key_arn or data_kms_key_alias:
-            # CloudWatch Logs requires the caller to describe a log group's key (AWS acceptance, D57).
+            # CloudWatch Logs requires the caller to describe a log group's key (AWS acceptance).
             via = dict(regional, **{"kms:ViaService": f"logs.{region}.amazonaws.com"})
             if data_kms_key_arn:
                 add("DescribeAuditLogKey", ["kms:DescribeKey"], [data_kms_key_arn], {"StringEquals": via})
             else:
-                # The bootstrap creates the key with this fixed alias (D93); kms:DescribeKey
+                # The bootstrap creates the key with this fixed alias; kms:DescribeKey
                 # supports kms:ResourceAliases, so the grant can name the key before it exists.
                 add("DescribeAuditLogKey", ["kms:DescribeKey"], [f"arn:aws:kms:{region}:{account}:key/*"],
                     {"StringEquals": via, "ForAnyValue:StringEquals": {"kms:ResourceAliases": data_kms_key_alias}})
         # CloudWatch Logs does not supply aws:ResourceTag for these calls (AWS
-        # acceptance, D57); the exact installation log-group name scopes them.
+        # acceptance); the exact installation log-group name scopes them.
         add("ManageAuditLogGroup",
             ["logs:PutRetentionPolicy", "logs:DeleteRetentionPolicy", "logs:AssociateKmsKey", "logs:ListTagsForResource",
              "logs:TagResource", "logs:UntagResource"], groups, {"StringEquals": regional})

@@ -1,4 +1,4 @@
--- People who used a protected app, per UTC day (usage analytics, D91).
+-- People who used a protected app, per UTC day (usage analytics).
 CREATE TABLE app_visits (
     project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
     day        DATE NOT NULL,

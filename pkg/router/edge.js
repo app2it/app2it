@@ -3,7 +3,7 @@ import crypto from 'crypto';
 const rootDomain = __APP2IT_DOMAIN__;
 const kvs = cf.kvs();
 const cookieName = '__Host-app2it-preview';
-// Appit-managed authentication (D86); pkg/appauth is the Go side.
+// Appit-managed authentication; pkg/appauth is the Go side.
 const authCookie = '__Host-app2it-auth';
 const probeCookie = '__Host-app2it-probe';
 const signInPaths = { '/_app2it/start': true, '/_app2it/callback': true, '/_app2it/logout': true };
@@ -40,7 +40,7 @@ async function handler(event) {
     var domain;
     try { domain = await kvs.get(slug); } catch (error) { return missing(); }
     // Protected hosts are stored as "a:<project ID>:<domain>"; private ones
-    // (previews and releases awaiting promote, D59) as "p:<domain>".
+    // (previews and releases awaiting promote) as "p:<domain>".
     var project = /^a:([a-z0-9_]{1,64}):/.exec(domain);
     if (project) domain = domain.slice(project[0].length);
     var isPrivate = !project && domain.startsWith('p:');

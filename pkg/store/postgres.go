@@ -465,7 +465,7 @@ func laneSQL(a string) string {
 // claimForProject applies the skip rule and claims one deployment for a
 // project while holding its organization's and its own row locks, so
 // concurrent workers never exceed a build limit or start two builds in one
-// lane (D81).
+// lane.
 func (s *Postgres) claimForProject(ctx context.Context, projectID string) (*models.Deployment, error) {
 	var claimed *models.Deployment
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -498,7 +498,7 @@ func (s *Postgres) claimForProject(ctx context.Context, projectID string) (*mode
 		}
 		if !models.AtMost(inProject, q.Effective(defaults, models.QuotaProjectBuilds)) ||
 			!models.AtMost(inOrg, q.Effective(defaults, models.QuotaOrgBuilds)) {
-			return ErrNotFound // waits for capacity (D68)
+			return ErrNotFound // waits for capacity
 		}
 
 		rows, err := tx.Query(ctx, `SELECT DISTINCT `+laneSQL("d")+` FROM deployments d

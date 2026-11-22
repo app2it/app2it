@@ -333,7 +333,7 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 		t.Fatalf("bob must not roll back alice's project, err=%v:\n%s", err, out)
 	}
 
-	// Pushing a branch deploys a private preview (D59).
+	// Pushing a branch deploys a private preview.
 	alice.run(repo, "git", "checkout", "-q", "-b", "feature/login")
 	if out := alice.run(repo, "git", "push", "app2it", "feature/login"); !strings.Contains(out, "preview dep_") || !strings.Contains(out, "my-app--feature-login") {
 		t.Fatalf("branch push:\n%s", out)
@@ -362,7 +362,7 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 		t.Fatalf("preview rm:\n%s", out)
 	}
 
-	// Deleting the project needs confirmation and the owner (D62).
+	// Deleting the project needs confirmation and the owner.
 	if out, err := alice.try(repo, "app2it", "projects", "delete", "my-app"); err == nil || !strings.Contains(out, "--confirm my-app") {
 		t.Fatalf("unconfirmed delete, err=%v:\n%s", err, out)
 	}

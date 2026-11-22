@@ -7,7 +7,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// quotaState holds quota settings (D78, D80, D81).
+// quotaState holds quota settings.
 type quotaState struct {
 	defaults models.QuotaValues
 	orgs     map[string]*models.OrgQuota // org ID -> settings

@@ -16,7 +16,7 @@ import (
 )
 
 // Defaults for ContainerExecutor: the Lambda runtime's own image, so glibc
-// and native module prebuilds match production (DECISIONS.md D10).
+// and native module prebuilds match production.
 const (
 	DefaultBuildImage    = "public.ecr.aws/lambda/nodejs:24"
 	DefaultBuildPlatform = "linux/arm64"

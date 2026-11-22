@@ -1,4 +1,4 @@
--- Scheduled jobs (DECISIONS.md D60).
+-- Scheduled jobs.
 ALTER TABLE deployments ADD COLUMN jobs JSONB NOT NULL DEFAULT '[]';
 CREATE TABLE jobs (
     project_id      TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,

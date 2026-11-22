@@ -1,4 +1,4 @@
--- Single sign-on (DECISIONS.md D33): the identity provider's subject per
+-- Single sign-on: the identity provider's subject per
 -- user, browser sign-ins in progress, browser sessions, and CLI device
 -- authorizations. Secrets are stored only as SHA-256 hashes.
 

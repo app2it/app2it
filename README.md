@@ -54,8 +54,8 @@ before 1.0.
 | `scripts/` | Install, upgrade, release and test scripts |
 | `docs/` | The guides, plus research and design notes |
 
-Design decisions, with their reasons, are in [`DECISIONS.md`](DECISIONS.md). Code comments refer to
-them by number, for example D17.
+Design notes and research, with sources, are in [`docs/design`](docs/design/) and
+[`docs/research`](docs/research/).
 
 ## Working on app2it
 

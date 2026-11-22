@@ -1,6 +1,5 @@
 // Package sso signs users in through an OpenID Connect provider (Okta,
-// Keycloak or any other) with the authorization-code flow, PKCE and a nonce
-// (DECISIONS.md D33).
+// Keycloak or any other) with the authorization-code flow, PKCE and a nonce.
 package sso
 
 import (

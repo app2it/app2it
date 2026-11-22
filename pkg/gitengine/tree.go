@@ -16,7 +16,7 @@ import (
 
 // TreeHash returns the hash of dir's tree at commit sha ("" for the whole
 // commit tree), or "" when dir does not exist there. Equal hashes mean nothing
-// under dir changed (D59 monorepos).
+// under dir changed (monorepos).
 func (m *Manager) TreeHash(slug, sha, dir string) (string, error) {
 	if !fullSHA.MatchString(sha) {
 		return "", ErrCommitNotFound
