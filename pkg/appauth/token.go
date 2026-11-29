@@ -12,7 +12,7 @@ import (
 
 // Token contract version 1 (docs/design/app2it-managed-authentication.md).
 const (
-	TokenType     = "appit-id+jwt"
+	TokenType     = "app2it-id+jwt"
 	TokenVersion  = 1
 	TokenLifetime = 15 * time.Minute
 	ClockSkew     = 60 * time.Second
@@ -24,7 +24,7 @@ var (
 )
 
 // Audience is the token audience of a project.
-func Audience(projectID string) string { return "appit:project:" + projectID }
+func Audience(projectID string) string { return "app2it:project:" + projectID }
 
 // Claims are the identity token's claims.
 type Claims struct {

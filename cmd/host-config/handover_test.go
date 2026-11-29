@@ -171,7 +171,7 @@ func TestHandoverResumesWithSavedToken(t *testing.T) {
 func TestHandoverRefusesUnusableTokenFile(t *testing.T) {
 	f := newHandoverFixture(t)
 	ctx := context.Background()
-	if err := os.WriteFile(f.opts.TokenFile, []byte("appit_not-a-real-token\n"), 0o600); err != nil {
+	if err := os.WriteFile(f.opts.TokenFile, []byte("app2it_not-a-real-token\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := handover(ctx, f.secrets, f.newAPI, f.opts, io.Discard); err == nil {

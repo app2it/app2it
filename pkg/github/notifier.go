@@ -11,7 +11,7 @@ import (
 )
 
 // PreviewCommentMarker identifies app2it's one comment per pull request.
-const PreviewCommentMarker = "<!-- appit-preview -->"
+const PreviewCommentMarker = "<!-- app2it-preview -->"
 
 // Reporter is what the Notifier needs from the App.
 type Reporter interface {

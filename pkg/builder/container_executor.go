@@ -61,7 +61,7 @@ func (e *ContainerExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writ
 }
 
 func (e *ContainerExecutor) runStep(ctx context.Context, spec BuildSpec, step Step, log io.Writer) error {
-	name := "appit-build-" + randomHex(6)
+	name := "app2it-build-" + randomHex(6)
 	args := []string{"run", "--rm", "--name", name,
 		"--platform", firstNonEmpty(e.Platform, DefaultBuildPlatform),
 		"-v", spec.Dir + ":/workspace", "-w", "/workspace",

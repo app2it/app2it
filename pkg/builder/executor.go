@@ -37,7 +37,7 @@ type LocalExecutor struct {
 // Run executes each step, streaming combined output to log. Cancelling ctx
 // kills the step's whole process tree.
 func (e *LocalExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writer) error {
-	home := filepath.Join(spec.Dir, ".appit-home")
+	home := filepath.Join(spec.Dir, ".app2it-home")
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return err
 	}

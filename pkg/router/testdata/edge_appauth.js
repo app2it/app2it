@@ -1,4 +1,4 @@
-// Runs edge.js against an in-memory route store for appit-managed
+// Runs edge.js against an in-memory route store for app2it-managed
 // authentication. TestEdgeAppAuth supplies keys and cookies through
 // the environment and checks the printed EDGE assertions in Go.
 const vm = require('vm');
@@ -46,23 +46,13 @@ const shop = 'shop.example.test';
     assert.equal(out.headers['x-forwarded-host'].value, shop);
     assert.equal(origin.domainName, app);
     assert.deepEqual(Object.keys(out.cookies), ['session']);
-    // Names from before the rename. Older SDK copies read Appit-Identity, so a
-    // viewer's copy must never reach the app, and the edge sets the real value.
-    out = await run(req(shop, { headers: Object.assign({ 'appit-identity': { value: 'forged' }, 'x-appit-edge': { value: 'forged' } }, page),
-        cookies: { '__Host-app2it-auth': env.VALID, '__Host-appit-auth': 'old', session: 's' } }));
-    assert.equal(out.headers['appit-identity'].value, env.VALID_JWT);
-    assert.equal(out.headers['app2it-identity'].value, env.VALID_JWT);
-    assert.equal(out.headers['x-appit-edge'], undefined);
-    assert.deepEqual(Object.keys(out.cookies), ['session']);
     // A forged identity gets no further without a valid session.
-    out = await run(req(shop, { headers: Object.assign({ 'appit-identity': { value: 'forged' } }, background) }));
+    out = await run(req(shop, { headers: Object.assign({ 'app2it-identity': { value: 'forged' } }, background) }));
     assert.equal(out.statusCode, 401);
-    // An earlier path reaches the same sign-in, and the old prefix stays closed.
-    out = await run(req(shop, { uri: '/_appit/start', headers: page }));
-    assert.equal(out.uri, '/_app2it/start');
-    assert.ok(out.headers['x-app2it-edge']);
-    out = await run(req(shop, { uri: '/_appit/probe', headers: background, cookies: { '__Host-app2it-auth': env.VALID } }));
-    assert.equal(out.statusCode, 404);
+    // Paths with the product's earlier name are ordinary app paths now.
+    out = await run(req(shop, { uri: '/_appit/start', headers: background, cookies: { '__Host-app2it-auth': env.VALID } }));
+    assert.equal(out.uri, '/_appit/start');
+    assert.equal(out.headers['x-app2it-edge'], undefined);
     // The previous seal key still works during a rotation.
     out = await run(req(shop, { headers: background, cookies: { '__Host-app2it-auth': env.OLDKEY } }));
     assert.equal(out.headers['app2it-identity'].value, env.VALID_JWT);

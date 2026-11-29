@@ -51,7 +51,7 @@ on servers and in containers, it keeps the token in `credentials.json`, readable
 
 That file always holds the instance's address. A token already saved in the file moves into the
 Keychain or Secret Service the next time you run a command. Set `APP2IT_TOKEN_STORE=file` to keep it in
-the file. A login saved under the earlier `appit` folder keeps working.
+the file.
 
 **Logging out.** `app2it logout` revokes the token, so it stops working everywhere, and removes it from
 this machine. `--keep-token` removes it without revoking it. If you haven't logged in anywhere, commands say so, and tell you to run `app2it login <your platform domain>`.

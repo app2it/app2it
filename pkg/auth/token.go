@@ -13,9 +13,6 @@ import (
 // TokenPrefix starts every app2it token, making leaked tokens easy to recognize.
 const TokenPrefix = "app2it_"
 
-// EarlierTokenPrefix starts tokens issued before the rename. They stay valid.
-const EarlierTokenPrefix = "appit_"
-
 // displayPrefixLen is how much of a token is kept for listings ("app2it_ABCDE").
 const displayPrefixLen = 12
 
@@ -60,7 +57,7 @@ func ValidateToken(token string) error {
 	return nil
 }
 
-// HasTokenPrefix reports whether token carries the current or earlier prefix.
+// HasTokenPrefix reports whether token carries the app2it token prefix.
 func HasTokenPrefix(token string) bool {
-	return strings.HasPrefix(token, TokenPrefix) || strings.HasPrefix(token, EarlierTokenPrefix)
+	return strings.HasPrefix(token, TokenPrefix)
 }

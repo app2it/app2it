@@ -78,7 +78,7 @@ func oktaUser(userName, email, given, family string) string {
 
 func TestSCIMRequiresToken(t *testing.T) {
 	f := newSCIMFixture(t)
-	for _, token := range []string{"", "appit_scim_wrong", "appit_" + strings.Repeat("x", 43)} {
+	for _, token := range []string{"", "app2it_scim_wrong", "app2it_" + strings.Repeat("x", 43)} {
 		req := httptest.NewRequest(http.MethodGet, "/scim/v2/Users", nil)
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)

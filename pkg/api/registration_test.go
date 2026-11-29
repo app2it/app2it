@@ -107,8 +107,8 @@ func TestInternalAuthorize(t *testing.T) {
 	}{
 		{"non-owner", f.other, "demo", models.GitRead, http.StatusNotFound},
 		{"unknown project", f.owner, "ghost", models.GitWrite, http.StatusNotFound},
-		{"bad token", "appit_nope", "demo", models.GitRead, http.StatusUnauthorized},
-		{"bad token, unknown project", "appit_nope", "ghost", models.GitRead, http.StatusUnauthorized},
+		{"bad token", "app2it_nope", "demo", models.GitRead, http.StatusUnauthorized},
+		{"bad token, unknown project", "app2it_nope", "ghost", models.GitRead, http.StatusUnauthorized},
 		{"empty token", "", "demo", models.GitRead, http.StatusUnauthorized},
 		{"bad action", f.owner, "demo", "admin", http.StatusBadRequest},
 	}

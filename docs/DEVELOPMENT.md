@@ -91,14 +91,14 @@ Every `/api/` call needs a token. To create the first admin, set a token of your
 
 ```bash
 export APP2IT_BOOTSTRAP_ADMIN_EMAIL=you@example.com
-export APP2IT_BOOTSTRAP_ADMIN_TOKEN="appit_$(openssl rand -hex 32)"   # keep this; it's the admin's token
+export APP2IT_BOOTSTRAP_ADMIN_TOKEN="app2it_$(openssl rand -hex 32)"   # keep this; it's the admin's token
 make run-control-plane
 
-app2it login --token "$APP2IT_BOOTSTRAP_ADMIN_TOKEN"     # saves to <config dir>/appit/credentials.json (0600)
+app2it login --token "$APP2IT_BOOTSTRAP_ADMIN_TOKEN"     # saves to <config dir>/app2it/credentials.json (0600)
 app2it admin create-user --email dev@example.com        # prints the new user's token once
 ```
 
-Bootstrap tokens must start with `appit_` and be at least 38 characters long. On macOS the credentials file is `~/Library/Application Support/appit/credentials.json`; on Linux it's `~/.config/appit/credentials.json`.
+Bootstrap tokens must start with `app2it_` and be at least 38 characters long. On macOS the credentials file is `~/Library/Application Support/app2it/credentials.json`; on Linux it's `~/.config/app2it/credentials.json`.
 
 ### Web console
 
@@ -226,7 +226,7 @@ Pushes to a project's default branch queue a deployment. Build workers inside th
 
   Yarn 2+ needs `nodeLinker: node-modules` (Plug'n'Play isn't supported). bun isn't supported.
 * **Entry file:** Lambda Web Functions import a file rather than running a command. app2it resolves it in order:
-  1. `[run] entry` in `appit.toml`
+  1. `[run] entry` in `app2it.toml`
   2. a `"start": "node <file>"` script
   3. `main` in package.json
   4. `server.js`, `index.js`, or `app.js`
@@ -268,7 +268,7 @@ Requirements:
 
 Floci doesn't emulate Web Functions yet, so the deployer is tested against a fake. `pkg/deployer/aws_test.go` deploys to real AWS when `APP2IT_TEST_LAMBDAWEB=1`, `APP2IT_TEST_LAMBDAWEB_BUCKET`, `APP2IT_TEST_LAMBDAWEB_ROLE_ARN`, and `AWS_REGION` are set. It verifies a first and subsequent revision at the same endpoint, then deletes the function and its test bundle versions. This test passed in us-east-1; see the [research record](research/lambda-web-functions.md#real-aws-verification-october-13-2026).
 
-### `appit.toml`
+### `app2it.toml`
 
 Optional, at the repository root. Unknown keys are errors.
 
@@ -313,7 +313,7 @@ app2it db destroy --confirm <slug>
 ```
 
 All commands accept `--project <slug>`. Creation is opt-in, either through the
-CLI or `[database] enabled = true` in `appit.toml`. Repeated creation returns the
+CLI or `[database] enabled = true` in `app2it.toml`. Repeated creation returns the
 existing database and preserves its data. Each release receives `DATABASE_URL`;
 builds do not receive the managed database URL. Run `app2it deploy` after creating
 or removing a database to update the app's environment.

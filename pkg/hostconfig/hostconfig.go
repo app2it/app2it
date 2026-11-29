@@ -111,7 +111,6 @@ var emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
 // Terraform environment, and credentials from existing (a previous
 // configuration, possibly nil) or newly generated ones.
 func Build(tf map[string]string, existing Config, opts Options) (Config, error) {
-	existing = withCurrentKeys(existing)
 	for _, key := range []string{"AWS_ARTIFACT_BUCKET", "AWS_EXECUTION_ROLE_ARN", "SECRETS_KMS_KEY_ID", "TENANT_DB_HOST", "AURORA_MASTER_SECRET_ARN", "LAMBDA_NETWORK_CONNECTOR_ARN", "GIT_BACKUP_BUCKET"} {
 		if tf[key] == "" {
 			return nil, fmt.Errorf("terraform environment lacks %s (enable databases, hosting and the operator policy)", key)
@@ -303,7 +302,7 @@ func setGitHub(cp, old map[string]string, opts Options) error {
 // HasBootstrapAdmin reports whether c still carries the bootstrap admin
 // token, which the control plane uses to create the first admin.
 func HasBootstrapAdmin(c Config) bool {
-	return c[ControlPlane]["APP2IT_BOOTSTRAP_ADMIN_TOKEN"] != "" || c[ControlPlane]["APPIT_BOOTSTRAP_ADMIN_TOKEN"] != ""
+	return c[ControlPlane]["APP2IT_BOOTSTRAP_ADMIN_TOKEN"] != ""
 }
 
 // Retire returns a copy of c without the bootstrap admin email and token.
@@ -320,8 +319,6 @@ func Retire(c Config) Config {
 	}
 	delete(out[ControlPlane], "APP2IT_BOOTSTRAP_ADMIN_EMAIL")
 	delete(out[ControlPlane], "APP2IT_BOOTSTRAP_ADMIN_TOKEN")
-	delete(out[ControlPlane], "APPIT_BOOTSTRAP_ADMIN_EMAIL")
-	delete(out[ControlPlane], "APPIT_BOOTSTRAP_ADMIN_TOKEN")
 	return out
 }
 
@@ -411,24 +408,4 @@ func setChecks(cp map[string]string, existing Config, opts Options) error {
 		return errors.New("the sign-in check can only block with single sign-on configured: set it up, or use --check-signin report")
 	}
 	return nil
-}
-
-// withCurrentKeys returns c with settings stored before the rename under their
-// current names, so rebuilding a configuration keeps its generated credentials.
-func withCurrentKeys(c Config) Config {
-	if c == nil {
-		return nil
-	}
-	out := Config{}
-	for daemon, values := range c {
-		renamed := make(map[string]string, len(values))
-		for k, v := range values {
-			if rest, ok := strings.CutPrefix(k, "APPIT_"); ok {
-				k = "APP2IT_" + rest
-			}
-			renamed[k] = v
-		}
-		out[daemon] = renamed
-	}
-	return out
 }

@@ -67,9 +67,9 @@ func TestDetect(t *testing.T) {
 			pm:    "npm", steps: "npm ci|npm prune --omit=dev", entry: "server.js", warnings: 1,
 		},
 		{
-			name: "appit.toml overrides build and entry",
+			name: "app2it.toml overrides build and entry",
 			files: map[string]string{"package.json": `{"scripts":{"build":"tsc","start":"next start"}}`, "package-lock.json": "{}",
-				"appit.toml": "[project]\nname = \"x\"\n[build]\ncommand = \"npm run compile\"\n[run]\nentry = \"out/index.mjs\"\n", "s.js": listens},
+				"app2it.toml": "[project]\nname = \"x\"\n[build]\ncommand = \"npm run compile\"\n[run]\nentry = \"out/index.mjs\"\n", "s.js": listens},
 			pm: "npm", steps: "npm ci|sh -c npm run compile|npm prune --omit=dev", entry: "out/index.mjs",
 		},
 		{
@@ -98,8 +98,8 @@ func TestDetect(t *testing.T) {
 		{name: "start script is not node <file>", files: map[string]string{"package.json": `{"scripts":{"start":"next start"}}`}, wantErr: "[run] entry"},
 		{name: "start script with shell", files: map[string]string{"package.json": `{"scripts":{"start":"node a.js && node b.js"}}`}, wantErr: "[run] entry"},
 		{name: "no entry", files: map[string]string{"package.json": `{"scripts":{"build":"x"}}`}, wantErr: "no entry file"},
-		{name: "entry escapes project", files: map[string]string{"package.json": `{}`, "appit.toml": "[run]\nentry = \"../x.js\"\n"}, wantErr: "inside the project"},
-		{name: "unknown manifest key", files: map[string]string{"package.json": `{}`, "server.js": "", "appit.toml": "[build]\ncmd = \"x\"\n"}, wantErr: "build.cmd"},
+		{name: "entry escapes project", files: map[string]string{"package.json": `{}`, "app2it.toml": "[run]\nentry = \"../x.js\"\n"}, wantErr: "inside the project"},
+		{name: "unknown manifest key", files: map[string]string{"package.json": `{}`, "server.js": "", "app2it.toml": "[build]\ncmd = \"x\"\n"}, wantErr: "build.cmd"},
 		{name: "bad json", files: map[string]string{"package.json": `{`}, wantErr: "parse package.json"},
 	}
 	for _, tt := range tests {
@@ -198,7 +198,7 @@ func TestLocalExecutorFailureAndTimeout(t *testing.T) {
 	}
 }
 
-func TestLoadManifestPrefersTheNewName(t *testing.T) {
+func TestLoadManifestRefusesTheRetiredName(t *testing.T) {
 	write := func(dir, name, branch string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("[build]\ncommand = \""+branch+"\"\n"), 0o600); err != nil {
@@ -206,19 +206,16 @@ func TestLoadManifestPrefersTheNewName(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	write(dir, EarlierManifestFile, "old")
+	write(dir, "appit.toml", "old")
+	if _, err := LoadManifest(dir); err == nil || !strings.Contains(err.Error(), "rename it to app2it.toml") {
+		t.Fatalf("appit.toml alone: err = %v, want a rename message", err)
+	}
+	write(dir, ManifestFile, "new")
 	m, err := LoadManifest(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := m.Build.Command; got != "old" {
-		t.Errorf("earlier file: command = %q", got)
-	}
-	write(dir, ManifestFile, "new")
-	if m, err = LoadManifest(dir); err != nil {
-		t.Fatal(err)
-	}
 	if got := m.Build.Command; got != "new" {
-		t.Errorf("both files: command = %q", got)
+		t.Errorf("both files: command = %q, want app2it.toml's", got)
 	}
 }

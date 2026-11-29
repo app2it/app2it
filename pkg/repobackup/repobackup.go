@@ -155,7 +155,7 @@ func (s *Service) requeue(slug string) {
 
 // Backup snapshots slug to a temporary file and uploads it.
 func (s *Service) Backup(ctx context.Context, slug string) error {
-	f, err := os.CreateTemp("", "appit-repo-*"+suffix)
+	f, err := os.CreateTemp("", "app2it-repo-*"+suffix)
 	if err != nil {
 		return err
 	}

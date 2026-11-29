@@ -23,8 +23,10 @@ var ErrUnsupported = errors.New("unsupported project")
 // ManifestFile is the optional project configuration file.
 const ManifestFile = "app2it.toml"
 
-// EarlierManifestFile is the name used before the rename. It is still read.
-const EarlierManifestFile = "appit.toml"
+// retiredManifestFile is the manifest's name before the rename. A repository
+// that still has it is refused with a message, rather than built without its
+// settings.
+const retiredManifestFile = "appit.toml"
 
 // Step is one build command, run in the source directory.
 type Step struct {
@@ -135,15 +137,15 @@ func detect(dir string, manifest *models.App2itManifest) (*Plan, error) {
 	return plan, nil
 }
 
-// LoadManifest reads app2it.toml, or the earlier appit.toml, from dir. A missing file yields an empty
+// LoadManifest reads app2it.toml from dir. A missing file yields an empty
 // manifest; unknown keys are errors, so typos don't silently do nothing.
 func LoadManifest(dir string) (*models.App2itManifest, error) {
 	var m models.App2itManifest
 	md, err := toml.DecodeFile(filepath.Join(dir, ManifestFile), &m)
 	if errors.Is(err, fs.ErrNotExist) {
-		md, err = toml.DecodeFile(filepath.Join(dir, EarlierManifestFile), &m)
-	}
-	if errors.Is(err, fs.ErrNotExist) {
+		if _, statErr := os.Stat(filepath.Join(dir, retiredManifestFile)); statErr == nil {
+			return nil, fmt.Errorf("%s is no longer read: rename it to %s", retiredManifestFile, ManifestFile)
+		}
 		return &m, nil
 	}
 	if err != nil {

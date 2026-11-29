@@ -92,7 +92,7 @@ func TestDatabaseBinariesEndToEnd(t *testing.T) {
 	port := listener.Addr().(*net.TCPAddr).Port
 	listener.Close()
 	apiURL := fmt.Sprintf("http://127.0.0.1:%d", port)
-	token := "appit_" + strings.Repeat("a", 52)
+	token := "app2it_" + strings.Repeat("a", 52)
 	logPath := filepath.Join(dir, "control-plane.log")
 	logFile, err := os.Create(logPath)
 	if err != nil {

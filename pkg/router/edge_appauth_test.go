@@ -25,7 +25,7 @@ func TestEdgeAppAuth(t *testing.T) {
 		if len(iat) > 0 {
 			issued = iat[0]
 		}
-		head := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"k1","typ":"appit-id+jwt"}`))
+		head := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"k1","typ":"app2it-id+jwt"}`))
 		// Exercise the full identity contract. Short toy payloads missed the
 		// CloudFront instruction limit in the former byte-by-byte decoder.
 		body, _ := json.Marshal(appauth.Claims{

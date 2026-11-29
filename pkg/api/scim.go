@@ -63,7 +63,7 @@ func NewSCIMHandler(st store.Store, publicURL string) http.Handler {
 	mux.HandleFunc("DELETE /scim/v2/Groups/{id}", h.deleteGroup)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.authorized(r) {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="appit-scim"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="app2it-scim"`)
 			scimError(w, http.StatusUnauthorized, "", "invalid or missing SCIM token")
 			return
 		}
@@ -74,15 +74,12 @@ func NewSCIMHandler(st store.Store, publicURL string) http.Handler {
 // SCIMTokenPrefix marks provisioning tokens, which are not user tokens.
 const SCIMTokenPrefix = "app2it_scim_"
 
-// earlierSCIMTokenPrefix starts provisioning tokens issued before the rename.
-const earlierSCIMTokenPrefix = "appit_scim_"
-
 func (h *scimHandler) authorized(r *http.Request) bool {
 	// Okta's catalog SCIM apps send the token either as a bearer token or as
 	// the bare header value ("Header Auth"); accept both.
 	header := strings.TrimSpace(r.Header.Get("Authorization"))
 	token, _ := strings.CutPrefix(header, "Bearer ")
-	if !strings.HasPrefix(token, SCIMTokenPrefix) && !strings.HasPrefix(token, earlierSCIMTokenPrefix) {
+	if !strings.HasPrefix(token, SCIMTokenPrefix) {
 		return false
 	}
 	// The hash lookup is exact; stored hashes are of high-entropy tokens.

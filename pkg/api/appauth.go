@@ -62,14 +62,9 @@ func NewAppAuthHandler(st store.Store, opts AppAuthOptions) http.Handler {
 	mux.HandleFunc("GET /_app2it/start", h.start)
 	mux.HandleFunc("GET /_app2it/callback", h.callback)
 	mux.HandleFunc("POST /_app2it/logout", h.logout)
-	// The earlier paths, for edge functions and SDK copies from before the rename.
-	mux.HandleFunc("GET /.well-known/appit/jwks.json", h.jwks)
-	mux.HandleFunc("GET /_appit/start", h.start)
-	mux.HandleFunc("GET /_appit/callback", h.callback)
-	mux.HandleFunc("POST /_appit/logout", h.logout)
 	mux.HandleFunc("GET /auth/app/authorize", h.authorize)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/.well-known/app2it/jwks.json" && r.URL.Path != "/.well-known/appit/jwks.json" {
+		if r.URL.Path != "/.well-known/app2it/jwks.json" {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		mux.ServeHTTP(w, r)
@@ -78,7 +73,7 @@ func NewAppAuthHandler(st store.Store, opts AppAuthOptions) http.Handler {
 
 func (h *appAuthHandler) jwks(w http.ResponseWriter, r *http.Request) {
 	if h.opts.Keys == nil {
-		writeJSON(w, http.StatusNotFound, apiError{"appit-managed authentication is not configured"})
+		writeJSON(w, http.StatusNotFound, apiError{"app2it-managed authentication is not configured"})
 		return
 	}
 	set, err := h.opts.Keys.JWKS(r.Context())
@@ -99,10 +94,6 @@ func (h *appAuthHandler) edgeRequest(w http.ResponseWriter, r *http.Request) (st
 	}
 	hosts := r.Header.Values("X-Forwarded-Host")
 	assertions := r.Header.Values(appauth.EdgeHeader)
-	if len(assertions) == 0 {
-		// An edge function from before the rename, until it's redeployed.
-		assertions = r.Header.Values(appauth.EarlierEdgeHeader)
-	}
 	keys, err := h.opts.Seals.AppAuthSealKeys(r.Context())
 	if err != nil {
 		log.Printf("[appauth] seal keys: %v", err)

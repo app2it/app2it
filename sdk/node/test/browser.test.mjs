@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { app2itFetch } from '../dist/browser.js';
 
-// An edge from before the rename still answers with the earlier error code.
-for (const code of ['app2it_auth_required', 'appit_auth_required']) {
+for (const code of ['app2it_auth_required']) {
   test(`app2itFetch reloads the page once on ${code}`, async (t) => {
     let reloads = 0;
     const stored = new Map();

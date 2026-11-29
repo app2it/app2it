@@ -7,8 +7,7 @@ to the version when releasing.
 
 ## Unreleased
 
-The product is now app2it. This release renames the CLI command, Go module, console and guides; an earlier
-login and `appit` git remotes keep working. `app2it.toml`, `APP2IT_*` settings, `app2it_` tokens and the `@app2it/auth` package replace their old names, which all keep working: apps receive both sets of variables. Sign-in cookies, `/_app2it/*` paths and edge headers are renamed too, and everyone signs in again once; apps keep receiving the old identity and job headers, and old paths map to the new ones. Rolling out needs a release, then a Terraform apply for CloudFront. New installs use `app2it` for AWS tags, resource names, function names and the IAM role path; an installation from before the rename keeps its name and function prefixes through `name_prefix` and `function_prefix`. Host paths and machine images follow later.
+The product is app2it: the CLI, Go module, console, guides, project manifest (`app2it.toml`), settings (`APP2IT_*`), tokens (`app2it_`), sign-in paths and headers, and the `@app2it/auth` package all use that name. New installs use `app2it` for AWS tags, resource names, function names and the IAM role path.
 
 The project role `developer` is now `builder` (D96). Existing grants and scoped tokens migrate
 automatically, and commands still accept `developer`. To roll back past this release, change `builder`
@@ -85,7 +84,7 @@ V2 track E1 (installable in any AWS account), and the first part of E2/E3
   `app2it projects`, `app2it init --org`. Teams can follow SCIM groups.
   Guide: `docs/operators/access.md`.
 
-- The audit log is exported to CloudWatch Logs (`/appit-<env>/audit`) with
+- The audit log is exported to CloudWatch Logs (`/<name prefix>-<env>/audit`) with
   a retention setting (`audit_log_retention_days`, default 400).
 - A CI workflow (vet, race tests, build, `govulncheck`) and a CycloneDX SBOM
   in every release.
@@ -105,7 +104,7 @@ V2 track E1 (installable in any AWS account), and the first part of E2/E3
   credentials for any other account.
 - Per-environment `<env>.tfvars` replaces `terraform.tfvars`, which is now
   refused because Terraform would load it for every environment.
-- Release and test scripts act on `APPIT_ENV` (default `dev`).
+- Release and test scripts act on `APP2IT_ENV` (default `dev`).
 
 ## v0.1.0 — 2026-10-14
 

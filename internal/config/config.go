@@ -95,8 +95,8 @@ type Config struct {
 	CheckOwner   string
 	GitleaksPath string // the scanner; empty uses gitleaks from PATH
 
-	// FunctionPrefix starts project Web Function names. An installation from
-	// before the rename keeps "appit-", or its apps would be stranded.
+	// FunctionPrefix starts project Web Function names (APP2IT_FUNCTION_PREFIX,
+	// default "app2it-"; Terraform's function_prefix sets it).
 	FunctionPrefix string
 	BuildCacheDir  string // npm cache shared by builds; empty = no shared cache
 	ArtifactStore  string // "local" or "s3"
@@ -175,7 +175,7 @@ func Load() *Config {
 		CheckSignIn:           getEnv("APP2IT_CHECK_SIGNIN", ""),
 		CheckOwner:            getEnv("APP2IT_CHECK_OWNER", ""),
 		GitleaksPath:          getEnv("APP2IT_GITLEAKS_PATH", ""),
-		FunctionPrefix:        getEnv("APP2IT_FUNCTION_PREFIX", defaultFunctionPrefix()),
+		FunctionPrefix:        getEnv("APP2IT_FUNCTION_PREFIX", "app2it-"),
 		BuildConcurrency:      getEnvInt("BUILD_CONCURRENCY", 2),
 		BuildTimeout:          getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
 		BuildExecutor:         getEnv("BUILD_EXECUTOR", "container"),
@@ -442,16 +442,9 @@ func (c *Config) TenantSSLMode() string {
 	}
 }
 
-// lookupEnv reads a setting. An installation configured before the rename to
-// app2it keeps working: APP2IT_X falls back to APPIT_X.
+// lookupEnv reads a setting from the environment.
 func lookupEnv(key string) string {
-	if val := os.Getenv(key); val != "" {
-		return val
-	}
-	if rest, ok := strings.CutPrefix(key, "APP2IT_"); ok {
-		return os.Getenv("APPIT_" + rest)
-	}
-	return ""
+	return os.Getenv(key)
 }
 
 func getEnv(key, defaultVal string) string {
@@ -506,15 +499,6 @@ func getEnvBrowserDuration(key string, defaultVal time.Duration) time.Duration {
 		return -1
 	}
 	return d
-}
-
-// defaultFunctionPrefix detects an installation configured before the rename
-// by its stored settings, which still use the APPIT_ names.
-func defaultFunctionPrefix() string {
-	if os.Getenv("APPIT_INTERNAL_TOKEN") != "" {
-		return "appit-"
-	}
-	return "app2it-"
 }
 
 // validRetention accepts 0, which keeps logs indefinitely, or a retention

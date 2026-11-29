@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { appitAuth } from '../dist/index.js';
+import { app2itAuth } from '../dist/index.js';
 
 const fx = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url)));
 const jwksUrl = 'https://api.example.test/.well-known/app2it/jwks.json';
@@ -21,7 +21,7 @@ function jwks(...sets) {
 }
 function setup(fetchImpl) {
   const clock = { seconds: fx.now };
-  const auth = appitAuth({ issuer: fx.issuer, projectId: fx.project_id, jwksUrl, fetch: fetchImpl, now: () => clock.seconds * 1000 });
+  const auth = app2itAuth({ issuer: fx.issuer, projectId: fx.project_id, jwksUrl, fetch: fetchImpl, now: () => clock.seconds * 1000 });
   return { auth, clock };
 }
 const request = (token, host = fx.host) => ({ 'app2it-identity': token, 'x-forwarded-host': host });
@@ -88,19 +88,20 @@ test('no keys at all is unavailable, never a user', async () => {
   assert.equal((await auth.verify(request(fx.tokens.valid))).status, 'user');
 });
 
-test('configuration comes from the APPIT_ variables', () => {
+test('configuration comes from the APP2IT_ variables, never the retired APPIT_ ones', () => {
   const saved = { ...process.env };
   try {
     delete process.env.APP2IT_ISSUER;
-    assert.throws(() => appitAuth(), /APP2IT_ISSUER/);
+    Object.assign(process.env, { APPIT_ISSUER: fx.issuer, APPIT_PROJECT_ID: fx.project_id, APPIT_JWKS_URL: jwksUrl });
+    assert.throws(() => app2itAuth(), /APP2IT_ISSUER/);
     Object.assign(process.env, { APP2IT_ISSUER: fx.issuer, APP2IT_PROJECT_ID: fx.project_id, APP2IT_JWKS_URL: jwksUrl });
-    assert.ok(appitAuth());
+    assert.ok(app2itAuth());
   } finally {
     process.env = saved;
   }
 });
 
-test('middleware sets req.app2itUser, and the earlier req.appitUser, or answers 401 or 503', async () => {
+test('middleware sets req.app2itUser, or answers 401 or 503', async () => {
   const run = (auth, headers) => new Promise((resolve) => {
     const req = { headers };
     const res = { statusCode: 200, headers: {}, setHeader(n, v) { this.headers[n] = v; }, end(body) { resolve({ req, res: this, body, next: false }); } };
@@ -109,7 +110,7 @@ test('middleware sets req.app2itUser, and the earlier req.appitUser, or answers 
   const ok = await run(setup(jwks(fx.jwks)).auth, request(fx.tokens.valid));
   assert.equal(ok.next, true);
   assert.equal(ok.req.app2itUser.id, 'usr_ada');
-  assert.equal(ok.req.appitUser, ok.req.app2itUser);
+  assert.equal(ok.req.appitUser, undefined);
   const none = await run(setup(jwks(fx.jwks)).auth, {});
   assert.equal(none.res.statusCode, 401);
   assert.deepEqual(JSON.parse(none.body), { error: 'app2it_auth_required' });

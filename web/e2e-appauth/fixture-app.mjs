@@ -3,20 +3,20 @@
 // it.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import { appitAuth } from '../../sdk/node/dist/index.js';
+import { app2itAuth } from '../../sdk/node/dist/index.js';
 
 const port = Number(process.env.APP_PORT ?? 4192);
 const issuer = process.env.APP2IT_ISSUER ?? 'http://api.app2it.localhost:4193';
 const jwksUrl = process.env.APP2IT_JWKS_URL ?? 'http://127.0.0.1:4193/.well-known/app2it/jwks.json';
 const projects = { shop: 'prj_shop', kite: 'prj_kite', demo: 'prj_demo', gate: 'prj_gate' };
-const auths = Object.fromEntries(Object.entries(projects).map(([label, projectId]) => [label, appitAuth({ issuer, projectId, jwksUrl })]));
+const auths = Object.fromEntries(Object.entries(projects).map(([label, projectId]) => [label, app2itAuth({ issuer, projectId, jwksUrl })]));
 const helper = readFileSync(new URL('../../sdk/node/dist/browser.js', import.meta.url));
 const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://app');
   if (url.pathname === '/healthz') return void res.end('ok\n');
-  if (url.pathname === '/appit-auth-browser.js') {
+  if (url.pathname === '/app2it-auth-browser.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
     return void res.end(helper);
   }
@@ -35,9 +35,9 @@ http.createServer(async (req, res) => {
 <button id="me">Who am I</button><pre id="me-result"></pre>
 <button id="logout">Sign out of this app</button>
 <script type="module">
-import { appitFetch, logout } from '/appit-auth-browser.js';
+import { app2itFetch, logout } from '/app2it-auth-browser.js';
 document.getElementById('me').onclick = async () => {
-  const r = await appitFetch('/api/me');
+  const r = await app2itFetch('/api/me');
   document.getElementById('me-result').textContent = r.status + ' ' + await r.text();
 };
 document.getElementById('logout').onclick = () => logout();

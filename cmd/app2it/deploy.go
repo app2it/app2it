@@ -188,14 +188,11 @@ func isTerminal(f *os.File) bool {
 	return term.IsTerminal(int(f.Fd()))
 }
 
-// remoteURL reads the `app2it` remote, or the earlier `appit` one.
+// remoteURL reads the `app2it` remote.
 func remoteURL() string {
 	out, err := exec.Command("git", "remote", "get-url", "app2it").Output()
 	if err != nil {
-		// A repository set up under the product's earlier name.
-		if out, err = exec.Command("git", "remote", "get-url", "appit").Output(); err != nil {
-			return ""
-		}
+		return ""
 	}
 	return strings.TrimSuffix(strings.TrimSpace(string(out)), "/")
 }

@@ -367,7 +367,7 @@ func (f *fakeDatabases) Create(_ context.Context, id string) (*models.DatabaseRe
 func (f *fakeDatabases) Destroy(context.Context, string) error { return nil }
 
 func TestPoolProvisionsDatabaseFromManifest(t *testing.T) {
-	files := map[string]string{"appit.toml": "[database]\nenabled = true\n"}
+	files := map[string]string{"app2it.toml": "[database]\nenabled = true\n"}
 	for k, v := range nodeApp {
 		files[k] = v
 	}
@@ -427,7 +427,7 @@ func TestPoolProvisionsDatabaseFromManifest(t *testing.T) {
 }
 
 func TestPoolFailsDatabaseManifestWithoutProvisioner(t *testing.T) {
-	files := map[string]string{"appit.toml": "[database]\nenabled = true\n"}
+	files := map[string]string{"app2it.toml": "[database]\nenabled = true\n"}
 	for k, v := range nodeApp {
 		files[k] = v
 	}
@@ -444,7 +444,7 @@ func TestPoolFailsDatabaseManifestWithoutProvisioner(t *testing.T) {
 // files the control plane writes there afterwards must not follow symlinks
 // out of it (onto other tenants' repositories, for example).
 func TestPoolDoesNotFollowBuildSymlinks(t *testing.T) {
-	files := map[string]string{"appit.toml": "[database]\nenabled = true\n"}
+	files := map[string]string{"app2it.toml": "[database]\nenabled = true\n"}
 	for k, v := range nodeApp {
 		files[k] = v
 	}
@@ -788,7 +788,7 @@ func TestPoolDeploysAPlainStaticSiteWithoutBuilding(t *testing.T) {
 
 func TestPoolRegistersJobsOfLiveReleasesOnly(t *testing.T) {
 	ctx := context.Background()
-	files := map[string]string{"appit.toml": "[[jobs]]\nname = \"sync\"\nschedule = \"@hourly\"\npath = \"/jobs/sync\"\n"}
+	files := map[string]string{"app2it.toml": "[[jobs]]\nname = \"sync\"\nschedule = \"@hourly\"\npath = \"/jobs/sync\"\n"}
 	for k, v := range nodeApp {
 		files[k] = v
 	}

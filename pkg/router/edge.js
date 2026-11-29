@@ -3,7 +3,7 @@ import crypto from 'crypto';
 const rootDomain = __APP2IT_DOMAIN__;
 const kvs = cf.kvs();
 const cookieName = '__Host-app2it-preview';
-// Appit-managed authentication; pkg/appauth is the Go side.
+// App2it-managed authentication; pkg/appauth is the Go side.
 const authCookie = '__Host-app2it-auth';
 const probeCookie = '__Host-app2it-probe';
 const signInPaths = { '/_app2it/start': true, '/_app2it/callback': true, '/_app2it/logout': true };
@@ -19,10 +19,7 @@ async function handler(event) {
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) return missing();
     // Only the edge sets these; a viewer's copy never passes.
     delete request.headers['app2it-identity'];
-    delete request.headers['appit-identity']; // the earlier name, read by older SDK copies
     delete request.headers['x-app2it-edge'];
-    delete request.headers['x-appit-edge'];
-    if (request.uri.startsWith('/_appit/')) request.uri = '/_app2it/' + request.uri.slice(8);
     var now = Math.floor(Date.now() / 1000);
     if (signInPaths[request.uri]) {
         // Their cache behaviors send these to the control plane, which trusts
@@ -86,12 +83,12 @@ async function gate(request, host, project, now) {
     if (!keys) return unavailable();
     var cookies = request.cookies;
     var claims = cookies[authCookie] ? unseal(keys, host, cookies[authCookie].value) : null;
-    if (claims && (claims.host !== host || claims.aud !== 'appit:project:' + project || !(claims.exp > now))) claims = null;
+    if (claims && (claims.host !== host || claims.aud !== 'app2it:project:' + project || !(claims.exp > now))) claims = null;
     var probe = !claims && cookies[probeCookie] && validProbe(keys, host, cookies[probeCookie].value, now);
     var page = navigation(request);
     // A fresh token is never renewed: one capped at session end would loop.
     if (claims && !(page && claims.exp - now < renewBefore && now - claims.iat >= renewBefore)) {
-        request.headers['app2it-identity'] = request.headers['appit-identity'] = { value: claims.jwt };
+        request.headers['app2it-identity'] = { value: claims.jwt };
         return null;
     }
     if (probe) return null; // the deployer's warm-up request, with no identity

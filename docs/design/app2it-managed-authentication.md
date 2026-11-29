@@ -45,7 +45,7 @@ has been rerun or that a fresh automated real-provider browser suite ran here.
 ## Purpose and approved direction
 
 A hosted application can recognize the same user who signs into the app2it
-console, using authentication managed by appit. The user approved the name
+console, using authentication managed by app2it. The user approved the name
 **app2it-managed authentication** and explicitly required it to be **opt-in only**.
 
 App2it owns the sessions, application-access decisions and tokens supplied to
@@ -66,13 +66,13 @@ as a side effect of SSO configuration, SCIM provisioning, an upgrade or deployme
 3. App2it checks the person's current app2it account and access to this application.
 4. App2it establishes a separate application-specific session and supplies a
    signed identity token scoped to that application.
-5. The Lambda application verifies the appit-issued identity and receives a
+5. The Lambda application verifies the app2it-issued identity and receives a
    stable app2it user ID, name, email and explicitly approved application roles.
 
 An illustrative developer API is:
 
 ```ts
-const user = await appit.auth.currentUser(request);
+const user = await app2it.auth.currentUser(request);
 // { id, email, name, roles }
 ```
 
@@ -98,8 +98,8 @@ site-access policy.
 
 - A per-project opt-in setting, available through API, CLI and console, with an
   explicit indication of whether a site is public or protected.
-- Appit-controlled application-access policy using app2it identities and grants.
-  SCIM may update app2it's records; authorization is evaluated by appit.
+- App2it-controlled application-access policy using app2it identities and grants.
+  SCIM may update app2it's records; authorization is evaluated by app2it.
 - Application-specific sessions and signed tokens, with verification support
   for hosted applications and a documented way to obtain the current user.
 - Auditing of policy changes, sign-in outcomes, access refusals and revocations,
@@ -118,7 +118,7 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 - The console's session cookie and CLI/API bearer credentials stay private to
   app2it's control plane. Each app has its own host-scoped session; do not share
   a parent-domain cookie across tenant apps.
-- Identity tokens are issued and signed by appit. Apps validate the signature,
+- Identity tokens are issued and signed by app2it. Apps validate the signature,
   issuer, exact application audience, expiry and the required claims. A token
   issued for Lantern must not authenticate a request to another project or
   installation. Email is profile data; the stable subject is the app2it user ID.
@@ -191,8 +191,8 @@ six questions this brief left open.
 6. **Scope of the first version:** on a protected project, preview and next
    hosts also require sign-in and app access; share links are not used there.
    Browsers only: scripts, mobile apps and server-to-server callers get 401.
-7. **Architecture:** the edge gate with an appit-signed identity token
-   (option A below), with `/_appit/*` on app hosts served by the control
+7. **Architecture:** the edge gate with an app2it-signed identity token
+   (option A below), with `/_app2it/*` on app hosts served by the control
    plane.
 
 ## MA1 design: contracts and threat model
@@ -207,7 +207,7 @@ six questions this brief left open.
 - **C. Lambda@Edge gateway with online checks.** Rejected: latency and cost on
   every request, multi-region deployment, and an outage dependency on every
   request. That is more than a 15-minute bound needs. A Lambda@Edge limited
-  to `/_appit/*` remains the fallback if the prototype below fails.
+  to `/_app2it/*` remains the fallback if the prototype below fails.
 
 ### Components
 
@@ -221,12 +221,12 @@ six questions this brief left open.
 3. **Edge function** (the existing viewer-request function), new branch for
    marked hosts. It checks the session cookie, redirects browsers to sign in,
    answers other requests 401, removes app2it cookies and incoming identity
-   headers, forwards the identity token, and sends `/_appit/*` to the control
+   headers, forwards the identity token, and sends `/_app2it/*` to the control
    plane. Unmarked hosts keep today's exact code path.
-4. **Control-plane endpoints.** `/_appit/start`, `/_appit/callback` and
-   `/_appit/logout` on app hosts (reached through the edge),
+4. **Control-plane endpoints.** `/_app2it/start`, `/_app2it/callback` and
+   `/_app2it/logout` on app hosts (reached through the edge),
    `/auth/app/authorize` on the API host, and the JWKS at
-   `/.well-known/appit/jwks.json`. These live in their own package with their own
+   `/.well-known/app2it/jwks.json`. These live in their own package with their own
    tables and keys, so the identity service could later be split out
    without changing the token contract.
 5. **SDK** (optional for apps). Verifies the token and returns the current
@@ -250,12 +250,12 @@ in the enterprise backlog.
 
 ### Identity token (version 1)
 
-An ES256 JWT. Header: `alg: ES256`, `kid`, `typ: appit-id+jwt`.
+An ES256 JWT. Header: `alg: ES256`, `kid`, `typ: app2it-id+jwt`.
 
 | Claim | Value |
 |---|---|
 | `iss` | `https://api.<platform domain>` |
-| `aud` | `appit:project:<project ID>` |
+| `aud` | `app2it:project:<project ID>` |
 | `host` | The exact hostname it was issued for (live, next or a preview) |
 | `sub` | The app2it user ID (stable; email is profile data only) |
 | `email`, `name` | Profile data |
@@ -275,7 +275,7 @@ signs anything; an old key stays published until 15 minutes after its last use.
 
 ### Session cookie
 
-`__Host-appit-auth=<jwt>.<seal>` with
+`__Host-app2it-auth=<jwt>.<seal>` with
 `seal = base64url(HMAC-SHA256(sealKey, "v1|" + host + "|" + jwt))`, set with
 `Secure; HttpOnly; SameSite=Lax; Path=/` and expiring with the token. One
 cookie per host, never on a parent domain. The seal key is 32 random bytes in
@@ -287,11 +287,11 @@ seal keys are accepted during a rotation. The edge checks the seal, `exp` and
 
 1. **Edge:** with no valid cookie, a page navigation (`GET` with
    `Sec-Fetch-Mode: navigate`, or `Accept` including `text/html` when that
-   header is absent) gets `302 /_appit/start?next=<path>`. Any other request
-   gets `401` with `{"error":"appit_auth_required"}`.
-2. **`/_appit/start`** (control plane, app host): validates `next`, stores a
+   header is absent) gets `302 /_app2it/start?next=<path>`. Any other request
+   gets `401` with `{"error":"app2it_auth_required"}`.
+2. **`/_app2it/start`** (control plane, app host): validates `next`, stores a
    transaction (host, `next`, SHA-256 of a random state value, 10-minute
-   expiry), sets `__Host-appit-state` (same attributes, 10 minutes) and
+   expiry), sets `__Host-app2it-state` (same attributes, 10 minutes) and
    redirects to `https://api.<domain>/auth/app/authorize?txn=<id>`.
 3. **`/auth/app/authorize`** (API host): requires the app2it browser session;
    without one it runs the existing SSO sign-in and returns. It checks that
@@ -299,37 +299,37 @@ seal keys are accepted during a rotation. The edge checks the seal, `exp` and
    page that names the app and says to ask its owner, with no details of who
    does have access. Otherwise it binds the transaction to the user and
    session and issues a code (32 random bytes, single use, 60 seconds, stored
-   hashed), then redirects to `https://<host>/_appit/callback?code=<code>`.
-4. **`/_appit/callback`** (control plane, app host): consumes the code
+   hashed), then redirects to `https://<host>/_app2it/callback?code=<code>`.
+4. **`/_app2it/callback`** (control plane, app host): consumes the code
    atomically, checks the state cookie against the transaction's hash and the
    host against the transaction, re-checks access, mints the token and seal,
-   sets `__Host-appit-auth`, clears the state cookie and redirects to `next`.
+   sets `__Host-app2it-auth`, clears the state cookie and redirects to `next`.
 
 Only the transaction ID and the one-time code ever appear in a URL.
 
 ### Requests, renewal and logout
 
-- **Forwarding:** the edge removes all `__Host-appit-*` cookies and any incoming
-  `Appit-Identity` header, then sets `Appit-Identity: <jwt>`.
-- **Edge-to-control-plane trust:** for `/_appit/*`, the edge adds
-  `X-Appit-Edge: <unix time>.<HMAC(sealKey, host + "|" + time)>`. The control
-  plane refuses `/_appit/*` without a valid value less than 60 seconds old, so
+- **Forwarding:** the edge removes all `__Host-app2it-*` cookies and any incoming
+  `App2it-Identity` header, then sets `App2it-Identity: <jwt>`.
+- **Edge-to-control-plane trust:** for `/_app2it/*`, the edge adds
+  `X-App2it-Edge: <unix time>.<HMAC(sealKey, host + "|" + time)>`. The control
+  plane refuses `/_app2it/*` without a valid value less than 60 seconds old, so
   a direct call to its load balancer cannot claim an app host.
 - **Renewal:** on a page navigation with less than 5 minutes left, the edge
   restarts the flow; with a live root session it is silent. Background requests
-  never redirect; the SDK's browser helper treats `appit_auth_required` as
+  never redirect; the SDK's browser helper treats `app2it_auth_required` as
   "reload to renew".
-- **Logout:** `POST /_appit/logout` (Origin must equal the host) clears that
+- **Logout:** `POST /_app2it/logout` (Origin must equal the host) clears that
   host's cookie and offers to sign out of app2it too. Signing out of app2it ends
   every app at its next renewal, within 15 minutes.
 - **Redirect safety:** `next` must be a path starting with `/` and not with `//` or
   `/\`. `authorize` redirects only to protected hosts of this installation.
-- **Caching:** app2it doesn't cache protected hosts, and `Appit-Identity` is
+- **Caching:** app2it doesn't cache protected hosts, and `App2it-Identity` is
   part of the cache key. The app cache policy allows up to one second of
   app-requested caching, and the edge removes the sign-in cookie before the
   cache key is computed, so without the header one user's response could be
   served to another.
-- **Platform paths:** every `/_appit/` path other than the three sign-in paths
+- **Platform paths:** every `/_app2it/` path other than the three sign-in paths
   and the preview-link path answers 404 on every host; the namespace belongs to
   the platform. The preview-link path works only on private hosts.
 
@@ -351,7 +351,7 @@ There is no immediate per-user kill switch; the 15-minute bound is the contract.
 
 Protected hosts fail closed; public hosts are unaffected.
 
-- **Control plane down:** existing cookies work until they expire; `/_appit/*`
+- **Control plane down:** existing cookies work until they expire; `/_app2it/*`
   shows "Sign-in is temporarily unavailable" instead of a CloudFront 502.
 - **Upstream provider down:** users with a live app2it session are unaffected;
   new sign-ins fail.
@@ -387,16 +387,16 @@ fetch per cold start.
 
 | # | Threat | Mitigation |
 |---|---|---|
-| T1 | Forged `Appit-Identity` header | Edge removes and overwrites it; SDK verifies the signature |
+| T1 | Forged `App2it-Identity` header | Edge removes and overwrites it; SDK verifies the signature |
 | T2 | Direct request to the Lambda | Function URLs accept only CloudFront (OAC) |
-| T3 | Direct request to the control plane's `/_appit/*` with a forged host | `X-Appit-Edge` HMAC, 60 seconds |
+| T3 | Direct request to the control plane's `/_app2it/*` with a forged host | `X-App2it-Edge` HMAC, 60 seconds |
 | T4 | Cookie or token replayed on another app or installation | Seal binds the host; `aud`, `host`, `iss` checks; host-only cookie |
 | T5 | Forged or altered cookie | Edge checks the seal; SDK checks the ES256 signature |
 | T6 | Code replay or theft | Single use, 60 seconds, stored hashed, bound to host, transaction and state |
 | T7 | Login CSRF | State cookie must match the transaction at the callback |
 | T8 | Open redirect | Relative `next` only; redirects only to this installation's protected hosts |
 | T9 | Access after revocation | Re-checked at every renewal; 15-minute bound; seal-key rotation |
-| T10 | Cache serving one user's response to another | `Appit-Identity` in the cache key; gate responses are `no-store` |
+| T10 | Cache serving one user's response to another | `App2it-Identity` in the cache key; gate responses are `no-store` |
 | T11 | Tenant code stealing app2it credentials | The app never sees app2it cookies, codes, keys or Okta tokens |
 | T12 | Share link bypassing protection | Share links are refused on protected projects |
 | T13 | A failure leaves the app open | Fail closed (503, error page) |
@@ -410,7 +410,7 @@ fetch per cold start.
 |---|---|
 | Go unit tests | Token minting and verification, seal, `next` validation, code single use and expiry, key rotation overlap |
 | Store conformance (memory and Postgres) | Grants, transactions, codes (atomic consume), the protection flag, audit |
-| API handlers | Who may change protection and grants; refusal for disabled users and missing access; `X-Appit-Edge` required |
+| API handlers | Who may change protection and grants; refusal for disabled users and missing access; `X-App2it-Edge` required |
 | Edge function (Node unit tests against the deployed source) | T1, T4, T5, T12, T13, renewal timing, cookie removal, 401 for background requests |
 | SDK | Each result type, unknown-`kid` refetch, clock skew, wrong audience or host |
 | Browser end-to-end (`scripts/ma3b-e2e.sh`: local Keycloak, the real edge function in a harness, public and protected fixture apps) | Sign-in, silent renewal, refusal, app logout, app2it logout within the bound, disabled user, cross-app cookie rejection, open-redirect and replay attempts |
@@ -419,7 +419,7 @@ fetch per cold start.
 ### Prerequisite before MA3: routing probe (passed October 22, 2026)
 
 MA2 does not depend on edge routing, so it was built first; this check gated
-MA3. The question was whether `/_appit/*` on an app host can reach the control
+MA3. The question was whether `/_app2it/*` on an app host can reach the control
 plane's load balancer, and whether a `Set-Cookie` in that response lands on
 the app host. The routing checkpoint had found that only changing the origin's
 domain name worked in the live setup, so neither was assumed.
@@ -428,17 +428,17 @@ domain name worked in the live setup, so neither was assumed.
 switching origins inside the route function, the probe used ordinary
 CloudFront configuration:
 - a second origin, `api.apps.example.com`, with HTTPS only and no origin access control;
-- a `/_appit/probe*` cache behavior using the existing cache and
+- a `/_app2it/probe*` cache behavior using the existing cache and
   origin-request policies;
 - a small viewer-request function on that behavior that overwrote
   `X-Forwarded-Host` and a test edge header.
 
-A temporary load-balancer rule sent `/_appit/probe*` to a Lambda that echoed
+A temporary load-balancer rule sent `/_app2it/probe*` to a Lambda that echoed
 the headers it received and set a `__Host-` cookie. The default behavior and
 the route function were unchanged.
 
 **Results.**
-- GET and POST to `https://lantern.apps.example.com/_appit/probe` reached the load
+- GET and POST to `https://lantern.apps.example.com/_app2it/probe` reached the load
   balancer.
 - Forged `X-Forwarded-Host` and edge headers arrived as the edge's own values.
 - Viewer cookies and the query string were forwarded.
@@ -446,23 +446,23 @@ the route function were unchanged.
 - The `__Host-` cookie was stored for `lantern.apps.example.com` only: it was sent back
   there and not to `kite-loft.apps.example.com`.
 - The app root still returned its page, and the preview-link path
-  `/_appit/auth` on a private host still got the route function's 401.
+  `/_app2it/auth` on a private host still got the route function's 401.
 - A request sent straight to the load balancer was accepted with any
   `X-Forwarded-Host` and no edge header. This confirms the need for the signed
-  `X-Appit-Edge`.
+  `X-App2it-Edge`.
 
 **Consequences for MA3.**
 - Use a dedicated cache behavior, origin and viewer-request function for the
   sign-in paths; no Lambda@Edge or in-function origin switching is needed.
-- Keep the preview-link path `/_appit/auth` on the default behavior: use
-  narrower patterns (`/_appit/start`, `/_appit/callback`, `/_appit/logout`) or
+- Keep the preview-link path `/_app2it/auth` on the default behavior: use
+  narrower patterns (`/_app2it/start`, `/_app2it/callback`, `/_app2it/logout`) or
   move preview-link handling into the new function.
-- The route function must refuse, not forward, any other `/_appit/*` request,
+- The route function must refuse, not forward, any other `/_app2it/*` request,
   so a missing or misordered behavior can never send sign-in URLs (with their
   one-time code) to the app.
 - The control plane takes the app host only from the edge-set
-  `X-Forwarded-Host` and its signed `X-Appit-Edge`, as MA2 already does. It
-  needs a load-balancer rule for `/_appit/*` and `/.well-known/appit/*`.
+  `X-Forwarded-Host` and its signed `X-App2it-Edge`, as MA2 already does. It
+  needs a load-balancer rule for `/_app2it/*` and `/.well-known/app2it/*`.
 
 **Route-store capacity (checked October 22, 2026).** The CloudFront quotas page
 ([source](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html))

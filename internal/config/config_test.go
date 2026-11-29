@@ -222,26 +222,19 @@ func TestValidateDeployChecks(t *testing.T) {
 	}
 }
 
-func TestSettingsFallBackToEarlierNames(t *testing.T) {
+func TestSettingsIgnoreTheRetiredNames(t *testing.T) {
 	t.Setenv("APP2IT_CHECK_SECRETS", "")
 	t.Setenv("APPIT_CHECK_SECRETS", "block")
-	if got := lookupEnv("APP2IT_CHECK_SECRETS"); got != "block" {
-		t.Errorf("earlier name only: %q", got)
-	}
-	t.Setenv("APP2IT_CHECK_SECRETS", "report")
-	if got := lookupEnv("APP2IT_CHECK_SECRETS"); got != "report" {
-		t.Errorf("both names: %q", got)
+	if got := lookupEnv("APP2IT_CHECK_SECRETS"); got != "" {
+		t.Errorf("APPIT_CHECK_SECRETS was read: %q", got)
 	}
 }
 
-func TestFunctionPrefixDetectsAnEarlierInstall(t *testing.T) {
-	t.Setenv("APPIT_INTERNAL_TOKEN", "")
-	if got := defaultFunctionPrefix(); got != "app2it-" {
-		t.Errorf("new install = %q", got)
-	}
+func TestFunctionPrefixIgnoresTheRetiredSettings(t *testing.T) {
+	t.Setenv("APP2IT_FUNCTION_PREFIX", "")
 	t.Setenv("APPIT_INTERNAL_TOKEN", "stored-before-the-rename")
-	if got := defaultFunctionPrefix(); got != "appit-" {
-		t.Errorf("earlier install = %q", got)
+	if got := Load().FunctionPrefix; got != "app2it-" {
+		t.Errorf("function prefix = %q, want app2it-", got)
 	}
 }
 

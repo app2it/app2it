@@ -120,7 +120,7 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 		"package-lock.json": `{"name":"database-deploy","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"database-deploy","version":"1.0.0"}}}`,
 		"build.js":          `if (process.env.DATABASE_URL !== undefined) throw Error('managed DATABASE_URL reached the build'); if(process.env.BUILD_SECRET !== 'secret-value') throw Error('project secret missing');`,
 		"server.js":         `require('http').createServer((req,res)=>res.end('ok')).listen(process.env.PORT)`,
-		"appit.toml":        "[database]\nenabled = true\n",
+		"app2it.toml":        "[database]\nenabled = true\n",
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(repo, name), []byte(body), 0o644); err != nil {
@@ -180,7 +180,7 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	}
 	dev.run(repo, "app2it", "db", "create")
 	// Turning the manifest off must preserve the database and release injection.
-	if err := os.WriteFile(filepath.Join(repo, "appit.toml"), []byte("[database]\nenabled = false\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, "app2it.toml"), []byte("[database]\nenabled = false\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	dev.run(repo, "git", "add", ".")

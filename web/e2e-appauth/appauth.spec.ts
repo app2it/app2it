@@ -48,8 +48,8 @@ async function forgedIdentity(request: APIRequestContext) {
   const part = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
   return [
-    part({ alg: 'ES256', typ: 'appit-id+jwt', kid }),
-    part({ v: 1, iss: api, aud: 'appit:project:prj_shop', host: 'shop.app2it.localhost', sub: 'usr_mallory', email: 'mallory@example.test', name: 'Mallory', roles: ['admin'], iat: now, exp: now + 60 }),
+    part({ alg: 'ES256', typ: 'app2it-id+jwt', kid }),
+    part({ v: 1, iss: api, aud: 'app2it:project:prj_shop', host: 'shop.app2it.localhost', sub: 'usr_mallory', email: 'mallory@example.test', name: 'Mallory', roles: ['admin'], iat: now, exp: now + 60 }),
     Buffer.alloc(64, 1).toString('base64url'),
   ].join('.');
 }

@@ -32,10 +32,8 @@ const (
 	SignatureHeader = "X-App2it-Job-Signature"
 	// SecretEnv is the release environment variable holding the project's
 	// verification secret.
-	SecretEnv = "APP2IT_JOB_SECRET"
-	// EarlierSecretEnv is the same value under the name used before the rename.
-	EarlierSecretEnv = "APPIT_JOB_SECRET"
-	keySetting       = "jobs.signing_key"
+	SecretEnv  = "APP2IT_JOB_SECRET"
+	keySetting = "jobs.signing_key"
 )
 
 // Keys derives per-project job secrets from one installation key kept in the
@@ -53,7 +51,7 @@ func (k *Keys) ProjectSecret(ctx context.Context, projectID string) (string, err
 		return "", err
 	}
 	mac := hmac.New(sha256.New, root)
-	mac.Write([]byte("appit-job:" + projectID))
+	mac.Write([]byte("app2it-job:" + projectID))
 	return hex.EncodeToString(mac.Sum(nil)), nil
 }
 
@@ -246,10 +244,7 @@ func (s *Scheduler) call(job models.Job) (int, string) {
 	signature := Sign(secret, s.now(), job.Name, job.Path)
 	req.Header.Set(JobHeader, job.Name)
 	req.Header.Set(SignatureHeader, signature)
-	// Apps written before the rename check these names.
-	req.Header.Set("X-Appit-Job", job.Name)
-	req.Header.Set("X-Appit-Job-Signature", signature)
-	req.Header.Set("User-Agent", "appit-jobs")
+	req.Header.Set("User-Agent", "app2it-jobs")
 	client := s.HTTP
 	if client == nil {
 		client = &http.Client{}

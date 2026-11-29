@@ -15,9 +15,7 @@ const (
 	CookieName      = "__Host-app2it-auth"
 	StateCookieName = "__Host-app2it-state"
 	EdgeHeader      = "X-App2it-Edge"
-	// EarlierEdgeHeader is the same signed assertion under its earlier name.
-	EarlierEdgeHeader = "X-Appit-Edge"
-	IdentityHeader    = "App2it-Identity"
+	IdentityHeader  = "App2it-Identity"
 	// EdgeAssertionMaxAge bounds the clock difference and replay window of
 	// an X-App2it-Edge value.
 	EdgeAssertionMaxAge = 60 * time.Second

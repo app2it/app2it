@@ -5,7 +5,7 @@ import {useSyncExternalStore} from 'react';
 // every click. Assigning the current path is a refresh: the page remounts and
 // reloads its data.
 
-const event = 'appit:navigate';
+const event = 'app2it:navigate';
 let revision = 0;
 let snapshot = {path: location.pathname, search: location.search, revision};
 

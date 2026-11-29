@@ -421,35 +421,14 @@ func TestDeployCheckSettings(t *testing.T) {
 	}
 }
 
-func TestRebuildKeepsCredentialsStoredUnderEarlierNames(t *testing.T) {
+func TestRetiredSettingNamesAreNotRead(t *testing.T) {
 	opts := Options{PublicURL: "https://api.example.net", AdminEmail: "ops@example.com"}
 	first, err := Build(parse(t), nil, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token := first[ControlPlane]["APP2IT_INTERNAL_TOKEN"]
-	stored := Config{}
-	for daemon, values := range first {
-		stored[daemon] = map[string]string{}
-		for k, v := range values {
-			stored[daemon][strings.Replace(k, "APP2IT_", "APPIT_", 1)] = v
-		}
-	}
-	stored[ControlPlane]["APPIT_CHECK_SECRETS"] = "off"
-	again, err := Build(parse(t), stored, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := again[ControlPlane]["APP2IT_INTERNAL_TOKEN"]; got != token {
-		t.Error("the internal token was regenerated")
-	}
-	if got := again[ControlPlane]["APP2IT_CHECK_SECRETS"]; got != "off" {
-		t.Errorf("check setting = %q", got)
-	}
-	if !HasBootstrapAdmin(stored) {
-		t.Error("didn't see a bootstrap admin stored under the earlier name")
-	}
-	if HasBootstrapAdmin(Retire(stored)) {
-		t.Error("Retire left the earlier bootstrap admin keys")
+	stored := Config{ControlPlane: {"APPIT_BOOTSTRAP_ADMIN_TOKEN": first[ControlPlane]["APP2IT_BOOTSTRAP_ADMIN_TOKEN"]}}
+	if HasBootstrapAdmin(stored) {
+		t.Error("read a bootstrap admin stored under the retired name")
 	}
 }

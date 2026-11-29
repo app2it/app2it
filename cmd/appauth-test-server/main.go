@@ -90,7 +90,7 @@ func serve(addr string, edgePort int, lifetime time.Duration) error {
 		return fmt.Errorf("the sign-in browser tests require Keycloak: %w", err)
 	}
 	defer testutil.StopKeycloak()
-	realm := "appit-appauth-" + time.Now().UTC().Format("20060102T150405.000000")
+	realm := "app2it-appauth-" + time.Now().UTC().Format("20060102T150405.000000")
 	if _, err := testutil.KeycloakRealm(ctx, kc, realm, "app2it", "appauth-test-secret", publicURL+"/auth/callback", keycloakUsers); err != nil {
 		return fmt.Errorf("create keycloak realm: %w", err)
 	}
@@ -128,8 +128,6 @@ func serve(addr string, edgePort int, lifetime time.Duration) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.Handle("/_app2it/", appAuth)
-	mux.Handle("/_appit/", appAuth)
-	mux.Handle("GET /.well-known/appit/jwks.json", appAuth)
 	mux.Handle("/auth/app/", appAuth)
 	mux.Handle("GET /.well-known/app2it/jwks.json", appAuth)
 	mux.Handle("/console", console)

@@ -10,7 +10,7 @@
 // bootstrap token to one of the admin's own and retire the bootstrap token:
 //
 //	host-config --secret-id ARN --public-url https://api.example.com \
-//	  --retire-bootstrap-admin --admin-token-file ~/appit-admin-token
+//	  --retire-bootstrap-admin --admin-token-file ~/app2it-admin-token
 package main
 
 import (

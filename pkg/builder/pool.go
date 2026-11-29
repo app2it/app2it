@@ -500,8 +500,7 @@ func (p *Pool) releaseEnv(ctx context.Context, projectID string, vars []*models.
 		if err != nil {
 			return nil, false, err
 		}
-		vals[jobs.SecretEnv] = secret        // set after project variables: not overridable
-		vals[jobs.EarlierSecretEnv] = secret // for apps built before the rename
+		vals[jobs.SecretEnv] = secret // set after project variables: not overridable
 	}
 	db, err := p.Store.GetDatabaseResourceByProject(ctx, projectID)
 	switch {
@@ -587,7 +586,7 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		return nil, fmt.Errorf("load environment variables: %w", err)
 	}
 
-	dir, err := os.MkdirTemp(p.WorkDir, "appit-build-"+dep.ID+"-")
+	dir, err := os.MkdirTemp(p.WorkDir, "app2it-build-"+dep.ID+"-")
 	if err != nil {
 		return nil, fmt.Errorf("create build dir: %w", err)
 	}

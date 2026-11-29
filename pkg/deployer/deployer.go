@@ -509,16 +509,12 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 	env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = req.Entry
 	// What the app2it sign-in SDK needs to verify App2it-Identity. Not
 	// secret, and set on every function, so apps need no configuration.
-	// Each is also set under its earlier name, for apps built before the rename.
-	env["APP2IT_PROJECT_ID"], env["APPIT_PROJECT_ID"] = req.ProjectID, req.ProjectID
+	env["APP2IT_PROJECT_ID"] = req.ProjectID
 	delete(env, "APP2IT_ISSUER")
 	delete(env, "APP2IT_JWKS_URL")
-	delete(env, "APPIT_ISSUER")
-	delete(env, "APPIT_JWKS_URL")
 	if d.Config.AppAuthIssuer != "" {
 		env["APP2IT_ISSUER"] = d.Config.AppAuthIssuer
 		env["APP2IT_JWKS_URL"] = d.Config.AppAuthIssuer + "/.well-known/app2it/jwks.json"
-		env["APPIT_ISSUER"], env["APPIT_JWKS_URL"] = env["APP2IT_ISSUER"], env["APP2IT_JWKS_URL"]
 	}
 
 	svc := &types.ServiceConfig{
@@ -688,7 +684,7 @@ func (d *Deployer) probe(ctx context.Context, url, cookie string, log io.Writer)
 			return 0, 0
 		}
 		resp.Body.Close()
-		if d.Routes == nil || resp.StatusCode != http.StatusNotFound || (resp.Header.Get("X-App2it-Route") != "missing" && resp.Header.Get("X-Appit-Route") != "missing") {
+		if d.Routes == nil || resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-App2it-Route") != "missing" {
 			break
 		}
 		if time.Now().After(deadline) {

@@ -136,7 +136,7 @@ done
 # The suite revokes and restores carol itself; it calls the CLI built above.
 rc=0
 (
-  export MA5_APPIT_BIN="$work/appit" MA5_REGION="$region" APP2IT_ENV="$appit_env" MA5_DOMAIN="$domain" "${secret_names[@]}"
+  export MA5_APP2IT_BIN="$work/appit" MA5_REGION="$region" APP2IT_ENV="$appit_env" MA5_DOMAIN="$domain" "${secret_names[@]}"
   cd web && exec npx playwright test -c playwright.live.config.ts
 ) || rc=$?
 echo "Report: output/playwright-live/report"

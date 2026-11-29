@@ -185,7 +185,7 @@ func TestProjectRoutesRequireAccess(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") == "" {
 		t.Fatalf("no token: status %d, WWW-Authenticate %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
 	}
-	if rec := do(withToken(f.h, "appit_bogus"), http.MethodPost, "/api/projects/demo/deployments", ""); rec.Code != http.StatusUnauthorized {
+	if rec := do(withToken(f.h, "app2it_bogus"), http.MethodPost, "/api/projects/demo/deployments", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("bogus token: status %d", rec.Code)
 	}
 

@@ -63,7 +63,7 @@ func (g *Gitleaks) Scan(ctx context.Context, dir string) ([]models.CheckFinding,
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	settings, err := os.MkdirTemp("", "appit-gitleaks-")
+	settings, err := os.MkdirTemp("", "app2it-gitleaks-")
 	if err != nil {
 		return nil, fmt.Errorf("create scan settings: %w", err)
 	}
@@ -113,7 +113,7 @@ func holdIgnoreFile(dir string) (func(), error) {
 	} else if err != nil {
 		return nil, errors.New("could not inspect the source before scanning")
 	}
-	held := filepath.Join(dir, ".appit-held-gitleaksignore")
+	held := filepath.Join(dir, ".app2it-held-gitleaksignore")
 	if err := os.Rename(original, held); err != nil {
 		return nil, errors.New("could not prepare the source for scanning")
 	}

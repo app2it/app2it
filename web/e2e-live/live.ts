@@ -44,5 +44,5 @@ export async function clearAppCookie(context: BrowserContext, label: string) {
 
 // The CLI binary ma5-live.sh built; grants change through the real API.
 export function app2it(...args: string[]) {
-  return execFileSync(need('MA5_APPIT_BIN'), args, { encoding: 'utf8' });
+  return execFileSync(need('MA5_APP2IT_BIN'), args, { encoding: 'utf8' });
 }

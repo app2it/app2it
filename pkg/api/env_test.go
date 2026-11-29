@@ -127,13 +127,15 @@ func TestEnvRequiresAccess(t *testing.T) {
 	}
 }
 
-func TestEnvRefusesAppitPrefix(t *testing.T) {
-	for _, key := range []string{"APP2IT_ISSUER", "appit_project_id", "APP2IT_ANYTHING"} {
+func TestEnvRefusesApp2itPrefix(t *testing.T) {
+	for _, key := range []string{"APP2IT_ISSUER", "app2it_project_id", "APP2IT_ANYTHING"} {
 		if err := validateEnvKey(key); err == nil || !strings.Contains(err.Error(), "APP2IT_") {
 			t.Errorf("%s: %v", key, err)
 		}
 	}
-	if err := validateEnvKey("MY_APPIT_URL"); err != nil {
-		t.Errorf("MY_APPIT_URL: %v", err)
+	for _, key := range []string{"MY_APP2IT_URL", "APPIT_ISSUER"} {
+		if err := validateEnvKey(key); err != nil {
+			t.Errorf("%s: %v", key, err)
+		}
 	}
 }

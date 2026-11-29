@@ -66,7 +66,7 @@ func serve(addr string, ssoOn bool) error {
 			return fmt.Errorf("console acceptance requires Keycloak: %w", err)
 		}
 		defer testutil.StopKeycloak()
-		realm := "appit-console-" + time.Now().UTC().Format("20060102T150405.000000")
+		realm := "app2it-console-" + time.Now().UTC().Format("20060102T150405.000000")
 		seeded, users, err := seed(ctx, st)
 		if err != nil {
 			return err

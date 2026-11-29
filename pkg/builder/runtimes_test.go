@@ -37,11 +37,11 @@ func TestDetectStaticAndBinary(t *testing.T) {
 	}
 	vite, err := Detect(writeTree(t, map[string]string{
 		"package.json": `{"scripts":{"build":"vite build"}}`, "package-lock.json": "{}",
-		"appit.toml": "[static]\ndir = \"dist\"\nspa = true\n"}))
+		"app2it.toml": "[static]\ndir = \"dist\"\nspa = true\n"}))
 	if err != nil || vite.Runtime != "static" || vite.StaticDir != "dist" || !vite.SPA || len(vite.Steps) != 2 || vite.PackageManager != "npm" {
 		t.Fatalf("vite site = %+v, %v", vite, err)
 	}
-	bin, err := Detect(writeTree(t, map[string]string{"go.mod": "module x", "appit.toml": "[run]\nbinary = \"bin/server\"\n[build]\ncommand = \"make\"\n"}))
+	bin, err := Detect(writeTree(t, map[string]string{"go.mod": "module x", "app2it.toml": "[run]\nbinary = \"bin/server\"\n[build]\ncommand = \"make\"\n"}))
 	if err != nil || bin.Runtime != "binary" || bin.Binary != "bin/server" || len(bin.Steps) != 1 || bin.Steps[0].Cmd[2] != "make" {
 		t.Fatalf("binary = %+v, %v", bin, err)
 	}
@@ -52,7 +52,7 @@ func TestDetectStaticAndBinary(t *testing.T) {
 		"escaping static":     "[static]\ndir = \"../\"\n",
 		"entry with static":   "[run]\ntype = \"static\"\nentry = \"x.js\"\n",
 	} {
-		if _, err := Detect(writeTree(t, map[string]string{"appit.toml": toml, "index.html": "x"})); err == nil {
+		if _, err := Detect(writeTree(t, map[string]string{"app2it.toml": toml, "index.html": "x"})); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -203,7 +203,7 @@ func TestBinaryLauncher(t *testing.T) {
 }
 
 func TestPlanJobs(t *testing.T) {
-	plan, err := Detect(writeTree(t, map[string]string{"index.html": "x", "appit.toml": `
+	plan, err := Detect(writeTree(t, map[string]string{"index.html": "x", "app2it.toml": `
 [[jobs]]
 name = "report"
 schedule = "0 3 * * *"
@@ -225,12 +225,12 @@ path = "/jobs/sync"
 		"other host":   "name = \"a\"\nschedule = \"@daily\"\npath = \"//evil.test/x\"",
 		"long timeout": "name = \"a\"\nschedule = \"@daily\"\npath = \"/x\"\ntimeout = \"1h\"",
 	} {
-		if _, err := Detect(writeTree(t, map[string]string{"index.html": "x", "appit.toml": "[[jobs]]\n" + spec + "\n"})); err == nil {
+		if _, err := Detect(writeTree(t, map[string]string{"index.html": "x", "app2it.toml": "[[jobs]]\n" + spec + "\n"})); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 	dup := "[[jobs]]\nname = \"a\"\nschedule = \"@daily\"\npath = \"/x\"\n"
-	if _, err := Detect(writeTree(t, map[string]string{"index.html": "x", "appit.toml": dup + dup})); err == nil {
+	if _, err := Detect(writeTree(t, map[string]string{"index.html": "x", "app2it.toml": dup + dup})); err == nil {
 		t.Error("duplicate job names accepted")
 	}
 }

@@ -118,8 +118,8 @@ func TestVersionForms(t *testing.T) {
 	}
 }
 
-func TestSlugFromRemoteFindsEitherName(t *testing.T) {
-	for _, remote := range []string{"app2it", "appit"} {
+func TestSlugFromRemoteReadsOnlyTheApp2itRemote(t *testing.T) {
+	for remote, want := range map[string]string{"app2it": "my-app", "appit": ""} {
 		t.Run(remote, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			for _, args := range [][]string{{"init", "-q"}, {"remote", "add", remote, "https://api.example.com/git/my-app.git"}} {
@@ -127,8 +127,8 @@ func TestSlugFromRemoteFindsEitherName(t *testing.T) {
 					t.Fatalf("git %v: %v\n%s", args, err, out)
 				}
 			}
-			if got := slugFromRemote(); got != "my-app" {
-				t.Errorf("slugFromRemote() = %q", got)
+			if got := slugFromRemote(); got != want {
+				t.Errorf("slugFromRemote() = %q, want %q", got, want)
 			}
 		})
 	}

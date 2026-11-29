@@ -2,7 +2,7 @@
 // request's sign-in has lapsed, the edge answers 401
 // {"error":"app2it_auth_required"}. Reloading the page signs in again,
 // silently while the app2it session lasts.
-const reloadMarker = 'appit-auth-reload';
+const reloadMarker = 'app2it-auth-reload';
 const reloadEvery = 30_000; // milliseconds; never reload in a loop
 
 // app2itFetch is fetch that reloads the page once when sign-in has lapsed.
@@ -25,8 +25,7 @@ export function logout(): void {
 async function authRequired(response: Response): Promise<boolean> {
   try {
     const { error } = (await response.json()) as { error?: unknown };
-    // An edge from before the rename still sends the earlier code.
-    return error === 'app2it_auth_required' || error === 'appit_auth_required';
+    return error === 'app2it_auth_required';
   } catch {
     return false;
   }
@@ -48,5 +47,3 @@ function reloadOnce(): void {
   location.reload();
 }
 
-/** The name before the rename to app2it. */
-export const appitFetch = app2itFetch;

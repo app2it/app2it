@@ -31,7 +31,7 @@ func TestNewToken(t *testing.T) {
 }
 
 func TestValidateToken(t *testing.T) {
-	for _, bad := range []string{"", "appit_short", "github_" + strings.Repeat("a", 40)} {
+	for _, bad := range []string{"", "app2it_short", "github_" + strings.Repeat("a", 40)} {
 		if ValidateToken(bad) == nil {
 			t.Errorf("ValidateToken(%q) = nil, want error", bad)
 		}
@@ -143,7 +143,7 @@ func TestBootstrap(t *testing.T) {
 	for name, args := range map[string][2]string{
 		"email without token": {"root@example.com", ""},
 		"token without email": {"", token},
-		"weak token":          {"root@example.com", "appit_password"},
+		"weak token":          {"root@example.com", "app2it_password"},
 		"bad email":           {"root", token},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -207,28 +207,25 @@ func TestTokenPrefixes(t *testing.T) {
 	if got := NewToken(); !strings.HasPrefix(got, "app2it_") {
 		t.Errorf("new token = %q", got[:8])
 	}
-	earlier := "appit_" + strings.Repeat("A", 52)
-	if err := ValidateToken(earlier); err != nil {
-		t.Errorf("a token from before the rename: %v", err)
-	}
-	if err := ValidateToken("other_" + strings.Repeat("A", 52)); err == nil {
-		t.Error("accepted an unknown prefix")
+	for _, prefix := range []string{"appit_", "other_"} {
+		if err := ValidateToken(prefix + strings.Repeat("A", 52)); err == nil {
+			t.Errorf("accepted the prefix %q", prefix)
+		}
 	}
 }
 
 // A token issued before the rename still signs its owner in.
-func TestEarlierTokenAuthenticates(t *testing.T) {
+func TestRetiredTokenPrefixIsRefused(t *testing.T) {
 	st := store.NewMemStore()
 	user, _, err := CreateUser(ctx, st, "old@example.com", "Old", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	earlier := "appit_" + strings.Repeat("B", 52)
-	if err := st.CreateAPIToken(ctx, &models.APIToken{ID: "tok_old", UserID: user.ID, Name: "old", TokenHash: HashToken(earlier)}); err != nil {
+	retired := "appit_" + strings.Repeat("B", 52)
+	if err := st.CreateAPIToken(ctx, &models.APIToken{ID: "tok_old", UserID: user.ID, Name: "old", TokenHash: HashToken(retired)}); err != nil {
 		t.Fatal(err)
 	}
-	got, _, err := Authenticate(ctx, st, earlier)
-	if err != nil || got.ID != user.ID {
-		t.Fatalf("Authenticate = %+v, %v", got, err)
+	if got, _, err := Authenticate(ctx, st, retired); err == nil {
+		t.Fatalf("Authenticate accepted a token with the retired prefix: %+v", got)
 	}
 }

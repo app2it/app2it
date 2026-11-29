@@ -1,17 +1,17 @@
-# appit sign-in SDK for Node
+# app2it sign-in SDK for Node
 
-Reads the signed-in appit user in a Node app hosted on appit, on hosts
-protected by appit sign-in. See [Sign-in for your app](../../docs/users/app-sign-in.md).
+Reads the signed-in app2it user in a Node app hosted on app2it, on hosts
+protected by app2it sign-in. See [Sign-in for your app](../../docs/users/app-sign-in.md).
 
 The SDK has no runtime dependencies and targets Node 24. It verifies the
-ES256 `App2it-Identity` token that appit's edge adds, using Node's built-in
+ES256 `App2it-Identity` token that app2it's edge adds, using Node's built-in
 `fetch` and `crypto`. It reads `APP2IT_ISSUER`, `APP2IT_PROJECT_ID` and
-`APP2IT_JWKS_URL`, which appit sets on every deployment.
+`APP2IT_JWKS_URL`, which app2it sets on every deployment.
 
 ## Server
 
 ```ts
-import { app2itAuth } from "./vendor/appit-auth/index.js";
+import { app2itAuth } from "./vendor/app2it-auth/index.js";
 
 const auth = app2itAuth();                      // reads the APP2IT_* variables
 const result = await auth.verify(req.headers); // Node, Express, Fastify or fetch headers
@@ -19,7 +19,7 @@ if (result.status === "user") {
   console.log(result.user.id, result.user.email, result.user.name, result.user.roles);
 }
 
-app.use(auth.middleware()); // sets req.appitUser; 401 without a user, 503 without keys
+app.use(auth.middleware()); // sets req.app2itUser; 401 without a user, 503 without keys
 ```
 
 `verify` returns one of five results:
@@ -35,14 +35,14 @@ app.use(auth.middleware()); // sets req.appitUser; 401 without a user, 503 witho
 Only `user` means someone is signed in. An unverified token is never a user.
 
 Signing keys are fetched from `APP2IT_JWKS_URL` and refreshed every 10 minutes,
-so a key appit withdraws stops working within that time. An unknown key
+so a key app2it withdraws stops working within that time. An unknown key
 triggers a refetch at most once a minute. A fetch gives up after 3 seconds.
 A failed fetch, or one with no usable keys, keeps the keys already loaded.
 
 ## Browser
 
 ```ts
-import { app2itFetch, logout } from "./vendor/appit-auth/browser.js";
+import { app2itFetch, logout } from "./vendor/app2it-auth/browser.js";
 
 const response = await app2itFetch("/api/items"); // reloads the page once if sign-in has lapsed
 logout();                                       // signs out of this app
@@ -51,7 +51,7 @@ logout();                                       // signs out of this app
 ## Use it in an app
 
 Vendor it: `npm --prefix sdk/node run build`, then copy `sdk/node/dist/` into
-your app (for example `vendor/appit-auth/`). It isn't published to npm yet.
+your app (for example `vendor/app2it-auth/`). It isn't published to npm yet.
 
 ## Development
 

@@ -48,7 +48,7 @@ func Run(ctx context.Context, endpoint string, handler Handler) error {
 		suffix := "response"
 		if invokeErr != nil {
 			suffix = "error"
-			result = map[string]string{"errorType": "Appit.Invocation", "errorMessage": invokeErr.Error()}
+			result = map[string]string{"errorType": "App2it.Invocation", "errorMessage": invokeErr.Error()}
 		}
 		body, err := json.Marshal(result)
 		if err != nil {

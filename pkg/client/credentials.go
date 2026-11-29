@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // Credentials are what `app2it login` saves.
@@ -20,21 +19,13 @@ type Credentials struct {
 	TokenStore string `json:"token_store,omitempty"`
 }
 
-// DefaultCredentialsPath returns <user config dir>/app2it/credentials.json. A
-// login saved under the product's earlier name stays in use at that path.
+// DefaultCredentialsPath returns <user config dir>/app2it/credentials.json.
 func DefaultCredentialsPath() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("find config directory: %w", err)
 	}
-	path := filepath.Join(dir, "app2it", "credentials.json")
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		earlier := filepath.Join(dir, "appit", "credentials.json")
-		if _, err := os.Stat(earlier); err == nil {
-			return earlier, nil
-		}
-	}
-	return path, nil
+	return filepath.Join(dir, "app2it", "credentials.json"), nil
 }
 
 // LoadCredentials reads path. A missing file yields empty credentials.
@@ -107,14 +98,7 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// Getenv reads a CLI setting. APP2IT_X falls back to the earlier APPIT_X, so
-// existing scripts keep working.
+// Getenv reads a CLI setting from the environment.
 func Getenv(key string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	if rest, ok := strings.CutPrefix(key, "APP2IT_"); ok {
-		return os.Getenv("APPIT_" + rest)
-	}
-	return ""
+	return os.Getenv(key)
 }

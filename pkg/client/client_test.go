@@ -55,11 +55,11 @@ func TestClientSendsBearerToken(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	u, err := (&Client{BaseURL: srv.URL, Token: "appit_secret"}).Me(context.Background())
+	u, err := (&Client{BaseURL: srv.URL, Token: "app2it_secret"}).Me(context.Background())
 	if err != nil || u.Email != "ada@example.com" {
 		t.Fatalf("Me: %+v, %v", u, err)
 	}
-	if got != "Bearer appit_secret" {
+	if got != "Bearer app2it_secret" {
 		t.Fatalf("Authorization = %q", got)
 	}
 }
