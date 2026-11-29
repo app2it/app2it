@@ -61,3 +61,19 @@ b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:55
 b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:56
 49c9ccd3886a3c4eb3d998909e6be5468661a13e:internal/testutil/keycloak.go:generic-api-key:24
 fe942cf12bfcf5346914ed26c2b38c9fc0bf00bf:internal/testutil/keycloak.go:generic-api-key:24
+# SDK fixture JWTs regenerated for the app2it token type and audience (test keys).
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:42
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:43
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:44
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:45
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:46
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:47
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:48
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:49
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:50
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:51
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:52
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:53
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:54
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:55
+f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:56
