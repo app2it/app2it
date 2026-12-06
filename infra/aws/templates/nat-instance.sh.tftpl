@@ -4,7 +4,17 @@
 set -euo pipefail
 exec > >(logger -t app2it-nat) 2>&1
 
-dnf install -y nftables
+# A t4g.nano has 0.5 GiB of memory, too little for dnf: without swap the
+# kernel kills cloud-init before forwarding is set up.
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none
+  chmod 0600 /swapfile
+  mkswap /swapfile >/dev/null
+  echo '/swapfile none swap defaults 0 0' >> /etc/fstab
+fi
+swapon /swapfile 2>/dev/null || true
+
+command -v nft >/dev/null || dnf install -y nftables
 
 cat > /usr/local/sbin/app2it-nat <<'SCRIPT'
 #!/bin/bash
@@ -45,7 +55,10 @@ UNIT
 
 systemctl daemon-reload
 systemctl enable --now app2it-nat.service
-# Keep the instance patched without a person logging in.
-dnf install -y dnf-automatic
-sed -i 's/^apply_updates = .*/apply_updates = yes/' /etc/dnf/automatic.conf
-systemctl enable --now dnf-automatic.timer
+# Keep the instance patched without a person logging in. Forwarding is already
+# on, so a failure here doesn't take outbound access down.
+{
+  dnf install -y dnf-automatic &&
+    sed -i 's/^apply_updates = .*/apply_updates = yes/' /etc/dnf/automatic.conf &&
+    systemctl enable --now dnf-automatic.timer
+} || echo "dnf-automatic setup failed; forwarding is unaffected"
