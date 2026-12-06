@@ -290,6 +290,56 @@ func TestReconcileSweepRewritesDrift(t *testing.T) {
 	}
 }
 
+// A sweep that finds nothing drifted makes one billed call, the listing,
+// however many hosts the protected projects have; a drifted host is still
+// rewritten, and a listing spread over pages is read whole.
+func TestSweepListsTheStoreOnce(t *testing.T) {
+	ctx := context.Background()
+	r, keys, st, _, _ := protectedFixture(t)
+	if err := st.SetAppProtection(ctx, "prj_1", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	previous := r.reconcile(ctx, st, nil, false)
+	if keys.values["shop"] != "a:prj_1:"+testOrigin {
+		t.Fatalf("live value = %q", keys.values["shop"])
+	}
+	for _, other := range []string{"aa", "bb", "zz"} { // other apps' routes, so the listing spans pages
+		keys.values[other] = testOrigin
+	}
+	keys.pageSize = 2
+	keys.calls = 0
+	previous = r.reconcile(ctx, st, previous, true)
+	if want := (len(keys.values) + 1) / 2; keys.calls != want || want < 2 {
+		t.Fatalf("an unchanged sweep made %d API calls, want %d (one per listing page)", keys.calls, want)
+	}
+	keys.values[models.NextLabel("shop")] = testOrigin // drift on the second page or later
+	keys.calls = 0
+	r.reconcile(ctx, st, previous, true)
+	if keys.values[models.NextLabel("shop")] != "p:"+testOrigin && keys.values[models.NextLabel("shop")] != "a:prj_1:"+testOrigin {
+		t.Fatalf("drift survived the sweep: %q", keys.values[models.NextLabel("shop")])
+	}
+	if keys.calls <= len(keys.values) {
+		t.Fatalf("a drifted host was not rewritten (%d calls)", keys.calls)
+	}
+}
+
+// Ticks without a sweep make no route store calls once routes are current.
+func TestQuietTicksCallNothing(t *testing.T) {
+	ctx := context.Background()
+	r, keys, st, _, _ := protectedFixture(t)
+	if err := st.SetAppProtection(ctx, "prj_1", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	previous := r.reconcile(ctx, st, nil, false)
+	keys.calls = 0
+	for range 5 {
+		previous = r.reconcile(ctx, st, previous, false)
+	}
+	if keys.calls != 0 {
+		t.Fatalf("quiet ticks made %d API calls", keys.calls)
+	}
+}
+
 // One project's failed protection update does not stop the backfill.
 func TestBackfillContinuesPastProtectionFailure(t *testing.T) {
 	ctx := context.Background()

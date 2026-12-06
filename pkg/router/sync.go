@@ -145,8 +145,11 @@ func (r *Router) pruneProtected(ctx context.Context, st store.Store, label, id s
 }
 
 // sweepEvery is how many Run ticks pass between drift sweeps, which
-// rewrite the hosts of every protected project (about five minutes).
-const sweepEvery = 10
+// rewrite the drifted hosts of every protected project (hourly at the
+// default 30-second interval). A setting change is applied at once by
+// ApplyProtection; the sweep only undoes changes made outside app2it, and
+// each one lists the whole route store, which AWS bills per call.
+const sweepEvery = 120
 
 // Run detects slug and protection changes without repeatedly calling AWS for
 // unchanged projects. Startup backfill and deployment publication handle the initial state.
@@ -191,13 +194,25 @@ func (r *Router) reconcile(ctx context.Context, st store.Store, previous map[str
 	} else {
 		previous = current
 	}
-	ids := r.pendingProjects()
+	pending := r.pendingProjects()
+	ids := pending
+	var known map[string]string
 	if sweep {
 		protected, err := st.ListAppProtectedProjects(syncCtx)
 		if err != nil {
 			log.Printf("[router] list protected projects: %v", err)
 		}
 		ids = append(ids, protected...)
+		if len(protected) > 0 {
+			if known, err = r.listRoutes(syncCtx); err != nil {
+				log.Printf("[router] list routes: %v", err)
+				known = nil // read each host instead
+			}
+		}
+	}
+	retry := map[string]bool{}
+	for _, id := range pending {
+		retry[id] = true
 	}
 	done := map[string]bool{}
 	for _, id := range ids {
@@ -214,9 +229,32 @@ func (r *Router) reconcile(ctx context.Context, st store.Store, previous map[str
 			log.Printf("[router] apply protection to %s: %v", id, err)
 			continue
 		}
-		if err := r.ApplyProtection(syncCtx, p); err != nil {
+		hosts := known
+		if retry[id] {
+			hosts = nil // a failed update rereads every host
+		}
+		if err := r.applyProtectionKnown(syncCtx, p, hosts); err != nil {
 			log.Printf("[router] apply protection to %s: %v", p.Slug, err)
 		}
 	}
 	return previous
+}
+
+// listRoutes reads the whole route store, a page of up to 50 keys per call.
+func (r *Router) listRoutes(ctx context.Context) (map[string]string, error) {
+	routes := map[string]string{}
+	var next *string
+	for {
+		out, err := r.Keys.ListKeys(ctx, &cloudfrontkeyvaluestore.ListKeysInput{KvsARN: aws.String(r.KVSARN), NextToken: next, MaxResults: aws.Int32(50)})
+		if err != nil {
+			return nil, fmt.Errorf("list route store: %w", err)
+		}
+		for _, item := range out.Items {
+			routes[aws.ToString(item.Key)] = aws.ToString(item.Value)
+		}
+		if aws.ToString(out.NextToken) == "" {
+			return routes, nil
+		}
+		next = out.NextToken
+	}
 }

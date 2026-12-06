@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,16 +31,20 @@ type fakeKeys struct {
 	putErrors    int // PutKey calls that fail outright
 	beforeDelete func(*fakeKeys)
 	values       map[string]string
+	calls        int // every API call, as AWS bills them
+	pageSize     int // ListKeys page size; 0 lists everything at once
 }
 
 func (f *fakeKeys) DescribeKeyValueStore(context.Context, *cloudfrontkeyvaluestore.DescribeKeyValueStoreInput, ...func(*cloudfrontkeyvaluestore.Options)) (*cloudfrontkeyvaluestore.DescribeKeyValueStoreOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	return &cloudfrontkeyvaluestore.DescribeKeyValueStoreOutput{ETag: aws.String(fmt.Sprint(f.tag))}, nil
 }
 func (f *fakeKeys) PutKey(_ context.Context, in *cloudfrontkeyvaluestore.PutKeyInput, _ ...func(*cloudfrontkeyvaluestore.Options)) (*cloudfrontkeyvaluestore.PutKeyOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	if f.putErrors > 0 {
 		f.putErrors--
 		return nil, errors.New("route store unavailable")
@@ -320,18 +325,33 @@ func TestBackfillExistingAndUndeployedProjects(t *testing.T) {
 func (f *fakeKeys) GetKey(_ context.Context, in *cloudfrontkeyvaluestore.GetKeyInput, _ ...func(*cloudfrontkeyvaluestore.Options)) (*cloudfrontkeyvaluestore.GetKeyOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	value, ok := f.values[aws.ToString(in.Key)]
 	if !ok {
 		return nil, &kvstypes.ResourceNotFoundException{}
 	}
 	return &cloudfrontkeyvaluestore.GetKeyOutput{Value: aws.String(value)}, nil
 }
-func (f *fakeKeys) ListKeys(context.Context, *cloudfrontkeyvaluestore.ListKeysInput, ...func(*cloudfrontkeyvaluestore.Options)) (*cloudfrontkeyvaluestore.ListKeysOutput, error) {
+func (f *fakeKeys) ListKeys(_ context.Context, in *cloudfrontkeyvaluestore.ListKeysInput, _ ...func(*cloudfrontkeyvaluestore.Options)) (*cloudfrontkeyvaluestore.ListKeysOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
+	keys := make([]string, 0, len(f.values))
+	for key := range f.values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	start, _ := strconv.Atoi(aws.ToString(in.NextToken))
+	end := len(keys)
+	if f.pageSize > 0 && start+f.pageSize < end {
+		end = start + f.pageSize
+	}
 	out := &cloudfrontkeyvaluestore.ListKeysOutput{}
-	for key, value := range f.values {
-		out.Items = append(out.Items, kvstypes.ListKeysResponseListItem{Key: aws.String(key), Value: aws.String(value)})
+	for _, key := range keys[start:end] {
+		out.Items = append(out.Items, kvstypes.ListKeysResponseListItem{Key: aws.String(key), Value: aws.String(f.values[key])})
+	}
+	if end < len(keys) {
+		out.NextToken = aws.String(strconv.Itoa(end))
 	}
 	return out, nil
 }

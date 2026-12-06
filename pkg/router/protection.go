@@ -70,7 +70,16 @@ func (r *Router) routeValue(ctx context.Context, access deployer.RouteAccess, do
 // stale value behind. A project whose update fails stays pending until a
 // later call succeeds; Run retries it.
 func (r *Router) ApplyProtection(ctx context.Context, p *models.Project) error {
-	err := r.applyProtection(ctx, p)
+	return r.applyProtectionKnown(ctx, p, nil)
+}
+
+// applyProtectionKnown is ApplyProtection with the route store's current
+// values already listed (nil if not). A host whose listed value is already
+// right costs no API call; the rest are rewritten as ApplyProtection does.
+// Route store API calls are billed per call, so the periodic sweep lists
+// the store once instead of reading every host.
+func (r *Router) applyProtectionKnown(ctx context.Context, p *models.Project, known map[string]string) error {
+	err := r.applyProtection(ctx, p, known)
 	r.setPending(p.ID, err != nil)
 	return err
 }
@@ -100,7 +109,7 @@ func (r *Router) pendingProjects() []string {
 	return ids
 }
 
-func (r *Router) applyProtection(ctx context.Context, p *models.Project) error {
+func (r *Router) applyProtection(ctx context.Context, p *models.Project, known map[string]string) error {
 	if r.Protections == nil {
 		return nil
 	}
@@ -115,6 +124,16 @@ func (r *Router) applyProtection(ctx context.Context, p *models.Project) error {
 		}
 	}
 	for _, label := range labels {
+		if known != nil {
+			current := known[label]
+			if current == "" {
+				continue // no such host
+			}
+			want, _, err := r.routeValue(ctx, deployer.RouteAccess{ProjectID: p.ID, Private: label != p.Slug}, routeDomain(current))
+			if err == nil && want == current {
+				continue
+			}
+		}
 		err := r.mutate(ctx, func(tag *string) error {
 			current, err := r.readKey(ctx, label)
 			if err != nil || current == "" {
