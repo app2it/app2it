@@ -92,6 +92,7 @@ App2it's usage estimate uses default compute prices that admins can override, so
 | Keep builds in containers | The default | Builds share the host. See [isolation](/docs/security/isolation/) |
 | Limit projects and builds | Organization and platform quotas | Builders may need to ask for more |
 | Shorten log retention | `app_log_retention_days` for app logs, 90 days by default; `audit_log_retention_days` for the audit export, 400 days by default | Less history for investigations. Keep the audit export as long as your policy requires |
+| Stop the installation between uses | `scripts/idle.sh stop`, then `start` (an administrator's profile) | Apps and the API are down while stopped. Saves the host and database compute; the load balancer, NAT gateway, endpoints and storage still cost money. AWS restarts a stopped database after 7 days |
 | Rely on idle apps stopping | Built in: environments stop after about 5 minutes without traffic | The next visitor waits for a cold start |
 
 Previews and the private next host cost nothing while nobody opens them.
