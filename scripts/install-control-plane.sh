@@ -17,40 +17,6 @@ dnf install -y docker python3 dnf-plugins-core
 # Amazon Linux 2023 ships AWS CLI v2 (package awscli-2); install only if absent.
 command -v aws >/dev/null || dnf install -y awscli-2
 systemctl enable --now docker
-# BEGIN earlier-names move
-# A host installed before the rename has appit users, folders and services.
-# Rename the users with their home folders (keeping UIDs, so every file keeps
-# its owner), move the releases, and remove the old units and scripts. Each
-# step is safe to rerun.
-earlier=appit
-for unit in "$earlier-control-plane.service" "$earlier-git-server.service" "$earlier-os-patch.timer" "$earlier-build-network.service"; do
-  if [[ -e /etc/systemd/system/$unit ]]; then
-    systemctl disable --now "$unit" || true
-    rm -f "/etc/systemd/system/$unit"
-  fi
-done
-rm -f "/etc/systemd/system/$earlier-os-patch.service" "/usr/local/sbin/$earlier-build-network" "/usr/local/sbin/$earlier-os-patch"
-earlier_chain=${earlier^^}-BUILD-EGRESS
-if iptables -n -L "$earlier_chain" >/dev/null 2>&1; then
-  while iptables -D DOCKER-USER -i docker0 -j "$earlier_chain" 2>/dev/null; do :; done
-  iptables -F "$earlier_chain"
-  iptables -X "$earlier_chain"
-fi
-for suffix in '' -git; do
-  if id "$earlier$suffix" >/dev/null 2>&1 && ! id "app2it$suffix" >/dev/null 2>&1; then
-    usermod -l "app2it$suffix" -d "/var/lib/app2it$suffix" -m "$earlier$suffix"
-  fi
-  if getent group "$earlier$suffix" >/dev/null && ! getent group "app2it$suffix" >/dev/null; then
-    groupmod -n "app2it$suffix" "$earlier$suffix"
-  fi
-done
-if [[ -d /opt/$earlier && ! -e /opt/app2it ]]; then
-  mv "/opt/$earlier" /opt/app2it
-  rm -f /opt/app2it/current
-fi
-rm -rf "/etc/$earlier"
-systemctl daemon-reload
-# END earlier-names move
 if ! id app2it >/dev/null 2>&1; then
   useradd --system --create-home --home-dir /var/lib/app2it --shell /sbin/nologin app2it
 fi
