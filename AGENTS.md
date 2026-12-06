@@ -24,7 +24,7 @@ sign-on. It is written in **Go**, with a TypeScript web console and Node SDK.
 
 ## 2. Environment & Toolchains
 
-* **Language**: Go `v1.27.3+`
+* **Language**: Go `v1.27.4+`
 * **Version Manager**: [`mise`](https://mise.jdx.dev/). Go and Node are configured in `mise.toml`.
   * If running commands via shell, `go` is available directly. If invoking within restricted environments, prepend `mise exec --`.
 * **Testing & Local Cloud Emulation**: **[Floci](https://floci.io/)** (emulates AWS on `http://localhost:4566`), plus Postgres and Keycloak containers started by the tests.

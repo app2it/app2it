@@ -9,7 +9,7 @@ You need git, the `app2it` command on your `PATH`, and an API token from the per
 
 ## Install the CLI
 
-There are no published CLI releases yet. Until there are, the CLI is built from the app2it source, so ask your platform team for a build, or build it yourself with Go 1.27.3 or later from a checkout of the source:
+There are no published CLI releases yet. Until there are, the CLI is built from the app2it source, so ask your platform team for a build, or build it yourself with Go 1.27.4 or later from a checkout of the source:
 
 ```bash
 CGO_ENABLED=0 go build -trimpath -o app2it ./cmd/app2it
