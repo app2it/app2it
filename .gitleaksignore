@@ -1,79 +1,37 @@
-# gitleaks false positives in Git history (commit:file:rule:line): prose
-# about access checks in the M2 row of milestone-completion.md, not a key.
-# The current line carries an inline gitleaks:allow marker instead.
-d6fa77d3164c5057b1bbb1651a108933b1a55045:docs/design/milestone-completion.md:generic-api-key:12
-# V2/V3 (reviewed Oct 19, all false positives): a fixed dummy HMAC key in a
-# router test, code comparing S3ArtifactKey fields, and prose about
-# "credential denial" in the session handoff.
-cdeb7da7b763819cb5f8af1d7c506246c1fef1f6:pkg/router/router_test.go:generic-api-key:181
-d3050b6f187648d1c63ee6d8f1f614e4970e34ae:pkg/api/rollback.go:generic-api-key:108
-43c5fff2d4b33a57734d3913bed20745bdd4b00c:SESSION_HANDOFF.md:generic-api-key:268
-
-# MA2/MA3 test fixtures reviewed Oct 22, 2026: JWTs minted by ephemeral
-# test keys for api.example.test (SDK fixture generator), and the literal
-# incomplete dummy PEM string used by the encryption test and its plan.
-# Exact historical fingerprints only; real credentials remain detectable.
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:42
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:43
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:44
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:45
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:46
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:47
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:48
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:49
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:50
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:51
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:52
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:53
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:54
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:55
-1b5715e0f1bad64135e0d996d44a97cfc18f64e6:sdk/node/test/fixtures.json:jwt:56
-1d836df0ae65d10e840f0139d537d106682881f2:docs/superpowers/plans/2026-10-22-managed-auth-ma2-identity-service.md:private-key:975
-411209f4393fcad698fc7f46b0c59d4bfb25eb1b:docs/superpowers/plans/2026-10-22-managed-auth-ma2-identity-service.md:private-key:975
-411209f4393fcad698fc7f46b0c59d4bfb25eb1b:pkg/store/encrypted_test.go:private-key:109
-4f7be3e450721405460574937947d61ecd8ec701:pkg/store/encrypted_test.go:private-key:109
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:42
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:43
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:44
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:45
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:46
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:47
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:48
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:49
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:50
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:51
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:52
-71192527df08c307adc7c929f6fa13ea8e4bd7e3:sdk/node/test/fixtures.json:jwt:53
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:42
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:43
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:44
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:45
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:46
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:47
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:48
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:49
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:50
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:51
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:52
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:53
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:54
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:55
-b61876216e47398e4214cf56825a9042abf2bd2e:sdk/node/test/fixtures.json:jwt:56
-49c9ccd3886a3c4eb3d998909e6be5468661a13e:internal/testutil/keycloak.go:generic-api-key:24
-fe942cf12bfcf5346914ed26c2b38c9fc0bf00bf:internal/testutil/keycloak.go:generic-api-key:24
-# SDK fixture JWTs regenerated for the app2it token type and audience (test keys).
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:42
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:43
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:44
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:45
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:46
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:47
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:48
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:49
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:50
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:51
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:52
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:53
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:54
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:55
-f508df1430076de0595871532b9f701752bb1517:sdk/node/test/fixtures.json:jwt:56
+# gitleaks false positives in Git history (commit:file:rule:line), all reviewed:
+# JWTs in the SDK test fixture, minted by ephemeral test keys for api.example.test;
+# the incomplete dummy PEM string in the encryption test; and the fixed client secret
+# of the throwaway Keycloak realm the tests create. Exact fingerprints only, so real
+# credentials stay detectable.
+152a59409fea073eb96624bfc1e369b2051feb24:internal/testutil/keycloak.go:generic-api-key:24
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:42
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:43
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:44
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:45
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:46
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:47
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:48
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:49
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:50
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:51
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:52
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:53
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:54
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:55
+7a87c0b9dc3e98b4b41a62d47be90263c45a63e6:sdk/node/test/fixtures.json:jwt:56
+908fb771da3224174be316fc78d50791a65cb607:pkg/store/encrypted_test.go:private-key:109
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:42
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:43
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:44
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:45
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:46
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:47
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:48
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:49
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:50
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:51
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:52
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:53
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:54
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:55
+f4011ae99a199dee4c08ed750d9cb79189ac8d32:sdk/node/test/fixtures.json:jwt:56
