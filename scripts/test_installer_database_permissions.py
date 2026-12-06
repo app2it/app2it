@@ -113,7 +113,7 @@ class DatabasePermissions(unittest.TestCase):
                 self.assertTrue(arn == "*" or ":us-east-1:123456789012:" in arn, arn)
         for component in module.COMPONENTS:
             self.assertLessEqual(len(json.dumps(generate(component, prefix="abcdefghijklmnopqr"), separators=(",", ":"))), 6144)
-        for case in [dict(account="*"), dict(region="us-gov-west-1"), dict(prefix="appit*"), dict(environment="prod/x"),
+        for case in [dict(account="*"), dict(region="us-gov-west-1"), dict(prefix="app2it*"), dict(environment="prod/x"),
                      dict(kms_key_arn="arn:aws:kms:us-east-1:123456789012:key/*"),
                      dict(kms_key_arn="arn:aws:kms:us-west-2:123456789012:key/00000000-0000-0000-0000-000000000000"),
                      dict(component="database")]:

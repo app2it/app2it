@@ -19,7 +19,7 @@ test('unknown sign-in paths are not found', async ({ request }) => {
 // sign-in request must be refused with 403, as must one with a forged host.
 test('the control-plane origin refuses sign-in requests that bypass CloudFront', async ({ request }) => {
   const region = process.env.MA5_REGION ?? 'us-east-1';
-  const lb = execFileSync('aws', ['elbv2', 'describe-load-balancers', '--names', `appit-${process.env.APP2IT_ENV ?? 'dev'}-api`,
+  const lb = execFileSync('aws', ['elbv2', 'describe-load-balancers', '--names', `app2it-${process.env.APP2IT_ENV ?? 'dev'}-api`,
     '--region', region, '--query', 'LoadBalancers[0].DNSName', '--output', 'text'], { encoding: 'utf8' }).trim();
   expect(lb).toMatch(/elb\.amazonaws\.com$/);
   const direct = await request.get(`https://${lb}/_app2it/start`, { ignoreHTTPSErrors: true, maxRedirects: 0, failOnStatusCode: false });

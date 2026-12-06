@@ -19,7 +19,7 @@ data "aws_region" "current" {}
 
 resource "aws_kms_key" "data" {
   count                   = var.data_kms_key_arn == "" ? 1 : 0
-  description             = "appit platform data at rest (${local.name})"
+  description             = "app2it platform data at rest (${local.name})"
   enable_key_rotation     = true
   deletion_window_in_days = 30
   tags                    = local.installation_tags

@@ -64,7 +64,7 @@ do not assume the classic Event Function `/aws/lambda/` naming convention.
 ## Runtime identity and ingestion implementation
 
 Live CloudWatch inspection of the Phase5 smoke-test function confirms groups
-`/aws/lambda/web/appit-prj-testf66c0536` and the companion `.local` group. Stream
+`/aws/lambda/web/app2it-prj-testf66c0536` and the companion `.local` group. Stream
 names include `[rev-nlwxs]` and `[rev-zorcv]`, matching the two deployed revisions.
 The SDK LoggingConfig confirms the primary default group convention. Ingestion
 currently accepts the primary group only; companion local logging behavior needs

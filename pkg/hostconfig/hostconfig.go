@@ -30,10 +30,19 @@ const (
 	ControlPlane = "control-plane"
 	GitServer    = "git-server"
 
-	// MetadataRole owns the appit_control_plane database (dbprov.EnsureMetadata).
-	MetadataRole     = "appit_metadata"
-	MetadataDatabase = "appit_control_plane"
+	// DefaultDatabasePrefix names the databases and roles of a new
+	// installation. An existing installation keeps its own through the
+	// database_name_prefix Terraform variable.
+	DefaultDatabasePrefix = "app2it"
 )
+
+// MetadataRole owns the control plane's metadata database (dbprov.EnsureMetadata).
+func MetadataRole(prefix string) string { return prefix + "_metadata" }
+
+// MetadataDatabase is the control plane's metadata database.
+func MetadataDatabase(prefix string) string { return prefix + "_control_plane" }
+
+var databasePrefixPattern = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
 
 // Options are the operator inputs besides the Terraform environment.
 type Options struct {
@@ -84,7 +93,7 @@ var terraformKeys = map[string]bool{
 	"BUILD_EC2_INSTANCE_TYPE": true, "BUILD_EC2_SUBNET_ID": true,
 	"BUILD_EC2_SECURITY_GROUP_ID": true, "BUILD_EC2_DISK_GIB": true, "BUILD_EC2_PROXY_URL": true,
 	"PROJECT_EXECUTION_ROLE_PREFIX": true, "PROJECT_EXECUTION_BOUNDARY_ARN": true,
-	"APP2IT_FUNCTION_PREFIX": true, "APP2IT_APP_LOG_RETENTION_DAYS": true,
+	"APP2IT_FUNCTION_PREFIX": true, "APP2IT_APP_LOG_RETENTION_DAYS": true, "APP2IT_DATABASE_PREFIX": true,
 }
 
 // ParseEnv reads KEY=VALUE lines (terraform output -raw control_plane_env).
@@ -146,16 +155,23 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	if !retired && auth.ValidateToken(adminToken) != nil {
 		adminToken = auth.NewToken()
 	}
+	prefix := tf["APP2IT_DATABASE_PREFIX"]
+	if prefix == "" {
+		prefix = DefaultDatabasePrefix
+	}
+	if !databasePrefixPattern.MatchString(prefix) {
+		return nil, errors.New("database prefix must be a lowercase letter followed by up to 15 lowercase letters or digits")
+	}
 	password := ""
-	if u, err := url.Parse(old["DATABASE_URL"]); err == nil && u.User != nil && u.User.Username() == MetadataRole {
+	if u, err := url.Parse(old["DATABASE_URL"]); err == nil && u.User != nil && u.User.Username() == MetadataRole(prefix) {
 		password, _ = u.User.Password()
 	}
 	password = keep(password, 32, randomSecret)
 	dsn := url.URL{
 		Scheme:   "postgres",
-		User:     url.UserPassword(MetadataRole, password),
+		User:     url.UserPassword(MetadataRole(prefix), password),
 		Host:     tf["TENANT_DB_HOST"] + ":5432",
-		Path:     "/" + MetadataDatabase,
+		Path:     "/" + MetadataDatabase(prefix),
 		RawQuery: "sslmode=require",
 	}
 	origin := public.Scheme + "://" + public.Host
@@ -173,12 +189,13 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 		"DEPLOYER":                     "lambdaweb",
 		"ARTIFACT_STORE":               "s3",
 		"BUILD_CONCURRENCY":            "1",
-		"BUILD_WORK_DIR":               "/var/lib/appit/builds",
+		"BUILD_WORK_DIR":               "/var/lib/app2it/builds",
 		"HTTP_PORT":                    "4000",
 		"GIT_SERVER_URL":               "http://127.0.0.1:8080",
 		"GIT_PUBLIC_URL":               origin,
 		"TENANT_DB_SSLMODE":            "require",
 		"DATABASE_URL":                 dsn.String(),
+		"APP2IT_DATABASE_PREFIX":       prefix,
 		"APP2IT_INTERNAL_TOKEN":        internal,
 		"APP2IT_BOOTSTRAP_ADMIN_EMAIL": opts.AdminEmail,
 		"APP2IT_BOOTSTRAP_ADMIN_TOKEN": adminToken,
@@ -224,7 +241,7 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 		GitServer: {
 			"APP_ENV":               "production",
 			"GIT_HTTP_PORT":         "8080",
-			"GIT_REPOS_ROOT":        "/var/lib/appit-git/repos",
+			"GIT_REPOS_ROOT":        "/var/lib/app2it-git/repos",
 			"CONTROL_PLANE_URL":     "http://127.0.0.1:4000",
 			"APP2IT_INTERNAL_TOKEN": internal,
 			"AWS_REGION":            tf["AWS_REGION"],

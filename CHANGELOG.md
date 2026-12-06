@@ -9,6 +9,8 @@ to the version when releasing.
 
 The product is app2it: the CLI, Go module, console, guides, project manifest (`app2it.toml`), settings (`APP2IT_*`), tokens (`app2it_`), sign-in paths and headers, and the `@app2it/auth` package all use that name. New installs use `app2it` for AWS tags, resource names, function names and the IAM role path.
 
+On the control-plane host, the users, folders and services are `app2it` too (`/opt/app2it`, `/etc/app2it`, `/var/lib/app2it`, `/var/lib/app2it-git`, `app2it-control-plane`, `app2it-git-server`, the first-boot log tag `app2it-bootstrap`), as are the build machine's user and files. Build bundles keep their platform files in `.app2it/`. Database and role names follow the new `database_name_prefix` Terraform variable (default `app2it`: `app2it_control_plane`, `app2it_<project id>`); keep the prefix an installation was created with, because changing it replaces the database cluster.
+
 The project role `developer` is now `builder` (D96). Existing grants and scoped tokens migrate
 automatically, and commands still accept `developer`. To roll back past this release, change `builder`
 values back first.

@@ -62,7 +62,7 @@ type ProjectRoles struct {
 }
 
 const executionTrust = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
-const executionPolicyName = "appit-project-logs"
+const executionPolicyName = "app2it-project-logs"
 
 // Delete removes a deleted project's execution role and its inline log
 // policy; a role that is already gone is not an error.

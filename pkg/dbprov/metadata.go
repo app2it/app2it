@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"regexp"
 
 	"github.com/jackc/pgx/v5"
 )
+
+// tenantName matches a tenant's role or database name under any prefix.
+var tenantName = regexp.MustCompile(`^[a-z][a-z0-9]*_prj_`)
 
 // EnsureMetadata makes the control plane's own metadata database usable by
 // a dedicated least-privilege login (the user in databaseURL) instead of
@@ -26,7 +29,7 @@ func EnsureMetadata(ctx context.Context, src AdminSource, databaseURL string, co
 	if !identPattern.MatchString(role) || !identPattern.MatchString(dbname) {
 		return errors.New("DATABASE_URL user and database must be lowercase Postgres identifiers")
 	}
-	if strings.HasPrefix(role, "appit_prj_") || strings.HasPrefix(dbname, "appit_prj_") {
+	if tenantName.MatchString(role) || tenantName.MatchString(dbname) {
 		return errors.New("DATABASE_URL must not use a tenant database or role name")
 	}
 	if len(password) < 32 {

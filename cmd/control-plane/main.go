@@ -515,6 +515,7 @@ func newProvisioner(cfg *config.Config) (*dbprov.Provisioner, error) {
 		Port:            cfg.TenantDBPort,
 		SSLMode:         cfg.TenantSSLMode(),
 		ConnectionLimit: cfg.TenantDBConnectionLimit,
+		Prefix:          cfg.DatabasePrefix,
 	}
 	if cfg.TenantDBAdminURL != "" {
 		u, err := url.Parse(cfg.TenantDBAdminURL)

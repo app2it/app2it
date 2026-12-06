@@ -91,7 +91,7 @@ var base = time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
 func mustCreateProject(t *testing.T, s store.Store, id, slug string) *models.Project {
 	t.Helper()
 	p := &models.Project{ID: id, Slug: slug, Name: "Project " + slug, DefaultBranch: "main",
-		GitRepoPath: "/var/appit/repos/" + slug + ".git"}
+		GitRepoPath: "/var/app2it/repos/" + slug + ".git"}
 	if err := s.CreateProject(ctx, p); err != nil {
 		t.Fatalf("create project %s: %v", slug, err)
 	}
@@ -110,7 +110,7 @@ func testProjects(t *testing.T, s store.Store) {
 		ID:              "proj_123",
 		Slug:            "my-web-app",
 		Name:            "My Web App",
-		GitRepoPath:     "/var/appit/repos/my-web-app.git",
+		GitRepoPath:     "/var/app2it/repos/my-web-app.git",
 		DefaultBranch:   "main",
 		DatabaseEnabled: true,
 		ManualDeploy:    true,
@@ -261,7 +261,7 @@ func testDeployments(t *testing.T, s store.Store) {
 		t.Fatalf("non-terminal status must not set CompletedAt: %+v", got)
 	}
 
-	arn, url := "arn:aws:lambda:us-east-1:123:function:appit-proj_1", "https://app.apps.example.com"
+	arn, url := "arn:aws:lambda:us-east-1:123:function:app2it-proj_1", "https://app.apps.example.com"
 	if err := s.UpdateDeploymentSuccess(ctx, "dep_001", arn, url); err != nil {
 		t.Fatalf("update success: %v", err)
 	}
@@ -489,7 +489,7 @@ func testAPITokens(t *testing.T, s store.Store) {
 	mustCreateUser(t, s, "usr_1", "ada@example.com")
 	mustCreateUser(t, s, "usr_2", "bob@example.com")
 
-	tok := &models.APIToken{ID: "tok_1", UserID: "usr_1", Name: "laptop", Prefix: "appit_ABCDEF", TokenHash: "hash1", CreatedAt: base}
+	tok := &models.APIToken{ID: "tok_1", UserID: "usr_1", Name: "laptop", Prefix: "app2it_ABCDEF", TokenHash: "hash1", CreatedAt: base}
 	if err := s.CreateAPIToken(ctx, tok); err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -1123,7 +1123,7 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if err := s.SetJobs(ctx, "proj_1", []models.Job{{Name: "sync", Schedule: "@daily", Path: "/s", TimeoutSeconds: 60, NextRun: base}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "proj_1", DBName: "appit_proj_1"}); err != nil {
+	if err := s.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "proj_1", DBName: "app2it_proj_1"}); err != nil {
 		t.Fatal(err)
 	}
 	_, err := s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "retired", event(models.AuditProjectDelete, "project", "proj_1"))

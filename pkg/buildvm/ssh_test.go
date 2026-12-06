@@ -127,7 +127,7 @@ func TestSSHBuildRoundTrip(t *testing.T) {
 	if strings.Contains(logs.String(), "secret over SSH") {
 		t.Fatal("environment leaked into logs")
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".appit-home")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, ".app2it-home")); !os.IsNotExist(err) {
 		t.Fatal("agent home included in output")
 	}
 }

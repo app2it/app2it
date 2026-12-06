@@ -38,7 +38,7 @@ func keycloak(t *testing.T) *Provider {
 	}
 	ctx := context.Background()
 	const redirect = "https://api.example.test/auth/callback"
-	issuer, err := testutil.KeycloakRealm(ctx, base, "appit-"+random(t), "app2it", "client-secret", redirect, []testutil.KeycloakUser{
+	issuer, err := testutil.KeycloakRealm(ctx, base, "app2it-"+random(t), "app2it", "client-secret", redirect, []testutil.KeycloakUser{
 		{Username: "ada", Email: "ada@example.com", Password: "pw-ada", EmailVerified: true},
 		{Username: "bob", Email: "bob@example.com", Password: "pw-bob"},
 	})
@@ -121,7 +121,7 @@ func TestLazyRetriesDiscovery(t *testing.T) {
 	if skip || err != nil {
 		t.Skip("no Keycloak for the recovery half")
 	}
-	issuer, err := testutil.KeycloakRealm(ctx, base, "appit-"+random(t), "c", "s", "https://x/cb", nil)
+	issuer, err := testutil.KeycloakRealm(ctx, base, "app2it-"+random(t), "c", "s", "https://x/cb", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

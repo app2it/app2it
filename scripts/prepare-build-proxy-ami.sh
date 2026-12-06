@@ -11,12 +11,12 @@ fi
 printf '%s  %s\n' "$2" "$1" | sha256sum -c -
 command -v cloud-init >/dev/null
 command -v systemctl >/dev/null
-install -o root -g root -m 0755 "$1" /usr/local/bin/appit-build-proxy
-if ! id appit-proxy >/dev/null 2>&1; then
-  useradd --system --no-create-home --shell /sbin/nologin appit-proxy
+install -o root -g root -m 0755 "$1" /usr/local/bin/app2it-build-proxy
+if ! id app2it-proxy >/dev/null 2>&1; then
+  useradd --system --no-create-home --shell /sbin/nologin app2it-proxy
 fi
-[[ $(id -Gn appit-proxy) == appit-proxy ]] || { echo 'Proxy user has unexpected groups' >&2; exit 1; }
-usermod --password '*' appit-proxy
+[[ $(id -Gn app2it-proxy) == app2it-proxy ]] || { echo 'Proxy user has unexpected groups' >&2; exit 1; }
+usermod --password '*' app2it-proxy
 # No management daemons at boot. Do not interrupt the current image-builder
 # session; the operator stops it after reviewing and cleaning the image.
 systemctl disable amazon-ssm-agent.service 2>/dev/null || true

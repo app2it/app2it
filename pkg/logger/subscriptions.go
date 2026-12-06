@@ -35,10 +35,10 @@ func NewSubscriptions(ctx context.Context, region, forwarderARN string, retentio
 	return &Subscriptions{API: cloudwatchlogs.NewFromConfig(cfg), ForwarderARN: forwarderARN, RetentionDays: retentionDays}, nil
 }
 
-var managedFunction = regexp.MustCompile(`^app2?it-[a-zA-Z0-9_-]+$`)
+var managedFunction = regexp.MustCompile(`^app2it-[a-zA-Z0-9_-]+$`)
 
 // Configure prepares an app's log group before each deploy: it creates the
-// group if needed, sets its retention, and installs one appit-owned filter
+// group if needed, sets its retention, and installs one app2it-owned filter
 // when a forwarder is configured. It never touches the forwarder's own logs.
 //
 // Without a forwarder, creating the group and setting retention are best
@@ -72,7 +72,7 @@ func (s *Subscriptions) Configure(ctx context.Context, functionName string) erro
 	if s.ForwarderARN == "" {
 		return nil
 	}
-	_, err = s.API.PutSubscriptionFilter(ctx, &cloudwatchlogs.PutSubscriptionFilterInput{LogGroupName: aws.String(group), FilterName: aws.String("appit-runtime"), FilterPattern: aws.String(""), DestinationArn: aws.String(s.ForwarderARN)})
+	_, err = s.API.PutSubscriptionFilter(ctx, &cloudwatchlogs.PutSubscriptionFilterInput{LogGroupName: aws.String(group), FilterName: aws.String("app2it-runtime"), FilterPattern: aws.String(""), DestinationArn: aws.String(s.ForwarderARN)})
 	if err != nil {
 		return fmt.Errorf("configure runtime log subscription: %w", err)
 	}

@@ -16,7 +16,7 @@ import (
 	"github.com/app2it/app2it/pkg/store"
 )
 
-// Appit-managed authentication (
+// App2it-managed authentication (
 // docs/design/app2it-managed-authentication.md, "MA1 design").
 
 // AppAuthOptions configure the managed-authentication endpoints.

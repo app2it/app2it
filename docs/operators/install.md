@@ -216,7 +216,7 @@ to generate the grant and create the same resources with your own tooling.
 After step 5 the host installs Docker and the daemons and migrates the
 metadata database before the API answers. The installer waits up to 40
 minutes. If the host is not healthy by then, read its bootstrap log
-through Session Manager (`journalctl -t appit-bootstrap`) and rerun the
+through Session Manager (`journalctl -t app2it-bootstrap`) and rerun the
 installer.
 
 ### Check an installation

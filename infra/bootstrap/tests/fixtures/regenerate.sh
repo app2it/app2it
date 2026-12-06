@@ -10,7 +10,7 @@ config="$here/acc.installer.json"
 rm -rf "$here/ok" "$here/inline" "$here/eleven" "$here/tampered" "$here/missing" "$here/unlisted" \
   "$here/tampered-boundary" "$here/missing-boundary" "$here/raised" "$here/empty"
 
-# ok/: the generator output for acc.installer.json (appit/acc, account 123456789012).
+# ok/: the generator output for acc.installer.json (app2it/acc, account 123456789012).
 python3 "$repo/scripts/installer-policy.py" --config "$config" --out-dir "$here/ok" >/dev/null
 python3 "$repo/scripts/boundary-policy.py" --config "$config" --out-dir "$here/ok"
 

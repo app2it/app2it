@@ -15,7 +15,7 @@ type fakeDBs struct{ creates, destroys int }
 func (f *fakeDBs) Create(_ context.Context, id string) (*models.DatabaseResource, error) {
 	f.creates++
 	return &models.DatabaseResource{ID: "db_1", ProjectID: id, Engine: "postgres", Host: "cluster", Port: 5432,
-		DBName: "appit_" + id, DBUser: "appit_" + id, ConnectionURL: "postgres://appit_" + id + ":pw@cluster:5432/appit_" + id}, nil
+		DBName: "app2it_" + id, DBUser: "app2it_" + id, ConnectionURL: "postgres://app2it_" + id + ":pw@cluster:5432/app2it_" + id}, nil
 }
 
 func (f *fakeDBs) Destroy(context.Context, string) error { f.destroys++; return nil }
@@ -38,7 +38,7 @@ func TestDatabaseLifecycle(t *testing.T) {
 
 	rec := do(owner, http.MethodPost, "/api/projects/demo/database", "")
 	var info models.DatabaseInfo
-	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &info) != nil || info.DBName != "appit_prj_1" {
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &info) != nil || info.DBName != "app2it_prj_1" {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body)
 	}
 	if info.ConnectionURL != "" || strings.Contains(rec.Body.String(), "pw@") {
@@ -54,7 +54,7 @@ func TestDatabaseLifecycle(t *testing.T) {
 	}
 	rec = do(owner, http.MethodGet, "/api/projects/demo/database?include=connection_url", "")
 	_ = json.Unmarshal(rec.Body.Bytes(), &info)
-	if info.ConnectionURL != "postgres://appit_prj_1:pw@cluster:5432/appit_prj_1" {
+	if info.ConnectionURL != "postgres://app2it_prj_1:pw@cluster:5432/app2it_prj_1" {
 		t.Fatalf("connection URL = %q", info.ConnectionURL)
 	}
 

@@ -49,7 +49,7 @@ func TestValidateStoreDriver(t *testing.T) {
 		{"production without KMS", with(prod(), func(c *Config) { c.SecretsKMSKeyID = "" }), true},
 		{"production without internal token", with(prod(), func(c *Config) { c.InternalAPIToken = "" }), true},
 		{"production with short internal token", with(prod(), func(c *Config) { c.InternalAPIToken = "short" }), true},
-		{"production with shared build cache", with(prod(), func(c *Config) { c.BuildCacheDir = "/var/cache/appit" }), true},
+		{"production with shared build cache", with(prod(), func(c *Config) { c.BuildCacheDir = "/var/cache/app2it" }), true},
 		{"tenant db admin url in dev", with(dev(), func(c *Config) { c.TenantDBAdminURL = "postgres://x" }), false},
 		{"tenant db admin url in production", with(prod(), func(c *Config) { c.TenantDBAdminURL = "postgres://x" }), true},
 		{"aurora secret in production", with(prod(), func(c *Config) { c.AuroraMasterSecretARN, c.TenantDBHost = "arn:secret", "cluster.example" }), false},
@@ -71,7 +71,7 @@ func TestValidateStoreDriver(t *testing.T) {
 // dev returns a valid development configuration.
 func dev() Config {
 	return Config{AppEnv: "development", StoreDriver: "memory", ArtifactStore: "local", BuildExecutor: "container", Deployer: "none", TenantDBConnectionLimit: 20,
-		AWSArtifactBucket: "appit-bundles", BuildConcurrency: 2, BuildTimeout: time.Minute}
+		AWSArtifactBucket: "app2it-bundles", BuildConcurrency: 2, BuildTimeout: time.Minute}
 }
 
 // prod returns a valid production configuration.
@@ -79,7 +79,7 @@ func prod() Config {
 	return with(dev(), func(c *Config) {
 		c.AppEnv, c.StoreDriver, c.DatabaseURL, c.ArtifactStore = "production", "postgres", "postgres://x", "s3"
 		c.Deployer, c.AWSExecutionRoleARN, c.LambdaTimeoutSeconds, c.LambdaMaxConcurrency = "lambdaweb", "arn:aws:iam::1:role/r", 30, 64
-		c.SecretsKMSKeyID = "alias/appit-secrets"
+		c.SecretsKMSKeyID = "alias/app2it-secrets"
 		c.InternalAPIToken = strings.Repeat("t", 32)
 	})
 }

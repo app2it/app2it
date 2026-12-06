@@ -67,7 +67,7 @@ resource "aws_iam_role_policy" "project_execution_manager" {
 variable "platform_permissions_boundary_arn" {
   type        = string
   default     = ""
-  description = "Customer-owned maximum permissions for all platform roles created by Terraform. The customer maintains this policy outside appit."
+  description = "Customer-owned maximum permissions for all platform roles created by Terraform. The customer maintains this policy outside app2it."
   validation {
     condition     = var.platform_permissions_boundary_arn == "" || can(regex("^arn:[a-z0-9-]+:iam::[0-9]{12}:policy/[A-Za-z0-9_+=,.@/-]+$", var.platform_permissions_boundary_arn))
     error_message = "Platform boundary must be a concrete IAM managed-policy ARN."
@@ -76,7 +76,7 @@ variable "platform_permissions_boundary_arn" {
 variable "project_execution_boundary_arn" {
   type        = string
   default     = ""
-  description = "Optional customer-owned project runtime boundary. Must enforce the documented project-log policy; empty creates the appit template."
+  description = "Optional customer-owned project runtime boundary. Must enforce the documented project-log policy; empty creates the app2it template."
   validation {
     condition     = var.project_execution_boundary_arn == "" || can(regex("^arn:[a-z0-9-]+:iam::[0-9]{12}:policy/[A-Za-z0-9_+=,.@/-]+$", var.project_execution_boundary_arn))
     error_message = "Project boundary must be a concrete IAM managed-policy ARN."

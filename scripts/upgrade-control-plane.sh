@@ -22,7 +22,7 @@ aws s3 cp s3://$bucket/releases/installer/$2.sh "\$installer" --only-show-errors
 echo "$2  \$installer" | sha256sum -c --quiet
 AWS_DEFAULT_REGION=$region bash "\$installer" s3://$bucket/releases/control-plane/$1.tar.gz $1 $secret
 rm -f "\$installer"
-systemctl is-active appit-build-network appit-git-server appit-control-plane
+systemctl is-active app2it-build-network app2it-git-server app2it-control-plane
 SCRIPT
 )
 params=$(python3 -c 'import json,sys; print(json.dumps({"commands": [sys.argv[1]], "executionTimeout": ["1800"]}))' "$script")

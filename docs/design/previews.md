@@ -1,6 +1,6 @@
 # Branch previews and verify-before-switch (V3 item 2)
 
-Status: **implemented and verified on example-dev**, October 19, 2026. Builds on
+Status: **implemented and verified on the dev installation**, October 19, 2026. Builds on
 [rollback](rollback.md).
 
 ## What users get
@@ -55,8 +55,8 @@ governs the default branch. Previews and `--next` share the production database
   reads it at startup. Deleting it invalidates every link.
 - A token is `<expiry unix seconds>.<hex HMAC-SHA256(key, "<label>.<expiry>")>`.
   It binds one host and one expiry.
-- `https://<label>.<domain>/_appit/auth?t=<token>&next=<path>` is the link. The
-  edge function checks the token, sets cookie `__Host-appit-preview=<token>`
+- `https://<label>.<domain>/_app2it/auth?t=<token>&next=<path>` is the link. The
+  edge function checks the token, sets cookie `__Host-app2it-preview=<token>`
   (`Secure; HttpOnly; SameSite=Lax; Path=/`, expiring with the token), and
   redirects to `next` (a relative path only).
 - Every request to a private host needs a valid cookie. Otherwise the edge

@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/tf-env.sh
-tfvars="infra/aws/$appit_env.tfvars"
+tfvars="infra/aws/$install_env.tfvars"
 digest() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\([a-f0-9]*\)\".*/\1/p" "$tfvars" 2>/dev/null | tail -n 1; }
 release=$(digest control_plane_release_digest)
 installer=$(digest control_plane_installer_digest)
@@ -23,7 +23,7 @@ require_account
 region=$(tf_out region)
 instance=$(tf_out control_plane_instance_id)
 
-params=$(python3 -c 'import json; print(json.dumps({"commands": ["readlink -f /opt/appit/current"]}))')
+params=$(python3 -c 'import json; print(json.dumps({"commands": ["readlink -f /opt/app2it/current"]}))')
 id=$(aws ssm send-command --region "$region" --instance-ids "$instance" --document-name AWS-RunShellScript \
   --comment "app2it: check the running release" --parameters "$params" --query Command.CommandId --output text)
 status=Pending

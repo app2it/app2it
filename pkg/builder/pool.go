@@ -90,13 +90,13 @@ type Pool struct {
 
 // ManifestPath is where each bundle records how it was built and how to
 // start it, for the deployer.
-const ManifestPath = ".appit/build.json"
+const ManifestPath = ".app2it/build.json"
 
 // DatabaseCAPath is where releases with a database carry the certificate
 // authorities for verifying it (Pool.DatabaseCA), under ReleaseRoot, the
 // directory Lambda Web Functions run release code from.
 const (
-	DatabaseCAPath = ".appit/database-ca.pem"
+	DatabaseCAPath = ".app2it/database-ca.pem"
 	ReleaseRoot    = "/var/task"
 )
 

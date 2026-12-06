@@ -52,7 +52,7 @@ type Plan struct {
 	Binary    string `json:"binary,omitempty"`
 	// Jobs are the validated [[jobs]] entries.
 	Jobs []models.Job `json:"jobs,omitempty"`
-	// Database is true when appit.toml enables a database ([database]
+	// Database is true when app2it.toml enables a database ([database]
 	// enabled = true); the pool provisions it on first build.
 	Database bool `json:"database,omitempty"`
 	// Warnings are surfaced in the build log but do not fail the build.
@@ -67,7 +67,7 @@ type packageJSON struct {
 
 // Detect inspects a source tree and returns its build plan. V1 supports
 // Node.js projects using npm, pnpm, or yarn, configured by package.json and
-// an optional appit.toml.
+// an optional app2it.toml.
 func Detect(dir string) (*Plan, error) {
 	manifest, err := LoadManifest(dir)
 	if err != nil {

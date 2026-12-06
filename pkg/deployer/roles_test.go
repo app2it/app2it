@@ -192,7 +192,7 @@ func TestDeployerUsesRoleOnFirstAndLaterRevisions(t *testing.T) {
 	if aws.ToString(api.createdFunction.RevisionConfig.ServiceConfig.ExecutionRoleArn) != "arn:aws:iam::123456789012:role/project" || aws.ToString(api.createdRevision.ServiceConfig.ExecutionRoleArn) != "arn:aws:iam::123456789012:role/project" {
 		t.Fatal("shared role used")
 	}
-	if d.Config.ExecutionRoleARN != "arn:aws:iam::1:role/appit" {
+	if d.Config.ExecutionRoleARN != "arn:aws:iam::1:role/app2it" {
 		t.Fatal("mutated shared deployer config")
 	}
 }

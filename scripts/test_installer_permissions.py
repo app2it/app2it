@@ -13,7 +13,7 @@ ACCOUNT = "123456789012"
 BASE = f"arn:aws:iam::{ACCOUNT}:"
 PLATFORM = BASE + "policy/CustomerPlatformBoundary"
 PROJECT = BASE + "policy/CustomerRuntimeBoundary"
-INSTALLER = BASE + "role/security/AppitInstaller"
+INSTALLER = BASE + "role/security/App2itInstaller"
 
 
 def documents(**overrides):
@@ -88,7 +88,7 @@ class InstallerPermissions(unittest.TestCase):
         self.assertEqual(suffixes, set(module.ROLE_SUFFIXES))
 
     def test_reject_unsafe_inputs(self):
-        cases = [dict(account="*"), dict(prefix="appit*"), dict(environment="prod/other"),
+        cases = [dict(account="*"), dict(prefix="app2it*"), dict(environment="prod/other"),
                  dict(platform_boundary=BASE + "policy/*"), dict(project_boundary=PLATFORM),
                  dict(platform_boundary=BASE + "policy/app2it-prod-control-plane"),
                  dict(installer_role=BASE + "role/app2it-prod-control-plane-host"),

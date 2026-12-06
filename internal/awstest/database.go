@@ -87,7 +87,7 @@ func VerifyDatabase(ctx context.Context, p *dbprov.Provisioner, req DatabaseRequ
 			Isolated bool                     `json:"isolated"`
 		}{a, b, true}, nil
 	case "metadata":
-		if err := VerifyMetadata(ctx, p.Admin, "appit_meta"+strings.TrimPrefix(req.ProjectID, "prj")); err != nil {
+		if err := VerifyMetadata(ctx, p.Admin, "app2it_meta"+strings.TrimPrefix(req.ProjectID, "prj")); err != nil {
 			return nil, err
 		}
 		leftovers, err := smokeLeftovers(ctx, p.Admin)
@@ -123,7 +123,7 @@ func ReadTenant(ctx context.Context, connectionURL string) (string, error) {
 }
 
 // VerifyMetadata checks dbprov.EnsureMetadata on a throwaway database the
-// admin created and migrated (like the cluster's appit_control_plane): the
+// admin created and migrated (like the cluster's app2it_control_plane): the
 // role takes ownership, can read and migrate, and password rotation works.
 // The temporary database and role are always removed.
 func VerifyMetadata(ctx context.Context, src dbprov.AdminSource, name string) (err error) {
@@ -214,7 +214,7 @@ func smokeLeftovers(ctx context.Context, src dbprov.AdminSource) (int, error) {
 	}
 	defer conn.Close(context.Background())
 	var n int
-	err = conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_roles WHERE rolname LIKE 'appit\_meta\_smoke%')
-		+ (SELECT count(*) FROM pg_database WHERE datname LIKE 'appit\_meta\_smoke%')`).Scan(&n)
+	err = conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_roles WHERE rolname LIKE 'app2it\_meta\_smoke%')
+		+ (SELECT count(*) FROM pg_database WHERE datname LIKE 'app2it\_meta\_smoke%')`).Scan(&n)
 	return n, err
 }

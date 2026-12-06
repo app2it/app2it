@@ -98,6 +98,9 @@ type Config struct {
 	// FunctionPrefix starts project Web Function names (APP2IT_FUNCTION_PREFIX,
 	// default "app2it-"; Terraform's function_prefix sets it).
 	FunctionPrefix string
+	// DatabasePrefix starts the names of tenant databases and roles
+	// (APP2IT_DATABASE_PREFIX, default "app2it"): "<prefix>_<project ID>".
+	DatabasePrefix string
 	BuildCacheDir  string // npm cache shared by builds; empty = no shared cache
 	ArtifactStore  string // "local" or "s3"
 	ArtifactDir    string // where the local artifact store writes bundles
@@ -170,12 +173,13 @@ func Load() *Config {
 		GitHubWebURL:          getEnv("GITHUB_WEB_URL", "https://github.com"),
 		InternalAPIToken:      getEnv("APP2IT_INTERNAL_TOKEN", ""),
 		StoreDriver:           getEnv("STORE_DRIVER", "memory"),
-		DatabaseURL:           getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable"),
+		DatabaseURL:           getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/app2it_control_plane?sslmode=disable"),
 		CheckSecrets:          getEnv("APP2IT_CHECK_SECRETS", ""),
 		CheckSignIn:           getEnv("APP2IT_CHECK_SIGNIN", ""),
 		CheckOwner:            getEnv("APP2IT_CHECK_OWNER", ""),
 		GitleaksPath:          getEnv("APP2IT_GITLEAKS_PATH", ""),
 		FunctionPrefix:        getEnv("APP2IT_FUNCTION_PREFIX", "app2it-"),
+		DatabasePrefix:        getEnv("APP2IT_DATABASE_PREFIX", "app2it"),
 		BuildConcurrency:      getEnvInt("BUILD_CONCURRENCY", 2),
 		BuildTimeout:          getEnvDuration("BUILD_TIMEOUT", 15*time.Minute),
 		BuildExecutor:         getEnv("BUILD_EXECUTOR", "container"),
@@ -204,7 +208,7 @@ func Load() *Config {
 		LambdaMaxConcurrency:       getEnvInt("LAMBDA_MAX_CONCURRENCY", 64),
 		AWSRegion:                  getEnv("AWS_REGION", "us-east-1"),
 		AWSEndpointURL:             getEnv("AWS_ENDPOINT_URL", ""),
-		AWSArtifactBucket:          getEnv("AWS_ARTIFACT_BUCKET", "appit-bundles"),
+		AWSArtifactBucket:          getEnv("AWS_ARTIFACT_BUCKET", "app2it-bundles"),
 		AWSExecutionRoleARN:        getEnv("AWS_EXECUTION_ROLE_ARN", ""),
 		ProjectRolePrefix:          getEnv("PROJECT_EXECUTION_ROLE_PREFIX", ""),
 		ProjectRoleBoundaryARN:     getEnv("PROJECT_EXECUTION_BOUNDARY_ARN", ""),

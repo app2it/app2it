@@ -9,7 +9,7 @@ import (
 )
 
 func TestReadyFailsForMissingRuntime(t *testing.T) {
-	if err := Ready(context.Background(), "/nonexistent/appit-no-such-runtime"); err == nil {
+	if err := Ready(context.Background(), "/nonexistent/app2it-no-such-runtime"); err == nil {
 		t.Fatal("expected an error for a missing runtime")
 	}
 }

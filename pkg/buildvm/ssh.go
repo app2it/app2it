@@ -71,19 +71,19 @@ func bootstrap(c Credentials) string {
 	return `#!/bin/sh
 set -eu
 umask 077
-test -x /usr/local/bin/appit-build-agent
-id appit-build >/dev/null
-mkdir -p /home/appit-build/.ssh
-printf '%s' '` + host + `' | base64 -d > /etc/ssh/appit_build_host_key
-printf 'restrict,command="/usr/local/bin/appit-build-agent" ' > /home/appit-build/.ssh/authorized_keys
-printf '%s' '` + public + `' | base64 -d >> /home/appit-build/.ssh/authorized_keys
-chown -R appit-build:appit-build /home/appit-build/.ssh
-cat > /etc/ssh/sshd_config.d/00-appit-build.conf <<'CONFIG'
-HostKey /etc/ssh/appit_build_host_key
+test -x /usr/local/bin/app2it-build-agent
+id app2it-build >/dev/null
+mkdir -p /home/app2it-build/.ssh
+printf '%s' '` + host + `' | base64 -d > /etc/ssh/app2it_build_host_key
+printf 'restrict,command="/usr/local/bin/app2it-build-agent" ' > /home/app2it-build/.ssh/authorized_keys
+printf '%s' '` + public + `' | base64 -d >> /home/app2it-build/.ssh/authorized_keys
+chown -R app2it-build:app2it-build /home/app2it-build/.ssh
+cat > /etc/ssh/sshd_config.d/00-app2it-build.conf <<'CONFIG'
+HostKey /etc/ssh/app2it_build_host_key
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
-AllowUsers appit-build
+AllowUsers app2it-build
 AllowTcpForwarding no
 AllowAgentForwarding no
 X11Forwarding no
@@ -92,8 +92,8 @@ PermitUserEnvironment no
 CONFIG
 sshd -t
 systemctl restart sshd
-touch /run/appit-build-ready
-chmod 644 /run/appit-build-ready
+touch /run/app2it-build-ready
+chmod 644 /run/app2it-build-ready
 `
 }
 
@@ -104,7 +104,7 @@ func (r SSHRemote) connect(ctx context.Context, address string, c Credentials) (
 	if port == 0 {
 		port = 22
 	}
-	config := &ssh.ClientConfig{User: "appit-build", Auth: []ssh.AuthMethod{ssh.PublicKeys(c.Client)}, HostKeyCallback: ssh.FixedHostKey(c.Host.PublicKey())}
+	config := &ssh.ClientConfig{User: "app2it-build", Auth: []ssh.AuthMethod{ssh.PublicKeys(c.Client)}, HostKeyCallback: ssh.FixedHostKey(c.Host.PublicKey())}
 	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(address, strconv.Itoa(port)))
 	if err != nil {
 		return nil, err

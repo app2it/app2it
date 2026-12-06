@@ -73,7 +73,7 @@ resource "aws_lambda_function" "log_forwarder" {
 }
 resource "aws_lambda_permission" "runtime_logs" {
   count          = var.enable_log_forwarder ? 1 : 0
-  statement_id   = "AppitRuntimeLogs"
+  statement_id   = "App2itRuntimeLogs"
   action         = "lambda:InvokeFunction"
   function_name  = aws_lambda_function.log_forwarder[0].function_name
   principal      = "logs.${var.region}.amazonaws.com"

@@ -5,10 +5,10 @@ provider "aws" {
 }
 
 locals {
-  # Appit-managed authentication: the sign-in paths reach the control
+  # App2it-managed authentication: the sign-in paths reach the control
   # plane through their own behaviors; the route function signs them.
   app_auth_routing = var.enable_routing && var.enable_control_plane_host
-  app_auth_paths   = ["/_app2it/start", "/_app2it/callback", "/_app2it/logout", "/_appit/start", "/_appit/callback", "/_appit/logout"]
+  app_auth_paths   = ["/_app2it/start", "/_app2it/callback", "/_app2it/logout"]
   # The viewer-request route function with the platform domain filled in.
   route_function_code = replace(file("${path.module}/../../pkg/router/edge.js"), "__APP2IT_DOMAIN__", jsonencode(var.app_domain))
 }
@@ -39,7 +39,7 @@ resource "aws_acm_certificate_validation" "apps" {
 resource "aws_cloudfront_key_value_store" "routes" {
   count   = var.enable_routing ? 1 : 0
   name    = "${local.name}-routes"
-  comment = "Appit project slug to WebFunction origin"
+  comment = "app2it project slug to WebFunction origin"
   tags    = local.installation_tags
 }
 resource "aws_cloudformation_stack" "oac" {
@@ -90,7 +90,7 @@ resource "aws_cloudfront_cache_policy" "apps" {
     query_strings_config { query_string_behavior = "all" }
     headers_config {
       header_behavior = "whitelist"
-      headers { items = ["Authorization", "X-Forwarded-Host", "App2it-Identity", "Appit-Identity"] }
+      headers { items = ["Authorization", "X-Forwarded-Host", "App2it-Identity"] }
     }
   }
 }
@@ -110,7 +110,7 @@ resource "aws_cloudfront_distribution" "apps" {
   is_ipv6_enabled = true
   aliases         = ["*.${var.app_domain}"]
   price_class     = "PriceClass_100"
-  comment         = "Appit wildcard application front door"
+  comment         = "app2it wildcard application front door"
   tags            = local.installation_tags
   origin {
     domain_name              = "placeholder.lambda-web.${var.region}.on.aws"

@@ -25,6 +25,16 @@ variable "name_prefix" {
   default     = "app2it"
 }
 
+variable "database_name_prefix" {
+  description = "Starts the names of the metadata database, its roles and every project database (\"<prefix>_control_plane\", \"<prefix>_<project ID>\"). Keep the prefix an installation was created with: changing it would replace the database cluster."
+  type        = string
+  default     = "app2it"
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9]{0,15}$", var.database_name_prefix))
+    error_message = "database_name_prefix must be a lowercase letter followed by up to 15 lowercase letters or digits."
+  }
+}
+
 variable "function_prefix" {
   description = "Starts project Web Function names. Keep the prefix an installation was created with: changing it would strand its apps."
   type        = string

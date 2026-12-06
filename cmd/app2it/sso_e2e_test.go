@@ -45,7 +45,7 @@ func TestSSOLoginEndToEnd(t *testing.T) {
 	mux := http.NewServeMux()
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	issuer, err := testutil.KeycloakRealm(ctx, kc, "appit-e2e-"+time.Now().Format("150405.000000"), "app2it", "e2e-secret",
+	issuer, err := testutil.KeycloakRealm(ctx, kc, "app2it-e2e-"+time.Now().Format("150405.000000"), "app2it", "e2e-secret",
 		server.URL+"/auth/callback", []testutil.KeycloakUser{{Username: "ada", Email: "ada@example.com", Password: "pw-ada", EmailVerified: true}})
 	if err != nil {
 		t.Fatal(err)

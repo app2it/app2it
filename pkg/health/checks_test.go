@@ -126,7 +126,7 @@ func TestBuildsCheck(t *testing.T) {
 
 func TestLogsCheck(t *testing.T) {
 	p := &fakeProbe{}
-	arn := "arn:aws:lambda:us-east-1:123456789012:web-function/appit-x/revision/rev-1"
+	arn := "arn:aws:lambda:us-east-1:123456789012:web-function/app2it-x/revision/rev-1"
 	c := Logs{DB: fakeDB{latest: &models.Deployment{FunctionARN: arn}}, History: p, LastBatch: func() time.Time { return now0.Add(-time.Minute) }, Now: fixed}
 	d, err := c.Run(context.Background())
 	if err != nil || p.arn != arn || d["last_batch"] != "1m ago" || d["latency"] == "" {
@@ -157,7 +157,7 @@ func sdkErr(code string) error {
 }
 
 func TestAWSErrorsShowTheirCode(t *testing.T) {
-	arn := "arn:aws:lambda:us-east-1:123456789012:web-function/appit-x/revision/rev-1"
+	arn := "arn:aws:lambda:us-east-1:123456789012:web-function/app2it-x/revision/rev-1"
 	logs := Logs{DB: fakeDB{latest: &models.Deployment{FunctionARN: arn}}, History: &fakeProbe{err: sdkErr("AccessDeniedException")}, Now: fixed}
 	if _, err := logs.Run(context.Background()); err == nil || err.Error() != "log history read failed: AccessDeniedException" {
 		t.Fatalf("logs err = %v", err)

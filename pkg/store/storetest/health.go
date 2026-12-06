@@ -36,7 +36,7 @@ func testHealthQueries(t *testing.T, s store.Store) {
 			t.Fatalf("create %s: %v", d.ID, err)
 		}
 	}
-	arn := "arn:aws:lambda:us-east-1:123456789012:web-function/appit-proj_h/revision/rev-"
+	arn := "arn:aws:lambda:us-east-1:123456789012:web-function/app2it-proj_h/revision/rev-"
 	if err := s.UpdateDeploymentSuccess(ctx, "dep_r1", arn+"one", "https://health.example"); err != nil {
 		t.Fatal(err)
 	}

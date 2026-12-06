@@ -155,7 +155,7 @@ class SecretsPermissions(unittest.TestCase):
             for arn in statement["Resource"]:
                 self.assertTrue(arn == "*" or ":us-east-1:123456789012:" in arn, arn)
         self.assertLessEqual(len(json.dumps(generate(prefix="abcdefghijklmnopqr"), separators=(",", ":"))), 6144)
-        for case in [dict(account="*"), dict(region="cn-north-1"), dict(prefix="appit*"), dict(environment="prod/x"),
+        for case in [dict(account="*"), dict(region="cn-north-1"), dict(prefix="app2it*"), dict(environment="prod/x"),
                      dict(component="kms-keys")]:
             with self.subTest(case=case), self.assertRaises(ValueError):
                 generate(**case)

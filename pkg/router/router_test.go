@@ -116,7 +116,7 @@ func fixture() (*Router, *fakeKeys, *fakeFunctions) {
 func TestPublishProtectsOriginAndRetriesConflicts(t *testing.T) {
 	r, keys, functions := fixture()
 	keys.conflicts = 2
-	url, err := r.Publish(context.Background(), "demo", "arn:fn", "appit-demo", "production", "id.shard.lambda-web.us-east-1.on.aws", deployer.RouteAccess{})
+	url, err := r.Publish(context.Background(), "demo", "arn:fn", "app2it-demo", "production", "id.shard.lambda-web.us-east-1.on.aws", deployer.RouteAccess{})
 	if err != nil || url != "https://demo.example.test" {
 		t.Fatalf("url=%s,err=%v", url, err)
 	}

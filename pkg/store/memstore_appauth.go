@@ -8,7 +8,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// appAuthState holds MemStore's appit-managed authentication records; it is
+// appAuthState holds MemStore's app2it-managed authentication records; it is
 // guarded by MemStore.mu.
 type appAuthState struct {
 	protected map[string]bool                   // project ID ->

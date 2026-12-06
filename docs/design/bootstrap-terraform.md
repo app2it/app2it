@@ -104,7 +104,7 @@ creates with a fixed name.
   wildcard trust; creates one attachment per managed file; creates no inline
   policy when the generator produced none; the `check` catches 11 files and
   manifest mismatches; boundaries are attached nowhere by the module itself.
-- Acceptance: one fresh `example-acc`-style run in which the bootstrap module
+- Acceptance: one fresh `app2it-acc`-style run in which the bootstrap module
   replaces every CLI step from the first restricted-installer acceptance run, followed by `terraform destroy`. Needs
   approval for the IAM, KMS and DNS writes and the ~$7/day install, as before.
 
@@ -112,7 +112,7 @@ creates with a fixed name.
 
 - Installations bootstrapped by hand (none exist outside acceptance) can adopt
   the module with `import` blocks for the role, policies and boundaries.
-- `example-dev` has no installer role today. Moving it onto the restricted grant
+- The dev installation has no installer role today. Moving it onto the restricted grant
   also needs the ownership-tag migration and data key (separate follow-up).
 - The CLI steps stay documented in `installer-permissions.md` for customers
   who do not use Terraform for IAM.

@@ -33,7 +33,7 @@ func TestInitMetadata(t *testing.T) {
 	}
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
-	name := "appit_meta_" + hex.EncodeToString(b)
+	name := "app2it_meta_" + hex.EncodeToString(b)
 	u, _ := url.Parse(adminURL)
 	u.User = url.UserPassword(name, strings.Repeat("m", 40))
 	u.Path = "/" + name

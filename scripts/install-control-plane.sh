@@ -17,33 +17,60 @@ dnf install -y docker python3 dnf-plugins-core
 # Amazon Linux 2023 ships AWS CLI v2 (package awscli-2); install only if absent.
 command -v aws >/dev/null || dnf install -y awscli-2
 systemctl enable --now docker
-if ! id appit >/dev/null 2>&1; then
-  useradd --system --create-home --home-dir /var/lib/appit --shell /sbin/nologin appit
+# BEGIN earlier-names move
+# A host installed before the rename has appit users, folders and services.
+# Rename the users with their home folders (keeping UIDs, so every file keeps
+# its owner), move the releases, and remove the old units and scripts. Each
+# step is safe to rerun.
+earlier=appit
+for unit in "$earlier-control-plane.service" "$earlier-git-server.service" "$earlier-os-patch.timer" "$earlier-build-network.service"; do
+  if [[ -e /etc/systemd/system/$unit ]]; then
+    systemctl disable --now "$unit" || true
+    rm -f "/etc/systemd/system/$unit"
+  fi
+done
+rm -f "/etc/systemd/system/$earlier-os-patch.service" "/usr/local/sbin/$earlier-build-network" "/usr/local/sbin/$earlier-os-patch"
+earlier_chain=${earlier^^}-BUILD-EGRESS
+if iptables -n -L "$earlier_chain" >/dev/null 2>&1; then
+  while iptables -D DOCKER-USER -i docker0 -j "$earlier_chain" 2>/dev/null; do :; done
+  iptables -F "$earlier_chain"
+  iptables -X "$earlier_chain"
 fi
-usermod -a -G docker appit
+for suffix in '' -git; do
+  if id "$earlier$suffix" >/dev/null 2>&1 && ! id "app2it$suffix" >/dev/null 2>&1; then
+    usermod -l "app2it$suffix" -d "/var/lib/app2it$suffix" -m "$earlier$suffix"
+  fi
+  if getent group "$earlier$suffix" >/dev/null && ! getent group "app2it$suffix" >/dev/null; then
+    groupmod -n "app2it$suffix" "$earlier$suffix"
+  fi
+done
+if [[ -d /opt/$earlier && ! -e /opt/app2it ]]; then
+  mv "/opt/$earlier" /opt/app2it
+  rm -f /opt/app2it/current
+fi
+rm -rf "/etc/$earlier"
+systemctl daemon-reload
+# END earlier-names move
+if ! id app2it >/dev/null 2>&1; then
+  useradd --system --create-home --home-dir /var/lib/app2it --shell /sbin/nologin app2it
+fi
+usermod -a -G docker app2it
 # The internet-facing git server parses untrusted packfiles, so it runs as its
 # own user outside the docker group (docker access is root on this host).
-if ! id appit-git >/dev/null 2>&1; then
-  useradd --system --create-home --home-dir /var/lib/appit-git --shell /sbin/nologin appit-git
+if ! id app2it-git >/dev/null 2>&1; then
+  useradd --system --create-home --home-dir /var/lib/app2it-git --shell /sbin/nologin app2it-git
 fi
-install -d -m 0755 /opt/appit/releases
-install -d -m 0700 /etc/appit
-install -d -o appit -g appit -m 0700 /var/lib/appit/builds
-install -d -o appit-git -g appit-git -m 0700 /var/lib/appit-git/repos
-# Move repositories from the layout where both daemons shared one user.
-if [[ -d /var/lib/appit/repos ]]; then
-  systemctl stop appit-git-server.service 2>/dev/null || true
-  find /var/lib/appit/repos -mindepth 1 -maxdepth 1 -name '*.git' -exec mv -n -t /var/lib/appit-git/repos {} +
-  chown -R appit-git:appit-git /var/lib/appit-git/repos
-  rmdir /var/lib/appit/repos 2>/dev/null || echo 'Left /var/lib/appit/repos: it still has entries to inspect' >&2
-fi
+install -d -m 0755 /opt/app2it/releases
+install -d -m 0700 /etc/app2it
+install -d -o app2it -g app2it -m 0700 /var/lib/app2it/builds
+install -d -o app2it-git -g app2it-git -m 0700 /var/lib/app2it-git/repos
 # Build containers must not reach host IAM credentials, loopback, VPC tenant
 # databases, or internal daemon endpoints. Outbound public package downloads work.
-cat > /usr/local/sbin/appit-build-network <<'RULES'
+cat > /usr/local/sbin/app2it-build-network <<'RULES'
 #!/bin/bash
 set -euo pipefail
-iptables -N APPIT-BUILD-EGRESS 2>/dev/null || true
-iptables -F APPIT-BUILD-EGRESS
+iptables -N APP2IT-BUILD-EGRESS 2>/dev/null || true
+iptables -F APP2IT-BUILD-EGRESS
 # Keep Amazon-provided DNS available without opening other private services.
 resolver=$(python3 - <<'DNS'
 from pathlib import Path
@@ -67,27 +94,27 @@ if found:
 DNS
 )
 if [[ -n $resolver ]]; then
-  iptables -A APPIT-BUILD-EGRESS -d "$resolver" -p udp --dport 53 -j RETURN
-  iptables -A APPIT-BUILD-EGRESS -d "$resolver" -p tcp --dport 53 -j RETURN
+  iptables -A APP2IT-BUILD-EGRESS -d "$resolver" -p udp --dport 53 -j RETURN
+  iptables -A APP2IT-BUILD-EGRESS -d "$resolver" -p tcp --dport 53 -j RETURN
 fi
 for network in 169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
-  iptables -A APPIT-BUILD-EGRESS -d "$network" -j REJECT
+  iptables -A APP2IT-BUILD-EGRESS -d "$network" -j REJECT
 done
-iptables -C DOCKER-USER -i docker0 -j APPIT-BUILD-EGRESS 2>/dev/null || iptables -I DOCKER-USER -i docker0 -j APPIT-BUILD-EGRESS
+iptables -C DOCKER-USER -i docker0 -j APP2IT-BUILD-EGRESS 2>/dev/null || iptables -I DOCKER-USER -i docker0 -j APP2IT-BUILD-EGRESS
 # Traffic terminating on the host uses INPUT rather than the forwarding chain.
 iptables -C INPUT -i docker0 -m conntrack --ctstate NEW -j REJECT 2>/dev/null || iptables -I INPUT -i docker0 -m conntrack --ctstate NEW -j REJECT
 
 RULES
-chmod 0755 /usr/local/sbin/appit-build-network
-cat > /etc/systemd/system/appit-build-network.service <<'UNIT'
+chmod 0755 /usr/local/sbin/app2it-build-network
+cat > /etc/systemd/system/app2it-build-network.service <<'UNIT'
 [Unit]
-Description=Restrict appit build container network access
+Description=Restrict app2it build container network access
 Requires=docker.service
 After=docker.service
-Before=appit-control-plane.service
+Before=app2it-control-plane.service
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/appit-build-network
+ExecStart=/usr/local/sbin/app2it-build-network
 RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target
@@ -96,7 +123,7 @@ UNIT
 working_dir=$(mktemp -d)
 trap 'rm -rf "$working_dir"' EXIT
 aws s3 cp "$release_uri" "$working_dir/release.tar.gz" --only-show-errors
-python3 - "$working_dir/release.tar.gz" "$release_digest" "/opt/appit/releases/$release_digest" <<'PY'
+python3 - "$working_dir/release.tar.gz" "$release_digest" "/opt/app2it/releases/$release_digest" <<'PY'
 import hashlib
 import os
 from pathlib import Path
@@ -144,13 +171,12 @@ for daemon in ('control-plane', 'git-server'):
     values = config[daemon]
     if not isinstance(values, dict):
         raise SystemExit('Invalid daemon configuration')
-    # An installation configured before the rename keeps its APPIT_ keys.
-    internal_token = values.get('APP2IT_INTERNAL_TOKEN') or values.get('APPIT_INTERNAL_TOKEN') or ''
+    internal_token = values.get('APP2IT_INTERNAL_TOKEN') or ''
     required = set()
     if daemon == 'git-server':
         required |= {'GIT_BACKUP_BUCKET', 'AWS_REGION'}
-        if values.get('GIT_REPOS_ROOT') != '/var/lib/appit-git/repos':
-            raise SystemExit('Hosted git-server must use /var/lib/appit-git/repos')
+        if values.get('GIT_REPOS_ROOT') != '/var/lib/app2it-git/repos':
+            raise SystemExit('Hosted git-server must use /var/lib/app2it-git/repos')
         if values.get('APP_ENV') != 'production':
             raise SystemExit('Hosted git-server configuration has unsafe defaults')
     if daemon == 'control-plane':
@@ -172,30 +198,30 @@ for daemon in ('control-plane', 'git-server'):
         # a fully quoted "KEY=value" line is rejected and logged verbatim.
         escaped = value.replace('\\', '\\\\').replace('"', '\\"')
         lines.append(name + '="' + escaped + '"\n')
-    path = Path('/etc/appit/' + daemon + '.env')
+    path = Path('/etc/app2it/' + daemon + '.env')
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w') as output:
         output.writelines(lines)
     path.chmod(0o600)
 PY
-ln -sfn "/opt/appit/releases/$release_digest" /opt/appit/current
+ln -sfn "/opt/app2it/releases/$release_digest" /opt/app2it/current
 for daemon in control-plane git-server; do
-  user=appit
-  [[ $daemon == git-server ]] && user=appit-git
-  cat > "/etc/systemd/system/appit-$daemon.service" <<UNIT
+  user=app2it
+  [[ $daemon == git-server ]] && user=app2it-git
+  cat > "/etc/systemd/system/app2it-$daemon.service" <<UNIT
 [Unit]
-Description=appit $daemon
-After=network-online.target docker.service appit-build-network.service
+Description=app2it $daemon
+After=network-online.target docker.service app2it-build-network.service
 Wants=network-online.target
-Requires=appit-build-network.service
+Requires=app2it-build-network.service
 [Service]
 User=$user
 Group=$user
-EnvironmentFile=/etc/appit/$daemon.env
+EnvironmentFile=/etc/app2it/$daemon.env
 WorkingDirectory=/var/lib/$user
-$( [[ $daemon == control-plane ]] && echo 'ExecStartPre=/opt/appit/current/control-plane init-metadata' )
+$( [[ $daemon == control-plane ]] && echo 'ExecStartPre=/opt/app2it/current/control-plane init-metadata' )
 $( [[ $daemon == git-server ]] && echo 'PrivateTmp=true' )
-ExecStart=/opt/appit/current/$daemon
+ExecStart=/opt/app2it/current/$daemon
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=100
@@ -210,30 +236,30 @@ done
 # Weekly OS security patching. The host is long-lived and Terraform never
 # replaces it, so it upgrades to the latest Amazon Linux release and reboots
 # only when a kernel or core library needs it. Daemons start again at boot.
-cat > /usr/local/sbin/appit-os-patch <<'PATCH'
+cat > /usr/local/sbin/app2it-os-patch <<'PATCH'
 #!/bin/bash
 set -euo pipefail
 dnf -y --releasever=latest upgrade
 # A missing plugin also exits 1; refuse rather than reboot every week.
-rpm -q dnf-plugins-core >/dev/null || { echo 'appit-os-patch: dnf-plugins-core missing' >&2; exit 1; }
+rpm -q dnf-plugins-core >/dev/null || { echo 'app2it-os-patch: dnf-plugins-core missing' >&2; exit 1; }
 if ! dnf needs-restarting -r >/dev/null; then
-  echo 'appit-os-patch: rebooting to load updated packages'
+  echo 'app2it-os-patch: rebooting to load updated packages'
   systemctl reboot
 fi
 PATCH
-chmod 0755 /usr/local/sbin/appit-os-patch
-cat > /etc/systemd/system/appit-os-patch.service <<'UNIT'
+chmod 0755 /usr/local/sbin/app2it-os-patch
+cat > /etc/systemd/system/app2it-os-patch.service <<'UNIT'
 [Unit]
-Description=appit weekly OS security patching
+Description=app2it weekly OS security patching
 After=network-online.target
 Wants=network-online.target
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/appit-os-patch
+ExecStart=/usr/local/sbin/app2it-os-patch
 UNIT
-cat > /etc/systemd/system/appit-os-patch.timer <<'UNIT'
+cat > /etc/systemd/system/app2it-os-patch.timer <<'UNIT'
 [Unit]
-Description=appit weekly OS security patching
+Description=app2it weekly OS security patching
 [Timer]
 OnCalendar=Sun *-*-* 10:00:00 UTC
 RandomizedDelaySec=30m
@@ -241,7 +267,7 @@ RandomizedDelaySec=30m
 WantedBy=timers.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now appit-build-network.service
-systemctl enable --now appit-os-patch.timer
-systemctl enable appit-git-server.service appit-control-plane.service
-systemctl restart appit-git-server.service appit-control-plane.service
+systemctl enable --now app2it-build-network.service
+systemctl enable --now app2it-os-patch.timer
+systemctl enable app2it-git-server.service app2it-control-plane.service
+systemctl restart app2it-git-server.service app2it-control-plane.service

@@ -14,7 +14,7 @@ func testSCIMTokens(t *testing.T, s store.Store) {
 	expires := func(d time.Duration) *time.Time { e := at.Add(d); return &e }
 	create := func(id string, exp *time.Time, overlap time.Time) {
 		t.Helper()
-		k := &models.SCIMToken{ID: id, Hash: "hash-" + id, Prefix: "appit_scim_" + id, CreatedAt: at, CreatedBy: "admin@example.com", ExpiresAt: exp}
+		k := &models.SCIMToken{ID: id, Hash: "hash-" + id, Prefix: "app2it_scim_" + id, CreatedAt: at, CreatedBy: "admin@example.com", ExpiresAt: exp}
 		if err := s.CreateSCIMToken(ctx, k, overlap, event(models.AuditSCIMTokenRotate, "setting", "scim")); err != nil {
 			t.Fatal(err)
 		}

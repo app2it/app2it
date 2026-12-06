@@ -18,8 +18,8 @@ import (
 // RuntimeEntry is the bundle file the runtime imports for static sites and
 // binaries; runtimeConfig sits next to it.
 const (
-	RuntimeEntry  = ".appit/server.mjs"
-	runtimeConfig = ".appit/runtime.json"
+	RuntimeEntry  = ".app2it/server.mjs"
+	runtimeConfig = ".app2it/runtime.json"
 )
 
 //go:embed runtime/static-server.mjs
@@ -28,7 +28,7 @@ var staticServer []byte
 //go:embed runtime/binary-launcher.mjs
 var binaryLauncher []byte
 
-// runtimeKind is "nodejs", "static" or "binary" from appit.toml, or static
+// runtimeKind is "nodejs", "static" or "binary" from app2it.toml, or static
 // for a project with an index.html and no package.json.
 func runtimeKind(dir string, m *models.App2itManifest) (string, error) {
 	switch m.Run.Type {

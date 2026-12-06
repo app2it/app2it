@@ -4,9 +4,9 @@
 #   scripts/ma5-live.sh setup      one-time: create test accounts and auth-demo-2
 #                                  (MA5_REFERENCE_APP: path to the auth-demo reference app)
 #   scripts/ma5-live.sh --dry-run  print what a run would do; touches nothing
-# Test users come from Secrets Manager (appit-<env>/ma5-live-users), a JSON
+# Test users come from Secrets Manager (app2it-<env>/ma5-live-users), a JSON
 # object {alice:{username,password,email}, bob:{...}, carol:{...}}. Every run
-# needs the operator's approval: it changes grants on appit-<env>.
+# needs the operator's approval: it changes grants on app2it-<env>.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=run
@@ -43,11 +43,11 @@ fi
 require_account
 domain=$(tf_out app_domain)
 region=$(tf_out region)
-secret_id="appit-$appit_env/ma5-live-users"
+secret_id="app2it-$install_env/ma5-live-users"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-go build -o "$work/appit" ./cmd/app2it
-app2it() { "$work/appit" "$@"; }
+go build -o "$work/app2it" ./cmd/app2it
+app2it() { "$work/app2it" "$@"; }
 
 # Parse the secret once, through pipes (no here-strings: bash 3.2 writes them
 # to temp files). Values stay in unexported shell variables; only the
@@ -81,7 +81,7 @@ for name in "${need[@]}"; do
   fi
 done
 
-app2it admin users >/dev/null 2>&1 || { echo "Log in as a platform admin on appit-$appit_env first (app2it login)." >&2; exit 1; }
+app2it admin users >/dev/null 2>&1 || { echo "Log in as a platform admin on app2it-$install_env first (app2it login)." >&2; exit 1; }
 
 if [[ $mode == setup ]]; then
   for who in ALICE BOB CAROL; do
@@ -136,7 +136,7 @@ done
 # The suite revokes and restores carol itself; it calls the CLI built above.
 rc=0
 (
-  export MA5_APP2IT_BIN="$work/appit" MA5_REGION="$region" APP2IT_ENV="$appit_env" MA5_DOMAIN="$domain" "${secret_names[@]}"
+  export MA5_APP2IT_BIN="$work/app2it" MA5_REGION="$region" APP2IT_ENV="$install_env" MA5_DOMAIN="$domain" "${secret_names[@]}"
   cd web && exec npx playwright test -c playwright.live.config.ts
 ) || rc=$?
 echo "Report: output/playwright-live/report"

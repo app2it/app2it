@@ -15,7 +15,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Postgres is the production Store, backed by the appit_control_plane database.
+// Postgres is the production Store, backed by the metadata database.
 type Postgres struct {
 	pool *pgxpool.Pool
 }

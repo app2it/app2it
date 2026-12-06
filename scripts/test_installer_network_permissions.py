@@ -74,6 +74,6 @@ class NetworkPermissions(unittest.TestCase):
     def test_size_and_invalid_parameters(self):
         for component in COMPONENTS:
             self.assertLessEqual(len(json.dumps(generate(component, prefix="abcdefghijklmnopqr"), separators=(",", ":"))), 6144)
-        for case in [dict(account="*"), dict(region="us-gov-west-1"), dict(prefix="appit*"), dict(environment="prod/other")]:
+        for case in [dict(account="*"), dict(region="us-gov-west-1"), dict(prefix="app2it*"), dict(environment="prod/other")]:
             with self.subTest(case=case), self.assertRaises(ValueError):
                 generate("network-create", **case)

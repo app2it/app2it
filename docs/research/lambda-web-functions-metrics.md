@@ -2,10 +2,10 @@
 
 Date: November 3, 2026. Purpose: inputs for usage analytics.
 
-## Metrics (verified on example-dev)
+## Metrics (verified on the dev installation)
 
 `aws cloudwatch list-metrics` (us-east-1) for the app2it app functions
-(`appit-prj-*`) lists these metrics. The list covers metrics with data in
+(`app2it-prj-*`) lists these metrics. The list covers metrics with data in
 roughly the last two weeks.
 
 | Namespace | Metric | Dimensions | Notes |

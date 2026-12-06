@@ -43,7 +43,7 @@ case "$*" in
   *sts\ get-caller-identity*) echo 123456789012 ;;
   *ssm\ send-command*) echo cmd-1 ;;
   *--query\ Status*) echo Success ;;
-  *--query\ StandardOutputContent\ *) echo "/opt/appit/releases/$RUNNING" ;;
+  *--query\ StandardOutputContent\ *) echo "/opt/app2it/releases/$RUNNING" ;;
   *StandardOutputContent,StandardErrorContent*) printf 'active\nactive\nactive\n' ;;
 esac
 EOF
@@ -67,7 +67,7 @@ want_out() { grep -qF -- "$1" "$out" || fail "missing from output: $1"; }
 # A change is written with host-config, then applied by rerunning the running release.
 run scripts/configure.sh --check-signin block || fail "configure failed"
 want_log "go run ./cmd/host-config --secret-id arn:aws:secretsmanager:us-east-1:123456789012:secret:host-config --public-url https://api.apps.example.com --log-ingest-secret arn:aws:secretsmanager:us-east-1:123456789012:secret:log-ingest --check-signin block | stdin=DEPLOYER=lambdaweb"
-want_log "readlink -f /opt/appit/current"
+want_log "readlink -f /opt/app2it/current"
 want_log "app2it release aaaaaaaaaaaa"
 want_log "releases/control-plane/$release.tar.gz"
 

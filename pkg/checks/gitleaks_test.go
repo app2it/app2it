@@ -206,7 +206,7 @@ func TestRealGitleaks(t *testing.T) {
 			if string(before) != string(after) {
 				t.Error("the scan changed .gitleaksignore")
 			}
-			if _, err := os.Stat(filepath.Join(dir, ".appit-held-gitleaksignore")); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, ".app2it-held-gitleaksignore")); err == nil {
 				t.Error("the held file was left behind")
 			}
 		})

@@ -43,7 +43,7 @@ func TestRetentionIsSetWithoutAForwarder(t *testing.T) {
 func TestRetentionAndForwarderTogether(t *testing.T) {
 	api := &fakeSubscriptions{createErr: &types.ResourceAlreadyExistsException{}}
 	s := &Subscriptions{API: api, ForwarderARN: "arn:forwarder", RetentionDays: 30}
-	if err := s.Configure(context.Background(), "appit-prj-old"); err != nil {
+	if err := s.Configure(context.Background(), "app2it-prj-old"); err != nil {
 		t.Fatal(err)
 	}
 	if len(api.retention) != 2 || aws.ToInt32(api.retention[1].RetentionInDays) != 30 || len(api.filters) != 1 {

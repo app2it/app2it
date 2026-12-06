@@ -13,6 +13,6 @@ CREATE TABLE scim_tokens (
 
 -- Keep a token created before this release working, without an expiry.
 INSERT INTO scim_tokens (id, hash, prefix, created_at, created_by)
-SELECT 'scimtok_legacy', value, 'appit_scim_', now(), 'before D82'
+SELECT 'scimtok_legacy', value, 'app2it_scim_', now(), 'before expiry'
 FROM settings WHERE key = 'scim_token_hash' AND value <> '';
 DELETE FROM settings WHERE key = 'scim_token_hash';

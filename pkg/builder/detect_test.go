@@ -162,7 +162,7 @@ func TestLocalExecutorRunsNpm(t *testing.T) {
 	if !strings.Contains(log.String(), "$ npm run build") || !strings.Contains(log.String(), "# build finished") {
 		t.Errorf("log missing step markers:\n%s", log.String())
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".appit-home")); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, ".app2it-home")); err == nil {
 		t.Error("temporary HOME left behind")
 	}
 }

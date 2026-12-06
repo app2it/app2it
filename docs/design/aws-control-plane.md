@@ -54,7 +54,7 @@ retires the bootstrap token. `scripts/install.sh` runs all of this; see
 [`docs/operators/install.md`](../operators/install.md).
 
 The installer's control-plane unit runs `control-plane init-metadata` as
-ExecStartPre, which gives `appit_control_plane` to the `appit_metadata` role.
+ExecStartPre, which gives the metadata database (`<prefix>_control_plane`, prefix `app2it` unless `database_name_prefix` says otherwise) to the `<prefix>_metadata` role.
 
 Verified AWS references:
 - ALB requires public subnets across at least two AZs:
@@ -92,15 +92,15 @@ First deployment (each apply needs explicit approval):
    `scripts/tf.sh <env> apply` (no saved plans: the wrapper passes variables).
 2. Write the configuration with `cmd/host-config` (see above). The waiting
    bootstrap then installs and starts the daemons. `init-metadata` gives
-   `appit_control_plane` to `appit_metadata` and migrates it.
+   `<prefix>_control_plane` to `<prefix>_metadata` and migrates it.
 3. Verify from outside: `https://api.<domain>/healthz` → 200; `/internal/deploy`
    and other `/internal/*` paths → 404 from the ALB; `GET /internal/logs` → 404.
-4. Verify on the host (SSM session): both units are active; `journalctl -t appit-bootstrap`;
+4. Verify on the host (SSM session): both units are active; `journalctl -t app2it-bootstrap`;
    a build container cannot reach 169.254.169.254, the VPC or host ports;
    Git push, deploy and `app2it logs` work; and after a push the repository
    appears under `s3://<repo backup bucket>/repos/`.
 
-Upgrading a running host (both scripts act on `APPIT_ENV`, default `dev`, and
+Upgrading a running host (both scripts act on `APP2IT_ENV`, default `dev`, and
 stop unless your credentials are for that environment's account):
 `scripts/upload-control-plane-release.sh`, then
 `scripts/upgrade-control-plane.sh <release sha256> <installer sha256>`, which
@@ -112,7 +112,7 @@ the git server flushes pending backups on stop.
 
 ### OS patching
 
-The installer enables `appit-os-patch.timer`. Every Sunday at 10:00 UTC (plus
+The installer enables `app2it-os-patch.timer`. Every Sunday at 10:00 UTC (plus
 up to 30 minutes of random delay) it runs `dnf -y --releasever=latest upgrade`
 and reboots only when `dnf needs-restarting -r` reports that the kernel or a
 core library changed. The API, Git pushes, deployments and sign-in to protected
@@ -121,9 +121,9 @@ keep serving from Lambda and CloudFront. A build or deployment running at that
 moment fails and must be retried. Hosts installed before the timer existed get the timer on
 their next `upgrade-control-plane.sh`.
 
-- Check it: `systemctl list-timers appit-os-patch.timer` and
-  `journalctl -u appit-os-patch`.
-- Patch now: `systemctl start appit-os-patch.service`.
+- Check it: `systemctl list-timers app2it-os-patch.timer` and
+  `journalctl -u app2it-os-patch`.
+- Patch now: `systemctl start app2it-os-patch.service`.
 - Pending security updates: `dnf --releasever=latest updateinfo list --security`.
 
 ## Development pause and restart
@@ -137,14 +137,14 @@ undeployed. Do not destroy the stack or disable databases for this pause.
 Check the current database status:
 
 ```sh
-aws rds describe-db-clusters --db-cluster-identifier example-dev-aurora --region us-east-1 --query 'DBClusters[0].Status' --output text
+aws rds describe-db-clusters --db-cluster-identifier app2it-dev-aurora --region us-east-1 --query 'DBClusters[0].Status' --output text
 ```
 
 If `stopping`, wait for `stopped`. If `stopped`, restart:
 
 ```sh
-aws rds start-db-cluster --db-cluster-identifier example-dev-aurora --region us-east-1 --query 'DBCluster.Status' --output text
-aws rds wait db-cluster-available --db-cluster-identifier example-dev-aurora --region us-east-1
+aws rds start-db-cluster --db-cluster-identifier app2it-dev-aurora --region us-east-1 --query 'DBCluster.Status' --output text
+aws rds wait db-cluster-available --db-cluster-identifier app2it-dev-aurora --region us-east-1
 ```
 
 If `starting`, use the availability waiter. If `available`, no start is needed.

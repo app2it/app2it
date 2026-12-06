@@ -114,7 +114,7 @@ func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, e
 		return "", errors.New("invalid project slug or WebFunction origin")
 	}
 	policy, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
-		"Sid": "AppitCloudFront", "Effect": "Allow", "Principal": map[string]string{"Service": "cloudfront.amazonaws.com"},
+		"Sid": "App2itCloudFront", "Effect": "Allow", "Principal": map[string]string{"Service": "cloudfront.amazonaws.com"},
 		// Every endpoint of the function: production, next and previews.
 		"Action": "lambda:InvokeWebFunctionEndpoint", "Resource": functionARN + "/endpoint/*",
 		"Condition": map[string]any{"StringEquals": map[string]string{"aws:SourceArn": r.DistributionARN}},

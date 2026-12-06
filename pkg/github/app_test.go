@@ -164,11 +164,11 @@ func TestAppInstallationsStatusesAndComments(t *testing.T) {
 		t.Fatalf("prs = %v, %v", prs, err)
 	}
 	for _, body := range []string{"first", "first", "second"} {
-		if err := app.UpsertComment(ctx, 42, "acme/shop", 7, "<!-- appit-preview -->", body); err != nil {
+		if err := app.UpsertComment(ctx, 42, "acme/shop", 7, "<!-- app2it-preview -->", body); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if len(gh.comments) != 1 || gh.comments[1] != "<!-- appit-preview -->\nsecond" {
+	if len(gh.comments) != 1 || gh.comments[1] != "<!-- app2it-preview -->\nsecond" {
 		t.Fatalf("comments = %v", gh.comments)
 	}
 	posts, patches := 0, 0

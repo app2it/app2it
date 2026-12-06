@@ -688,8 +688,8 @@ changes. Terraform workspace creation is deliberately outside this fragment;
 use separate environment backend files with the default workspace.
 
 Set `APP2IT_STATE_PREFIX` (default `app2it`) to match `--name-prefix` if needed.
-A rerun keeps the prefix already in `infra/aws/<env>.tfbackend`, so installs made
-before the rename (prefix `appit`) find their state.
+A rerun keeps the prefix already in `infra/aws/<env>.tfbackend`, so an
+installation made with another prefix finds its state.
 For SSE-KMS, pass the same explicit key ARN using the generator's
 `--kms-key-arn` and installer's `APP2IT_STATE_KMS_KEY_ARN`. Its policy fragment
 permits encrypt/decrypt/data-key operations on that key only through S3 in

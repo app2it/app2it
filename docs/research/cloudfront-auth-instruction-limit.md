@@ -10,7 +10,7 @@ account had correctly been refused access first (user-reported acceptance).
 Anonymous requests still redirected to sign-in, and health, JWKS and a public
 app worked. This was separate from earlier route-store propagation delays.
 
-Read-only `TestFunction` against `example-dev-route` LIVE reproduced
+Read-only `TestFunction` against the dev installation's live route function reproduced
 `RangeError: Instruction limit exceeded` with synthetic sealed identity JWTs
 of 554, 754, 1,088 and 1,621 bytes. An undersized 351-byte identity passed;
 invalid seals also passed through the refusal path. Synthetic tokens had invalid

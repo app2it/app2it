@@ -4,7 +4,7 @@
 A permissions boundary is a ceiling, not a grant: a role can do only what both its
 own policies and its boundary allow. Each role's own policies stay narrower.
 
-The platform boundary caps appit's platform roles: the controller host, log
+The platform boundary caps app2it's platform roles: the controller host, log
 forwarder, database connector, database test function and the shared Web Function
 execution role. It allows:
   * the non-IAM services those roles use, service-wide: CloudFront KeyValueStore,
@@ -259,7 +259,7 @@ def simulation_cases(c):
                            "aws:TagKeys": ["app2it:project", "app2it:function"]}), "explicitDeny"),
         # A case-variant key: IAM role tag keys are case-insensitive, aws:TagKeys keeps case.
         ("reject-case-variant-key", "iam:TagRole", role,
-         dict(existing, **{"aws:RequestTag/APPIT:FUNCTION": "p2", "aws:TagKeys": ["APPIT:FUNCTION"]}), "explicitDeny"),
+         dict(existing, **{"aws:RequestTag/APP2IT:FUNCTION": "p2", "aws:TagKeys": ["APP2IT:FUNCTION"]}), "explicitDeny"),
         ("reject-other-tag-key", "iam:TagRole", role,
          dict(existing, **{"aws:RequestTag/Name": "x", "aws:TagKeys": ["Name"]}), "explicitDeny"),
         ("reject-untag-function", "iam:UntagRole", role, dict(existing, **{"aws:TagKeys": ["app2it:function"]}),

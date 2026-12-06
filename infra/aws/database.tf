@@ -191,8 +191,8 @@ resource "aws_rds_cluster" "database" {
   engine_mode                     = "provisioned"
   allow_major_version_upgrade     = true
   apply_immediately               = true
-  database_name                   = "appit_control_plane"
-  master_username                 = "appit_admin"
+  database_name                   = "${var.database_name_prefix}_control_plane"
+  master_username                 = "${var.database_name_prefix}_admin"
   manage_master_user_password     = true
   storage_encrypted               = true
   kms_key_id                      = var.database_kms_key_arn != "" ? var.database_kms_key_arn : null
@@ -262,7 +262,7 @@ resource "aws_cloudformation_stack" "connector" {
 }
 
 resource "aws_kms_key" "secrets" {
-  description             = "Appit control-plane envelope encryption"
+  description             = "app2it control-plane envelope encryption"
   enable_key_rotation     = true
   deletion_window_in_days = 30
   tags                    = local.installation_tags

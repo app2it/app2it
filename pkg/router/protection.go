@@ -14,7 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore"
 )
 
-// Protections is the store data routing reads for appit-managed
+// Protections is the store data routing reads for app2it-managed
 // authentication; store.Store satisfies it.
 type Protections interface {
 	GetAppAuthPolicy(ctx context.Context, projectID string) (*models.AppAuthPolicy, error)

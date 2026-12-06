@@ -19,7 +19,7 @@ const (
 
 var jobName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
-// PlanJobs validates [[jobs]] from appit.toml.
+// PlanJobs validates [[jobs]] from app2it.toml.
 func PlanJobs(specs []models.JobSpec) ([]models.Job, error) {
 	if len(specs) > MaxJobs {
 		return nil, fmt.Errorf("%s declares %d jobs; at most %d are allowed", ManifestFile, len(specs), MaxJobs)

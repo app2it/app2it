@@ -15,7 +15,7 @@ import (
 	"github.com/app2it/app2it/pkg/appauth"
 )
 
-// Appit-managed authentication seal keys. Like "_key", these names
+// App2it-managed authentication seal keys. Like "_key", these names
 // are not valid host labels, so they are never routable.
 const (
 	sealKeyName         = "_authkey"

@@ -155,7 +155,7 @@ class Boundaries(unittest.TestCase):
         missing = [(a, r) for a, r in grants if not allows(doc, a, r)]
         self.assertEqual(missing, [], "platform boundary must allow every iam: grant of the main stack")
 
-    def test_platform_iam_is_scoped_to_appit_roles(self):
+    def test_platform_iam_is_scoped_to_app2it_roles(self):
         doc = bp.platform(CFG)
         for st in doc["Statement"]:
             if st["Effect"] == "Allow" and any(a.startswith("iam:") or a == "*" for a in st["Action"]):
@@ -186,7 +186,7 @@ class Boundaries(unittest.TestCase):
         with self.assertRaises(ValueError):
             bp.platform(dict(CFG, project_boundary_arn="arn:aws:iam::999999999999:policy/app2it-acc-project-boundary"))
         with self.assertRaises(ValueError):
-            bp.platform(dict(CFG, name_prefix="appit*"))
+            bp.platform(dict(CFG, name_prefix="app2it*"))
 
     def test_resource_policy_denies_are_unused(self):
         deny = next(s for s in bp.platform(CFG)["Statement"] if s.get("Sid") == "NoResourcePolicyChanges")

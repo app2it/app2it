@@ -19,7 +19,7 @@ func main() {
 	}
 	// Ignore the SSH client's environment and use only baked runtime locations.
 	os.Setenv("PATH", "/usr/local/bin:/usr/bin:/bin")
-	if _, err := os.Stat("/run/appit-build-ready"); err != nil {
+	if _, err := os.Stat("/run/app2it-build-ready"); err != nil {
 		os.Exit(1)
 	}
 	switch os.Getenv("SSH_ORIGINAL_COMMAND") {
@@ -32,7 +32,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	if err := buildvm.RunAgent(ctx, os.Stdin, os.Stdout, os.Stderr, "/home/appit-build/work"); err != nil {
+	if err := buildvm.RunAgent(ctx, os.Stdin, os.Stdout, os.Stderr, "/home/app2it-build/work"); err != nil {
 		fmt.Fprintln(os.Stderr, "build agent:", err)
 		os.Exit(1)
 	}

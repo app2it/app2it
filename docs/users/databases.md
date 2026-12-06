@@ -33,7 +33,7 @@ app2it db info --url      # DATABASE_URL, including the password
 
 The URL is a secret. `--url` prints it.
 
-The role and the database are both named `appit_<project id>`. The role can log in and can create tables in its own database. It cannot create databases, roles, or extensions that need superuser rights. Create tables from the app. Do not run `CREATE DATABASE`.
+The role and the database are both named `app2it_<project id>`. The role can log in and can create tables in its own database. It cannot create databases, roles, or extensions that need superuser rights. Create tables from the app. Do not run `CREATE DATABASE`.
 
 ## What the running app receives
 
@@ -43,7 +43,7 @@ The build does not receive `DATABASE_URL`. The build container cannot reach the 
 
 While this database exists, `app2it env set DATABASE_URL=...` is rejected. `app2it db create` is rejected if you already set `DATABASE_URL` yourself. Pick one: the managed database, or your own URL in the environment.
 
-On the hosted platform the release also sets `NODE_EXTRA_CA_CERTS` and `PGSSLROOTCERT` to the RDS certificate bundle it places at `.appit/database-ca.pem`. Leave both unset so that happens. Node's `pg` driver treats `sslmode=require` as full certificate verification, and the RDS authorities are not in Node's default trust store. This path was verified with `pg` 8.16.3. Do not pass `ssl: { rejectUnauthorized: false }`. That disables the check. Do not pass a custom `ssl` object at all. Let `pg` read `sslmode` from the URL.
+On the hosted platform the release also sets `NODE_EXTRA_CA_CERTS` and `PGSSLROOTCERT` to the RDS certificate bundle it places at `.app2it/database-ca.pem`. Leave both unset so that happens. Node's `pg` driver treats `sslmode=require` as full certificate verification, and the RDS authorities are not in Node's default trust store. This path was verified with `pg` 8.16.3. Do not pass `ssl: { rejectUnauthorized: false }`. That disables the check. Do not pass a custom `ssl` object at all. Let `pg` read `sslmode` from the URL.
 
 `pg` 8.x logs `SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'` to stderr when it connects. That is expected: it confirms the connection is fully verified. It appears in `app2it logs` as an `ERROR`-level line, and you can ignore it.
 

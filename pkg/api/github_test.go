@@ -145,7 +145,7 @@ func TestGitHubConnectAndWebhooks(t *testing.T) {
 	deliver(serve, "pull_request", pr("fork/shop"))
 	deliver(serve, "pull_request", pr("acme/shop"))
 	if len(app.comments) != 1 || !strings.Contains(app.comments[0], "acme/shop#7") || !strings.Contains(app.comments[0], "app2it preview url feature/x --project demo") ||
-		strings.Contains(app.comments[0], "_appit/auth") {
+		strings.Contains(app.comments[0], "_app2it/auth") {
 		t.Fatalf("comments = %v", app.comments)
 	}
 

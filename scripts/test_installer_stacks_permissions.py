@@ -108,7 +108,7 @@ class StackPermissions(unittest.TestCase):
                 self.assertIn(statement["Condition"]["StringEquals"]["aws:RequestedRegion"], ("us-west-2", "us-east-1"))
         for component in module.COMPONENTS:
             self.assertLessEqual(len(json.dumps(generate(component, prefix="abcdefghijklmnopqr"), separators=(",", ":"))), 6144)
-        for case in [dict(account="*"), dict(region="us-iso-east-1"), dict(prefix="Appit"), dict(environment="a" * 30),
+        for case in [dict(account="*"), dict(region="us-iso-east-1"), dict(prefix="App2it"), dict(environment="a" * 30),
                      dict(component="functions-stacks")]:
             with self.subTest(case=case), self.assertRaises(ValueError):
                 generate(**dict(dict(component="functions"), **case))

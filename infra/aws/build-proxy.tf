@@ -1,4 +1,4 @@
-# Optional appit-provided filtering proxy. Its AMI contains only the verified
+# Optional app2it-provided filtering proxy. Its AMI contains only the verified
 # build-proxy binary and base OS; no instance profile or tenant workspaces.
 variable "enable_managed_build_proxy" {
   type    = bool

@@ -7,7 +7,7 @@ variable "enable_ec2_builds" {
 variable "build_ami_id" {
   type        = string
   default     = ""
-  description = "Pinned arm64 AL2023 AMI containing Node 24 and appit-build-agent; see docs/operators/builds.md."
+  description = "Pinned arm64 AL2023 AMI containing Node 24 and app2it-build-agent; see docs/operators/builds.md."
 }
 variable "build_instance_type" {
   type    = string

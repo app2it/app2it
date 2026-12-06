@@ -115,7 +115,7 @@ User-facing guidance: [cold-starts.md](../users/cold-starts.md).
 
 * **Floci** (2.2.0, community edition) doesn't emulate `lambda-web`: its health list has no such service, and a probe returned 404. **Verified.** See [`floci.md`](floci.md).
 * **LocalStack** announced Web Functions support for "LocalStack for AWS" customers (paid). **Reported.**
-* **app2it tests** use a fake of the `deployer.API` interface, plus an opt-in real-AWS test (`APPIT_TEST_LAMBDAWEB=1`), now passed for first and subsequent deployments in us-east-1.
+* **app2it tests** use a fake of the `deployer.API` interface, plus an opt-in real-AWS test (`APP2IT_TEST_LAMBDAWEB=1`), now passed for first and subsequent deployments in us-east-1.
 
 ## Real-AWS verification (October 13, 2026)
 

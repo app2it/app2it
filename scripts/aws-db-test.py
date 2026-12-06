@@ -46,8 +46,8 @@ region = config["region"]
 # --metadata-only checks only the control-plane metadata role initializer.
 metadata_only = sys.argv[1:] == ["--metadata-only"]
 project_id = "prj_smoke" + secrets.token_hex(6)
-function_name = "appit-aurora-smoke-" + secrets.token_hex(6)
-with tempfile.TemporaryDirectory(prefix="appit-aurora-") as tmp:
+function_name = "app2it-aurora-smoke-" + secrets.token_hex(6)
+with tempfile.TemporaryDirectory(prefix="app2it-aurora-") as tmp:
     scratch = Path(tmp)
     binary = scratch / "bootstrap"
     env = {**os.environ, "GOOS": "linux", "GOARCH": "arm64", "CGO_ENABLED": "0"}

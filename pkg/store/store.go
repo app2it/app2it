@@ -148,7 +148,7 @@ type Store interface {
 	// there was none).
 	SetProjectGrant(ctx context.Context, projectID, teamID, role string, ev *models.AuditEvent) error
 	ListProjectGrants(ctx context.Context, projectID string) ([]*models.ProjectGrant, error)
-	// Appit-managed authentication. GetAppAuthPolicy
+	// App2it-managed authentication. GetAppAuthPolicy
 	// returns an unprotected policy without grants for a project that has
 	// none; ErrNotFound for an unknown project. SetAppProtection and
 	// SetAppGrant refuse unknown or deleted projects (ErrNotFound) and are

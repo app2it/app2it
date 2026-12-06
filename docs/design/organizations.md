@@ -27,7 +27,7 @@ installation
   projects in it and sees only what teams grant.
 - **Teams** belong to one organization and are named by slug within it. A
   team may be **linked to a SCIM group**: its members are then exactly the
-  group's, managed by the identity provider, and cannot be edited in appit.
+  group's, managed by the identity provider, and cannot be edited in app2it.
 - **Grants** give a team a role on a project of the same organization.
 - The project's **owner** (its creator, or whoever it was transferred to)
   keeps the owner role, so single-owner projects keep working.

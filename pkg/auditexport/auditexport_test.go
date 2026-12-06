@@ -98,16 +98,16 @@ func TestCloudWatchSink(t *testing.T) {
 	appendEvents(t, st, 3)
 	events, _ := st.ListAuditEvents(context.Background(), 0, 10)
 	api := &fakeCW{}
-	sink := &CloudWatch{API: api, Group: "/appit/dev/audit"}
+	sink := &CloudWatch{API: api, Group: "/app2it/dev/audit"}
 	if err := sink.Put(context.Background(), events); err != nil {
 		t.Fatal(err)
 	}
 	// A restarted exporter finds the stream already there.
-	if err := (&CloudWatch{API: api, Group: "/appit/dev/audit"}).Put(context.Background(), events[:1]); err != nil {
+	if err := (&CloudWatch{API: api, Group: "/app2it/dev/audit"}).Put(context.Background(), events[:1]); err != nil {
 		t.Fatalf("existing stream: %v", err)
 	}
 	in := api.puts[0]
-	if aws.ToString(in.LogGroupName) != "/appit/dev/audit" || aws.ToString(in.LogStreamName) != "audit" || len(in.LogEvents) != 3 {
+	if aws.ToString(in.LogGroupName) != "/app2it/dev/audit" || aws.ToString(in.LogStreamName) != "audit" || len(in.LogEvents) != 3 {
 		t.Fatalf("put = %+v", in)
 	}
 	var back models.AuditEvent

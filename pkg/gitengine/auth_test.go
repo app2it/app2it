@@ -45,7 +45,7 @@ func TestGitRequiresCredentials(t *testing.T) {
 	mgr, base := startGitServer(t, gitengine.HandlerOptions{Hook: hook, Authorizer: authz, AutoCreate: true})
 	work := g.initRepo()
 	withCreds := func(token, slug string) string {
-		return strings.Replace(base, "http://", "http://appit:"+token+"@", 1) + "/git/" + slug + ".git"
+		return strings.Replace(base, "http://", "http://app2it:"+token+"@", 1) + "/git/" + slug + ".git"
 	}
 
 	// No credentials: git gets a 401 challenge and, with prompting disabled, fails.

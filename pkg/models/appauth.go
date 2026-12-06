@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Appit-managed authentication (
+// App2it-managed authentication (
 // docs/design/app2it-managed-authentication.md).
 
 // DefaultAppRole is the role of a grant without one, and of a visitor whose
@@ -70,7 +70,7 @@ type AppAuthKey struct {
 	ActiveFrom time.Time
 }
 
-// Audit actions of appit-managed authentication.
+// Audit actions of app2it-managed authentication.
 const (
 	AuditDeployChecksFailed     = "deploy.checks_failed"
 	AuditDeployChecksOverridden = "deploy.checks_overridden"

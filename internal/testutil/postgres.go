@@ -42,12 +42,12 @@ func PostgresAdminURL() (url string, skip bool, err error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		pgContainer, pgErr = RunContainer(ctx, rt, PostgresImage, 5432, map[string]string{
-			"POSTGRES_PASSWORD": "appit",
+			"POSTGRES_PASSWORD": "app2it",
 		})
 		if pgErr != nil {
 			return
 		}
-		pgAdminURL = fmt.Sprintf("postgres://postgres:appit@%s/postgres?sslmode=disable", pgContainer.Addr)
+		pgAdminURL = fmt.Sprintf("postgres://postgres:app2it@%s/postgres?sslmode=disable", pgContainer.Addr)
 		pgErr = waitForPostgres(ctx, pgAdminURL)
 	})
 	if pgErr == errNoRuntime {

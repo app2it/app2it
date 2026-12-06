@@ -21,7 +21,7 @@ func (f *fakeManager) Create(_ context.Context, id string) (*models.DatabaseReso
 	if f.fail != nil {
 		return nil, f.fail
 	}
-	return &models.DatabaseResource{ID: "db_" + id, ProjectID: id, ConnectionURL: "postgres://u:p@h:5432/appit_" + id}, nil
+	return &models.DatabaseResource{ID: "db_" + id, ProjectID: id, ConnectionURL: "postgres://u:p@h:5432/app2it_" + id}, nil
 }
 
 func (f *fakeManager) Destroy(context.Context, string) error {

@@ -32,7 +32,7 @@ func TestSubscriptionExistingGroupAndFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	filter := api.filters[0]
-	if aws.ToString(filter.LogGroupName) != "/aws/lambda/web/app2it-prj-demo" || aws.ToString(filter.FilterName) != "appit-runtime" || aws.ToString(filter.DestinationArn) != "arn:forwarder" {
+	if aws.ToString(filter.LogGroupName) != "/aws/lambda/web/app2it-prj-demo" || aws.ToString(filter.FilterName) != "app2it-runtime" || aws.ToString(filter.DestinationArn) != "arn:forwarder" {
 		t.Fatal(filter)
 	}
 	api.createErr = errors.New("denied")
@@ -45,7 +45,7 @@ func TestSubscriptionExistingGroupAndFailure(t *testing.T) {
 }
 
 func TestManagedFunctionAcceptsBothPrefixes(t *testing.T) {
-	for name, want := range map[string]bool{"app2it-prj-1": true, "appit-prj-1": true, "other-prj-1": false, "app22it-x": false} {
+	for name, want := range map[string]bool{"app2it-prj-1": true, "appit-prj-1": false, "other-prj-1": false, "app22it-x": false} {
 		if got := managedFunction.MatchString(name); got != want {
 			t.Errorf("%s: %v", name, got)
 		}

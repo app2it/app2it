@@ -67,9 +67,7 @@ if [ -n "$oidc_issuer$oidc_client_id$oidc_secret_file" ]; then
   [ -r "$oidc_secret_file" ] || { echo "Can't read $oidc_secret_file." >&2; exit 2; }
 fi
 if [ -z "$token_file" ]; then
-  # An install started before the rename keeps its earlier file name.
   token_file="$HOME/app2it-$env-admin-token"
-  [ -e "$token_file" ] || [ ! -e "$HOME/appit-$env-admin-token" ] || token_file="$HOME/appit-$env-admin-token"
 fi
 
 cd "$(dirname "$0")/.."
@@ -256,7 +254,7 @@ tries=0
 until [ "$(curl -s -o /dev/null -w '%{http_code}' "$public_url/healthz" || true)" = 200 ]; do
   tries=$((tries + 1))
   if [ $tries -ge 120 ]; then
-    printf '\nThe control plane did not become healthy in 40 minutes. Check the host (journalctl -t appit-bootstrap through SSM), then rerun.\n' >&2
+    printf '\nThe control plane did not become healthy in 40 minutes. Check the host (journalctl -t app2it-bootstrap through SSM), then rerun.\n' >&2
     exit 1
   fi
   printf '.'

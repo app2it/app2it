@@ -60,7 +60,7 @@ func TestEnsureMetadataTransfersExistingDatabase(t *testing.T) {
 	_, superURL := newProvisioner(t)
 	super := adminConn(t, superURL)
 	adminURL := nonSuperuserAdmin(t, super, superURL)
-	name := "appit_meta_" + randomSuffix()
+	name := "app2it_meta_" + randomSuffix()
 	dropMetadata(t, super, name)
 
 	// Like the Aurora cluster: the admin created the database and migrated
@@ -140,7 +140,7 @@ func TestEnsureMetadataTransfersExistingDatabase(t *testing.T) {
 func TestEnsureMetadataCreatesAndRotates(t *testing.T) {
 	_, superURL := newProvisioner(t)
 	super := adminConn(t, superURL)
-	name := "appit_meta_" + randomSuffix()
+	name := "app2it_meta_" + randomSuffix()
 	dropMetadata(t, super, name)
 
 	first := metadataURL(superURL, name, strings.Repeat("a", 32))
@@ -175,14 +175,14 @@ func TestEnsureMetadataCreatesAndRotates(t *testing.T) {
 }
 
 func TestEnsureMetadataRejectsUnsafeURLs(t *testing.T) {
-	admin := StaticAdmin("postgres://appit_admin:pw@db.invalid:5432/postgres")
+	admin := StaticAdmin("postgres://app2it_admin:pw@db.invalid:5432/postgres")
 	long := strings.Repeat("x", 32)
 	for name, dsn := range map[string]string{
-		"short password": "postgres://appit_meta:short@db.invalid/appit_meta",
-		"tenant role":    "postgres://appit_prj_abc:" + long + "@db.invalid/appit_meta",
-		"tenant db":      "postgres://appit_meta:" + long + "@db.invalid/appit_prj_abc",
-		"bad ident":      "postgres://Appit-Meta:" + long + "@db.invalid/appit_meta",
-		"admin role":     "postgres://appit_admin:" + long + "@db.invalid/appit_meta",
+		"short password": "postgres://app2it_meta:short@db.invalid/app2it_meta",
+		"tenant role":    "postgres://app2it_prj_abc:" + long + "@db.invalid/app2it_meta",
+		"tenant db":      "postgres://app2it_meta:" + long + "@db.invalid/app2it_prj_abc",
+		"bad ident":      "postgres://App2it-Meta:" + long + "@db.invalid/app2it_meta",
+		"admin role":     "postgres://app2it_admin:" + long + "@db.invalid/app2it_meta",
 	} {
 		if err := EnsureMetadata(ctx, admin, dsn, 0); err == nil {
 			t.Errorf("%s: accepted", name)

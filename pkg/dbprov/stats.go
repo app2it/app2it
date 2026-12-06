@@ -12,7 +12,7 @@ import (
 // Stats reports a project database's size, connections and largest tables
 // (`app2it db info`). It reads catalog views only, never table data.
 func (p *Provisioner) Stats(ctx context.Context, projectID string) (*models.DatabaseStats, error) {
-	name, err := Name(projectID)
+	name, err := Name(p.Prefix, projectID)
 	if err != nil {
 		return nil, err
 	}

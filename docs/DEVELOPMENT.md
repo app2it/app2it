@@ -74,12 +74,12 @@ The control plane uses the in-memory store by default. To run it on Postgres:
 
 ```bash
 # macOS (use `docker` instead of `container` elsewhere)
-container run -d --rm --name appit-pg \
-  -e POSTGRES_PASSWORD=app2it -e POSTGRES_DB=appit_control_plane \
+container run -d --rm --name app2it-pg \
+  -e POSTGRES_PASSWORD=app2it -e POSTGRES_DB=app2it_control_plane \
   -p 127.0.0.1:5432:5432 docker.io/library/postgres:18-alpine
 
 STORE_DRIVER=postgres \
-DATABASE_URL='postgres://postgres:appit@127.0.0.1:5432/appit_control_plane?sslmode=disable' \
+DATABASE_URL='postgres://postgres:app2it@127.0.0.1:5432/app2it_control_plane?sslmode=disable' \
 make run-control-plane
 ```
 
@@ -170,7 +170,7 @@ app2it env unset KEY
 | `TENANT_DB_HOST`, `TENANT_DB_PORT` | admin URL host, `5432` | control plane — database endpoint apps connect to; must be reachable from apps |
 | `TENANT_DB_SSLMODE` | `disable` in development, `require` in production | control plane — TLS mode in tenant URLs; `disable` is refused in production |
 | `TENANT_DB_CONNECTION_LIMIT` | `20` | control plane — maximum connections per tenant role; must be at least 1 |
-| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/appit_control_plane?sslmode=disable` | control plane (postgres store) |
+| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/app2it_control_plane?sslmode=disable` | control plane (postgres store) |
 | `APP_ENV` | `development` | both |
 | `HTTP_PORT` | `4000` | control plane |
 | `GIT_HTTP_PORT` | `8080` | git server |
@@ -200,7 +200,7 @@ app2it env unset KEY
 | `BUILD_CACHE_DIR` | *(none)* | control plane — npm cache shared between builds |
 | `ARTIFACT_STORE` | `local` | control plane — `local` or `s3`; `local` is refused when `APP_ENV=production` |
 | `ARTIFACT_DIR` | `./data/artifacts` | control plane — local artifact store |
-| `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ARTIFACT_BUCKET` | `us-east-1`, *(AWS)*, `appit-bundles` | control plane — S3 artifacts; set the endpoint to Floci locally |
+| `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ARTIFACT_BUCKET` | `us-east-1`, *(AWS)*, `app2it-bundles` | control plane — S3 artifacts; set the endpoint to Floci locally |
 | `DEPLOYER` | `none` | control plane — `none` (builds end `BUILT`) or `lambdaweb`; production requires `lambdaweb` |
 | `AWS_EXECUTION_ROLE_ARN` | *(none)* | control plane — role assumed by every Web Function (required for `lambdaweb`) |
 | `DEPLOY_TIMEOUT` | `10m` | control plane — per release (revision activation plus endpoint switch) |
@@ -232,10 +232,10 @@ Pushes to a project's default branch queue a deployment. Build workers inside th
   4. `server.js`, `index.js`, or `app.js`
 
   Other start commands (for example `next start`) need `[run] entry`. The entry is checked after the build, so it can be build output such as `dist/server.js`.
-* **Packaging:** the result is zipped, including `node_modules` and `.appit/build.json` (package manager, steps, entry). It's stored as `<project_id>/<deployment_id>.zip`; with a versioned S3 bucket, the object version is recorded too. Without a deployer, the deployment ends `BUILT`.
+* **Packaging:** the result is zipped, including `node_modules` and `.app2it/build.json` (package manager, steps, entry). It's stored as `<project_id>/<deployment_id>.zip`; with a versioned S3 bucket, the object version is recorded too. Without a deployer, the deployment ends `BUILT`.
 * **Where builds run:** each step runs in a fresh `public.ecr.aws/lambda/nodejs:24` container (`linux/arm64`, Amazon Linux 2023, the same OS as Lambda Web Functions), with the source mounted at `/workspace`. The first build pulls the image (about 10s); later steps start in about 1.5s. The image has no compiler, so native modules need linux-arm64 prebuilds. `BUILD_EXECUTOR=local` runs on the host instead (see the README warning).
 
-With `ARTIFACT_STORE=local`, bundles land in `ARTIFACT_DIR`. To use S3 against Floci, set `ARTIFACT_STORE=s3 AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test`, and create the bucket once (`aws --endpoint-url http://localhost:4566 s3 mb s3://appit-bundles`).
+With `ARTIFACT_STORE=local`, bundles land in `ARTIFACT_DIR`. To use S3 against Floci, set `ARTIFACT_STORE=s3 AWS_ENDPOINT_URL=http://localhost:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test`, and create the bucket once (`aws --endpoint-url http://localhost:4566 s3 mb s3://app2it-bundles`).
 
 ### Disposable EC2 builds (V2)
 
@@ -251,7 +251,7 @@ and explicit permission to launch instances. It is skipped by default.
 
 With `DEPLOYER=lambdaweb`, each successful build is released:
 
-1. **First deploy:** the project gets a Web Function named `appit-<project id>`, with a `production` endpoint (`HomeRegion`, `ApplicationManaged` auth until Phase 6).
+1. **First deploy:** the project gets a Web Function named `app2it-<project id>`, with a `production` endpoint (`HomeRegion`, `ApplicationManaged` auth until Phase 6).
 2. **Every deploy** creates a revision from the bundle's S3 object version (runtime `nodejs24.x`), with these environment variables:
    * the project's variables
    * `NODE_ENV=production`, unless the project overrides it

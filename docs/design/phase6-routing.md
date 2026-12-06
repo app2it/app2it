@@ -52,7 +52,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 * `myapp.apps.example.com → <endpoint>.on.aws`
 * **Doesn't work:** the endpoint presents a `*.on.aws` certificate, so browsers reject `myapp.apps.example.com`. **Rejected.**
 
-### D. appit-operated reverse proxy
+### D. app2it-operated reverse proxy
 
 * A fleet (for example on Fargate behind an NLB) that terminates TLS for `*.apps.example.com`, then proxies to endpoints with SigV4.
 * Works with any endpoint auth, and gives full control over headers and logging.

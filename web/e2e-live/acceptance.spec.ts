@@ -60,7 +60,7 @@ test('alice signs in with her email and admin role; a forged identity is replace
     const body = await r.json();
     expect(body.email).toBe(user('alice').email);
     expect(body.roles).toContain('admin');
-    const names = (await context.cookies(app('auth-demo'))).map((c) => c.name).filter((n) => /appit/i.test(n));
+    const names = (await context.cookies(app('auth-demo'))).map((c) => c.name).filter((n) => /app2it/i.test(n));
     expect(names).toEqual(['__Host-app2it-auth']);
     const forged = await page.request.get(app('auth-demo', '/api/me'), { headers: { 'app2it-identity': 'forged.claims.bob' } });
     expect((await forged.json()).email).toBe(user('alice').email);

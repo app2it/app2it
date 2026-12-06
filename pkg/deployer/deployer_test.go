@@ -261,7 +261,7 @@ func newDeployer(t *testing.T, handler http.HandlerFunc) (*Deployer, *fakeAPI) {
 	t.Cleanup(srv.Close)
 	api := newFakeAPI(strings.TrimPrefix(srv.URL, "https://"))
 	return &Deployer{API: api, Config: Config{
-		Bucket: "appit-bundles", ExecutionRoleARN: "arn:aws:iam::1:role/appit", PollInterval: time.Millisecond,
+		Bucket: "app2it-bundles", ExecutionRoleARN: "arn:aws:iam::1:role/app2it", PollInterval: time.Millisecond,
 		TimeoutSeconds: 60, ProbeClient: srv.Client(),
 	}}, api
 }
@@ -292,7 +292,7 @@ func TestFirstDeployCreatesFunctionAndEndpoint(t *testing.T) {
 		t.Errorf("endpoint config = %+v", ep)
 	}
 	code := in.RevisionConfig.BuildConfig.CodeConfig.S3Object
-	if aws.ToString(code.Bucket) != "appit-bundles" || aws.ToString(code.Key) != "prj_abc/dep_1.zip" || aws.ToString(code.VersionId) != "v1" {
+	if aws.ToString(code.Bucket) != "app2it-bundles" || aws.ToString(code.Key) != "prj_abc/dep_1.zip" || aws.ToString(code.VersionId) != "v1" {
 		t.Errorf("code = %+v", code)
 	}
 	if rt := aws.ToString(in.RevisionConfig.BuildConfig.RuntimeConfig.Runtime); rt != "nodejs24.x" {
@@ -304,7 +304,7 @@ func TestFirstDeployCreatesFunctionAndEndpoint(t *testing.T) {
 		env["API_URL"] != "https://x" || env["NODE_ENV"] != "staging" {
 		t.Errorf("env = %v (PORT and the entrypoint must not be overridable; other project vars must pass through)", env)
 	}
-	if aws.ToString(svc.ExecutionRoleArn) != "arn:aws:iam::1:role/appit" || aws.ToInt32(svc.TimeoutSeconds) != 60 || svc.EgressNetworkConnectorArn != nil {
+	if aws.ToString(svc.ExecutionRoleArn) != "arn:aws:iam::1:role/app2it" || aws.ToInt32(svc.TimeoutSeconds) != 60 || svc.EgressNetworkConnectorArn != nil {
 		t.Errorf("service config = %+v", svc)
 	}
 
@@ -587,7 +587,7 @@ func TestProjectIDFromFunctionName(t *testing.T) {
 			t.Errorf("round trip %q = %q, %v", id, got, ok)
 		}
 	}
-	for _, name := range []string{"appit-", "app2it-prj", "other-prj-1", "appit--1", "app2it-prj-"} {
+	for _, name := range []string{"app2it-", "app2it-prj", "other-prj-1", "app2it--1", "app2it-prj-"} {
 		if id, ok := ProjectIDFromFunctionName(name); ok {
 			t.Errorf("%q parsed as %q", name, id)
 		}
@@ -810,16 +810,16 @@ func TestDeleteProjectFunction(t *testing.T) {
 	}
 }
 
-func TestRevisionSetsAppitSignInVariables(t *testing.T) {
+func TestRevisionSetsApp2itSignInVariables(t *testing.T) {
 	d, _ := newDeployer(t, ok)
 	req := request()
 	req.Env["APP2IT_ISSUER"] = "https://evil.example" // a project value never wins
-	cfg := d.revisionConfig(req, "arn:aws:iam::1:role/appit")
+	cfg := d.revisionConfig(req, "arn:aws:iam::1:role/app2it")
 	if env := cfg.ServiceConfig.EnvironmentVariables; env["APP2IT_PROJECT_ID"] != "prj_abc" || env["APP2IT_ISSUER"] != "" || env["APP2IT_JWKS_URL"] != "" {
 		t.Fatalf("without an issuer: %v", env)
 	}
 	d.Config.AppAuthIssuer = "https://api.example.test"
-	env := d.revisionConfig(req, "arn:aws:iam::1:role/appit").ServiceConfig.EnvironmentVariables
+	env := d.revisionConfig(req, "arn:aws:iam::1:role/app2it").ServiceConfig.EnvironmentVariables
 	if env["APP2IT_ISSUER"] != "https://api.example.test" || env["APP2IT_PROJECT_ID"] != "prj_abc" ||
 		env["APP2IT_JWKS_URL"] != "https://api.example.test/.well-known/app2it/jwks.json" || env["API_URL"] != "https://x" {
 		t.Fatalf("env = %v", env)
@@ -831,11 +831,11 @@ func TestFunctionPrefixKeepsAnInstallationsNames(t *testing.T) {
 	if got := FunctionName("prj_abc"); got != "app2it-prj-abc" {
 		t.Errorf("default = %q", got)
 	}
-	SetFunctionPrefix("appit-")
-	if got := FunctionName("prj_abc"); got != "appit-prj-abc" {
-		t.Errorf("earlier install = %q", got)
+	SetFunctionPrefix("acme-")
+	if got := FunctionName("prj_abc"); got != "acme-prj-abc" {
+		t.Errorf("custom prefix = %q", got)
 	}
-	if id, ok := ProjectIDFromFunctionName("appit-prj-abc"); !ok || id != "prj_abc" {
+	if id, ok := ProjectIDFromFunctionName("acme-prj-abc"); !ok || id != "prj_abc" {
 		t.Errorf("inverse = %q, %v", id, ok)
 	}
 }

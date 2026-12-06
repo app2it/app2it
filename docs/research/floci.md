@@ -7,7 +7,7 @@
 | Way | Command | Notes |
 |---|---|---|
 | floci-service (recommended on macOS) | `floci-service start` (or `install-service` for a launchd daemon that starts at login) | Separate repo at `../floci-service`. Runs Floci 2.2.0 in an Apple container on `http://localhost:${FLOCI_PORT:-4566}`, stores data in `~/.floci/data`, and exports `AWS_ENDPOINT_URL`, which the control plane reads. Check with `floci-service status` or `curl localhost:4566/_floci/health`. |
-| Tests | Automatic | `internal/testutil` starts a private Floci container on a random port when `APPIT_TEST_FLOCI_URL` is unset (about 15s to start), or reuses the given URL (about 2s). Tests skip without a container runtime. |
+| Tests | Automatic | `internal/testutil` starts a private Floci container on a random port when `APP2IT_TEST_FLOCI_URL` is unset (about 15s to start), or reuses the given URL (about 2s). Tests skip without a container runtime. |
 | Manual | `container run -d --rm --name floci -p 127.0.0.1:4566:4566 docker.io/floci/floci:latest` | Use `docker run …` off macOS. |
 
 Use `AWS_ACCESS_KEY_ID=test` and `AWS_SECRET_ACCESS_KEY=test`, any launch region, and path-style S3 addressing (`builder.NewS3Client` enables it whenever an endpoint is set).

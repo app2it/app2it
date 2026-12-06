@@ -28,7 +28,7 @@ test('a platform admin creates, rotates and revokes SCIM tokens in the console',
 
   const sso = page.getByRole('region', { name: 'Single sign-on' });
   await expect(sso).toContainText('Configured');
-  await expect(sso).toContainText('/realms/appit-console');
+  await expect(sso).toContainText('/realms/app2it-console');
   await expect(sso).toContainText('/auth/callback');
   await expect(sso).not.toContainText('console-test-secret');
 

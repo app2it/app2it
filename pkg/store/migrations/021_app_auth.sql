@@ -1,4 +1,4 @@
--- Appit-managed authentication. Off for every
+-- App2it-managed authentication. Off for every
 -- project until an explicit, audited change turns it on.
 CREATE TABLE app_protection (
     project_id   TEXT PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,

@@ -42,7 +42,7 @@ upload "$release" "releases/control-plane/$release_digest.tar.gz"
 upload "$installer" "releases/installer/$installer_digest.sh"
 cat <<VARS
 
-Set in infra/aws/$appit_env.tfvars (new host), or pass to the SSM upgrade:
+Set in infra/aws/$install_env.tfvars (new host), or pass to the SSM upgrade:
 control_plane_release_digest   = "$release_digest"
 control_plane_installer_digest = "$installer_digest"
 VARS

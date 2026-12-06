@@ -394,7 +394,7 @@ test('platform admin reviews operations and transfers a project', async ({ page 
   await page.goto('/console/admin/users');
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'owner@app2it.test', exact: true })).toBeVisible();
-  await expect(page.getByRole('row', { name: /owner@appit\.test/ }).getByRole('cell').first()).toHaveText('Owner');
+  await expect(page.getByRole('row', { name: /owner@app2it\.test/ }).getByRole('cell').first()).toHaveText('Owner');
   await page.goto('/console/admin/projects');
   await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();

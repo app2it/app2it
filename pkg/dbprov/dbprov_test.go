@@ -79,7 +79,7 @@ func TestCreateProvisionsUsableDatabase(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = p.Destroy(context.Background(), id) })
 
-	name := "appit_" + id
+	name := "app2it_" + id
 	if res.DBName != name || res.DBUser != name || res.Engine != "postgres" || res.ProjectID != id || res.ID == "" {
 		t.Errorf("resource = %+v", res)
 	}
@@ -137,7 +137,7 @@ func TestTenantsAreIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database = "appit_" + idA
+	cfg.Database = "app2it_" + idA
 	if conn, err := pgx.ConnectConfig(ctx, cfg); err == nil {
 		conn.Close(ctx)
 		t.Fatal("tenant B connected to tenant A's database")
@@ -171,18 +171,18 @@ func TestCreateTwiceAndRollback(t *testing.T) {
 	// If the database name is taken, the role created first is rolled back.
 	id2 := testProjectID()
 	admin := adminConn(t, adminURL)
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{"appit_" + id2}.Sanitize()); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{"app2it_" + id2}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+pgx.Identifier{"appit_" + id2}.Sanitize())
+		_, _ = admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+pgx.Identifier{"app2it_" + id2}.Sanitize())
 	})
 
 	if _, err := p.Create(ctx, id2); !errors.Is(err, ErrExists) {
 		t.Fatalf("create with taken database name err = %v", err)
 	}
 	var roleExists bool
-	if err := admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)`, "appit_"+id2).Scan(&roleExists); err != nil {
+	if err := admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)`, "app2it_"+id2).Scan(&roleExists); err != nil {
 		t.Fatal(err)
 	}
 	if roleExists {
@@ -190,7 +190,7 @@ func TestCreateTwiceAndRollback(t *testing.T) {
 	}
 	// The rollback must not touch the pre-existing database it didn't create.
 	var dbExists bool
-	if err := admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, "appit_"+id2).Scan(&dbExists); err != nil {
+	if err := admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, "app2it_"+id2).Scan(&dbExists); err != nil {
 		t.Fatal(err)
 	}
 	if !dbExists {
@@ -220,18 +220,21 @@ func TestDestroyTerminatesConnections(t *testing.T) {
 	admin, _ := pgx.Connect(ctx, adminURL)
 	defer admin.Close(ctx)
 	var dbExists, roleExists bool
-	_ = admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1), EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)`, "appit_"+id).Scan(&dbExists, &roleExists)
+	_ = admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1), EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)`, "app2it_"+id).Scan(&dbExists, &roleExists)
 	if dbExists || roleExists {
 		t.Fatalf("after destroy: database=%v role=%v", dbExists, roleExists)
 	}
 }
 
 func TestName(t *testing.T) {
-	if n, err := Name("prj_1f2e3d4c5b6a7980"); err != nil || n != "appit_prj_1f2e3d4c5b6a7980" {
+	if n, err := Name("", "prj_1f2e3d4c5b6a7980"); err != nil || n != "app2it_prj_1f2e3d4c5b6a7980" {
 		t.Fatalf("Name = %q, %v", n, err)
 	}
+	if n, err := Name("early", "prj_1"); err != nil || n != "early_prj_1" {
+		t.Fatalf("Name with an installation prefix = %q, %v", n, err)
+	}
 	for _, bad := range []string{"prj-1", `x"; DROP`, strings.Repeat("a", 60)} {
-		if _, err := Name(bad); err == nil {
+		if _, err := Name("", bad); err == nil {
 			t.Errorf("Name(%q) should fail", bad)
 		}
 	}
@@ -276,7 +279,7 @@ func TestNonSuperuserAdmin(t *testing.T) {
 
 	// The admin keeps no membership in the tenant role (it can't read tenant data).
 	var member bool
-	if err := super.QueryRow(ctx, `SELECT pg_has_role($1, $2, 'USAGE')`, adminName, "appit_"+id).Scan(&member); err != nil {
+	if err := super.QueryRow(ctx, `SELECT pg_has_role($1, $2, 'USAGE')`, adminName, "app2it_"+id).Scan(&member); err != nil {
 		t.Fatal(err)
 	}
 	if member {

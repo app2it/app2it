@@ -145,7 +145,7 @@ data "aws_iam_policy_document" "lambda_assume" {
 resource "aws_iam_role" "execution" {
   permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
   name                 = "${local.name}-webfunction-execution"
-  description          = "Assumed by appit Lambda Web Functions"
+  description          = "Assumed by app2it Lambda Web Functions"
   assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
 }
 
@@ -188,7 +188,7 @@ data "aws_iam_policy_document" "operator" {
   }
 
   statement {
-    sid = "ManageAppitWebFunctions"
+    sid = "ManageApp2itWebFunctions"
     actions = [
       "lambda:CreateWebFunction", "lambda:GetWebFunction", "lambda:DeleteWebFunction",
       "lambda:CreateWebFunctionRevision", "lambda:GetWebFunctionRevision", "lambda:DeleteWebFunctionRevision", "lambda:ListWebFunctionRevisions",
@@ -304,7 +304,7 @@ data "aws_iam_policy_document" "operator" {
 resource "aws_iam_policy" "operator" {
   count       = var.create_operator_policy ? 1 : 0
   name        = "${local.name}-control-plane"
-  description = "Lets the appit control plane upload bundles and manage Lambda Web Functions"
+  description = "Lets the app2it control plane upload bundles and manage Lambda Web Functions"
   policy      = data.aws_iam_policy_document.operator.json
 }
 

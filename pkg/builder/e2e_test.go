@@ -89,7 +89,7 @@ func TestPushBuildsArtifact(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		const bucket = "appit-e2e-bundles"
+		const bucket = "app2it-e2e-bundles"
 		_, _ = client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)})
 
 		key := runPipeline(t, &builder.LocalExecutor{CacheDir: t.TempDir()}, builder.NewS3Artifacts(client, bucket))

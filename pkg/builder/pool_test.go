@@ -361,7 +361,7 @@ type fakeDatabases struct{ creates int }
 
 func (f *fakeDatabases) Create(_ context.Context, id string) (*models.DatabaseResource, error) {
 	f.creates++
-	return &models.DatabaseResource{ID: "db_1", ProjectID: id, DBName: "appit_" + id, ConnectionURL: "postgres://appit_" + id + ":pw@cluster/appit_" + id}, nil
+	return &models.DatabaseResource{ID: "db_1", ProjectID: id, DBName: "app2it_" + id, ConnectionURL: "postgres://app2it_" + id + ":pw@cluster/app2it_" + id}, nil
 }
 
 func (f *fakeDatabases) Destroy(context.Context, string) error { return nil }
@@ -396,11 +396,11 @@ func TestPoolProvisionsDatabaseFromManifest(t *testing.T) {
 	// DATABASE_URL reaches every release, but never the build. Releases
 	// carry the database CA, with clients pointed at it.
 	for _, r := range rel.reqs {
-		if r.Env["DATABASE_URL"] != "postgres://appit_prj_1:pw@cluster/appit_prj_1" {
+		if r.Env["DATABASE_URL"] != "postgres://app2it_prj_1:pw@cluster/app2it_prj_1" {
 			t.Errorf("release env DATABASE_URL = %q", r.Env["DATABASE_URL"])
 		}
 		for _, k := range []string{"NODE_EXTRA_CA_CERTS", "PGSSLROOTCERT"} {
-			if r.Env[k] != "/var/task/.appit/database-ca.pem" {
+			if r.Env[k] != "/var/task/.app2it/database-ca.pem" {
 				t.Errorf("release env %s = %q", k, r.Env[k])
 			}
 		}
@@ -450,16 +450,16 @@ func TestPoolDoesNotFollowBuildSymlinks(t *testing.T) {
 	}
 	for name, plant := range map[string]func(dir, outside string) error{
 		"directory": func(dir, outside string) error {
-			return os.Symlink(outside, filepath.Join(dir, ".appit"))
+			return os.Symlink(outside, filepath.Join(dir, ".app2it"))
 		},
 		"file": func(dir, outside string) error {
-			if err := os.MkdirAll(filepath.Join(dir, ".appit"), 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Join(dir, ".app2it"), 0o755); err != nil {
 				return err
 			}
-			if err := os.Symlink(filepath.Join(outside, "victim"), filepath.Join(dir, ".appit", "build.json")); err != nil {
+			if err := os.Symlink(filepath.Join(outside, "victim"), filepath.Join(dir, ".app2it", "build.json")); err != nil {
 				return err
 			}
-			return os.Symlink(filepath.Join(outside, "victim2"), filepath.Join(dir, ".appit", "database-ca.pem"))
+			return os.Symlink(filepath.Join(outside, "victim2"), filepath.Join(dir, ".app2it", "database-ca.pem"))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -779,7 +779,7 @@ func TestPoolDeploysAPlainStaticSiteWithoutBuilding(t *testing.T) {
 	for _, zf := range zr.File {
 		names[zf.Name] = true
 	}
-	for _, want := range []string{"index.html", "style.css", RuntimeEntry, ".appit/runtime.json"} {
+	for _, want := range []string{"index.html", "style.css", RuntimeEntry, ".app2it/runtime.json"} {
 		if !names[want] {
 			t.Errorf("bundle missing %s: %v", want, names)
 		}

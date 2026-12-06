@@ -34,7 +34,7 @@ Amazon Linux runtime used by Lambda for native dependencies.
    scripts/prepare-build-ami.sh /path/to/build-agent-linux-arm64 <verified-sha256>
    ```
 
-3. Review the image: the `appit-build` account has no sudo access, extra
+3. Review the image: the `app2it-build` account has no sudo access, extra
    groups, AWS credentials or other projects' data; the agent is root-owned;
    Node/npm/corepack resolve from the fixed PATH. No service should expose
    another management interface. Remove image-builder credentials and keys,
@@ -222,7 +222,7 @@ roles, under the restricted installer and real controller credentials:
 - A real app built on a disposable VM (37–56 s including launch; 91 npm
   packages through the proxy), deployed and responded through its app URL.
 - Inside the build: metadata returned 403 for token, data and credentials;
-  no AWS variables or credential files; user `appit-build` without groups.
+  no AWS variables or credential files; user `app2it-build` without groups.
 - No direct Internet, IPv6, controller API/Git, Aurora, Secrets Manager
   endpoint or proxy SSH; the proxy allowed only the registry and refused
   other hosts, private IPs, metadata (CONNECT and plain HTTP).

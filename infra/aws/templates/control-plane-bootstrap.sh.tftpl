@@ -3,7 +3,7 @@
 # content-addressed installer and release, verifies their SHA-256 digests,
 # and waits until cmd/host-config has written the configuration secret.
 set -euo pipefail
-exec > >(logger -t appit-bootstrap) 2>&1
+exec > >(logger -t app2it-bootstrap) 2>&1
 installer=$(mktemp)
 aws s3 cp "s3://${bucket}/releases/installer/${installer_digest}.sh" "$installer" --only-show-errors --region "${region}"
 echo "${installer_digest}  $installer" | sha256sum -c --quiet

@@ -101,7 +101,7 @@ func TestContainerExecutorFailureAndTimeout(t *testing.T) {
 		t.Fatalf("cancellation took %s", elapsed)
 	}
 	out, _ := exec.Command(exe.Runtime, "ls").CombinedOutput()
-	if strings.Contains(string(out), "appit-build-") {
+	if strings.Contains(string(out), "app2it-build-") {
 		t.Fatalf("build container still running after timeout:\n%s", out)
 	}
 }

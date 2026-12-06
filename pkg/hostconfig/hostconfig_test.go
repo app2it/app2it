@@ -18,20 +18,20 @@ import (
 const terraformEnv = `DEPLOYER=lambdaweb
 ARTIFACT_STORE=s3
 AWS_REGION=us-east-1
-AWS_ARTIFACT_BUCKET=example-dev-artifacts
-AWS_EXECUTION_ROLE_ARN=arn:aws:iam::123456789012:role/example-dev-execution
+AWS_ARTIFACT_BUCKET=app2it-dev-artifacts
+AWS_EXECUTION_ROLE_ARN=arn:aws:iam::123456789012:role/app2it-dev-execution
 SECRETS_KMS_KEY_ID=arn:aws:kms:us-east-1:123456789012:key/abc
-TENANT_DB_HOST=example-dev-aurora.cluster-x.us-east-1.rds.amazonaws.com
+TENANT_DB_HOST=app2it-dev-aurora.cluster-x.us-east-1.rds.amazonaws.com
 AURORA_MASTER_SECRET_ARN=arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!cluster-x
 TENANT_DB_SSLMODE=require
-LAMBDA_NETWORK_CONNECTOR_ARN=arn:aws:lambda:us-east-1:123456789012:network-connector:example-dev-web:1
+LAMBDA_NETWORK_CONNECTOR_ARN=arn:aws:lambda:us-east-1:123456789012:network-connector:app2it-dev-web:1
 CLOUDFRONT_DISTRIBUTION_ARN=arn:aws:cloudfront::123456789012:distribution/E1
 CLOUDFRONT_KEY_VALUE_STORE_ARN=arn:aws:cloudfront::123456789012:key-value-store/k
 CLOUDFRONT_WILDCARD_DOMAIN=example.net
 LOG_FORWARDER_ARN=arn:aws:lambda:us-east-1:123456789012:function:app2it-dev-log-forwarder
 LOG_OWNER_ACCOUNT=123456789012
-GIT_BACKUP_BUCKET=example-dev-repos-1
-AUDIT_LOG_GROUP=/example-dev/audit
+GIT_BACKUP_BUCKET=app2it-dev-repos-1
+AUDIT_LOG_GROUP=/app2it-dev/audit
 `
 
 func parse(t *testing.T) map[string]string {
@@ -73,11 +73,11 @@ func TestBuildProducesValidProductionConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	pw, _ := u.User.Password()
-	if u.User.Username() != MetadataRole || len(pw) < 32 || u.Path != "/"+MetadataDatabase || u.Query().Get("sslmode") != "require" ||
-		u.Host != "example-dev-aurora.cluster-x.us-east-1.rds.amazonaws.com:5432" {
+	if u.User.Username() != "app2it_metadata" || len(pw) < 32 || u.Path != "/app2it_control_plane" || u.Query().Get("sslmode") != "require" ||
+		u.Host != "app2it-dev-aurora.cluster-x.us-east-1.rds.amazonaws.com:5432" {
 		t.Errorf("DATABASE_URL user=%s host=%s path=%s query=%s", u.User.Username(), u.Host, u.Path, u.RawQuery)
 	}
-	if git["GIT_BACKUP_BUCKET"] != "example-dev-repos-1" || cp["GIT_BACKUP_BUCKET"] != "" {
+	if git["GIT_BACKUP_BUCKET"] != "app2it-dev-repos-1" || cp["GIT_BACKUP_BUCKET"] != "" {
 		t.Error("backup bucket not given to the git server only")
 	}
 	if git["APP2IT_INTERNAL_TOKEN"] != cp["APP2IT_INTERNAL_TOKEN"] || len(git["APP2IT_INTERNAL_TOKEN"]) < 32 {
@@ -261,10 +261,10 @@ func TestAuditExportSettingReachesTheControlPlane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c[ControlPlane]["AUDIT_LOG_GROUP"] != "/example-dev/audit" {
+	if c[ControlPlane]["AUDIT_LOG_GROUP"] != "/app2it-dev/audit" {
 		t.Fatalf("control plane = %v", c[ControlPlane])
 	}
-	if cfg := loadsAs(t, c[ControlPlane]); cfg.AuditLogGroup != "/example-dev/audit" {
+	if cfg := loadsAs(t, c[ControlPlane]); cfg.AuditLogGroup != "/app2it-dev/audit" {
 		t.Errorf("loaded AuditLogGroup = %q", cfg.AuditLogGroup)
 	}
 }
@@ -430,5 +430,33 @@ func TestRetiredSettingNamesAreNotRead(t *testing.T) {
 	stored := Config{ControlPlane: {"APPIT_BOOTSTRAP_ADMIN_TOKEN": first[ControlPlane]["APP2IT_BOOTSTRAP_ADMIN_TOKEN"]}}
 	if HasBootstrapAdmin(stored) {
 		t.Error("read a bootstrap admin stored under the retired name")
+	}
+}
+
+// An installation created before the rename keeps its database names through
+// database_name_prefix; the metadata password survives the rerun.
+func TestBuildKeepsTheInstallationsDatabasePrefix(t *testing.T) {
+	tf := parse(t)
+	tf["APP2IT_DATABASE_PREFIX"] = "early"
+	first, err := Build(tf, nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(first[ControlPlane]["DATABASE_URL"])
+	if u.User.Username() != "early_metadata" || u.Path != "/early_control_plane" || first[ControlPlane]["APP2IT_DATABASE_PREFIX"] != "early" {
+		t.Fatalf("DATABASE_URL = %s, prefix %q", u.Redacted(), first[ControlPlane]["APP2IT_DATABASE_PREFIX"])
+	}
+	again, err := Build(tf, first, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again[ControlPlane]["DATABASE_URL"] != first[ControlPlane]["DATABASE_URL"] {
+		t.Error("a rerun changed the metadata credentials")
+	}
+	for _, bad := range []string{"App2it", "1abc", "a-b", "abcdefghijklmnopq"} {
+		tf["APP2IT_DATABASE_PREFIX"] = bad
+		if _, err := Build(tf, nil, opts); err == nil {
+			t.Errorf("prefix %q accepted", bad)
+		}
 	}
 }

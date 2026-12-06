@@ -1,12 +1,12 @@
 # app2it-managed authentication
 
 Status (October 22 PDT / October 23 UTC, 2026): **MA1–MA3 implemented; MA3
-rolled out on example-dev** (PRs #21, #23 and #30). This is opt-in.
+rolled out on the dev installation** (PRs #21, #23 and #30). This is opt-in.
 The platform supplies app-scoped sessions, ES256 identities, protected edge
 routing, owner APIs, Node SDK and browser helpers. Owners manage
 protection in the console and with `app2it protect` (MA4, merged and released
-to example-dev on November 2, 2026). MA5 release acceptance passed on
-example-dev on November 3, 2026. No general-availability version or delivery date is assigned.
+to the dev installation on November 2, 2026). MA5 release acceptance passed on
+the dev installation on November 3, 2026. No general-availability version or delivery date is assigned.
 
 ### MA3 dev rollout evidence
 
@@ -150,8 +150,8 @@ APIs on the user's behalf. Existing applications may keep their own auth.
 | MA1: contracts and threat model | Choose app-access policy, sessions, revocation bounds, token/exchange protocol and gateway/middleware placement; document trust boundaries. | Reviewed design and test matrix covering forgery, replay, cross-app access, disabling and upstream outages. |
 | MA2: app2it identity service | Implement app sessions, token issuance and verification keys, access evaluation, logout/revocation and audit events. | Backend tests prove app2it is authoritative, with explicit lifetimes, key rotation and isolation. **Implemented (backend tests).** |
 | MA3: hosted-app integration | Integrate protected routing and the first supported SDK/middleware with current-user access. | A reference Lambda app recognizes the correct app2it user; direct-origin and spoofed-header attempts fail. |
-| MA4: project controls | API/CLI/console opt-in and access management, clear public/protected status and operator docs. | Authorized users can enable/disable the feature; existing projects stay unchanged by upgrade. **Implemented (PRs #36, #37, #39); released to example-dev November 2, 2026.** |
-| MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. **Passed on example-dev November 3, 2026** (release `9be83e74…`; `scripts/ma5-live.sh` against real Okta: `11 passed (1.0m)`; reviewed by the user). |
+| MA4: project controls | API/CLI/console opt-in and access management, clear public/protected status and operator docs. | Authorized users can enable/disable the feature; existing projects stay unchanged by upgrade. **Implemented (PRs #36, #37, #39); released to the dev installation November 2, 2026.** |
+| MA5: release acceptance | Automated browser and real-provider regression coverage, package/operator checks and a reviewed dev rollout. | Public and protected apps coexist; login, denial, logout, revocation, caching and cross-app isolation tests pass. **Passed on the dev installation November 3, 2026** (release `9be83e74…`; `scripts/ma5-live.sh` against real Okta: `11 passed (1.0m)`; reviewed by the user). |
 
 **MA4 operator notes.** Every member sees a project's protection: in the
 console's Public/Protected badge, in `app2it protect`, and as `app_protected` on
@@ -424,7 +424,7 @@ plane's load balancer, and whether a `Set-Cookie` in that response lands on
 the app host. The routing checkpoint had found that only changing the origin's
 domain name worked in the live setup, so neither was assumed.
 
-**Method (user-approved, on `example-dev`, removed afterwards).** Instead of
+**Method (user-approved, on `the dev installation`, removed afterwards).** Instead of
 switching origins inside the route function, the probe used ordinary
 CloudFront configuration:
 - a second origin, `api.apps.example.com`, with HTTPS only and no origin access control;

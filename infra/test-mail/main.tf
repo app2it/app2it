@@ -48,8 +48,8 @@ provider "aws" {
   allowed_account_ids = [var.account_id]
   default_tags {
     tags = {
-      "appit:managed-by" = "terraform"
-      "appit:purpose"    = "test-mail"
+      "app2it:managed-by" = "terraform"
+      "app2it:purpose"   = "test-mail"
     }
   }
 }

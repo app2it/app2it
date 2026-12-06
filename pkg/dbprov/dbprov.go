@@ -50,14 +50,24 @@ type Provisioner struct {
 	SSLMode string
 	// ConnectionLimit caps each tenant role's concurrent connections.
 	ConnectionLimit int
+	// Prefix starts each tenant's role and database name (DefaultPrefix
+	// when empty). An installation keeps its prefix for life: names already
+	// created are never renamed.
+	Prefix string
 }
+
+// DefaultPrefix starts tenant names on a new installation.
+const DefaultPrefix = "app2it"
 
 var identPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
 // Name is the role and database name for a project, stable across slug
-// renames: "appit_" plus the project ID.
-func Name(projectID string) (string, error) {
-	name := "appit_" + strings.ToLower(projectID)
+// renames: the prefix, "_" and the project ID.
+func Name(prefix, projectID string) (string, error) {
+	if prefix == "" {
+		prefix = DefaultPrefix
+	}
+	name := prefix + "_" + strings.ToLower(projectID)
 	if !identPattern.MatchString(name) {
 		return "", fmt.Errorf("project ID %q does not make a valid database name", projectID)
 	}
@@ -69,7 +79,7 @@ func Name(projectID string) (string, error) {
 // password is sent to Postgres only as a SCRAM-SHA-256 verifier. On failure,
 // anything already created is removed.
 func (p *Provisioner) Create(ctx context.Context, projectID string) (res *models.DatabaseResource, err error) {
-	name, err := Name(projectID)
+	name, err := Name(p.Prefix, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +182,7 @@ func (p *Provisioner) Create(ctx context.Context, projectID string) (res *models
 // Destroy drops the project's database (terminating open connections) and
 // role. It succeeds if they are already gone.
 func (p *Provisioner) Destroy(ctx context.Context, projectID string) error {
-	name, err := Name(projectID)
+	name, err := Name(p.Prefix, projectID)
 	if err != nil {
 		return err
 	}

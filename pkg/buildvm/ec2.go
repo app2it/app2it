@@ -96,7 +96,7 @@ func (e *Executor) Run(ctx context.Context, spec builder.BuildSpec, logs io.Writ
 	if err != nil {
 		return err
 	}
-	attempt := "appit-build-" + credentials.ID
+	attempt := "app2it-build-" + credentials.ID
 	tags := []types.Tag{
 		{Key: aws.String("app2it:installation"), Value: aws.String(e.Config.Installation)},
 		{Key: aws.String("app2it:purpose"), Value: aws.String("build")},

@@ -46,7 +46,7 @@ Inside a project, the `app2it` Git remote supplies only the project's slug, not 
 
 **Done November 7, 2026, on private `main`:** G7, G8 and G11. `app2it login <domain>` discovers and confirms the instance through the public `/auth/browser/config` address and uses single sign-on when the instance has it; commands with no instance configured say how to log in; and the console has a **Connect the CLI** page. Not yet released to dev.
 
-**Done November 7, 2026, on private `main`:** G13. Tokens go to the macOS Keychain or the Linux Secret Service, with `credentials.json` as the fallback and `APP2IT_TOKEN_STORE=file` to force it; file logins move to the store on the next command; and `app2it logout` revokes and removes the token. A real Keychain round trip passed on macOS; the Secret Service path is untested on a real Linux desktop. Also done: G10, commands inside a project use the instance in its Git remote, with each instance's token kept in the store, and the Git credential helper only answers with a token for the host Git asks about; and G12, the SDK sets `req.app2itUser` and keeps `req.appitUser`.
+**Done November 7, 2026, on private `main`:** G13. Tokens go to the macOS Keychain or the Linux Secret Service, with `credentials.json` as the fallback and `APP2IT_TOKEN_STORE=file` to force it; file logins move to the store on the next command; and `app2it logout` revokes and removes the token. A real Keychain round trip passed on macOS; the Secret Service path is untested on a real Linux desktop. Also done: G10, commands inside a project use the instance in its Git remote, with each instance's token kept in the store, and the Git credential helper only answers with a token for the host Git asks about; and G12, the SDK sets `req.app2itUser` (since then, it is the only name).
 
 | # | Gap | Effect |
 |---|---|---|
@@ -61,7 +61,7 @@ Inside a project, the `app2it` Git remote supplies only the project's slug, not 
 | G9 | One instance at a time | Switching between instances means logging in again |
 | G10 | The instance isn't taken from the project's Git remote | With two instances, a command can go to the wrong one |
 | G11 | No page in the console showing how to connect the CLI | Platform teams have to explain the address and commands themselves |
-| G12 | The SDK still sets `req.appitUser`, a rename leftover | The public SDK carries the old name |
+| G12 | Done: the SDK sets only `req.app2itUser` | |
 | G13 | The CLI stores its token as plain text in `credentials.json` (mode `0600`), not in the system's credential store | File permissions stop other users, but not other programs running as the same user, or backups and synced folders that copy the config folder. Security reviewers may ask |
 
 ## What to build
@@ -142,7 +142,7 @@ These matter most for the agent path, where the launch spec expects login to be 
 
 ### Rename leftover (rename step 3b)
 
-Have the SDK set `req.app2itUser`, keeping `req.appitUser` as an alias, and update the app sign-in
+Have the SDK set `req.app2itUser` (done: it is the only name), and update the app sign-in
 guide. (G12)
 
 ## Order

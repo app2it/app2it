@@ -177,7 +177,7 @@ resource "aws_lb_listener_rule" "hosting_console" {
     path_pattern { values = ["/console", "/console/*"] }
   }
 }
-# Appit-managed authentication: sign-in on app hosts, which CloudFront
+# App2it-managed authentication: sign-in on app hosts, which CloudFront
 # forwards with a signed X-App2it-Edge header, and the token-signing keys.
 resource "aws_lb_listener_rule" "hosting_app_auth" {
   count        = local.app_auth_routing ? 1 : 0
@@ -189,7 +189,7 @@ resource "aws_lb_listener_rule" "hosting_app_auth" {
     target_group_arn = aws_lb_target_group.hosting["api"].arn
   }
   condition {
-    path_pattern { values = ["/_app2it/*", "/.well-known/app2it/*", "/_appit/*", "/.well-known/appit/*"] }
+    path_pattern { values = ["/_app2it/*", "/.well-known/app2it/*"] }
   }
 }
 resource "aws_lb_listener_rule" "hosting_git" {

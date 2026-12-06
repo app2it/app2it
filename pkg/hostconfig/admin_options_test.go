@@ -36,12 +36,12 @@ func TestParseEnvAcceptsEveryTerraformOutputKey(t *testing.T) {
 
 func TestFunctionPrefixReachesTheControlPlane(t *testing.T) {
 	tf := parse(t)
-	tf["APP2IT_FUNCTION_PREFIX"] = "appit-"
+	tf["APP2IT_FUNCTION_PREFIX"] = "acme-"
 	cfg, err := Build(tf, nil, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg[ControlPlane]["APP2IT_FUNCTION_PREFIX"]; got != "appit-" {
+	if got := cfg[ControlPlane]["APP2IT_FUNCTION_PREFIX"]; got != "acme-" {
 		t.Fatalf("APP2IT_FUNCTION_PREFIX = %q", got)
 	}
 }

@@ -1,16 +1,16 @@
 #!/bin/bash
 set -euo pipefail
-test -x /usr/local/bin/appit-build-proxy
-id appit-proxy >/dev/null
-cat > /etc/systemd/system/appit-build-proxy.service <<'UNIT'
+test -x /usr/local/bin/app2it-build-proxy
+id app2it-proxy >/dev/null
+cat > /etc/systemd/system/app2it-build-proxy.service <<'UNIT'
 [Unit]
-Description=appit registry CONNECT proxy
+Description=app2it registry CONNECT proxy
 After=network-online.target
 Wants=network-online.target
 [Service]
-User=appit-proxy
-Group=appit-proxy
-ExecStart=/usr/local/bin/appit-build-proxy --listen=:${port} --allow-hosts=${hosts} --deny-cidrs=${denied}
+User=app2it-proxy
+Group=app2it-proxy
+ExecStart=/usr/local/bin/app2it-build-proxy --listen=:${port} --allow-hosts=${hosts} --deny-cidrs=${denied}
 Restart=on-failure
 RestartSec=2
 TimeoutStopSec=10
@@ -29,4 +29,4 @@ LimitNOFILE=4096
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now appit-build-proxy.service
+systemctl enable --now app2it-build-proxy.service

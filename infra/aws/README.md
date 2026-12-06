@@ -1,14 +1,14 @@
-# AWS Infrastructure for appit (Terraform)
+# AWS Infrastructure for app2it (Terraform)
 
 Creates the account-level prerequisites for deploying to Lambda Web Functions (`DEPLOYER=lambdaweb`):
 
 | Resource | Purpose |
 |---|---|
-| Versioned S3 bucket `appit-<env>-bundles-…` | Build bundles. Web Functions load code by object version. Lambda may read it, only for this account; TLS is required, public access is blocked, and objects are encrypted with SSE-S3. |
-| IAM role `appit-<env>-webfunction-execution` | Assumed by every Web Function (V1 shares one role). Has CloudWatch Logs access. |
-| IAM policy `appit-<env>-control-plane` (optional) | What the control plane's credentials need: manage Web Functions, pass the execution role, upload bundles. Attach it with `operator_user_names` or `operator_role_names`. |
+| Versioned S3 bucket `app2it-<env>-bundles-…` | Build bundles. Web Functions load code by object version. Lambda may read it, only for this account; TLS is required, public access is blocked, and objects are encrypted with SSE-S3. |
+| IAM role `app2it-<env>-webfunction-execution` | Assumed by every Web Function (V1 shares one role). Has CloudWatch Logs access. |
+| IAM policy `app2it-<env>-control-plane` (optional) | What the control plane's credentials need: manage Web Functions, pass the execution role, upload bundles. Attach it with `operator_user_names` or `operator_role_names`. |
 
-The Web Functions themselves are created by appit's deployer on each deploy, not by Terraform.
+The Web Functions themselves are created by app2it's deployer on each deploy, not by Terraform.
 
 Customer security teams should start with [AWS permissions](../../docs/operators/aws-permissions.md).
 It separates installation from runtime identities and explains optional
@@ -18,7 +18,7 @@ customer-owned platform and project permissions boundaries.
 
 For a complete installation (state, both applies, the release, host
 configuration and the first admin), use `scripts/install.sh`; see
-[Installing appit](../../docs/operators/install.md). The commands below are
+[Installing app2it](../../docs/operators/install.md). The commands below are
 the individual steps.
 
 Requires Terraform 1.10+ (for S3 state locking) and AWS credentials allowed to create S3 buckets and IAM roles and policies (for example `AWS_PROFILE=<admin-profile>`, or `aws sso login`).
@@ -77,7 +77,7 @@ partial configuration (`backend "s3" {}`): the bucket, key and region come from
 `<env>.tfvars`. `example.tfbackend` shows the format.
 
 `scripts/bootstrap-state.sh` creates the bucket `<prefix>-tfstate-<account>`
-(prefix `appit` unless `--name-prefix` is given) and writes the backend file.
+(prefix `app2it` unless `--name-prefix` is given) and writes the backend file.
 It is safe to rerun: an existing bucket keeps its contents and gets its
 settings reapplied (versioned, AES256, public access blocked, TLS only, old
 state versions kept 90 days). One bucket serves every environment in an

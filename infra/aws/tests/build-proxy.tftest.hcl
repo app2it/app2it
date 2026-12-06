@@ -157,7 +157,7 @@ run "customer_boundaries_and_scoped_runtime_management" {
   }
   assert {
     condition     = length(aws_iam_policy.project_execution_boundary) == 0 && local.project_boundary_arn == var.project_execution_boundary_arn
-    error_message = "Appit must reuse the customer's runtime boundary instead of creating a replacement."
+    error_message = "app2it must reuse the customer's runtime boundary instead of creating a replacement."
   }
   assert {
     condition = one([
@@ -357,11 +357,11 @@ run "app_sign_in_reaches_the_control_plane" {
     error_message = "Sign-in and the JWKS must reach the control plane in their own rule at priority 12."
   }
   assert {
-    condition     = one(aws_lb_listener_rule.hosting_app_auth[0].condition).path_pattern[0].values == toset(["/_app2it/*", "/.well-known/app2it/*", "/_appit/*", "/.well-known/appit/*"])
-    error_message = "The sign-in rule must allow only the sign-in and JWKS paths, under their current and earlier names."
+    condition     = one(aws_lb_listener_rule.hosting_app_auth[0].condition).path_pattern[0].values == toset(["/_app2it/*", "/.well-known/app2it/*"])
+    error_message = "The sign-in rule must allow only the sign-in and JWKS paths."
   }
   assert {
-    condition     = [for b in aws_cloudfront_distribution.apps[0].ordered_cache_behavior : b.path_pattern] == ["/_app2it/start", "/_app2it/callback", "/_app2it/logout", "/_appit/start", "/_appit/callback", "/_appit/logout"]
+    condition     = [for b in aws_cloudfront_distribution.apps[0].ordered_cache_behavior : b.path_pattern] == ["/_app2it/start", "/_app2it/callback", "/_app2it/logout"]
     error_message = "Only the sign-in paths may use the control-plane origin; /_app2it/auth stays on the default behavior."
   }
   assert {
