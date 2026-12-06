@@ -20,6 +20,7 @@ with permanent keys. Keep installation and daily operation separate.
 | Project runtime role | Running one app | Its two home-region log groups; no resource provisioning |
 | Build VM | Untrusted build scripts | No instance profile or platform AWS credentials; only its source/env and proxy access |
 | Filtering proxy | Registry CONNECT service | No instance profile; network access constrained separately |
+| NAT instance (optional) | Outbound internet for the VPC instead of a NAT gateway | No instance profile; accepts traffic only from the VPC |
 
 A customer may run Terraform only through its own deployment pipeline. App2it
 then receives only the resulting controller role. Revoking the installation
@@ -160,7 +161,7 @@ python3 scripts/installer-compute-policy.py \
 ```
 
 The schema rejects unknown/duplicate keys, wildcard IDs and invalid sizes.
-Each optional `controller` or `proxy` profile specifies an AMI, instance
+Each optional `controller`, `proxy` or `nat` profile specifies an AMI, instance
 type, subnet, security groups and per-volume size ceiling. In Terraform,
 set `control_plane_ami_id` to the controller's reviewed arm64 AL2023 AMI.
 This skips the moving public SSM parameter; empty preserves the earlier
@@ -191,6 +192,16 @@ per-volume constraints, not a disk-count, resource-count or spending cap.
 Custom EBS KMS keys need separate reviewed key permissions. IAM does not
 enforce delete-on-termination here: Terraform keeps controller root disks
 for recovery and deletes proxy root disks with their instance.
+
+A `nat` profile (set `database_nat_instance_type` to its instance type) has
+two exceptions, both limited to it. Its launch may give the instance a public
+IP, but only in the `nat` profile's subnet. The installer may also change
+one attribute, `SourceDestCheck`, and only on instances tagged with the
+installation and the `nat` purpose, so the instance can forward traffic. Like
+the proxy, it launches with no instance profile. Its first apply stops at the
+launch: create its security group, add the profile with the public subnet
+and that group, regenerate the policies and apply the bootstrap module, then
+apply the main stack again.
 
 The manage component provides regional inventory reads, owned-instance
 attribute reads/termination and metadata tag maintenance. It denies changing

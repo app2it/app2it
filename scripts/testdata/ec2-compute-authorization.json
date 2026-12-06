@@ -1,6 +1,6 @@
 {
   "source": "https://servicereference.us-east-1.amazonaws.com/v1/ec2/ec2.json",
-  "reviewed": "2026-10-18",
+  "reviewed": "2026-12-06",
   "scope": "Only compute resource types granted by installer-compute-policy.py; other resource types are omitted.",
   "actions": {
     "CreateTags": {
@@ -271,7 +271,34 @@
         "ec2:Tenancy"
       ]
     },
-    "DescribeInstanceTypes": {}
+    "DescribeInstanceTypes": {},
+    "ModifyInstanceAttribute": {
+      "instance": [
+        "aws:ResourceTag/${TagKey}",
+        "ec2:Attribute",
+        "ec2:Attribute/${AttributeName}",
+        "ec2:AvailabilityZone",
+        "ec2:AvailabilityZoneId",
+        "ec2:CpuOptionsAmdSevSnp",
+        "ec2:EbsOptimized",
+        "ec2:InstanceAutoRecovery",
+        "ec2:InstanceBandwidthWeighting",
+        "ec2:InstanceID",
+        "ec2:InstanceMarketType",
+        "ec2:InstanceMetadataTags",
+        "ec2:InstanceProfile",
+        "ec2:InstanceType",
+        "ec2:ManagedResourceOperator",
+        "ec2:MetadataHttpEndpoint",
+        "ec2:MetadataHttpPutResponseHopLimit",
+        "ec2:MetadataHttpTokens",
+        "ec2:PlacementGroup",
+        "ec2:ProductCode",
+        "ec2:ResourceTag/${TagKey}",
+        "ec2:RootDeviceType",
+        "ec2:Tenancy"
+      ]
+    }
   },
   "actionConditions": {
     "CreateTags": [
@@ -313,6 +340,9 @@
       "ec2:Region"
     ],
     "DescribeInstanceTypes": [
+      "ec2:Region"
+    ],
+    "ModifyInstanceAttribute": [
       "ec2:Region"
     ]
   }

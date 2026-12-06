@@ -1,0 +1,51 @@
+#!/bin/bash
+# NAT instance: forward and masquerade traffic from the VPC (${vpc_cidr}).
+# A boot-time service reapplies the rules after every restart.
+set -euo pipefail
+exec > >(logger -t app2it-nat) 2>&1
+
+dnf install -y nftables
+
+cat > /usr/local/sbin/app2it-nat <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+sysctl -q -w net.ipv4.ip_forward=1
+iface=$(ip -o -4 route show to default | awk '{print $5; exit}')
+nft delete table ip app2it_nat 2>/dev/null || true
+nft -f - <<RULES
+table ip app2it_nat {
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+    ct state established,related accept
+    iifname "$iface" oifname "$iface" ip saddr ${vpc_cidr} accept
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname "$iface" ip saddr ${vpc_cidr} ip daddr != ${vpc_cidr} masquerade
+  }
+}
+RULES
+SCRIPT
+chmod 0755 /usr/local/sbin/app2it-nat
+
+cat > /etc/systemd/system/app2it-nat.service <<'UNIT'
+[Unit]
+Description=app2it NAT forwarding
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/app2it-nat
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now app2it-nat.service
+# Keep the instance patched without a person logging in.
+dnf install -y dnf-automatic
+sed -i 's/^apply_updates = .*/apply_updates = yes/' /etc/dnf/automatic.conf
+systemctl enable --now dnf-automatic.timer

@@ -73,6 +73,40 @@ class ComputePermissions(unittest.TestCase):
                 self.assertNotIn('"' + exclude + '"', json.dumps(policy))
                 self.assertLessEqual(len(json.dumps(policy, separators=(",", ":"))), 6144)
 
+    def nat_config(self):
+        config = copy.deepcopy(self.config)
+        config["profiles"]["nat"] = {"ami_id": "ami-0123456789abcdef0", "instance_type": "t4g.nano",
+                                     "subnet_id": "subnet-0123456789abcdef2",
+                                     "security_group_ids": ["sg-0123456789abcdef2"], "disk_gib": 8}
+        return config
+
+    # A NAT instance is the only one that may get a public IP or have an
+    # attribute changed: its source/destination check, on itself.
+    def test_nat_profile_exceptions_are_scoped(self):
+        config = self.nat_config()
+        launch = {s["Sid"]: s for s in module.generate(config, "compute-launch")["Statement"]}
+        public = launch["PublicNatNetworking"]["Condition"]
+        self.assertEqual(public["Bool"], {"ec2:AssociatePublicIpAddress": "true"})
+        self.assertEqual(public["ArnEquals"]["ec2:Subnet"], ["arn:aws:ec2:us-east-1:123456789012:subnet/subnet-0123456789abcdef2"])
+        private = launch["PrivateComputeNetworking"]["Condition"]
+        self.assertEqual(private["Bool"], {"ec2:AssociatePublicIpAddress": "false"})
+        self.assertNotIn("arn:aws:ec2:us-east-1:123456789012:subnet/subnet-0123456789abcdef2", private["ArnEquals"]["ec2:Subnet"])
+        self.assertEqual(launch["LaunchNat"]["Condition"]["Null"], {"ec2:InstanceProfile": "true"})
+        self.assertEqual(launch["LaunchNat"]["Condition"]["StringEquals"]["ec2:InstanceType"], "t4g.nano")
+        manage = [s for s in module.generate(config, "compute-manage")["Statement"] if "ec2:ModifyInstanceAttribute" in s["Action"]]
+        self.assertEqual(len(manage), 1)
+        condition = manage[0]["Condition"]["StringEquals"]
+        self.assertEqual(condition["ec2:ResourceTag/app2it:purpose"], "nat")
+        self.assertEqual(condition["ec2:ResourceTag/app2it:installation"], "app2it-prod")
+        self.assertEqual(condition["ec2:Attribute"], "SourceDestCheck")
+        self.assertEqual(manage[0]["Action"], ["ec2:ModifyInstanceAttribute"])
+        for component in ("compute-launch", "compute-manage"):
+            self.assertLessEqual(len(json.dumps(module.generate(config, component), separators=(",", ":"))), 6144)
+
+    def test_nat_profile_passes_the_authorization_reference(self):
+        self.config = self.nat_config()
+        self.test_supported_action_resource_condition_pairs()
+
     def test_invalid_config_fails_closed(self):
         for patch in [{"schema_version": True}, {"extra": "ignored?"}, {"account_id": "*"},
                       {"region": "us-gov-west-1"}, {"profiles": {}}, {"profiles": {"build": {}}}]:

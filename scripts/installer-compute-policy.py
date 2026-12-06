@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Generate approved controller/proxy EC2 policy components from a reviewed JSON file.
+"""Generate approved controller/proxy/NAT EC2 policy components from a reviewed JSON file.
 
 No AWS access unless --simulate is explicitly selected. This is not a complete
 installer grant. Approved images/subnets/security groups form a shared allowed
-set when both purposes are authorized; IAM does not enforce their pairing.
+set when several purposes are authorized; IAM does not enforce their pairing.
+
+Every instance is private and can't be reconfigured, except an optional "nat"
+profile (a small installation's NAT instance instead of a NAT gateway): it may
+get a public IP in its own subnet, and the installer may turn off its
+source/destination check. It has no instance role, so neither grants AWS access.
 """
 import argparse
 import json
 import re
 import subprocess
 
-PURPOSES = {"controller": "control-plane", "proxy": "build-proxy"}
+PURPOSES = {"controller": "control-plane", "proxy": "build-proxy", "nat": "nat"}
 READS = ["DescribeInstances", "DescribeImages", "DescribeInstanceStatus", "DescribeInstanceCreditSpecifications",
          "DescribeIamInstanceProfileAssociations", "DescribeVolumes", "DescribeVolumeStatus",
          "DescribeInstanceTypes"]  # instance refresh (AWS acceptance)
@@ -34,7 +39,7 @@ def validate(config):
         raise ValueError("combined prefix/environment must be at most 23 characters")
     profiles = config["profiles"]
     if not isinstance(profiles, dict) or not profiles or set(profiles) - PURPOSES.keys():
-        raise ValueError("profiles must contain controller and/or proxy")
+        raise ValueError("profiles must contain controller, proxy and/or nat")
     fields = {"ami_id", "instance_type", "subnet_id", "security_group_ids", "disk_gib"}
     for key, profile in profiles.items():
         if not isinstance(profile, dict) or set(profile) != fields:
@@ -74,9 +79,15 @@ def generate(config, component):
                         {base + "subnet/" + p["subnet_id"] for p in profiles.values()} |
                         {base + "security-group/" + g for p in profiles.values() for g in p["security_group_ids"]})
         add("ApprovedComputeInputs", ["ec2:RunInstances"], inputs, {"StringEquals": regional})
-        add("PrivateComputeNetworking", ["ec2:RunInstances"], [interface],
-            {"StringEquals": regional, "Bool": {"ec2:AssociatePublicIpAddress": "false"},
-             "ArnEquals": {"ec2:Subnet": sorted({base + "subnet/" + p["subnet_id"] for p in profiles.values()})}})
+        private = sorted({base + "subnet/" + p["subnet_id"] for k, p in profiles.items() if k != "nat"})
+        if private:
+            add("PrivateComputeNetworking", ["ec2:RunInstances"], [interface],
+                {"StringEquals": regional, "Bool": {"ec2:AssociatePublicIpAddress": "false"},
+                 "ArnEquals": {"ec2:Subnet": private}})
+        if "nat" in profiles:
+            add("PublicNatNetworking", ["ec2:RunInstances"], [interface],
+                {"StringEquals": regional, "Bool": {"ec2:AssociatePublicIpAddress": "true"},
+                 "ArnEquals": {"ec2:Subnet": [base + "subnet/" + profiles["nat"]["subnet_id"]]}})
         for key, profile in sorted(profiles.items()):
             tags = dict(regional, **{"aws:RequestTag/app2it:installation": name, "aws:RequestTag/app2it:purpose": PURPOSES[key]})
             conditions = {"StringEquals": dict(tags, **{"ec2:InstanceType": profile["instance_type"],
@@ -98,6 +109,11 @@ def generate(config, component):
         add("ReadRegionalComputeInventory", ["ec2:" + a for a in READS], ["*"], {"StringEquals": regional})
         add("ReadOwnedInstanceAttributes", ["ec2:DescribeInstanceAttribute"], [instance], {"StringEquals": owned})
         add("TerminateOwnedPlatformCompute", ["ec2:TerminateInstances"], [instance], {"StringEquals": owned})
+        if "nat" in profiles:
+            add("ForwardThroughNatInstance", ["ec2:ModifyInstanceAttribute"], [instance],
+                {"StringEquals": dict(regional, **{"ec2:ResourceTag/app2it:installation": name,
+                                                   "ec2:ResourceTag/app2it:purpose": PURPOSES["nat"],
+                                                   "ec2:Attribute": "SourceDestCheck"})})
         add("MaintainOwnedComputeTags", ["ec2:CreateTags", "ec2:DeleteTags"], [instance, volume], {"StringEquals": owned})
         add("ProtectInstallation", ["ec2:CreateTags"], [instance, volume],
             {"StringEquals": owned, "Null": {"aws:RequestTag/app2it:installation": "false"},
@@ -173,16 +189,32 @@ def simulate(config):
             (key + "-tag-at-launch", "CreateTags", volume, dict(tags, **{"ec2:CreateAction": "RunInstances"}), "allowed"),
             (key + "-tag-adoption", "CreateTags", instance, tags, "implicitDeny"),
         ])
-    profile = next(iter(profiles.values()))
-    network = {"aws:RequestedRegion": region, "ec2:AssociatePublicIpAddress": False,
-               "ec2:Subnet": base + "subnet/" + profile["subnet_id"]}
+    profile = next((p for k, p in profiles.items() if k != "nat"), None)
+    if "nat" in profiles:
+        nat_owned = {"aws:RequestedRegion": region, "ec2:ResourceTag/app2it:installation": name,
+                     "ec2:ResourceTag/app2it:purpose": "nat"}
+        nat_network = {"aws:RequestedRegion": region, "ec2:AssociatePublicIpAddress": True,
+                       "ec2:Subnet": base + "subnet/" + profiles["nat"]["subnet_id"]}
+        cases.extend([
+            ("nat-public-interface", "RunInstances", base + "network-interface/eni-example", nat_network, "allowed"),
+            ("nat-source-dest-check", "ModifyInstanceAttribute", instance, dict(nat_owned, **{"ec2:Attribute": "SourceDestCheck"}), "allowed"),
+            ("reject-nat-other-attribute", "ModifyInstanceAttribute", instance, dict(nat_owned, **{"ec2:Attribute": "UserData"}), "implicitDeny"),
+            ("reject-controller-source-dest-check", "ModifyInstanceAttribute", instance,
+             dict(nat_owned, **{"ec2:ResourceTag/app2it:purpose": "control-plane", "ec2:Attribute": "SourceDestCheck"}), "implicitDeny"),
+        ])
+    if profile is not None:
+        network = {"aws:RequestedRegion": region, "ec2:AssociatePublicIpAddress": False,
+                   "ec2:Subnet": base + "subnet/" + profile["subnet_id"]}
+        cases.extend([
+            ("private-interface", "RunInstances", base + "network-interface/eni-example", network, "allowed"),
+            ("reject-other-subnet", "RunInstances", base + "network-interface/eni-example",
+             dict(network, **{"ec2:Subnet": base + "subnet/subnet-unapproved"}), "implicitDeny"),
+        ])
+        if profile["subnet_id"] != profiles.get("nat", {}).get("subnet_id"):
+            cases.append(("reject-public-ip", "RunInstances", base + "network-interface/eni-example",
+                          dict(network, **{"ec2:AssociatePublicIpAddress": True}), "implicitDeny"))
     wrong_ami = next("ami-" + digit * 17 for digit in "fed" if all(p["ami_id"] != "ami-" + digit * 17 for p in profiles.values()))
     cases.extend([
-        ("private-interface", "RunInstances", base + "network-interface/eni-example", network, "allowed"),
-        ("reject-public-ip", "RunInstances", base + "network-interface/eni-example",
-         dict(network, **{"ec2:AssociatePublicIpAddress": True}), "implicitDeny"),
-        ("reject-other-subnet", "RunInstances", base + "network-interface/eni-example",
-         dict(network, **{"ec2:Subnet": base + "subnet/subnet-unapproved"}), "implicitDeny"),
         ("reject-other-image", "RunInstances", f"arn:aws:ec2:{region}::image/{wrong_ami}", {"aws:RequestedRegion": region}, "implicitDeny"),
         ("reject-unowned-termination", "TerminateInstances", instance, {"aws:RequestedRegion": region}, "implicitDeny"),
         ("reject-instance-reconfiguration", "ModifyInstanceAttribute", instance, {"aws:RequestedRegion": region}, "implicitDeny"),

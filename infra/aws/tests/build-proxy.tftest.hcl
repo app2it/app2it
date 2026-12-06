@@ -395,3 +395,53 @@ run "overlong_app_domain_is_rejected" {
   variables { app_domain = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.example.com" }
   expect_failures = [var.app_domain]
 }
+run "nat_gateway_by_default" {
+  command = plan
+  assert {
+    condition     = length(aws_nat_gateway.database) == 1 && length(aws_instance.nat) == 0 && length(aws_vpc_endpoint.secrets) == 1
+    error_message = "By default an installation keeps its NAT gateway and Secrets Manager endpoint."
+  }
+}
+run "nat_instance_replaces_the_gateway" {
+  command = plan
+  variables {
+    database_nat_instance_type = "t4g.nano"
+    enable_secrets_endpoint    = false
+  }
+  override_resource {
+    target          = aws_subnet.public[0]
+    override_during = plan
+    values          = { id = "subnet-public-mock" }
+  }
+  assert {
+    condition     = length(aws_nat_gateway.database) == 0 && length(aws_eip.nat) == 0 && length(aws_vpc_endpoint.secrets) == 0
+    error_message = "A NAT instance replaces the gateway and its address; the endpoint can be left out."
+  }
+  assert {
+    condition     = aws_instance.nat[0].associate_public_ip_address && aws_instance.nat[0].source_dest_check == false && aws_instance.nat[0].subnet_id == "subnet-public-mock"
+    error_message = "The NAT instance must sit in the public subnet, with a public IP, forwarding traffic."
+  }
+  assert {
+    condition     = (aws_instance.nat[0].iam_instance_profile == null || aws_instance.nat[0].iam_instance_profile == "") && aws_instance.nat[0].metadata_options[0].http_tokens == "required" && aws_instance.nat[0].root_block_device[0].encrypted
+    error_message = "The NAT instance has no role, requires IMDSv2 and an encrypted disk."
+  }
+  assert {
+    condition     = aws_instance.nat[0].tags["app2it:purpose"] == "nat" && aws_instance.nat[0].volume_tags["app2it:purpose"] == "nat"
+    error_message = "The installer grant only allows NAT launches tagged with the nat purpose."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.nat_vpc[0].cidr_ipv4 == var.database_vpc_cidr
+    error_message = "Only the VPC may send traffic through the NAT instance."
+  }
+}
+run "no_endpoint_requires_nat" {
+  command = plan
+  variables {
+    enable_database_nat        = false
+    enable_secrets_endpoint    = false
+    enable_control_plane_host  = false
+    enable_ec2_builds          = false
+    enable_managed_build_proxy = false
+  }
+  expect_failures = [var.enable_secrets_endpoint]
+}

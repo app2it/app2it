@@ -117,7 +117,16 @@ variable "database_deletion_protection" {
 variable "enable_database_nat" {
   type        = bool
   default     = true
-  description = "Allow VPC-connected apps to call public services through one NAT gateway."
+  description = "Outbound internet for the host, builds and VPC-connected apps, through one NAT gateway or a NAT instance (database_nat_instance_type)."
+}
+variable "enable_secrets_endpoint" {
+  type        = bool
+  default     = true
+  description = "Interface endpoint for Secrets Manager in three zones (about $22 a month). Set false to reach Secrets Manager through NAT instead; requires enable_database_nat."
+  validation {
+    condition     = var.enable_secrets_endpoint || var.enable_database_nat
+    error_message = "Without the Secrets Manager endpoint, enable_database_nat must be true so the host can reach Secrets Manager."
+  }
 }
 
 variable "enable_routing" {

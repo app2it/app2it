@@ -73,14 +73,16 @@ resource "aws_vpc_security_group_ingress_rule" "database_control_plane" {
 }
 
 # Private control-plane processes need Secrets Manager without public routing.
+# With outbound internet through NAT the endpoint is optional: Secrets Manager
+# is then reached over its public TLS endpoint instead.
 resource "aws_security_group" "secrets_endpoint" {
-  count       = var.enable_databases ? 1 : 0
+  count       = var.enable_databases && var.enable_secrets_endpoint ? 1 : 0
   name_prefix = "${local.name}-secrets-endpoint-"
   vpc_id      = aws_vpc.database[0].id
   tags        = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "secrets_control_plane" {
-  count                        = var.enable_databases ? 1 : 0
+  count                        = var.enable_databases && var.enable_secrets_endpoint ? 1 : 0
   security_group_id            = aws_security_group.secrets_endpoint[0].id
   referenced_security_group_id = aws_security_group.control_plane[0].id
   ip_protocol                  = "tcp"
@@ -89,7 +91,7 @@ resource "aws_vpc_security_group_ingress_rule" "secrets_control_plane" {
   tags                         = local.installation_tags
 }
 resource "aws_vpc_endpoint" "secrets" {
-  count               = var.enable_databases ? 1 : 0
+  count               = var.enable_databases && var.enable_secrets_endpoint ? 1 : 0
   vpc_id              = aws_vpc.database[0].id
   service_name        = "com.amazonaws.${var.region}.secretsmanager"
   vpc_endpoint_type   = "Interface"
@@ -99,7 +101,7 @@ resource "aws_vpc_endpoint" "secrets" {
   tags                = local.installation_tags
 }
 
-# One NAT gateway for development; production can extend this to per-AZ NAT.
+# One NAT gateway, or a NAT instance (nat.tf); production can extend this to per-AZ NAT.
 # Database subnets themselves remain private, with no direct internet route.
 resource "aws_internet_gateway" "database" {
   count  = var.enable_databases && var.enable_database_nat ? 1 : 0
@@ -128,12 +130,12 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public[0].id
 }
 resource "aws_eip" "nat" {
-  count  = var.enable_databases && var.enable_database_nat ? 1 : 0
+  count  = local.nat_gateway ? 1 : 0
   domain = "vpc"
   tags   = local.installation_tags
 }
 resource "aws_nat_gateway" "database" {
-  count         = var.enable_databases && var.enable_database_nat ? 1 : 0
+  count         = local.nat_gateway ? 1 : 0
   subnet_id     = aws_subnet.public[0].id
   allocation_id = aws_eip.nat[0].id
   depends_on    = [aws_internet_gateway.database]
@@ -145,8 +147,9 @@ resource "aws_route_table" "private" {
   dynamic "route" {
     for_each = var.enable_database_nat ? [1] : []
     content {
-      cidr_block     = "0.0.0.0/0"
-      nat_gateway_id = aws_nat_gateway.database[0].id
+      cidr_block           = "0.0.0.0/0"
+      nat_gateway_id       = local.nat_gateway ? aws_nat_gateway.database[0].id : null
+      network_interface_id = local.nat_instance ? aws_instance.nat[0].primary_network_interface_id : null
     }
   }
   tags = local.installation_tags
