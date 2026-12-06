@@ -94,7 +94,10 @@ var terraformKeys = map[string]bool{
 	"BUILD_EC2_SECURITY_GROUP_ID": true, "BUILD_EC2_DISK_GIB": true, "BUILD_EC2_PROXY_URL": true,
 	"PROJECT_EXECUTION_ROLE_PREFIX": true, "PROJECT_EXECUTION_BOUNDARY_ARN": true,
 	"APP2IT_FUNCTION_PREFIX": true, "APP2IT_APP_LOG_RETENTION_DAYS": true, "APP2IT_DATABASE_PREFIX": true,
+	"BUILD_MEMORY": true,
 }
+
+var buildMemoryPattern = regexp.MustCompile(`^[1-9][0-9]*[MG]$`)
 
 // ParseEnv reads KEY=VALUE lines (terraform output -raw control_plane_env).
 func ParseEnv(r io.Reader) (map[string]string, error) {
@@ -205,6 +208,9 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	if retired {
 		delete(cp, "APP2IT_BOOTSTRAP_ADMIN_EMAIL")
 		delete(cp, "APP2IT_BOOTSTRAP_ADMIN_TOKEN")
+	}
+	if m := tf["BUILD_MEMORY"]; m != "" && !buildMemoryPattern.MatchString(m) {
+		return nil, errors.New("BUILD_MEMORY must be a whole number of megabytes or gigabytes, such as 2G")
 	}
 	if tf["BUILD_EXECUTOR"] != "" && tf["BUILD_EXECUTOR"] != "container" && tf["BUILD_EXECUTOR"] != "ec2" {
 		return nil, errors.New("hosted builds must use container or ec2")

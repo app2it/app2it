@@ -171,7 +171,9 @@ For a manually managed controller, configure:
 | `BUILD_TIMEOUT` | Whole build including VM startup and transfers, at most 1h |
 
 VM CPU and memory are bounded by the selected instance type; `BUILD_CPUS`
-and `BUILD_MEMORY` apply to the container executor. The guest volume bounds
+and `BUILD_MEMORY` apply to the container executor. Set the memory limit
+with the `build_memory` Terraform variable (default `4G`); on a smaller host
+such as `t4g.medium`, use `2G`. The guest volume bounds
 actual disk growth; archive limits bound imported/exported file content and
 file count. Shared `BUILD_CACHE_DIR` is refused. `BUILD_CONCURRENCY` is the
 controller's worker count. Within it, quotas limit builds per organization

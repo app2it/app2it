@@ -8,7 +8,16 @@ variable "enable_control_plane_host" {
 variable "control_plane_instance_type" {
   type        = string
   default     = "m7g.large"
-  description = "Non-burstable arm64 host; 8 GiB RAM supports one 4 GiB build plus daemons."
+  description = "arm64 host. The default's 8 GiB supports one 4 GiB build plus daemons; a small installation can use t4g.medium (4 GiB) with build_memory = \"2G\"."
+}
+variable "build_memory" {
+  type        = string
+  default     = "4G"
+  description = "Memory limit of one build container on the host (BUILD_MEMORY), such as 4G or 1536M. Leave about 2 GiB of the host for the daemons."
+  validation {
+    condition     = can(regex("^[1-9][0-9]*[MG]$", var.build_memory))
+    error_message = "Use a whole number of megabytes or gigabytes, such as 2G or 1536M."
+  }
 }
 variable "control_plane_ami_id" {
   type        = string

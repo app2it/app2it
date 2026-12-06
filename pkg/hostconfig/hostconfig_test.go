@@ -460,3 +460,23 @@ func TestBuildKeepsTheInstallationsDatabasePrefix(t *testing.T) {
 		}
 	}
 }
+
+// The build memory limit comes from Terraform, so a smaller host can run
+// smaller builds; a malformed value is refused.
+func TestBuildMemoryFromTerraform(t *testing.T) {
+	tf := parse(t)
+	tf["BUILD_MEMORY"] = "2G"
+	out, err := Build(tf, nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out[ControlPlane]["BUILD_MEMORY"] != "2G" {
+		t.Fatalf("BUILD_MEMORY = %q", out[ControlPlane]["BUILD_MEMORY"])
+	}
+	for _, bad := range []string{"2GB", "0G", "2", "-1G", "2 G"} {
+		tf["BUILD_MEMORY"] = bad
+		if _, err := Build(tf, nil, opts); err == nil {
+			t.Errorf("BUILD_MEMORY %q accepted", bad)
+		}
+	}
+}
