@@ -35,7 +35,7 @@ cosign verify-blob --new-bundle-format --bundle SHA256SUMS.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
 ```
 
-You can also build it from a checkout of the source, with Go 1.27.4 or later: `CGO_ENABLED=0 go build -trimpath -o app2it ./cmd/app2it`.
+You can also build it from a checkout of the source, with Go 1.27.5 or later: `CGO_ENABLED=0 go build -trimpath -o app2it ./cmd/app2it`.
 
 To upgrade, install the newer version the same way. To uninstall, delete the binary and `credentials.json` (below), and on macOS the `app2it` entry in the Keychain. The CLI talks only to the API URL you log in to; it sends no telemetry.
 
