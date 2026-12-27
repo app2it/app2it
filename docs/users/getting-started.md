@@ -9,6 +9,22 @@ You need git, the `app2it` command on your `PATH`, and an API token from the per
 
 ## Install the CLI
 
+On macOS or Linux, with [Homebrew](https://brew.sh):
+
+```bash
+brew install app2it/tap/app2it
+```
+
+Or with the install script. It checks the download against the release's checksums, and installs to `/usr/local/bin`, or to `~/.local/bin` if that isn't writable:
+
+```bash
+curl -fsSL https://app2it.com/install.sh | sh
+```
+
+You can [read the script](https://app2it.com/install.sh) first. Set `APP2IT_VERSION` to install a particular version, or `APP2IT_INSTALL_DIR` to choose the folder.
+
+### Install by hand
+
 Download the CLI from the [releases page](https://github.com/app2it/app2it/releases). There are builds for macOS and Linux, on both arm64 and amd64. These commands pick the right one, check it against the release's checksums, and install it:
 
 ```bash
@@ -37,7 +53,7 @@ cosign verify-blob --new-bundle-format --bundle SHA256SUMS.sigstore.json \
 
 You can also build it from a checkout of the source, with Go 1.27.5 or later: `CGO_ENABLED=0 go build -trimpath -o app2it ./cmd/app2it`.
 
-To upgrade, install the newer version the same way. To uninstall, delete the binary and `credentials.json` (below), and on macOS the `app2it` entry in the Keychain. The CLI talks only to the API URL you log in to; it sends no telemetry.
+To upgrade, run `brew upgrade app2it` or install the newer version the same way. To uninstall, run `brew uninstall app2it` or delete the binary, then delete `credentials.json` (below), and on macOS the `app2it` entry in the Keychain. The CLI talks only to the API URL you log in to; it sends no telemetry.
 
 ## Log in
 

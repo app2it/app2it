@@ -55,6 +55,8 @@ If you build and sign your own releases, set `COSIGN_KEY` when running
    signature, and creates a **draft** GitHub
    release. A version with a suffix (`v1.2.0-rc.1`) is marked as a
    prerelease, and uses the notes for `v1.2.0` unless it has its own section. Review the draft and publish it.
+5. Run the `update` workflow in `app2it/homebrew-tap`, or wait for its daily run.
+   It checks the signature and points the Homebrew formula at the new version.
 
 To build a release locally (for example to test the process), run
 `scripts/release.sh vX.Y.Z`. It refuses uncommitted changes unless you pass
