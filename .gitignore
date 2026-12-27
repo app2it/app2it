@@ -12,7 +12,7 @@ __pycache__/
 /output/playwright-appauth/
 /output/playwright-live/
 
-# Release signing keys: only cosign.pub is committed (docs/operators/releases.md).
+# Signing keys are never committed (docs/operators/releases.md).
 *.key
 
 # Console dependencies and browser test output.

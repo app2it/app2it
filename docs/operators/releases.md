@@ -18,8 +18,9 @@ checksum list and a signature over that list:
 | `install-control-plane.sh` | The host installer that `scripts/install.sh` and upgrades run |
 | `sbom.cdx.json` | CycloneDX software bill of materials: every Go module in the build |
 | `SHA256SUMS` | SHA-256 of every file above |
-| `SHA256SUMS.sig` | cosign signature of `SHA256SUMS` |
-| `NOTES.md` | The version's section of `CHANGELOG.md` |
+| `SHA256SUMS.sigstore.json` | Keyless cosign signature of `SHA256SUMS` |
+
+The release's notes on GitHub are the version's section of `CHANGELOG.md`.
 
 Every binary reports its version: `app2it version`, and the daemons log it on
 start (`build-agent --version` and `build-proxy --version` also work). There
@@ -28,32 +29,15 @@ build registries.
 
 ## Signing
 
-While the repository is private, releases are signed with a **cosign key
-pair** and **no transparency-log entry**. A keyless Sigstore signature would
-publish the repository and workflow names in the public Rekor log. Once app2it
-is public, releases can switch to keyless signing
-(`COSIGN_KEYLESS=1 scripts/release.sh`), and `scripts/verify-release.sh
---keyless` checks those.
+Releases are signed with [Sigstore](https://www.sigstore.dev/) keyless signing.
+The signature names the GitHub Actions workflow and version tag that built the
+release, and is recorded in Sigstore's public log, so there is no signing key to
+store, rotate or lose. `scripts/verify-release.sh <dir> --official vX.Y.Z` accepts
+only a release built by `.github/workflows/release.yml` in `app2it/app2it` for
+that tag.
 
-### One-time setup
-
-1. Generate the key pair (cosign v2.6 or later), with a strong password:
-
-   ```bash
-   mkdir -p release && cd release
-   cosign generate-key-pair       # writes cosign.key and cosign.pub
-   ```
-
-2. Commit `release/cosign.pub`. The release workflow checks each release
-   against it, and operators use it to verify downloads.
-3. Store the private key and its password as GitHub Actions secrets
-   `COSIGN_PRIVATE_KEY` (the contents of `cosign.key`) and `COSIGN_PASSWORD`.
-   Keep an offline backup of `cosign.key`, then delete the local copy. **Never
-   commit `cosign.key`**; `.gitignore` blocks it.
-
-To rotate the key, generate a new pair, replace the secrets and
-`release/cosign.pub`, and note the change in the changelog. Releases signed
-with the old key still verify with the old public key.
+If you build and sign your own releases, set `COSIGN_KEY` when running
+`scripts/release.sh`, and verify them with `--key <your cosign.pub>`.
 
 ## Cutting a release
 
@@ -68,32 +52,35 @@ with the old key still verify with the old public key.
    ```
 
 4. The `release` workflow builds every file, signs `SHA256SUMS`, checks the
-   signature against `release/cosign.pub`, and creates a **draft** GitHub
+   signature, and creates a **draft** GitHub
    release. A version with a suffix (`v1.2.0-rc.1`) is marked as a
-   prerelease. Review the draft and publish it.
+   prerelease, and uses the notes for `v1.2.0` unless it has its own section. Review the draft and publish it.
 
 To build a release locally (for example to test the process), run
 `scripts/release.sh vX.Y.Z`. It refuses uncommitted changes unless you pass
-`--allow-dirty`, and signs only when `COSIGN_KEY` is set.
+`--allow-dirty`, and signs only when `COSIGN_KEY` or `COSIGN_KEYLESS=1` is set.
 
 ## Verifying and installing a release
 
+From a checkout of the same version, with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 2.6 or later:
+
 ```bash
-gh release download vX.Y.Z --dir app2it-vX.Y.Z      # or download the files by hand
-scripts/verify-release.sh app2it-vX.Y.Z --key release/cosign.pub
+git checkout vX.Y.Z
+gh release download vX.Y.Z --repo app2it/app2it --dir app2it-vX.Y.Z      # or download the files by hand
+scripts/verify-release.sh app2it-vX.Y.Z --official vX.Y.Z
 ```
 
 Install the platform from it, instead of building from the checkout:
 
 ```bash
-APP2IT_RELEASE_DIR=app2it-vX.Y.Z APP2IT_RELEASE_KEY=release/cosign.pub \
+APP2IT_RELEASE_DIR=app2it-vX.Y.Z APP2IT_RELEASE_VERSION=vX.Y.Z \
   scripts/install.sh prod --admin-email platform-team@example.com
 ```
 
 Upgrade a running installation the same way:
 
 ```bash
-APP2IT_ENV=prod APP2IT_RELEASE_DIR=app2it-vX.Y.Z APP2IT_RELEASE_KEY=release/cosign.pub \
+APP2IT_ENV=prod APP2IT_RELEASE_DIR=app2it-vX.Y.Z APP2IT_RELEASE_VERSION=vX.Y.Z \
   scripts/upload-control-plane-release.sh
 APP2IT_ENV=prod scripts/upgrade-control-plane.sh <release sha256> <installer sha256>
 ```

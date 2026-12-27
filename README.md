@@ -4,8 +4,8 @@
 those apps from a laptop to a production address inside your own AWS account, behind the sign-in you
 already use, where IT can see and govern them. There are no per-user fees.
 
-- **Website:** https://www.app2it.com
-- **Documentation:** https://www.app2it.com/docs/
+- **Website:** https://app2it.com
+- **Documentation:** https://app2it.com/docs/
 - **Source:** https://github.com/app2it/app2it
 - **License:** [Apache-2.0](LICENSE)
 - **Security reports:** security@app2it.com (see [SECURITY.md](SECURITY.md)). Please don't open a public issue.
@@ -27,19 +27,18 @@ already use, where IT can see and govern them. There are no per-user fees.
 
 | For | Start here |
 |---|---|
-| Evaluating app2it | [Evaluate](https://www.app2it.com/docs/evaluate/what-it-is/): what it is, costs, how it compares |
-| People deploying apps (builders) | [Users](https://www.app2it.com/docs/users/): first deploy, databases, environment, sign-in |
-| Installing and running it | [Administrators](https://www.app2it.com/docs/administrators/): install, SSO, SCIM, access, upgrades |
-| Security reviewers | [Security](https://www.app2it.com/security/): isolation, sign-in, permissions, audit, ISO 27001 mapping |
+| Evaluating app2it | [Evaluate](https://app2it.com/docs/evaluate/what-it-is/): what it is, costs, how it compares |
+| People deploying apps (builders) | [Users](https://app2it.com/docs/users/): first deploy, databases, environment, sign-in |
+| Installing and running it | [Administrators](https://app2it.com/docs/administrators/): install, SSO, SCIM, access, upgrades |
+| Security reviewers | [Security](https://app2it.com/security/): isolation, sign-in, permissions, audit, ISO 27001 mapping |
 
 The same guides are in this repository under [`docs/`](docs/), and the site is built from them.
 
 ## Status
 
-app2it runs on a reference installation and a demo installation, both in AWS. It hasn't had a
-versioned public release yet: [CHANGELOG.md](CHANGELOG.md) and the
-[releases page](https://github.com/app2it/app2it/releases) will show the first one. Expect changes
-before 1.0.
+app2it runs on a reference installation and a demo installation, both in AWS. Signed
+releases are on the [releases page](https://github.com/app2it/app2it/releases), with changes in
+[CHANGELOG.md](CHANGELOG.md). Expect changes before 1.0.
 
 ## Repository layout
 

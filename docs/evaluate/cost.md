@@ -108,7 +108,7 @@ Previews and the private next host cost nothing while nobody opens them.
 ## What you don't pay
 
 - **No per-user fees.** Adding people to an app costs nothing extra from us.
-- **No license fee.** The software will be free and open source once the code is released.
+- **No license fee.** The software is free and open source under Apache-2.0.
 - **No separate Git host.** It has built-in Git, and works with GitHub if you have it.
 
 ## What this page doesn't count

@@ -18,7 +18,7 @@ sign-on. It is written in **Go**, with a TypeScript web console and Node SDK.
 * Each app is served at `https://<slug>.<platform domain>` through one wildcard CloudFront
   distribution; apps can require app2it sign-in.
 * User, administrator, security and evaluation guides are in `docs/` and published at
-  https://www.app2it.com/docs/.
+  https://app2it.com/docs/.
 
 ---
 

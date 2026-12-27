@@ -20,8 +20,6 @@ SOURCES = {
     "users": "docs/users",
     "administrators": "docs/operators",
 }
-NEEDS_CODE = {"users", "administrators"}
-NOTICE = "The code isn't public yet. These steps apply once it's released."
 LINK = re.compile(r"(\]\()(?!https?:|mailto:|/|#)([^)#\s]+?)\.md((?:#[^)\s]*)?\))")
 
 
@@ -42,13 +40,6 @@ def rewrite_links(text, name):
         return f"{match.group(1)}{path}{match.group(3)}"
 
     return LINK.sub(replace, text)
-
-
-def add_notice(text):
-    """Add the code-not-public banner to a page's frontmatter."""
-    if not text.startswith("---\n"):
-        raise SystemExit("page has no frontmatter")
-    return f"---\nbanner:\n  content: \"{NOTICE}\"\n" + text[len("---\n"):]
 
 
 def main():
@@ -85,8 +76,6 @@ def main():
             text = rewrite_links(page.read_text(), name)
             text = re.sub(r"\]\(images/", "](/docs/images/", text)
             text = re.sub(r"\]\(examples/", "](/docs/examples/", text)
-            if name in NEEDS_CODE:
-                text = add_notice(text)
             out = "index.md" if page.name == "README.md" else page.name.lower()
             (target / out).write_text(text)
         print(f"{name}: {len(pages)} pages")

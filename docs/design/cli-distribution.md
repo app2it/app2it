@@ -16,7 +16,7 @@ talk to.
 2. Runs `scripts/release.sh`, which builds the CLI for `darwin-arm64`, `darwin-amd64`, `linux-arm64`
    and `linux-amd64`, plus the control plane, build agent, proxy, log forwarder and host installer.
 3. Writes `SHA256SUMS` and a CycloneDX SBOM, and signs the checksums with a cosign key.
-4. Verifies the signature against `release/cosign.pub`.
+4. Verifies the signature. (Since v0.1.0, signing is keyless; see [Releases](../operators/releases.md).)
 5. Creates a **draft** GitHub release for a person to review and publish.
 
 `scripts/release.sh` refuses a version with no `CHANGELOG.md` section, and refuses uncommitted changes

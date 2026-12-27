@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-These are our own results, from temporary test installs and our development install on real AWS. **No third party has audited or penetration-tested app2it.** Once the code is public, you can rerun the simulator and permission checks against your own account.
+These are our own results, from temporary test installs and our development install on real AWS. **No third party has audited or penetration-tested app2it.** You can rerun the simulator and permission checks against your own account.
 
 These runs predate the rename to app2it. Repeating the restricted install under the new names is planned before the code release.
 

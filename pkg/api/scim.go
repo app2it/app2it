@@ -869,7 +869,7 @@ func (h *scimHandler) listGroups(w http.ResponseWriter, r *http.Request) {
 func (h *scimHandler) serviceProviderConfig(w http.ResponseWriter, _ *http.Request) {
 	scimJSON(w, http.StatusOK, map[string]any{
 		"schemas":          []string{"urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"},
-		"documentationUri": "https://www.app2it.com/docs/administrators/scim/",
+		"documentationUri": "https://app2it.com/docs/administrators/scim/",
 		"patch":            map[string]bool{"supported": true},
 		"bulk":             map[string]any{"supported": false, "maxOperations": 0, "maxPayloadSize": 0},
 		"filter":           map[string]any{"supported": true, "maxResults": scimMaxCount},

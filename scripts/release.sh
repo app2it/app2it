@@ -11,16 +11,17 @@
 #   install-control-plane.sh          host installer
 #   sbom.cdx.json                     CycloneDX SBOM of every Go module built in
 #   SHA256SUMS                        checksums of the files above
-#   SHA256SUMS.sig                    cosign signature of SHA256SUMS
+#   SHA256SUMS.sigstore.json          keyless cosign signature of SHA256SUMS
+#                                     (SHA256SUMS.sig when signed with a key)
 #   NOTES.md                          this version's CHANGELOG.md section
 #
 # Signing (scripts/verify-release.sh checks it):
 #   COSIGN_KEY=<key file or env://VAR>  sign with a key; no transparency-log
-#                                       entry (the default while the repository
-#                                       is private)
+#                                       entry, for private builds
 #   COSIGN_KEYLESS=1                    Sigstore keyless signing (OIDC identity,
 #                                       public Rekor entry) into
-#                                       SHA256SUMS.sigstore.json
+#                                       SHA256SUMS.sigstore.json; the release
+#                                       workflow signs this way
 # Without either, the release is checksummed but unsigned. No binary contacts
 # the operator's control plane, AWS and configured build registries (no telemetry).
 set -eu
@@ -48,12 +49,15 @@ out="dist/release/$version"
 rm -rf "$out"
 mkdir -p "$out"
 
-# Release notes: the CHANGELOG.md section headed "## <version>".
+# Release notes: the CHANGELOG.md section headed "## <version>". A prerelease
+# (v0.2.0-rc.1) without its own section uses the one for its final version.
 python3 -I - "$version" "$out/NOTES.md" <<'PY'
 import re, sys
 version, dest = sys.argv[1:]
 text = open("CHANGELOG.md").read()
-match = re.search(rf"^## {re.escape(version)}\b.*?$(.*?)(?=^## |\Z)", text, re.M | re.S)
+def section(v):
+    return re.search(rf"^## {re.escape(v)}(?!\S)[^\n]*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+match = section(version) or section(version.split("-", 1)[0])
 if not match or not match.group(1).strip():
     sys.exit(f"CHANGELOG.md has no section '## {version}'; rename Unreleased to it first.")
 open(dest, "w").write(match.group(1).strip() + "\n")
@@ -81,7 +85,7 @@ if [ -n "${COSIGN_KEY:-}" ]; then
     --output-signature "$out/SHA256SUMS.sig" "$out/SHA256SUMS"
   signed="key-signed (SHA256SUMS.sig)"
 elif [ "${COSIGN_KEYLESS:-}" = 1 ]; then
-  cosign sign-blob --yes --bundle "$out/SHA256SUMS.sigstore.json" "$out/SHA256SUMS"
+  cosign sign-blob --yes --new-bundle-format --bundle "$out/SHA256SUMS.sigstore.json" "$out/SHA256SUMS"
   signed="keyless-signed (SHA256SUMS.sigstore.json)"
 else
   signed="UNSIGNED (set COSIGN_KEY or COSIGN_KEYLESS=1)"

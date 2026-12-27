@@ -28,7 +28,7 @@ You can also run Terraform only through your own pipeline, so that app2it receiv
 
 ## How to verify it yourself
 
-Once the code is public:
+With the [source](https://github.com/app2it/app2it):
 
 1. Review the actions, resources and conditions in the generated policies, and the trust policy on the installer role.
 2. Validate them with IAM Access Analyzer. That checks syntax and best practices, not whether they work.

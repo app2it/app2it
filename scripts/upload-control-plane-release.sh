@@ -5,17 +5,20 @@
 # the environment (default dev).
 #
 # To upload a published release instead of building from this checkout, set
-# APP2IT_RELEASE_DIR to its directory and APP2IT_RELEASE_KEY to the cosign public
-# key; the release is verified (scripts/verify-release.sh) before upload.
+# APP2IT_RELEASE_DIR to its directory and APP2IT_RELEASE_VERSION to its version
+# (or APP2IT_RELEASE_KEY to your own cosign public key, for a release you signed);
+# the release is verified (scripts/verify-release.sh) before upload.
 set -eu
 cd "$(dirname "$0")/.."
 . scripts/tf-env.sh
 require_account
 if [ -n "${APP2IT_RELEASE_DIR:-}" ]; then
-  if [ -n "${APP2IT_RELEASE_KEY:-}" ]; then
+  if [ -n "${APP2IT_RELEASE_VERSION:-}" ]; then
+    scripts/verify-release.sh "$APP2IT_RELEASE_DIR" --official "$APP2IT_RELEASE_VERSION" >&2
+  elif [ -n "${APP2IT_RELEASE_KEY:-}" ]; then
     scripts/verify-release.sh "$APP2IT_RELEASE_DIR" --key "$APP2IT_RELEASE_KEY" >&2
   else
-    echo "APP2IT_RELEASE_KEY is not set: checking checksums only, not who signed the release." >&2
+    echo "Neither APP2IT_RELEASE_VERSION nor APP2IT_RELEASE_KEY is set: checking checksums only, not who signed the release." >&2
     scripts/verify-release.sh "$APP2IT_RELEASE_DIR" --checksums-only >&2
   fi
   release="$APP2IT_RELEASE_DIR/control-plane-linux-arm64.tar.gz"

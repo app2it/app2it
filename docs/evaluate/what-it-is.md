@@ -7,7 +7,7 @@ sidebar:
 
 app2it gives the tools your people build with AI agents one route to production: inside your own AWS account, behind your existing single sign-on, with no per-user fees.
 
-**The code isn't public yet, so you can't install it today.** It will be released under Apache-2.0, and there's no date yet. These guides are here so you can judge whether it would fit.
+It's free and open source under Apache-2.0: [read the source](https://github.com/app2it/app2it) or [install it](../operators/install.md). It's an early release, so expect changes before 1.0.
 
 ## What it does
 

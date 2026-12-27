@@ -1,8 +1,7 @@
 # Builds, signs and drafts a GitHub release when a version tag is pushed.
-# The repository is private until app2it is mature, so releases are drafts in
-# a private repository and signatures are key-based with no public
-# transparency-log entry. Requires the repository secrets
-# COSIGN_PRIVATE_KEY and COSIGN_PASSWORD (docs/operators/releases.md).
+# Signing is keyless: cosign uses this workflow's own identity, so there is no
+# key to store, and the signature is recorded in Sigstore's public log. A person
+# reviews the draft and publishes it (docs/operators/releases.md).
 name: release
 
 on:
@@ -11,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write # keyless signing
 
 jobs:
   release:
@@ -42,18 +42,11 @@ jobs:
 
       - name: Build and sign the release
         env:
-          COSIGN_KEY: env://COSIGN_PRIVATE_KEY
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-        run: |
-          if [ -z "$COSIGN_PRIVATE_KEY" ]; then
-            echo "COSIGN_PRIVATE_KEY is not set; refusing to publish an unsigned release." >&2
-            exit 1
-          fi
-          scripts/release.sh "$GITHUB_REF_NAME"
+          COSIGN_KEYLESS: "1"
+        run: scripts/release.sh "$GITHUB_REF_NAME"
 
-      - name: Check the signature with the committed public key
-        run: scripts/verify-release.sh "dist/release/$GITHUB_REF_NAME" --key release/cosign.pub
+      - name: Check the signature the way a download is checked
+        run: scripts/verify-release.sh "dist/release/$GITHUB_REF_NAME" --official "$GITHUB_REF_NAME"
 
       - name: Draft the GitHub release
         env:
@@ -65,4 +58,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag $prerelease \
             --title "app2it $GITHUB_REF_NAME" --notes-file "$dir/NOTES.md" \
             "$dir"/app2it-* "$dir/build-agent-linux-arm64" "$dir/build-proxy-linux-arm64" "$dir/control-plane-linux-arm64.tar.gz" "$dir/log-forwarder.zip" \
-            "$dir/install-control-plane.sh" "$dir/sbom.cdx.json" "$dir/SHA256SUMS" "$dir/SHA256SUMS.sig"
+            "$dir/install-control-plane.sh" "$dir/sbom.cdx.json" "$dir/SHA256SUMS" "$dir/SHA256SUMS.sigstore.json"

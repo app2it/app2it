@@ -25,8 +25,9 @@
 #
 # Each apply shows its plan and asks for approval unless --yes is given.
 # By default the release is built from this checkout. To install a published
-# release, set APP2IT_RELEASE_DIR (and APP2IT_RELEASE_KEY, its cosign public
-# key); it is verified before anything from it is used.
+# release, set APP2IT_RELEASE_DIR and APP2IT_RELEASE_VERSION (vX.Y.Z), or
+# APP2IT_RELEASE_KEY for a release signed with your own cosign key; it is
+# verified before anything from it is used.
 set -eu
 export LC_ALL=C
 
@@ -199,7 +200,9 @@ echo "State backend: infra/aws/$env.tfbackend"
 
 step "2/6 Base stack (databases, routing, log forwarder)"
 if [ -n "${APP2IT_RELEASE_DIR:-}" ]; then
-  if [ -n "${APP2IT_RELEASE_KEY:-}" ]; then
+  if [ -n "${APP2IT_RELEASE_VERSION:-}" ]; then
+    scripts/verify-release.sh "$APP2IT_RELEASE_DIR" --official "$APP2IT_RELEASE_VERSION"
+  elif [ -n "${APP2IT_RELEASE_KEY:-}" ]; then
     scripts/verify-release.sh "$APP2IT_RELEASE_DIR" --key "$APP2IT_RELEASE_KEY"
   else
     scripts/verify-release.sh "$APP2IT_RELEASE_DIR" --checksums-only

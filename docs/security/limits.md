@@ -7,9 +7,9 @@ sidebar:
 
 This page lists what app2it doesn't do yet, and what hasn't been tested. Read it before relying on anything else in these guides.
 
-## Availability of the code
+## Maturity and support
 
-- **The code isn't public yet.** You can't read or run it today. Claims here can't be verified by you until it's released.
+- **This is an early release.** Expect changes before 1.0. The [source is public](https://github.com/app2it/app2it), so you can check the claims in these guides.
 - **Support is limited.** This is a small project, with no promised response times or support terms.
 
 ## Assurance
