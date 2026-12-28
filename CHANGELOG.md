@@ -19,7 +19,7 @@ to the version when releasing.
 - **CodeBuild builds, on in new installations.** Each build runs in its own CodeBuild MicroVM instead of a
   container on the control-plane host, with no build image or proxy to manage, and four at once. Build code
   can reach the public internet, as in containers. It passed its acceptance tests on one
-  existing installation; a fresh install with it on hasn't been tried on AWS. **Existing installations don't change when they upgrade.** The restricted installer role
+  existing installation, and a new installation was tested on AWS. **Existing installations don't change when they upgrade.** The restricted installer role
   and permissions boundary need an update before you turn it on there. See [CodeBuild builds](https://github.com/app2it/app2it/blob/main/docs/operators/builds-codebuild.md).
 - Installations that build on disposable EC2 instances need a new build image before projects can use
   Node 26. See [Disposable EC2 builds](https://github.com/app2it/app2it/blob/main/docs/operators/builds.md).

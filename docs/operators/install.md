@@ -278,7 +278,8 @@ control mapping.
 ## Uninstall
 
 Apps' Web Functions are created by the control plane, not by Terraform, so
-remove them first with `app2it projects delete <slug> --confirm <slug>`. Deletion
+remove them first with `app2it projects delete <slug> --confirm <slug>`. If a project has a
+database, delete that first with `app2it db destroy --project <slug> --confirm <slug>`. Deletion
 continues in the background: wait for each project's `<prefix>-<env>-runtime-*` role
 to disappear before going on, because destroying the host would strand the rest.
 

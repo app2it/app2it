@@ -179,8 +179,12 @@ build's job file stayed for the bucket's expiry to remove.
 **Found and fixed:** CodeBuild refused the new service role for some seconds after it was created, so the
 first apply failed and a second one worked. Terraform now waits 30 seconds.
 
-**Not tested:** AWS's limit on simultaneous builds, the larger sizes, other Regions, and
-what privileged mode adds to start time or cost.
+**New installation,** the same day: `scripts/install.sh` with the example settings, as an administrator, took
+15 minutes, and a second plan showed no changes. A pnpm app and an app with a database built on CodeBuild
+and went live.
+
+**Not tested:** a new installation by the restricted installer role with CodeBuild on, AWS's limit on
+simultaneous builds, the larger sizes, other Regions, and what privileged mode adds to start time or cost.
 
 Speed and reach before the sandbox are in
 [AWS features, December 2026](../research/aws-features-december-2026.md#codebuild-on-lambda-microvms).

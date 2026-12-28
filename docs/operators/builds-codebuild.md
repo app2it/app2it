@@ -14,7 +14,7 @@ the builds they have** when they upgrade, until you [turn it on](#turn-it-on).
 
 **Status:** new. It passed its acceptance tests on one existing installation in December 2026, including
 attempts to escape the sandbox, timeouts and a control-plane crash mid-build. A new installation with it on
-from the start has been tested only with mocked Terraform plans. See the
+from the start was also tested on AWS. See the
 [design and results](../design/codebuild-builds.md#acceptance-results).
 
 ## Which executor to choose
