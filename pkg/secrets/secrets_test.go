@@ -62,7 +62,15 @@ func TestDecryptFailures(t *testing.T) {
 	if _, err := localCipher(t).Decrypt(ctx, enc, "aad"); err == nil {
 		t.Error("a different key must not decrypt")
 	}
-	tampered := enc[:len(enc)-2] + "AA"
+	// Flip a bit in the last ciphertext byte. Overwriting characters instead can
+	// leave the value as it was.
+	cut := strings.LastIndex(enc, ":") + 1
+	raw, err := b64.DecodeString(enc[cut:])
+	if err != nil || len(raw) == 0 {
+		t.Fatalf("ciphertext: %d bytes, %v", len(raw), err)
+	}
+	raw[len(raw)-1] ^= 1
+	tampered := enc[:cut] + b64.EncodeToString(raw)
 	if _, err := c.Decrypt(ctx, tampered, "aad"); err == nil {
 		t.Error("tampered ciphertext must not decrypt")
 	}

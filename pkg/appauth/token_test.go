@@ -1,8 +1,11 @@
 package appauth
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,8 +66,19 @@ func TestMintAndVerify(t *testing.T) {
 	if _, err := Verify(token, set, want, now.Add(TokenLifetime+ClockSkew-time.Second)); err != nil {
 		t.Errorf("within skew: %v", err)
 	}
-	if _, err := Verify(token[:len(token)-2]+"xx", set, want, *now); !errors.Is(err, ErrInvalidToken) {
-		t.Errorf("bad signature: %v", err)
+	// Flip a bit in every signature byte in turn. Overwriting characters instead
+	// can leave the signature as it was.
+	dot := strings.LastIndex(token, ".") + 1
+	sig, err := base64.RawURLEncoding.DecodeString(token[dot:])
+	if err != nil || len(sig) != 64 {
+		t.Fatalf("signature: %d bytes, %v", len(sig), err)
+	}
+	for i := range sig {
+		bad := bytes.Clone(sig)
+		bad[i] ^= 1
+		if _, err := Verify(token[:dot]+base64.RawURLEncoding.EncodeToString(bad), set, want, *now); !errors.Is(err, ErrInvalidToken) {
+			t.Errorf("signature with byte %d changed: %v", i, err)
+		}
 	}
 	other, _, _ := testRing(t)
 	otherSet, _ := other.JWKS(ctx)
