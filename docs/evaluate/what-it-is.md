@@ -28,13 +28,13 @@ It's free and open source under Apache-2.0: [read the source](https://github.com
 | It fits when | It doesn't fit when |
 |---|---|
 | You've rolled out AI tools, and internal apps are appearing | You need another cloud; it runs only on AWS |
-| You run on AWS and want these tools in your own account | Your apps need Python, such as Streamlit, or another server runtime |
+| You run on AWS and want these tools in your own account | Your apps need Streamlit, production support for Python (a preview today), or another server runtime |
 | Apps serve tens or hundreds of people | You need high availability for the platform itself; there's one control-plane host per install |
 | Your team can run a small platform | Nobody can own the platform, its upgrades and its AWS bill |
 
 ## What apps can run
 
-Each project runs one Node process on arm64, on Node 24 or 26. Static sites and compiled binaries can run too, through a small launcher that app2it adds.
+Each project runs one Node process on arm64, on Node 24 or 26. Static sites and compiled binaries can run too, through a small launcher that app2it adds. Python 3.15 apps (FastAPI, Flask, Django) can run as a [preview](/docs/users/python/) that an administrator turns on.
 
 These runtime limits matter when judging a specific app:
 

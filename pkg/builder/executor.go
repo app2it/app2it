@@ -14,7 +14,7 @@ import (
 type BuildSpec struct {
 	ProjectID    string // resource tags for isolated remote builds
 	DeploymentID string
-	Runtime      string   // Plan.LambdaRuntime: the Node version to build with ("" = the default)
+	Runtime      string   // Plan.LambdaRuntime: what to build with ("" = the default)
 	Dir          string   // source directory, also the working directory
 	Steps        []Step   // run in order; the first failure stops the build
 	Env          []string // project environment variables, "KEY=value"

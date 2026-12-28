@@ -502,10 +502,11 @@ type App2itManifest struct {
 		Command string `toml:"command"` // replaces the package manager's "run build"
 	} `toml:"build"`
 	Run struct {
-		Entry string `toml:"entry"` // file the Web Functions runtime imports
+		Entry string `toml:"entry"` // file the runtime imports, or module:callable for Python
 		// Node is the Node major version, "24" (default) or "26".
 		Node string `toml:"node"`
-		// Type is "node" (default), "static" or "binary".
+		// Type is "node", "python", "static" or "binary" (default: from the
+		// project's files).
 		Type string `toml:"type"`
 		// Binary is the linux-arm64 executable for type "binary", relative to
 		// the project root; it must listen on 0.0.0.0:$PORT.

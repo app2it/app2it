@@ -13,6 +13,7 @@ sdk-test:
 	npm --prefix sdk/node ci --ignore-scripts --no-audit --no-fund
 	npm --prefix sdk/node test
 	scripts/sdk-pack-check.sh
+	scripts/sdk-python-test.sh
 
 build: web-build
 	@mkdir -p bin

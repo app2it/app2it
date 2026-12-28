@@ -46,7 +46,7 @@ func TestDetectStaticAndBinary(t *testing.T) {
 		t.Fatalf("binary = %+v, %v", bin, err)
 	}
 	for name, toml := range map[string]string{
-		"unknown type":        "[run]\ntype = \"python\"\n",
+		"unknown type":        "[run]\ntype = \"ruby\"\n",
 		"binary without path": "[run]\ntype = \"binary\"\n",
 		"escaping binary":     "[run]\nbinary = \"../x\"\n",
 		"escaping static":     "[static]\ndir = \"../\"\n",

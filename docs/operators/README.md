@@ -16,6 +16,7 @@ These guides are for the platform team that installs and runs app2it in its AWS 
 | Manage accounts, and read the audit log | [Managing users](users.md) |
 | Set up organizations, teams and CI tokens | [Organizations, teams and access](access.md) |
 | Choose the deploy checks | [Deploy checks](deploy-checks.md) |
+| Allow Python apps | [Preview runtimes](preview-runtimes.md) |
 | Connect GitHub | [GitHub integration](github.md) |
 | Run each build in its own VM, with nothing to manage | [CodeBuild builds](builds-codebuild.md) |
 | Run builds on disposable EC2 instances | [Disposable EC2 builds](builds.md) |

@@ -64,7 +64,7 @@ project's subdirectory with `app2it root-dir` before connecting. See
 ## Make the app something app2it can run
 
 Replit will happily build an app that only runs inside Replit. app2it runs
-one Node 24 or 26 process on linux/arm64, or a static site, or a linux/arm64
+one Node 24 or 26 process on linux/arm64, or a [Python app](python.md), a static site, or a linux/arm64
 binary. The full contract is in [Your app](your-app.md). The rules that
 Replit projects miss most often:
 
@@ -85,9 +85,9 @@ Replit projects miss most often:
   platform team has raised that limit.
 - `.replit` can stay, so Run still works in Replit. app2it does not read it.
 
-A Python, Flask, or Streamlit program is a development convenience inside
-the repl. The process app2it serves is the Node server, the static site, or
-the binary. Nix packages, Replit DB, Replit Auth, and Replit Object Storage
+Flask, FastAPI and Django programs can deploy as [Python apps](python.md), if
+your platform team allows them. Streamlit programs can't: they need
+WebSockets. Nix packages, Replit DB, Replit Auth, and Replit Object Storage
 exist only in Replit. On app2it, data is the [project database](databases.md),
 sign-in is [app sign-in](app-sign-in.md), files that must survive a restart
 go in the database or in object storage your app reaches over HTTPS, and

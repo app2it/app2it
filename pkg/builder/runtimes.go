@@ -28,17 +28,19 @@ var staticServer []byte
 //go:embed runtime/binary-launcher.mjs
 var binaryLauncher []byte
 
-// runtimeKind is "nodejs", "static" or "binary" from app2it.toml, or static
-// for a project with an index.html and no package.json.
+// runtimeKind is "nodejs", "python", "static" or "binary" from app2it.toml, or
+// from the project's files.
 func runtimeKind(dir string, m *models.App2itManifest) (string, error) {
 	switch m.Run.Type {
 	case "", "node", "nodejs":
+	case "python":
+		return "python", nil
 	case "static":
 		return "static", nil
 	case "binary":
 		return "binary", nil
 	default:
-		return "", fmt.Errorf("[run] type = %q in %s: use \"node\", \"static\" or \"binary\"", m.Run.Type, ManifestFile)
+		return "", fmt.Errorf("[run] type = %q in %s: use \"node\", \"python\", \"static\" or \"binary\"", m.Run.Type, ManifestFile)
 	}
 	switch {
 	case m.Run.Binary != "":
@@ -47,6 +49,8 @@ func runtimeKind(dir string, m *models.App2itManifest) (string, error) {
 		return "static", nil
 	case !exists(dir, "package.json") && exists(dir, "index.html"):
 		return "static", nil
+	case m.Run.Type == "" && isPython(dir):
+		return "python", nil
 	}
 	return "nodejs", nil
 }
@@ -81,13 +85,13 @@ func detectServed(dir string, m *models.App2itManifest, kind string) (*Plan, err
 		}
 		plan.PackageManager = pm.name
 		plan.Warnings = append(plan.Warnings, pm.warnings...)
-		plan.Steps = append(plan.Steps, Step{"install", pm.install})
+		plan.Steps = append(plan.Steps, Step{Name: "install", Cmd: pm.install})
 		if m.Build.Command == "" && pkg.Scripts["build"] != "" {
-			plan.Steps = append(plan.Steps, Step{"build", pm.runBuild})
+			plan.Steps = append(plan.Steps, Step{Name: "build", Cmd: pm.runBuild})
 		}
 	}
 	if m.Build.Command != "" {
-		plan.Steps = append(plan.Steps, Step{"build", []string{"sh", "-c", m.Build.Command}})
+		plan.Steps = append(plan.Steps, Step{Name: "build", Cmd: []string{"sh", "-c", m.Build.Command}})
 	}
 	switch kind {
 	case "static":

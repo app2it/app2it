@@ -602,6 +602,56 @@ func TestPoolRollbackKeepsTheBundlesRuntime(t *testing.T) {
 	}
 }
 
+var pythonApp = map[string]string{
+	"requirements.txt": "flask",
+	"main.py":          "app = Flask(__name__)\n",
+	"app2it.toml":      "[database]\nenabled = true\n",
+}
+
+func TestPoolRefusesPreviewRuntimesByDefault(t *testing.T) {
+	f := newPool(t, pythonApp)
+	dbs := &fakeDatabases{}
+	f.pool.Databases = dbs
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusFailed || !strings.Contains(d.BuildLog, "--preview-runtimes allow") {
+		t.Fatalf("deployment = %+v\n%s", d, d.BuildLog)
+	}
+	if len(f.exe.Builds()) != 0 || dbs.creates != 0 {
+		t.Fatal("a refused app was built or given a database")
+	}
+}
+
+func TestPoolDeploysAndRollsBackPython(t *testing.T) {
+	f := newPool(t, pythonApp)
+	rel := &fakeReleaser{}
+	f.pool.Releaser, f.pool.Databases, f.pool.AllowPreviewRuntimes = rel, &fakeDatabases{}, true
+	f.pool.DatabaseCA = []byte("ca")
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusReady || d.Runtime != "python3.15" || d.Entry != "main:app" || !strings.Contains(d.BuildLog, "calls the python3.15 runtime a preview") {
+		t.Fatalf("deployment = %+v\n%s", d, d.BuildLog)
+	}
+	f.queueRollback(t, "dep_back", "dep_1")
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_back"); d.Status != models.StatusReady {
+		t.Fatalf("rollback = %+v\n%s", d, d.BuildLog)
+	}
+	if len(rel.reqs) != 2 || len(f.exe.Builds()) != 1 {
+		t.Fatalf("%d releases, %d builds", len(rel.reqs), len(f.exe.Builds()))
+	}
+	for _, r := range rel.reqs {
+		_, node := r.Env["NODE_EXTRA_CA_CERTS"]
+		if r.Runtime != "python3.15" || r.Entry != "main:app" || r.Env["PGSSLROOTCERT"] != "/var/task/.app2it/database-ca.pem" || node {
+			t.Errorf("release = %+v", r)
+		}
+	}
+}
+
 func TestPoolRollbackRebuildsSourcesWithoutEntry(t *testing.T) {
 	f := newPool(t, nodeApp)
 	f.pool.Releaser = &fakeReleaser{}

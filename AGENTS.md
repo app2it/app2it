@@ -51,7 +51,7 @@ app2it/
 │                        # dbprov, logger, sso, appauth, checks, models and more
 ├── internal/            # config, container runtime detection, test helpers
 ├── web/                 # The web console (TypeScript)
-├── sdk/node/            # Node SDK for app2it sign-in in hosted apps
+├── sdk/                 # Node and Python SDKs for app2it sign-in in hosted apps
 ├── infra/               # Terraform: the installation (aws/) and the installer's grant (bootstrap/)
 ├── scripts/             # Install, upgrade, release, policy generation and test scripts
 ├── docs/                # Guides (users, operators, security, evaluate), design notes, research
@@ -104,7 +104,8 @@ app2it/
   sync `main`. Don't merge with a failed, missing or pending check, or with
   conflicts, and don't merge other people's PRs. In a stack, merge from the bottom.
 * Put follow-up work in an open PR when you can, to keep the number of PRs low.
-* Existing push, release, deployment and AWS approval requirements still apply.
+* Ordinary pushes and pull requests need no approval. Releases, Terraform applies and other AWS
+  changes still do.
 
 ## 6. Maintainers
 

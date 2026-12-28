@@ -480,7 +480,11 @@ func (d *Deployer) serve(ctx context.Context, req Request, name string, res *Res
 		_, status = d.probe(ctx, url, cookie, io.Discard)
 	}
 	if unhealthy(status) {
-		failure := fmt.Errorf("the new release answered HTTP %d: it did not start or respond in time (listen on process.env.PORT while the entry file is imported, within about 9 seconds)", status)
+		hint := "listen on process.env.PORT while the entry file is imported, within about 9 seconds"
+		if d.python(req) {
+			hint = fmt.Sprintf("importing %s must succeed within about 9 seconds; the app's runtime logs show the error", req.Entry)
+		}
+		failure := fmt.Errorf("the new release answered HTTP %d: it did not start or respond in time (%s)", status, hint)
 		if len(previous) == 0 {
 			return "", 0, fmt.Errorf("%w; there is no earlier release to restore at %s", failure, endpoint)
 		}
@@ -498,18 +502,26 @@ func unhealthy(status int) bool {
 	return status == http.StatusBadGateway || status == http.StatusGatewayTimeout
 }
 
+func (d *Deployer) python(req Request) bool {
+	return strings.HasPrefix(d.runtime(req), "python")
+}
+
 func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.CreateWebFunctionRevisionInput {
 	env := make(map[string]string, len(req.Env)+6)
 	for k, v := range req.Env {
 		env[k] = v
 	}
-	if _, ok := env["NODE_ENV"]; !ok {
-		env["NODE_ENV"] = "production"
-	}
 	// Set last: the app must listen where the runtime sends traffic, and the
 	// runtime must import the detected entry file.
 	env["PORT"] = AppPort
-	env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = req.Entry
+	if d.python(req) {
+		env["AWS_LAMBDA_PYTHON_ENTRYPOINT"] = req.Entry
+	} else {
+		env["AWS_LAMBDA_NODEJS_ENTRYPOINT"] = req.Entry
+		if _, ok := env["NODE_ENV"]; !ok {
+			env["NODE_ENV"] = "production"
+		}
+	}
 	// What the app2it sign-in SDK needs to verify App2it-Identity. Not
 	// secret, and set on every function, so apps need no configuration.
 	env["APP2IT_PROJECT_ID"] = req.ProjectID

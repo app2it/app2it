@@ -105,11 +105,11 @@ responses (`GET /api/projects` and `GET /api/projects/<slug>`) include
 ## Reading the user in your app
 
 Your app receives the user in the `App2it-Identity` header, a token signed by
-app2it. **Never trust that header without verifying it.** The app2it SDK for
-Node verifies it for you. It has no dependencies and works on Node 24
-and 26, the versions app2it runs.
+app2it. **Never trust that header without verifying it.** The app2it SDK
+verifies it for you, in Node (below) and in [Python](#python).
 
-The SDK isn't published to a registry yet. Copy it into your app:
+The Node SDK has no dependencies and works on Node 24 and 26, the versions
+app2it runs. It isn't published to a registry yet. Copy it into your app:
 
 ```bash
 npm --prefix <app2it checkout>/sdk/node ci --ignore-scripts && npm --prefix <app2it checkout>/sdk/node run build
@@ -153,6 +153,32 @@ app2it sets three variables on every deployment, so the SDK needs no
 configuration: `APP2IT_PROJECT_ID`, `APP2IT_ISSUER` and `APP2IT_JWKS_URL`. Names
 starting with `APP2IT_` are reserved ([Configuration](configuration.md)).
 
+### Python
+
+Copy [`sdk/python/app2it_auth.py`](https://github.com/app2it/app2it/blob/main/sdk/python/app2it_auth.py) into your app,
+and add `cryptography` to its packages. `verify` returns the same five results.
+
+```python
+from app2it_auth import App2itAuth, ASGIMiddleware, WSGIMiddleware
+
+# FastAPI and Starlette: request.state.app2it_user, or 401 / 503
+app.add_middleware(ASGIMiddleware)
+
+# Flask: request.environ["app2it.user"], or 401 / 503
+app.wsgi_app = WSGIMiddleware(app.wsgi_app)
+
+# Django, in wsgi.py: request.environ["app2it.user"], or 401 / 503
+application = WSGIMiddleware(get_wsgi_application())
+
+# Or check one request yourself. Create App2itAuth once: it keeps the signing keys.
+auth = App2itAuth()
+result = auth.verify(request.headers)
+if result.status == "user":
+    print(result.user.id, result.user.email, result.user.name, result.user.roles)
+```
+
+`verify` may fetch the signing keys. In async code, call it with `await asyncio.to_thread(auth.verify, request.headers)`.
+
 ### In the browser
 
 ```html
@@ -166,7 +192,7 @@ starting with `APP2IT_` are reserved ([Configuration](configuration.md)).
 
 ## Limits
 
-- The SDK is for Node. Other runtimes can verify the token with any JWT library
+- The SDK is for Node and Python. Other languages can verify the token with any JWT library
   that supports ES256: check the signature against the platform's published keys, the issuer, the audience for your project, and the expiry.
 - Protection covers the whole app. There are no per-path rules or public
   paths.

@@ -175,6 +175,7 @@ func main() {
 		WorkDir:     cfg.BuildWorkDir,
 	}
 	pool.MaxWorkspaceBytes, _ = cfg.BuildMaxWorkspaceBytes() // checked by Validate
+	pool.AllowPreviewRuntimes = cfg.PreviewRuntimes == "allow"
 	deployer.SetFunctionPrefix(cfg.FunctionPrefix)
 	secretsMode, _ := checks.ParseMode(cfg.CheckSecrets) // checked by Validate
 	signInMode, _ := checks.ParseMode(cfg.CheckSignIn)

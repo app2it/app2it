@@ -32,9 +32,16 @@ const retiredManifestFile = "appit.toml"
 type Step struct {
 	Name string   `json:"name"`
 	Cmd  []string `json:"cmd"`
+	// Show replaces Cmd in the build log, for commands that carry a script.
+	Show string `json:"show,omitempty"`
 }
 
-func (s Step) String() string { return strings.Join(s.Cmd, " ") }
+func (s Step) String() string {
+	if s.Show != "" {
+		return s.Show
+	}
+	return strings.Join(s.Cmd, " ")
+}
 
 // Plan describes how to build and run a project.
 type Plan struct {
@@ -42,11 +49,11 @@ type Plan struct {
 	// LambdaRuntime is the Web Functions runtime to build for and release on,
 	// such as "nodejs24.x". Static sites and binaries run on Node too.
 	LambdaRuntime  string `json:"lambda_runtime"`
-	PackageManager string `json:"package_manager"` // npm, pnpm, or yarn
+	PackageManager string `json:"package_manager"` // npm, pnpm, yarn or uv
 	Steps          []Step `json:"steps"`
 	// Entry is the file, relative to the bundle root, that the Web Functions
 	// runtime imports. It may be produced by the build, so it is checked
-	// after the build with CheckEntry.
+	// after the build with CheckEntry. For Python it is module:callable.
 	Entry string `json:"entry"`
 	// Static and Binary describe "static" and "binary" runtimes, served
 	// by app2it's own entry file (RuntimeEntry).
@@ -81,9 +88,9 @@ func (e *engines) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Detect inspects a source tree and returns its build plan. V1 supports
-// Node.js projects using npm, pnpm, or yarn, configured by package.json and
-// an optional app2it.toml.
+// Detect inspects a source tree and returns its build plan: a Node.js or
+// Python app, a static site or a binary, configured by the project's own
+// files and an optional app2it.toml.
 func Detect(dir string) (*Plan, error) {
 	manifest, err := LoadManifest(dir)
 	if err != nil {
@@ -106,12 +113,15 @@ func detect(dir string, manifest *models.App2itManifest) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	if kind == "python" {
+		return detectPython(dir, manifest)
+	}
 	if kind != "nodejs" {
 		return detectServed(dir, manifest, kind)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "package.json"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%w: no package.json found; app2it deploys Node.js apps, static sites (an index.html, or [run] type = \"static\") and binaries ([run] type = \"binary\")", ErrUnsupported)
+		return nil, fmt.Errorf("%w: no package.json found; app2it deploys Node.js apps, Python apps (a requirements.txt, pyproject.toml or uv.lock), static sites (an index.html, or [run] type = \"static\") and binaries ([run] type = \"binary\")", ErrUnsupported)
 	}
 	if err != nil {
 		return nil, err
@@ -133,15 +143,15 @@ func detect(dir string, manifest *models.App2itManifest) (*Plan, error) {
 	plan.PackageManager = pm.name
 	plan.Warnings = append(plan.Warnings, pm.warnings...)
 
-	plan.Steps = append(plan.Steps, Step{"install", pm.install})
+	plan.Steps = append(plan.Steps, Step{Name: "install", Cmd: pm.install})
 	switch {
 	case manifest.Build.Command != "":
-		plan.Steps = append(plan.Steps, Step{"build", []string{"sh", "-c", manifest.Build.Command}})
+		plan.Steps = append(plan.Steps, Step{Name: "build", Cmd: []string{"sh", "-c", manifest.Build.Command}})
 	case pkg.Scripts["build"] != "":
-		plan.Steps = append(plan.Steps, Step{"build", pm.runBuild})
+		plan.Steps = append(plan.Steps, Step{Name: "build", Cmd: pm.runBuild})
 	}
 	if pm.prune != nil {
-		plan.Steps = append(plan.Steps, Step{"prune", pm.prune})
+		plan.Steps = append(plan.Steps, Step{Name: "prune", Cmd: pm.prune})
 	}
 
 	entry, warnings, err := resolveEntry(dir, pkg, manifest)
@@ -304,6 +314,9 @@ func cleanEntry(p string) (string, error) {
 
 // CheckEntry verifies, after the build, that the plan's entry file exists.
 func CheckEntry(dir string, plan *Plan) error {
+	if plan.Runtime == "python" {
+		return checkPythonEntry(dir, plan.Entry)
+	}
 	if !exists(dir, filepath.FromSlash(plan.Entry)) {
 		return fmt.Errorf("entry file %q does not exist after the build; check [run] entry in %s or your build output", plan.Entry, ManifestFile)
 	}

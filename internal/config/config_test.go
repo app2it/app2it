@@ -212,6 +212,8 @@ func TestValidateDeployChecks(t *testing.T) {
 		{"all block without sign-in", with(dev(), func(c *Config) { c.CheckSecrets, c.CheckOwner = "block", "block" }), false},
 		{"unknown mode", with(dev(), func(c *Config) { c.CheckSecrets = "Block" }), true},
 		{"sign-in block without SSO", with(dev(), func(c *Config) { c.CheckSignIn = "block" }), true},
+		{"preview runtimes allowed", with(dev(), func(c *Config) { c.PreviewRuntimes = "allow" }), false},
+		{"unknown preview runtimes", with(dev(), func(c *Config) { c.PreviewRuntimes = "yes" }), true},
 		{"sign-in report without SSO", with(dev(), func(c *Config) { c.CheckSignIn = "report" }), false},
 	}
 	for _, tt := range tests {

@@ -120,6 +120,17 @@ func vmConfig() Config {
 func buildSpec() builder.BuildSpec {
 	return builder.BuildSpec{ProjectID: "prj_one", DeploymentID: "dep_one", Env: []string{"SECRET=never-in-user-data"}}
 }
+func TestPythonIsRefusedBeforeLaunch(t *testing.T) {
+	api := &fakeEC2{}
+	e := &Executor{API: api, Config: vmConfig(), Remote: &fakeRemote{api: api}, PollInterval: time.Millisecond}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	spec := buildSpec()
+	spec.Runtime = builder.PythonRuntime
+	if err := e.Run(ctx, spec, io.Discard); err == nil || !strings.Contains(err.Error(), "CodeBuild") || api.request != nil {
+		t.Fatalf("error = %v, launched = %v", err, api.request != nil)
+	}
+}
 func TestLifecycle(t *testing.T) {
 	api := &fakeEC2{}
 	remote := &fakeRemote{api: api}
