@@ -5,14 +5,16 @@ A permissions boundary is a ceiling, not a grant: a role can do only what both i
 own policies and its boundary allow. Each role's own policies stay narrower.
 
 The platform boundary caps app2it's platform roles: the controller host, log
-forwarder, database connector, database test function and the shared Web Function
-execution role. It allows:
+forwarder, database connector, database test function, the shared Web Function
+execution role and, with CodeBuild builds, the build service and transfer roles. It allows:
   * the non-IAM services those roles use, service-wide: CloudFront KeyValueStore,
     CloudWatch, EC2, EC2 Messages, KMS, Lambda, CloudWatch Logs, S3, Secrets
     Manager, SSM and SSM Messages;
   * IAM only on this installation's roles: create, tag, read, set the inline
     policy of, delete, and pass to Lambda the project runtime roles
-    (role/app2it/<name>-runtime-*), and pass the shared execution role to Lambda.
+    (role/app2it/<name>-runtime-*), and pass the shared execution role to Lambda;
+  * only with "codebuild_builds": true in the config, run builds in this
+    installation's CodeBuild project and assume its build transfer role.
 It denies, whatever a role's own policies say:
   * changing, deleting or retagging either boundary policy;
   * removing a boundary from any role;
@@ -165,6 +167,15 @@ def platform(c):
     require_tags = [{"Sid": f"RequireProjectRole{_label(k)}Tag", "Effect": "Deny", "Action": ["iam:CreateRole"],
                      "Resource": "*", "Condition": {"Null": {f"aws:RequestTag/{k}": "true"}}}
                     for k in PROJECT_ROLE_TAGS]
+    # infra/aws/codebuild.tf. Named resources, not whole services: sts:AssumeRole on
+    # "*" would let the controller into any role that trusts the account.
+    codebuild = [
+        {"Sid": "RunCodeBuildBuilds", "Effect": "Allow",
+         "Action": ["codebuild:StartBuild", "codebuild:StopBuild", "codebuild:BatchGetBuilds", "codebuild:BatchGetProjects"],
+         "Resource": f"arn:{partition(c)}:codebuild:{c['region']}:{c['account_id']}:project/{name}-builds"},
+        {"Sid": "AssumeBuildTransferRole", "Effect": "Allow", "Action": ["sts:AssumeRole"],
+         "Resource": f"{roles}/{name}-build-transfer"},
+    ] if c.get("codebuild_builds") else []
     return {"Version": "2012-10-17", "Statement": [
         {"Sid": "PlatformServices", "Effect": "Allow", "Action": [f"{s}:*" for s in PLATFORM_SERVICES], "Resource": "*"},
         {"Sid": "ManageProjectRoles", "Effect": "Allow",
@@ -174,6 +185,7 @@ def platform(c):
         {"Sid": "LookUpProjectRoles", "Effect": "Allow", "Action": ["iam:GetRole"], "Resource": f"{roles}/{name}-runtime-*"},
         {"Sid": "PassApp2itRolesToLambda", "Effect": "Allow", "Action": ["iam:PassRole"],
          "Resource": [project_roles, f"{roles}/{name}-webfunction-execution"], "Condition": to_lambda},
+        *codebuild,
         # No platform role edits policies; the controller only creates, tags, reads,
         # sets the inline policy of, and deletes project roles (pkg/deployer/roles.go).
         {"Sid": "ProtectBoundaries", "Effect": "Deny",

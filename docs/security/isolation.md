@@ -32,16 +32,20 @@ By default, all functions in an install share one execution role, so one app cou
 
 Builds run untrusted code, so they have their own rules. Their isolation depends on which executor you choose.
 
-| Aspect | Containers (default) | Disposable EC2 (optional) |
-|---|---|---|
-| Where | Docker on the control-plane host | A new EC2 instance per build, terminated afterward |
-| Privileges | Unprivileged user, all capabilities dropped, no new privileges, CPU, memory and process limits | No instance profile or platform AWS credentials |
-| Network | Firewall blocks instance metadata, the VPC and host ports | Only through a filtering proxy that allows named registries |
-| Shared with other builds | The host's kernel | Nothing |
+| Aspect | Containers (default) | CodeBuild (optional) | Disposable EC2 (optional) |
+|---|---|---|---|
+| Where | Docker on the control-plane host | A new CodeBuild MicroVM per build, outside your VPC | A new EC2 instance per build, terminated afterward |
+| Privileges | Unprivileged user, all capabilities dropped, no new privileges, CPU, memory and process limits | Unprivileged user in a private network inside the VM. The VM has a role that can only write build logs, and build steps are blocked from reaching it | No instance profile or platform AWS credentials |
+| Network | Firewall blocks instance metadata, the VPC and host ports. Public addresses are open | Credentials, metadata and private addresses are blocked. Public addresses are open | Only through a filtering proxy that allows named registries |
+| Shared with other builds | The host's kernel | Nothing | Nothing |
 
-**Containers share the host's kernel with the control plane.** If that isn't acceptable, turn on disposable EC2 builds. Our acceptance test of them found metadata blocked, no credentials or direct egress, and no route to the controller, Aurora or Secrets Manager. A timeout, full disk and controller restart each failed cleanly and left nothing running. Build guests can still resolve public DNS, so add DNS Firewall if you need that closed.
+**Containers share the host's kernel with the control plane.** If that isn't acceptable, turn on [CodeBuild](../operators/builds-codebuild.md) or [disposable EC2](../operators/builds.md) builds.
 
-Builds don't receive `DATABASE_URL`, and the build container can't reach the database. They do receive settings you deliberately supply to a build.
+**CodeBuild builds are new.** We tried their isolation on AWS in December 2026: a build couldn't reach the VM's credentials, its metadata or other processes. The finished feature hasn't run on an installation yet. If a build broke out of its unprivileged user, it would still be inside a VM used once, whose role can only write build logs. AWS's own credentials for the VM would also be in reach.
+
+**Disposable EC2 builds** passed an acceptance test, which found metadata blocked, no credentials or direct egress, and no route to the controller, Aurora or Secrets Manager. A timeout, full disk and controller restart each failed cleanly and left nothing running. Build guests can still resolve public DNS, so add DNS Firewall if you need that closed.
+
+Builds don't receive `DATABASE_URL`, and with every executor they can't reach the database. They do receive settings you deliberately supply to a build.
 
 ## The control-plane host
 

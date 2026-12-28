@@ -1,8 +1,8 @@
 # Builds on CodeBuild MicroVMs
 
-**Status:** design approved December 27, 2026. The executor and agent are built; the Terraform, installer
-permissions and guides aren't, so an installation can't turn it on yet. The transfer and isolation parts
-were tried on AWS; see [Trial results](#trial-results). The finished code hasn't run on AWS.
+**Status:** design approved December 27, 2026, and built. It's off by default; the
+[administrator guide](../operators/builds-codebuild.md) covers turning it on. The transfer and isolation
+parts were tried on AWS; see [Trial results](#trial-results). The finished feature hasn't run on AWS.
 
 ## Goal
 
@@ -25,7 +25,7 @@ caching, and Python apps, which come next and use the same executor.
 1. **Opt-in.** `enable_codebuild_builds` in Terraform, off by default. It can't be combined with
    `enable_ec2_builds`. Existing installations update the installer's permissions first.
 2. **Demo.** Pass the acceptance tests below.
-3. **Default for new installations.** `scripts/configure.sh` writes the setting into new configurations.
+3. **Default for new installations.** `infra/aws/example.tfvars` and the example installer config turn it on.
    The Terraform default stays off, so existing installations never change by upgrading.
 
 A CodeBuild failure fails the deployment with a clear message. app2it never falls back to the host.
@@ -80,7 +80,8 @@ approach, don't work: the VM's kernel lacks that module.
 
 All in `infra/aws/codebuild.tf`, created only when enabled:
 
-- **Project:** `ARM_LAMBDA_MICROVM`, no source or artifacts, privileged mode, `BUILD_MICROVM_BASE_2GB`
+- **Project:** in a small CloudFormation stack, because the Terraform provider rejects this environment type
+  (checked through 6.75.0). `ARM_LAMBDA_MICROVM`, no source or artifacts, privileged mode, `BUILD_MICROVM_BASE_2GB`
   (1 vCPU and 2 GiB, growing to 4 vCPUs and 8 GiB, 32 GB disk). `codebuild_compute_type` allows the 4 GB
   and 8 GB sizes.
 - **Transfer bucket:** private, encrypted, **unversioned**, everything expires after one day. The release
@@ -89,9 +90,11 @@ All in `infra/aws/codebuild.tf`, created only when enabled:
 - **Controller permissions:** `StartBuild`, `StopBuild`, `BatchGetBuilds` and `BatchGetProjects` (for the
   health page) on this project, reading this log group, and assuming the transfer role. No `iam:PassRole` for CodeBuild, so it can't start a build
   with another role.
-- **Installer grant:** the matching additions to the installer policies and permissions boundary.
+- **Installer grant:** the matching additions to the installer policies and permissions boundary, generated
+  only when the installer config sets `codebuild_builds`. They include deletion, so the feature can be turned
+  off again.
 
-The agent binary will ship in the control-plane release. The controller uploads it to the transfer bucket
+The agent binary ships in the control-plane release. The controller uploads it to the transfer bucket
 under its SHA-256 before the first build, and again every 12 hours, well before it expires.
 
 ## Failure handling
@@ -114,7 +117,10 @@ under its SHA-256 before the first build, and again every 12 hours, well before 
 - `pkg/buildvm`: sandbox mode for the agent (Linux only). The job format and archive code don't change.
 - `internal/config`, `cmd/control-plane`: `BUILD_EXECUTOR=codebuild` and its settings.
 
-Two pull requests: the executor and agent first, then Terraform, installer permissions and guides.
+- `infra/aws/codebuild.tf`, `scripts/installer-codebuild-policy.py`: the AWS resources and the permissions to
+  create them.
+
+A hosted control plane runs four of these builds at once, against one for containers, which share the host.
 
 ## Acceptance tests
 
@@ -146,8 +152,8 @@ The Go version of the sandbox passes `TestSandbox`, which runs it in a Linux con
 the VM's addresses, a stand-in credential server, the job file, other processes and the VM's network.
 
 **Not tested on AWS:** the finished code, including the network setup in Go. Also unknown: whether
-privileged mode changes start time or cost, the concurrency limit, and Terraform provider support for this
-environment type.
+privileged mode changes start time or cost, the concurrency limit, and creating the project through
+CloudFormation. AWS accepts the template's syntax, which doesn't check the environment type.
 
 Speed and reach before the sandbox are in
 [AWS features, December 2026](../research/aws-features-december-2026.md#codebuild-on-lambda-microvms).

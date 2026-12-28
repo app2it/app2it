@@ -50,6 +50,7 @@ Hourly prices use 730 hours a month. Monthly prices are converted at 30.4 days a
 
 | Feature | What it adds | List price |
 |---|---|---|
+| CodeBuild builds | One MicroVM per build, billed for at least a minute | About $0.0025 a minute, up to about $0.01 at its peak size |
 | Disposable EC2 builds | One `m7g.large` instance per build, for the build's length, plus its disk | $0.0816 an hour, about $0.0014 per build-minute |
 | The filtering build proxy | One `t4g.small` instance, running all the time | $0.0168 an hour, about $0.40 a day |
 | Per-project runtime roles | IAM roles | No charge |
@@ -69,6 +70,7 @@ Each example adds to the base platform, and states its assumptions.
 | Logs | Apps and builds write 1 GB of logs a day, kept for a month | About $0.50 a day to ingest, plus about $0.90 a month to store |
 | A growing database | 20 GB of app data | About $2 a month in storage |
 | Busy databases | Load keeps Aurora at 2 ACUs during an 8-hour workday | About $1.44 a day more than the minimum |
+| Builds on CodeBuild | 50 builds a day, about 2 minutes each | About $0.25 to $1 a day |
 | Builds on EC2 | 50 builds a day, about 2 minutes each | About $0.14 a day, plus disk |
 
 App2it's usage estimate uses default compute prices that admins can override, so treat the test-app figure as an estimate, not an invoice.
@@ -80,7 +82,7 @@ App2it's usage estimate uses default compute prices that admins can override, so
 - **Log volume,** at $0.50 per GB ingested. A chatty app can cost more in logs than in compute.
 - **How long logs are kept.** App logs are kept for 90 days by default, and longer retention costs more to store.
 - **Apps kept busy all day,** because an environment exists, and is billed for memory, while it's serving traffic.
-- **Build traffic** through the NAT gateway, and EC2 builds if you turn them on.
+- **Build traffic** through the NAT gateway, and CodeBuild or EC2 builds if you turn them on.
 
 ## Keeping it down
 

@@ -247,6 +247,14 @@ and AWS acceptance gates. Local tests use a fake EC2 API and real SSH sockets;
 is a **billable AWS test**, requiring the documented `BUILD_EC2_*` settings
 and explicit permission to launch instances. It is skipped by default.
 
+### CodeBuild builds
+
+`BUILD_EXECUTOR=codebuild` runs each build in a CodeBuild MicroVM. See
+[operators/builds-codebuild.md](operators/builds-codebuild.md) for the setup and
+[the design](design/codebuild-builds.md) for how it works. `scripts/build-control-plane.sh` puts the
+agent that runs in the VM into the release as `build-agent`. Tests use fakes for CodeBuild, Floci for the
+file transfer and a Linux container for the sandbox; none needs AWS.
+
 ## Deploying to Lambda Web Functions
 
 With `DEPLOYER=lambdaweb`, each successful build is released:

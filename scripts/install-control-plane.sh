@@ -100,7 +100,9 @@ if hashlib.sha256(Path(artifact).read_bytes()).hexdigest() != expected:
     raise SystemExit('Release checksum mismatch')
 with tarfile.open(artifact, 'r:gz') as archive:
     members = archive.getmembers()
-    if {member.name for member in members} not in ({'control-plane', 'git-server', 'SHA256SUMS'}, {'control-plane', 'git-server', 'gitleaks', 'SHA256SUMS'}) or len(members) != len({member.name for member in members}):
+    # Releases before the scanner, and before the build agent, stay installable for rollback.
+    base = {'control-plane', 'git-server', 'SHA256SUMS'}
+    if {member.name for member in members} not in (base, base | {'gitleaks'}, base | {'gitleaks', 'build-agent'}) or len(members) != len({member.name for member in members}):
         raise SystemExit('Unexpected release members')
     if any(not member.isfile() or member.size > 128 * 1024 * 1024 for member in members):
         raise SystemExit('Unsafe release member')
@@ -116,7 +118,7 @@ with tarfile.open(artifact, 'r:gz') as archive:
         os.replace(staged, target)
     for line in (root / 'SHA256SUMS').read_text().splitlines():
         checksum, name = line.split('  ', 1)
-        if name not in {'control-plane', 'git-server', 'gitleaks'} or hashlib.sha256((root / name).read_bytes()).hexdigest() != checksum:
+        if name not in {'control-plane', 'git-server', 'build-agent', 'gitleaks'} or hashlib.sha256((root / name).read_bytes()).hexdigest() != checksum:
             raise SystemExit('Binary checksum mismatch')
 PY
 # The config secret is written by cmd/host-config. The control plane's
@@ -124,7 +126,7 @@ PY
 # (using the Aurora master secret) and migrates it before every start.
 # Fetch without logging token/password values; materialize root-readable systemd
 # EnvironmentFiles. Secrets Manager value must hold daemon-specific string maps.
-python3 - "$config_secret" <<'PY'
+python3 - "$config_secret" "/opt/app2it/releases/$release_digest" <<'PY'
 import json
 import os
 from pathlib import Path
@@ -147,9 +149,17 @@ for daemon in ('control-plane', 'git-server'):
             raise SystemExit('Hosted git-server configuration has unsafe defaults')
     if daemon == 'control-plane':
         required |= {'DATABASE_URL', 'SECRETS_KMS_KEY_ID', 'AWS_EXECUTION_ROLE_ARN', 'AWS_ARTIFACT_BUCKET', 'AURORA_MASTER_SECRET_ARN', 'TENANT_DB_HOST'}
-        expected = {'APP_ENV': 'production', 'STORE_DRIVER': 'postgres', 'DEPLOYER': 'lambdaweb', 'ARTIFACT_STORE': 's3', 'BUILD_CONCURRENCY': '1'}
-        if values.get('BUILD_EXECUTOR') not in ('container', 'ec2'):
-            raise SystemExit('Hosted builds must use container or ec2')
+        expected = {'APP_ENV': 'production', 'STORE_DRIVER': 'postgres', 'DEPLOYER': 'lambdaweb', 'ARTIFACT_STORE': 's3'}
+        if values.get('BUILD_EXECUTOR') not in ('container', 'codebuild', 'ec2'):
+            raise SystemExit('Hosted builds must use container, codebuild or ec2')
+        if values.get('BUILD_EXECUTOR') == 'codebuild':
+            required |= {'BUILD_CODEBUILD_PROJECT', 'BUILD_CODEBUILD_BUCKET', 'BUILD_CODEBUILD_TRANSFER_ROLE_ARN'}
+            if not re.fullmatch('[1-9]|10', values.get('BUILD_CONCURRENCY') or ''):
+                raise SystemExit('CodeBuild builds need BUILD_CONCURRENCY from 1 to 10')
+            if not Path(sys.argv[2], 'build-agent').is_file():
+                raise SystemExit('This release has no build agent, so it cannot run CodeBuild builds; turn them off before installing it')
+        else:
+            expected['BUILD_CONCURRENCY'] = '1'
         if values.get('BUILD_EXECUTOR') == 'ec2':
             required |= {'BUILD_EC2_INSTALLATION', 'BUILD_EC2_AMI', 'BUILD_EC2_INSTANCE_TYPE', 'BUILD_EC2_SUBNET_ID', 'BUILD_EC2_SECURITY_GROUP_ID', 'BUILD_EC2_DISK_GIB', 'BUILD_EC2_PROXY_URL'}
         if any(values.get(key) != value for key, value in expected.items()):

@@ -47,7 +47,7 @@ class PolicyAssembly(unittest.TestCase):
         self.assertIn("kms:ResourceAliases", json.dumps(docs))
 
     def test_packing_preserves_every_permission_and_deny(self):
-        for config in (EXAMPLE, LONGEST):
+        for config in (EXAMPLE, LONGEST, dict(EXAMPLE, codebuild_builds=True)):
             with self.subTest(prefix=config["name_prefix"]):
                 _, docs = module.components(config)
                 original = [s for doc in docs.values() for s in doc["Statement"]]
@@ -59,7 +59,7 @@ class PolicyAssembly(unittest.TestCase):
                                  {a for a in module.atoms(packed) if a[0] == "Deny"})
 
     def test_sizes_and_attachment_limits(self):
-        for config in (EXAMPLE, LONGEST):
+        for config in (EXAMPLE, LONGEST, dict(EXAMPLE, codebuild_builds=True), dict(LONGEST, codebuild_builds=True)):
             policies, manifest = module.assemble(config)
             managed = [n for n in policies if n.startswith("managed-")]
             self.assertLessEqual(len(managed), config["max_managed_policies"])

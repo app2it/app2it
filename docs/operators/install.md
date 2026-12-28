@@ -311,7 +311,8 @@ of the stack; delete it last if nothing else uses it.
 ## Known limits
 
 - One control-plane host per installation, with no high availability yet.
-- Builds run in containers on the control-plane host by default. Disposable
-  EC2 builds are optional; see [Disposable EC2 builds](builds.md).
+- Builds run in containers on the control-plane host by default. Each
+  build can have its own VM instead, with [CodeBuild](builds-codebuild.md) or
+  [disposable EC2 instances](builds.md).
 - By default the installer builds the release from your clone. To install a
   signed release instead, see [Releases](releases.md).
