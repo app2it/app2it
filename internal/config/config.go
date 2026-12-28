@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/app2it/app2it/pkg/buildvm"
+	"github.com/app2it/app2it/pkg/codebuild"
 	"github.com/app2it/app2it/pkg/deployer"
 )
 
@@ -78,8 +80,9 @@ type Config struct {
 	// Builder (Phase 3)
 	BuildConcurrency int
 	BuildTimeout     time.Duration
-	BuildExecutor    string // "container" or "local"
+	BuildExecutor    string // "container", "codebuild", "ec2" or "local"
 	BuildEC2         buildvm.Config
+	BuildCodeBuild   codebuild.Config
 	BuildImage       string // container executor image
 	BuildCPUs        string
 	BuildMemory      string
@@ -191,6 +194,12 @@ func Load() *Config {
 			SecurityGroupID: getEnv("BUILD_EC2_SECURITY_GROUP_ID", ""),
 			DiskGiB:         int32(getEnvInt("BUILD_EC2_DISK_GIB", 24)),
 			ProxyURL:        getEnv("BUILD_EC2_PROXY_URL", ""),
+		},
+		BuildCodeBuild: codebuild.Config{
+			Project:         getEnv("BUILD_CODEBUILD_PROJECT", ""),
+			Bucket:          getEnv("BUILD_CODEBUILD_BUCKET", ""),
+			TransferRoleARN: getEnv("BUILD_CODEBUILD_TRANSFER_ROLE_ARN", ""),
+			AgentPath:       getEnv("BUILD_CODEBUILD_AGENT", besideExecutable("build-agent")),
 		},
 		BuildImage:                 getEnv("BUILD_IMAGE", "public.ecr.aws/lambda/nodejs:24"),
 		BuildCPUs:                  getEnv("BUILD_CPUS", "2"),
@@ -336,13 +345,24 @@ func (c *Config) Validate() error {
 		if c.BuildCacheDir != "" {
 			return errors.New("EC2 builds do not support shared BUILD_CACHE_DIR")
 		}
+	case "codebuild":
+		c.BuildCodeBuild.WorkspaceLimit, _ = c.BuildMaxWorkspaceBytes()
+		if err := c.BuildCodeBuild.Validate(); err != nil {
+			return err
+		}
+		if c.BuildTimeout > codebuild.MaxTimeout {
+			return fmt.Errorf("CodeBuild builds require BUILD_TIMEOUT of at most %s", codebuild.MaxTimeout)
+		}
+		if c.BuildCacheDir != "" {
+			return errors.New("CodeBuild builds do not support shared BUILD_CACHE_DIR")
+		}
 	case "container":
 	case "local":
 		if c.AppEnv == "production" {
 			return errors.New("BUILD_EXECUTOR=local runs builds unsandboxed and is not allowed when APP_ENV=production")
 		}
 	default:
-		return fmt.Errorf("unknown BUILD_EXECUTOR %q (want container, local or ec2)", c.BuildExecutor)
+		return fmt.Errorf("unknown BUILD_EXECUTOR %q (want container, codebuild, ec2 or local)", c.BuildExecutor)
 	}
 	if c.TenantDBAdminURL != "" && c.AuroraMasterSecretARN != "" {
 		return errors.New("set either TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN, not both")
@@ -513,4 +533,13 @@ func validRetention(days int) error {
 		return nil
 	}
 	return fmt.Errorf("APP2IT_APP_LOG_RETENTION_DAYS=%d isn't a CloudWatch Logs retention: use 0 (keep forever) or 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288 or 3653", days)
+}
+
+// besideExecutable is the path of a file installed next to this program.
+func besideExecutable(name string) string {
+	self, err := os.Executable()
+	if err != nil {
+		return name
+	}
+	return filepath.Join(filepath.Dir(self), name)
 }

@@ -1,7 +1,8 @@
 # Builds on CodeBuild MicroVMs
 
-**Status:** design approved December 27, 2026. Not built. The transfer and isolation parts were tried on
-AWS that day; see [Trial results](#trial-results).
+**Status:** design approved December 27, 2026. The executor and agent are built; the Terraform, installer
+permissions and guides aren't, so an installation can't turn it on yet. The transfer and isolation parts
+were tried on AWS; see [Trial results](#trial-results). The finished code hasn't run on AWS.
 
 ## Goal
 
@@ -37,13 +38,13 @@ A CodeBuild failure fails the deployment with a clear message. app2it never fall
 2. It uploads the job, which is the existing `buildvm.Job` header and source archive, to
    `jobs/<deployment>/<random>/in`. Project settings travel only here.
 3. It calls `StartBuild` with an idempotency token, the image for the app's runtime, a time limit and the
-   signed addresses as environment variables. They aren't in the build specification, which build code
+   signed addresses of the agent and job as environment variables. They aren't in the build specification, which build code
    can read and CodeBuild prints to the log.
 4. As root, the VM downloads `app2it-build-agent`, checks its SHA-256, and starts it in **sandbox mode**.
 5. The agent creates the build's private network (below), then runs the build steps in it as an
    unprivileged user, with the existing job format and limits.
 6. Outside that network, root compresses the result and uploads it with a signed POST that S3 rejects
-   above the size limit.
+   above the size limit. That form travels in the job's first line, which only root reads.
 7. The controller downloads the result and reads it with `ReadArchive`, which bounds size and file count
    and rejects unsafe paths and links. It then replaces the workspace, as for EC2 builds.
 8. The controller deletes the job's objects on every outcome.
@@ -85,13 +86,13 @@ All in `infra/aws/codebuild.tf`, created only when enabled:
 - **Transfer bucket:** private, encrypted, **unversioned**, everything expires after one day. The release
   bucket is versioned and keeps deleted objects for 30 days, which is wrong for project settings.
 - **Roles:** service role (logs) and transfer role (this bucket, assumable only by the control-plane host).
-- **Controller permissions:** `StartBuild`, `StopBuild` and `BatchGetBuilds` on this project, reading this
-  log group, and assuming the transfer role. No `iam:PassRole` for CodeBuild, so it can't start a build
+- **Controller permissions:** `StartBuild`, `StopBuild`, `BatchGetBuilds` and `BatchGetProjects` (for the
+  health page) on this project, reading this log group, and assuming the transfer role. No `iam:PassRole` for CodeBuild, so it can't start a build
   with another role.
 - **Installer grant:** the matching additions to the installer policies and permissions boundary.
 
-The agent binary ships in the control-plane release. The controller uploads it to the transfer bucket at
-startup under its SHA-256, and again if it has expired.
+The agent binary will ship in the control-plane release. The controller uploads it to the transfer bucket
+under its SHA-256 before the first build, and again every 12 hours, well before it expires.
 
 ## Failure handling
 
@@ -141,8 +142,12 @@ that have been deleted. The sandbox was built with shell commands; the real buil
 | `StopBuild` | Build ended in about 2 seconds |
 | Blocking without privileged mode, and with per-user firewall rules | Doesn't work |
 
-**Not tested:** the netlink setup in Go, IPv6 from inside the sandbox, whether privileged mode changes start
-time or cost, the concurrency limit, and Terraform provider support for this environment type.
+The Go version of the sandbox passes `TestSandbox`, which runs it in a Linux container and tries to reach
+the VM's addresses, a stand-in credential server, the job file, other processes and the VM's network.
+
+**Not tested on AWS:** the finished code, including the network setup in Go. Also unknown: whether
+privileged mode changes start time or cost, the concurrency limit, and Terraform provider support for this
+environment type.
 
 Speed and reach before the sandbox are in
 [AWS features, December 2026](../research/aws-features-december-2026.md#codebuild-on-lambda-microvms).

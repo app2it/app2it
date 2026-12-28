@@ -315,8 +315,8 @@ func wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// replaceWorkspace publishes only after SSH success and full validation.
-func replaceWorkspace(src, stage string) error {
+// ReplaceWorkspace publishes only after SSH success and full validation.
+func ReplaceWorkspace(src, stage string) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		return err

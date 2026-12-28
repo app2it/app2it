@@ -17,7 +17,9 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatch"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
+	awscodebuild "github.com/aws/aws-sdk-go-v2/service/codebuild"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 
 	"github.com/app2it/app2it/internal/config"
 	"github.com/app2it/app2it/internal/container"
@@ -29,6 +31,7 @@ import (
 	"github.com/app2it/app2it/pkg/builder"
 	"github.com/app2it/app2it/pkg/buildvm"
 	"github.com/app2it/app2it/pkg/checks"
+	"github.com/app2it/app2it/pkg/codebuild"
 	"github.com/app2it/app2it/pkg/dbprov"
 	"github.com/app2it/app2it/pkg/deployer"
 	"github.com/app2it/app2it/pkg/gitengine"
@@ -134,6 +137,17 @@ func main() {
 		vmExecutor = &buildvm.Executor{API: ec2.NewFromConfig(awsCfg), Config: cfg.BuildEC2}
 		executor = vmExecutor
 		log.Printf("[app2it-control-plane] Builds run on disposable EC2 instances (%s)", cfg.BuildEC2.InstanceType)
+	case "codebuild":
+		awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), awsconfig.WithRegion(cfg.AWSRegion))
+		if err != nil {
+			log.Fatalf("[app2it-control-plane] CodeBuild builder: %v", err)
+		}
+		if _, err := os.Stat(cfg.BuildCodeBuild.AgentPath); err != nil {
+			log.Fatalf("[app2it-control-plane] CodeBuild builder: build agent: %v", err)
+		}
+		executor = &codebuild.Executor{API: awscodebuild.NewFromConfig(awsCfg), Logs: cloudwatchlogs.NewFromConfig(awsCfg), Config: cfg.BuildCodeBuild,
+			Transfer: &codebuild.S3Transfer{STS: sts.NewFromConfig(awsCfg), RoleARN: cfg.BuildCodeBuild.TransferRoleARN, Bucket: cfg.BuildCodeBuild.Bucket, Region: cfg.AWSRegion}}
+		log.Printf("[app2it-control-plane] Builds run on CodeBuild (project %s)", cfg.BuildCodeBuild.Project)
 	case "container":
 		rt := container.Detect()
 		if rt == "" {

@@ -221,7 +221,7 @@ func (r SSHRemote) Build(ctx context.Context, address string, c Credentials, spe
 	if err := errors.Join(err, waitErr, sendErr, ctx.Err()); err != nil {
 		return fmt.Errorf("remote build: %w", err)
 	}
-	return replaceWorkspace(spec.Dir, stage)
+	return ReplaceWorkspace(spec.Dir, stage)
 }
 
 func validateProxy(raw string) error {
