@@ -29,7 +29,7 @@ input,select {border:1px solid #dbe1e9;border-radius:6px;padding:.65rem .7rem;ba
 .nav-tail button {margin-top:1rem}
 .user {color:white;font-size:.875rem;overflow-wrap:anywhere}
 .shell {min-width:0}
-.topbar {min-height:67px;min-width:0;background:white;border-bottom:1px solid var(--line);padding:0 2.25rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;color:var(--muted);font-size:.875rem}
+.topbar {min-height:67px;min-width:0;background:white;border-bottom:1px solid var(--line);padding:.5rem 2.25rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;color:var(--muted);font-size:.875rem}
 main.content {padding:2rem 2.25rem 2.5rem;max-width:1510px;margin:auto}
 h1 {font-size:1.6875rem;letter-spacing:-.9px;line-height:1.25;margin:.3rem 0 .5rem;font-weight:650}
 h2 {font-size:1.125rem;margin:0 0 .6rem}
@@ -46,7 +46,7 @@ p {max-width:75ch}
 table {width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}
 th {padding:.7rem 1.25rem;background:#fbfcfe;border-bottom:1px solid var(--line);font-size:.75rem;font-weight:500;color:var(--muted)}
 td {padding:.95rem 1.25rem;border-bottom:1px solid #eef0f4;font-size:.8125rem;font-variant-numeric:tabular-nums}
-tr:last-child td {border-bottom:0}
+tr:last-child td, tbody tr:last-child th {border-bottom:0}
 td small, th small {display:block;font-size:.75rem;color:var(--muted);margin-top:2px}
 .table-link {font-weight:600;color:#24374f}
 .toolbar {display:flex;gap:.6rem;align-items:center;margin-bottom:1.1rem;flex-wrap:wrap}
@@ -88,11 +88,11 @@ dd {margin:0 0 1rem;overflow-wrap:anywhere}
 @media(max-width:1100px) {
   .layout {grid-template-columns:12.25rem minmax(0,1fr)}
   main.content {padding:1.6rem 1.4rem}
-  .topbar {padding:0 1.4rem}
+  .topbar {padding:.5rem 1.4rem}
 }
 @media(max-width:760px) {
   .desktop {display:none}.mobile {display:inline-flex}.layout {display:block}
-  .topbar {padding:.5rem 1rem;min-height:4.5rem;flex-wrap:wrap}
+  .topbar {padding:.5rem 1rem;min-height:4.5rem}
   main.content {padding:1.5rem 1rem}
   button,.button,input,select,.nav-group a {min-height:44px}
   input,select {font-size:1rem}
@@ -185,3 +185,8 @@ dd .button, dd button {margin-left:.4rem;padding:.25rem .55rem;font-size:.75rem}
 /* Deploy check findings: one location per line. */
 .findings { margin: 0.25rem 0 0; padding-left: 1rem; }
 .findings small { color: var(--muted, inherit); }
+
+/* Scheduled jobs: a run's reason wraps instead of widening the table. */
+.job-result { white-space: normal; min-width: 16rem; }
+.job-result small { overflow-wrap: anywhere; }
+.job-filter { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; color: var(--muted); }

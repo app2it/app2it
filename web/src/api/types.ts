@@ -8,8 +8,9 @@ export interface CheckFinding {file:string;line:number;rule:string}
 export interface CheckResult {check:string;result:'passed'|'failed'|'blocked'|'not_run'|string;message?:string;findings?:CheckFinding[]}
 export interface Capabilities {databases:boolean;github:boolean;preview_links:boolean;jobs:boolean;runtime_history:boolean}
 export interface Preview {branch:string;commit_sha?:string;url?:string}
-export interface Job {name:string}
-export interface JobsInfo {jobs:Job[];runs:unknown[]}
+export interface Job {name:string;schedule:string;path:string;timeout_seconds:number;next_run:string}
+export interface JobRun {id:string;job:string;trigger:string;started_at:string;finished_at?:string;http_status?:number;error?:string}
+export interface JobsInfo {jobs:Job[];runs:JobRun[];latest?:JobRun[]}
 export interface AccessEntry {team:string;role:string}
 export interface TeamInfo {id:string;slug:string;name:string;scim_group_id?:string;scim_group_name?:string;members?:string[]}
 export interface SCIMGroupSummary {id:string;display_name:string}

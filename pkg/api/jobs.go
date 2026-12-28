@@ -40,7 +40,16 @@ func (h *handler) listJobs(w http.ResponseWriter, r *http.Request) {
 	if runs == nil {
 		runs = []*models.JobRun{}
 	}
-	writeJSON(w, http.StatusOK, models.JobsInfo{Jobs: list, Runs: runs})
+	latest := []*models.JobRun{}
+	for _, j := range list { // at most builder.MaxJobs
+		last, err := h.store.ListJobRuns(r.Context(), p.ID, j.Name, 1)
+		if err != nil {
+			internalError(w, "list job runs", err)
+			return
+		}
+		latest = append(latest, last...)
+	}
+	writeJSON(w, http.StatusOK, models.JobsInfo{Jobs: list, Runs: runs, Latest: latest})
 }
 
 func (h *handler) runJob(w http.ResponseWriter, r *http.Request) {

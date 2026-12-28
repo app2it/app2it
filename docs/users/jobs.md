@@ -95,3 +95,5 @@ app2it jobs                 # jobs, next and last run
 app2it jobs runs [job]      # recent runs: trigger, duration, HTTP status, error
 app2it jobs run <job>       # run one now (builder role); audited as job.run
 ```
+
+The [console](console.md) shows the same on a project's **Jobs** tab.

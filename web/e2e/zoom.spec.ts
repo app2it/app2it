@@ -21,9 +21,10 @@ test.beforeEach(async ({ page }) => {
   failOnPageError(page);
 });
 
-async function check(page: Page, route: string, label: string, textZoom: boolean) {
+async function check(page: Page, route: string, label: string, textZoom: boolean, font = '') {
   await page.goto(route);
   if (textZoom) await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  if (font) await page.addStyleTag({ content: `* { font-family: ${font} !important; }` });
   await expect(page.locator('main h1').first()).toBeVisible();
   const problems = await page.evaluate(() => {
     const found: string[] = [];
@@ -75,5 +76,16 @@ test.describe('200% text size', () => {
     for (const route of ownerPaths) await check(page, route, 'text-owner', true);
     await signIn(page, fixtures, 'admin');
     for (const route of adminPaths) await check(page, route, 'text-admin', true);
+  });
+
+  // The system font differs by computer, and Linux's is wider than a Mac's.
+  test.describe('in a wide font', () => {
+    test.use({ bypassCSP: true }); // to add the font's style
+
+    test('pages still fit', async ({ page }) => {
+      test.setTimeout(120_000);
+      await signIn(page, fixtures, 'admin');
+      for (const route of [...ownerPaths, ...adminPaths]) await check(page, route, 'text-wide', true, 'Verdana, "DejaVu Sans"');
+    });
   });
 });

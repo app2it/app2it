@@ -7,17 +7,29 @@ to the version when releasing.
 
 ## Unreleased
 
+### For builders
 - **Python apps, as a preview.** FastAPI, Flask, Django and other ASGI or WSGI apps deploy on Python 3.15, installed
-  with uv from `uv.lock`, `requirements.txt` or `pyproject.toml`. AWS still calls its Python runtime a preview, so
-  this is off until an administrator runs `scripts/configure.sh --preview-runtimes allow`. Projects with a
-  `package.json` or `index.html` keep the type they have. Not available with EC2 builds.
+  with uv from `uv.lock`, `requirements.txt` or `pyproject.toml`. An administrator must allow it first. Projects with a
+  `package.json` or `index.html` keep the type they have. See
+  [Python apps](https://github.com/app2it/app2it/blob/main/docs/users/python.md).
 - A Python version of the app sign-in SDK, `sdk/python/app2it_auth.py`.
 - **Scheduled jobs work on apps that use app sign-in.** They used to stop at the sign-in with a 401. If your app uses
   the SDK's middleware, copy the new SDK too. `verifyJob` and `verify_job` check a job's signature.
 - **Scheduled jobs can run for up to 15 minutes,** as the guide always said. Until now every job was cut off after 30
-  seconds. An app gets the longer limit on its next deploy after the upgrade. app2it now calls the live app directly,
-  not through CloudFront, and adds itself to each app's access policy at startup. No Terraform change is needed.
+  seconds. **Deploy your app again** after the upgrade to get the longer limit.
 - A job that was running when app2it restarted is recorded as interrupted, not left open.
+- **The console's Jobs tab shows schedules, next runs, last results and recent runs,** with why a run failed. It used to
+  list only names.
+- `app2it jobs` shows a job's last run even when another job runs much more often.
+- The console's top bar wraps when text is enlarged, instead of making the page scroll sideways.
+- `app2it jobs runs` prints why a run failed once, on one line.
+
+### For administrators
+- **Python is off until you allow it,** with `scripts/configure.sh --preview-runtimes allow`, because AWS still calls
+  its Python runtime a preview. It isn't available with EC2 builds. See
+  [Preview runtimes](https://github.com/app2it/app2it/blob/main/docs/operators/preview-runtimes.md).
+- **app2it calls live apps directly for scheduled jobs,** not through CloudFront. At startup it adds its own role to
+  each app's access policy, for the live endpoint only. No Terraform change is needed.
 
 ## v0.2.0 — 2026-12-28
 

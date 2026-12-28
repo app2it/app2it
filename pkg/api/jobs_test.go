@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -45,6 +46,24 @@ func TestJobsEndpoints(t *testing.T) {
 	rec = do(h, http.MethodGet, "/api/projects/demo/jobs?job=sync", "")
 	if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil || len(info.Jobs) != 1 || len(info.Runs) != 1 {
 		t.Fatalf("jobs: %s", rec.Body)
+	}
+	// A busy job doesn't hide another's last run.
+	if err := f.st.SetJobs(ctx, "prj_1", []models.Job{{Name: "nightly", Schedule: "@daily", Path: "/n", TimeoutSeconds: 60, NextRun: time.Now()}, info.Jobs[0]}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 30 {
+		run := &models.JobRun{ID: fmt.Sprintf("run_busy_%d", i), ProjectID: "prj_1", Job: "sync", Trigger: "schedule", StartedAt: time.Now().Add(time.Duration(i) * time.Second)}
+		if i == 0 {
+			run.ID, run.Job, run.StartedAt = "run_nightly", "nightly", time.Now().Add(-time.Hour)
+		}
+		if err := f.st.CreateJobRun(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec = do(h, http.MethodGet, "/api/projects/demo/jobs", "")
+	info = models.JobsInfo{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil || len(info.Runs) != 25 || len(info.Latest) != 2 || info.Latest[0].ID != "run_nightly" || info.Latest[1].ID != "run_busy_29" {
+		t.Fatalf("latest runs: %v %s", err, rec.Body)
 	}
 	if rec := do(h, http.MethodPost, "/api/projects/demo/jobs/sync/run", ""); rec.Code != http.StatusAccepted {
 		t.Fatalf("run: %d %s", rec.Code, rec.Body)
