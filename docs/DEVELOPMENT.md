@@ -122,7 +122,7 @@ scripts/v4-test-browser.sh
 ```
 
 The script installs locked dependencies, Chromium, builds the console and
-runs Playwright. It fails if Keycloak cannot start. An exit code of 2 means
+runs Playwright, as CI does on every pull request. It fails if Keycloak cannot start. An exit code of 2 means
 the harness is not ready. Traces and screenshots from failures go to
 `output/playwright/`.
 
