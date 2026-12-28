@@ -307,6 +307,9 @@ type Store interface {
 	ClaimJob(ctx context.Context, projectID, name string, due, next time.Time) (bool, error)
 	CreateJobRun(ctx context.Context, r *models.JobRun) error
 	FinishJobRun(ctx context.Context, id string, finished time.Time, status int, errMsg string) error
+	// InterruptJobRuns finishes every run that started before at and is still
+	// open, with errMsg and no HTTP status, and returns how many it closed.
+	InterruptJobRuns(ctx context.Context, at time.Time, errMsg string) (int, error)
 	ListJobRuns(ctx context.Context, projectID, job string, limit int) ([]*models.JobRun, error) // newest first; job "" = all
 
 	// Environment Variables

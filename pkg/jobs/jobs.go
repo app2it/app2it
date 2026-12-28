@@ -118,11 +118,11 @@ type Scheduler struct {
 	Keys     *Keys
 	HTTP     *http.Client
 	Interval time.Duration // default: once a minute, just after it starts
-	// EdgeCookie returns the Cookie header that lets a call to the project's
-	// live host past app2it sign-in, or "" when the project doesn't use it.
-	// It is a secret: never log or store it. Nil sends none.
-	EdgeCookie func(ctx context.Context, projectID, host string) (string, error)
-	Now        func() time.Time
+	// Direct readdresses a call from the project's public URL to its live
+	// endpoint and signs it, so it skips the edge: its sign-in and its
+	// 60-second limit. Nil calls the public URL.
+	Direct func(ctx context.Context, projectID string, req *http.Request) error
+	Now    func() time.Time
 
 	mu      sync.Mutex
 	running map[string]bool
@@ -249,13 +249,9 @@ func (s *Scheduler) call(job models.Job) (int, string) {
 	req.Header.Set(JobHeader, job.Name)
 	req.Header.Set(SignatureHeader, signature)
 	req.Header.Set("User-Agent", "app2it-jobs")
-	if s.EdgeCookie != nil {
-		cookie, err := s.EdgeCookie(ctx, job.ProjectID, req.URL.Hostname())
-		if err != nil {
-			return 0, "could not get past the app's sign-in: " + err.Error()
-		}
-		if cookie != "" {
-			req.Header.Set("Cookie", cookie)
+	if s.Direct != nil {
+		if err := s.Direct(ctx, job.ProjectID, req); err != nil {
+			return 0, "could not reach the app: " + err.Error()
 		}
 	}
 	client := s.HTTP
@@ -265,12 +261,22 @@ func (s *Scheduler) call(job models.Job) (int, string) {
 	client2 := *client
 	client2.Timeout = time.Duration(job.TimeoutSeconds) * time.Second
 	client2.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	started := time.Now()
 	resp, err := client2.Do(req)
 	if err != nil {
+		var timeout interface{ Timeout() bool }
+		if errors.As(err, &timeout) && timeout.Timeout() && time.Since(started) >= client2.Timeout {
+			return 0, fmt.Sprintf("no answer within the job's timeout of %s; the app may still have finished the work", client2.Timeout)
+		}
 		return 0, err.Error()
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	// A release made before its job's timeout applied is cut off earlier.
+	if took := time.Since(started); resp.StatusCode == http.StatusGatewayTimeout && took+2*time.Second < client2.Timeout {
+		return resp.StatusCode, fmt.Sprintf("the app's request limit stopped the job after %s; deploy the app again to apply the job's timeout of %s",
+			took.Round(time.Second), client2.Timeout)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return resp.StatusCode, strings.TrimSpace(string(body))
 	}
@@ -300,6 +306,13 @@ func liveURL(ctx context.Context, st store.Store, projectID string) (string, err
 // Schedules have minute resolution, so by default it sweeps once a minute,
 // just after the minute starts, instead of polling the store more often.
 func (s *Scheduler) Run(ctx context.Context) {
+	// No run survives a restart of the control plane, so any still open was
+	// cut off. The app may have finished it: it isn't run again.
+	if n, err := s.Store.InterruptJobRuns(ctx, s.now().UTC(), "interrupted: app2it restarted; the app may still have finished the work"); err != nil {
+		log.Printf("[jobs] close interrupted runs: %v", err)
+	} else if n > 0 {
+		log.Printf("[jobs] %d runs were interrupted by a restart", n)
+	}
 	for {
 		if err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("[jobs] %v", err)

@@ -259,42 +259,92 @@ func TestSDKJobFixture(t *testing.T) {
 	}
 }
 
-func TestJobsPassAppSignIn(t *testing.T) {
-	const pass = "__Host-app2it-probe=secret-pass"
-	var cookies []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cookies = append(cookies, r.Header.Get("Cookie"))
-		w.WriteHeader(http.StatusTeapot) // a failure, so the history keeps the answer
-	}))
-	defer srv.Close()
+// live is a scheduler and job for a project whose live release is at url.
+func live(t *testing.T, url string) (*Scheduler, models.Job) {
+	t.Helper()
 	st := store.NewMemStore()
-	job := models.Job{ProjectID: "prj_1", Name: "report", Path: "/jobs/report", TimeoutSeconds: 5}
-	done := time.Now()
 	if err := st.CreateProject(context.Background(), &models.Project{ID: "prj_1", Slug: "shop"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_1", ProjectID: "prj_1", Status: models.StatusReady, DeployedURL: srv.URL, CompletedAt: &done}); err != nil {
+	done := time.Now()
+	if err := st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_1", ProjectID: "prj_1", Status: models.StatusReady, DeployedURL: url, CompletedAt: &done}); err != nil {
 		t.Fatal(err)
 	}
-	var answer string
-	var fail error
-	s := &Scheduler{Store: st, Keys: &Keys{Store: st}, EdgeCookie: func(_ context.Context, project, host string) (string, error) {
-		if project != "prj_1" || host != "127.0.0.1" {
-			t.Errorf("asked for %s at %s", project, host)
+	return &Scheduler{Store: st, Keys: &Keys{Store: st}}, models.Job{ProjectID: "prj_1", Name: "report", Path: "/jobs/report?full=1", TimeoutSeconds: 5}
+}
+
+func TestJobsCallTheAppDirectly(t *testing.T) {
+	var got *http.Request
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r }))
+	defer srv.Close()
+	s, job := live(t, "https://shop.example.test")
+	s.Direct = func(_ context.Context, project string, req *http.Request) error {
+		if project != "prj_1" || req.URL.String() != "https://shop.example.test/jobs/report?full=1" {
+			t.Errorf("asked for %s at %s", project, req.URL)
 		}
-		return answer, fail
-	}}
-	for _, answer = range []string{pass, ""} {
-		if status, msg := s.call(job); status != http.StatusTeapot || strings.Contains(msg, "secret-pass") {
-			t.Fatalf("call = %d %q", status, msg)
+		req.URL.Scheme, req.URL.Host = "http", strings.TrimPrefix(srv.URL, "http://")
+		return nil
+	}
+	if status, msg := s.call(job); status != http.StatusOK || msg != "" {
+		t.Fatalf("call = %d %q", status, msg)
+	}
+	secret, _ := s.Keys.ProjectSecret(context.Background(), "prj_1")
+	if got == nil || !Verify(secret, got.Header.Get(SignatureHeader), "report", got.URL.RequestURI(), time.Now()) || got.Header.Get("Cookie") != "" {
+		t.Fatalf("request = %+v", got)
+	}
+	got = nil
+	s.Direct = func(context.Context, string, *http.Request) error { return errors.New("no endpoint") }
+	if status, msg := s.call(job); status != 0 || !strings.Contains(msg, "no endpoint") || got != nil {
+		t.Fatalf("call without an endpoint = %d %q", status, msg)
+	}
+}
+
+func TestJobTimeLimits(t *testing.T) {
+	stop := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/slow") {
+			<-stop
+			return
 		}
+		w.WriteHeader(http.StatusGatewayTimeout)
+	}))
+	defer srv.Close()
+	defer close(stop)
+	s, job := live(t, srv.URL)
+	if status, msg := s.call(job); status != http.StatusGatewayTimeout || !strings.Contains(msg, "deploy the app again") {
+		t.Fatalf("cut off early = %d %q", status, msg)
 	}
-	if len(cookies) != 2 || cookies[0] != pass || cookies[1] != "" {
-		t.Fatalf("cookies = %q", cookies)
+	job.TimeoutSeconds = 1
+	if status, msg := s.call(job); status != http.StatusGatewayTimeout || msg != "" {
+		t.Fatalf("cut off at its timeout = %d %q", status, msg)
 	}
-	// Without the pass the call would only get a 401: say why instead.
-	answer, fail = "", errors.New("keys unavailable")
-	if status, msg := s.call(job); status != 0 || !strings.Contains(msg, "keys unavailable") || len(cookies) != 2 {
-		t.Fatalf("call without keys = %d %q, %d requests", status, msg, len(cookies))
+	job.Path = "/slow"
+	if status, msg := s.call(job); status != 0 || !strings.Contains(msg, "no answer within the job's timeout of 1s") {
+		t.Fatalf("no answer = %d %q", status, msg)
 	}
+}
+
+func TestRunClosesInterruptedRuns(t *testing.T) {
+	s, _ := live(t, "")
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := s.Store.CreateJobRun(ctx, &models.JobRun{ID: "run_1", ProjectID: "prj_1", Job: "report", StartedAt: time.Now().Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); s.Run(ctx) }()
+	for i := 0; ; i++ {
+		runs, err := s.Store.ListJobRuns(ctx, "prj_1", "", 1)
+		if err != nil || i > 500 {
+			t.Fatalf("runs = %+v, %v", runs, err)
+		}
+		if runs[0].FinishedAt != nil {
+			if !strings.Contains(runs[0].Error, "app2it restarted") {
+				t.Fatalf("run = %+v", runs[0])
+			}
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
 }

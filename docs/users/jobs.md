@@ -13,7 +13,7 @@ Declare jobs in `app2it.toml`:
 name = "nightly-report"        # lowercase letters, digits, dashes
 schedule = "0 3 * * *"         # cron: minute hour day month weekday, UTC
 path = "/jobs/nightly-report"  # app2it POSTs here on the live app
-timeout = "20s"                # optional; see the limit below
+timeout = "5m"                 # optional; default 1m, at most 15m
 
 [[jobs]]
 name = "sync"
@@ -25,11 +25,12 @@ Schedules also accept `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly`.
 
 - Jobs take effect when a release goes **live** (deploy, promote or rollback);
   previews and releases waiting at the next host never run jobs.
-- At each scheduled time app2it sends `POST <path>` to the live address. A 2xx
+- At each scheduled time app2it sends `POST <path>` to the live app. A 2xx
   answer counts as success. The work must finish within the timeout.
-- **A job has 30 seconds at most.** That is app2it's limit for every request, and a longer job fails with
-  `HTTP 504`. `app2it.toml` accepts a `timeout` up to 15 minutes, but a value over 30 seconds has no effect yet.
-  Split longer work into smaller jobs. The app may keep working after the `504`, so make jobs safe to run twice.
+- **A job can run for up to 15 minutes.** Set `timeout` to more than the job needs, then deploy. A job that runs past
+  it is recorded as failed, but the app may keep working for a while, so make jobs safe to run twice.
+- If app2it restarts during a job, the run is recorded as interrupted and isn't started again.
+- app2it calls the app's own address in AWS, not its public one. The app gets the public name in `X-Forwarded-Host`.
 - A job never overlaps itself: if the previous run is still going, the next is
   skipped. If app2it's control plane was down at the scheduled time, the job runs
   once when it is back, then follows its schedule.

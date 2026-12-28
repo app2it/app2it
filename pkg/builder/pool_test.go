@@ -863,7 +863,7 @@ func TestPoolDeploysAPlainStaticSiteWithoutBuilding(t *testing.T) {
 
 func TestPoolRegistersJobsOfLiveReleasesOnly(t *testing.T) {
 	ctx := context.Background()
-	files := map[string]string{"app2it.toml": "[[jobs]]\nname = \"sync\"\nschedule = \"@hourly\"\npath = \"/jobs/sync\"\n"}
+	files := map[string]string{"app2it.toml": "[[jobs]]\nname = \"sync\"\nschedule = \"@hourly\"\npath = \"/jobs/sync\"\ntimeout = \"5m\"\n"}
 	for k, v := range nodeApp {
 		files[k] = v
 	}
@@ -898,6 +898,9 @@ func TestPoolRegistersJobsOfLiveReleasesOnly(t *testing.T) {
 	}
 	secret, _ := f.pool.JobKeys.ProjectSecret(ctx, "prj_1")
 	for _, r := range rel.reqs {
+		if r.TimeoutSeconds != 300 { // previews too: a promote reuses the revision made for next
+			t.Errorf("%s: request limit = %d", r.DeploymentID, r.TimeoutSeconds)
+		}
 		if r.Env[jobs.SecretEnv] != secret {
 			t.Fatalf("release %s lacks the job secret", r.DeploymentID)
 		}

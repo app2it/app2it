@@ -349,6 +349,10 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 			Target:          dep.Target,
 			RevisionID:      art.RevisionID,
 		}
+		// Every target: a promote reuses the revision made for next.
+		for _, j := range art.Plan.Jobs {
+			req.TimeoutSeconds = max(req.TimeoutSeconds, int32(j.TimeoutSeconds))
+		}
 		switch {
 		case dep.Target == models.TargetPreview:
 			preview, err := p.Store.GetPreview(deployCtx, dep.ProjectID, dep.Branch)

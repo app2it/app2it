@@ -204,7 +204,7 @@ app2it env unset KEY
 | `DEPLOYER` | `none` | control plane — `none` (builds end `BUILT`) or `lambdaweb`; production requires `lambdaweb` |
 | `AWS_EXECUTION_ROLE_ARN` | *(none)* | control plane — role assumed by every Web Function (required for `lambdaweb`) |
 | `DEPLOY_TIMEOUT` | `10m` | control plane — per release (revision activation plus endpoint switch) |
-| `LAMBDA_TIMEOUT_SECONDS`, `LAMBDA_MAX_CONCURRENCY` | `30`, `64` | control plane — per-request timeout (3–900) and requests per environment (1–128) |
+| `LAMBDA_TIMEOUT_SECONDS`, `LAMBDA_MAX_CONCURRENCY` | `30`, `64` | control plane — per-request timeout (3–900; a longer job `timeout` raises it for that app) and requests per environment (1–128) |
 | `LAMBDA_NETWORK_CONNECTOR_ARN` | *(none)* | control plane — VPC access for Web Functions (Phase 5) |
 | `LAMBDAWEB_ENDPOINT_URL` | *(AWS)* | control plane — point the deployer at an emulator (e.g. a Floci fork) |
 | `APP2IT_CONTAINER_RUNTIME` | auto-detect | tests |

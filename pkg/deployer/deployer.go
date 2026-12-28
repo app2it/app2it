@@ -216,6 +216,9 @@ type Request struct {
 	// RevisionID, for a promote, moves this existing revision live instead
 	// of creating one.
 	RevisionID string
+	// TimeoutSeconds raises the release's request limit above
+	// Config.TimeoutSeconds, for jobs that need longer.
+	TimeoutSeconds int32
 	// FirstLive means no earlier live release exists, so a failed live switch
 	// has nothing to restore (the endpoint may hold a preview's revision).
 	FirstLive bool
@@ -502,6 +505,15 @@ func unhealthy(status int) bool {
 	return status == http.StatusBadGateway || status == http.StatusGatewayTimeout
 }
 
+// minTimeoutSeconds is the limit a job's timeout can only raise: the
+// installation's setting, or the service's default without one.
+func minTimeoutSeconds(c Config) int32 {
+	if c.TimeoutSeconds > 0 {
+		return c.TimeoutSeconds
+	}
+	return 30
+}
+
 func (d *Deployer) python(req Request) bool {
 	return strings.HasPrefix(d.runtime(req), "python")
 }
@@ -539,8 +551,8 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 	if d.Config.NetworkConnectorARN != "" {
 		svc.EgressNetworkConnectorArn = aws.String(d.Config.NetworkConnectorARN)
 	}
-	if d.Config.TimeoutSeconds > 0 {
-		svc.TimeoutSeconds = aws.Int32(d.Config.TimeoutSeconds)
+	if limit := max(d.Config.TimeoutSeconds, req.TimeoutSeconds); limit > 0 {
+		svc.TimeoutSeconds = aws.Int32(max(limit, minTimeoutSeconds(d.Config)))
 	}
 	if d.Config.MaxConcurrency > 0 {
 		svc.MaxConcurrencyPerEnvironment = aws.Int32(d.Config.MaxConcurrency)

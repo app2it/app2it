@@ -16,7 +16,7 @@ The original plan assumed one wildcard CloudFront distribution and a CloudFront 
 
 * **Rollout speed:** routes change on every new project, slug rename, and first deploy, so updates must take seconds, not minutes.
 * **Scale:** thousands of projects per account, which rules out one AWS resource per project that has a low quota.
-* **Security:** once routing is in place, endpoints should accept only CloudFront (`IamAuth` + OAC), so nobody bypasses app2it's edge.
+* **Security:** once routing is in place, endpoints should accept only CloudFront (`IamAuth` + OAC), so nobody bypasses app2it's edge. Since December 2026 the control plane's role may also call the live endpoint, for [scheduled jobs](long-jobs.md).
 * **VPC-connected apps are limited to their home region**, because network connectors force `HomeRegion` endpoints. So routing doesn't need multi-region origins for database-backed apps.
 
 ## Options

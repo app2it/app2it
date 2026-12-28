@@ -22,6 +22,7 @@ import (
 	kvstypes "github.com/aws/aws-sdk-go-v2/service/cloudfrontkeyvaluestore/types"
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb"
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb/types"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 )
 
 type Keys interface {
@@ -47,6 +48,11 @@ type Router struct {
 	// Protections enables "a:" routes for projects using app2it sign-in
 	//. Nil: no host is protected.
 	Protections Protections
+	// Caller is the control plane's own IAM principal, which may call live
+	// endpoints directly, with Credentials, for scheduled jobs (DirectRequest).
+	Caller      string
+	Credentials aws.CredentialsProvider
+	Region      string
 	keys        keyCache
 	sealKeys    sealKeyCache
 
@@ -100,7 +106,12 @@ func New(ctx context.Context, region, kvsARN, distributionARN, domain string) (*
 	if err != nil {
 		return nil, err
 	}
-	return &Router{Keys: cloudfrontkeyvaluestore.NewFromConfig(cfg), Functions: lambdaweb.NewFromConfig(cfg), KVSARN: kvsARN, DistributionARN: distributionARN, Domain: strings.TrimSuffix(domain, ".")}, nil
+	id, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
+	if err != nil {
+		return nil, fmt.Errorf("identify the control plane's role: %w", err)
+	}
+	return &Router{Keys: cloudfrontkeyvaluestore.NewFromConfig(cfg), Functions: lambdaweb.NewFromConfig(cfg), KVSARN: kvsARN, DistributionARN: distributionARN, Domain: strings.TrimSuffix(domain, "."),
+		Caller: principal(aws.ToString(id.Arn)), Credentials: cfg.Credentials, Region: region}, nil
 }
 
 var originPattern = regexp.MustCompile(`^[a-z0-9.-]+\.lambda-web\.[a-z0-9-]+\.on\.aws$`)
@@ -113,12 +124,19 @@ func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, e
 	if !models.ValidSlug(slug) || !originPattern.MatchString(domain) {
 		return "", errors.New("invalid project slug or WebFunction origin")
 	}
-	policy, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
+	statements := []any{map[string]any{
 		"Sid": "App2itCloudFront", "Effect": "Allow", "Principal": map[string]string{"Service": "cloudfront.amazonaws.com"},
 		// Every endpoint of the function: production, next and previews.
 		"Action": "lambda:InvokeWebFunctionEndpoint", "Resource": functionARN + "/endpoint/*",
 		"Condition": map[string]any{"StringEquals": map[string]string{"aws:SourceArn": r.DistributionARN}},
-	}}})
+	}}
+	if r.Caller != "" {
+		statements = append(statements, map[string]any{
+			"Sid": "App2itJobs", "Effect": "Allow", "Principal": map[string]string{"AWS": r.Caller},
+			"Action": "lambda:InvokeWebFunctionEndpoint", "Resource": functionARN + "/endpoint/" + deployer.DefaultEndpointName,
+		})
+	}
+	policy, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
 	if err != nil {
 		return "", err
 	}

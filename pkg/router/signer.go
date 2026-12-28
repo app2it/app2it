@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -129,18 +128,6 @@ func (r *Router) ProbeCookie(ctx context.Context, label string, access deployer.
 		return "", err
 	}
 	return PreviewCookie + "=" + token, nil
-}
-
-// JobCookie returns the Cookie header for a scheduled job's call to host, or
-// "" when the project doesn't use app2it sign-in or host isn't under the
-// platform's domain. It is the deployer's probe token: the edge forwards the
-// request without an identity and removes the cookie.
-func (r *Router) JobCookie(ctx context.Context, projectID, host string) (string, error) {
-	label, ok := strings.CutSuffix(host, "."+r.Domain)
-	if !ok {
-		return "", nil
-	}
-	return r.ProbeCookie(ctx, label, deployer.RouteAccess{ProjectID: projectID})
 }
 
 // signToken is "<expiry>.<hex HMAC-SHA256(key, label.expiry)>", as edge.js

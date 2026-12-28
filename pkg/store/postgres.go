@@ -873,6 +873,14 @@ func (s *Postgres) FinishJobRun(ctx context.Context, id string, finished time.Ti
 		id, timestamp(finished), status, errMsg)
 }
 
+func (s *Postgres) InterruptJobRuns(ctx context.Context, at time.Time, errMsg string) (int, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE job_runs SET finished_at = $1, error = $2 WHERE finished_at IS NULL AND started_at < $1`, timestamp(at), errMsg)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
+}
+
 func (s *Postgres) ListJobRuns(ctx context.Context, projectID, job string, limit int) ([]*models.JobRun, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, project_id, job, trigger, started_at, finished_at, http_status, error FROM job_runs
 		WHERE project_id = $1 AND ($2 = '' OR job = $2) ORDER BY started_at DESC, id DESC LIMIT $3`, projectID, job, limit)

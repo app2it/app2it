@@ -1,7 +1,8 @@
 # Scheduled jobs on apps that use app sign-in
 
 **Status:** approved December 28, 2026, with option A. Built,
-and tested on the demo the same day.
+and tested on the demo the same day. Later that day,
+[longer jobs](long-jobs.md) replaced the scheduler part: jobs now skip the edge and need no cookie. The SDK part stands.
 
 ## Problem
 
@@ -76,5 +77,5 @@ Release `4f7dbae`, with a Node (Express) app and a Python (FastAPI) app. Both us
 - An unsigned `POST` and one with a forged signature got `401`. A page load went to sign-in.
 - **Found:** a 75-second job with `timeout = "3m"` failed with `504` after 30 seconds on both apps. app2it sets Lambda's
   request timeout to 30 seconds for every app (`LAMBDA_TIMEOUT_SECONDS`), and CloudFront waits 60 seconds for an answer.
-  So a job's `timeout` over 30 seconds has never had an effect, with or without app sign-in. The guide now says so.
+  So a job's `timeout` over 30 seconds has never had an effect, with or without app sign-in. Fixed by [longer jobs](long-jobs.md).
 - Both apps still finished the 75-second job after the `504`, so a failed run may have done its work.

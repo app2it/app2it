@@ -861,6 +861,20 @@ func TestRevisionSetsApp2itSignInVariables(t *testing.T) {
 	}
 }
 
+func TestJobsRaiseTheRequestLimit(t *testing.T) {
+	d, _ := newDeployer(t, ok)
+	for _, c := range []struct{ config, jobs, want int32 }{
+		{60, 0, 60}, {60, 45, 60}, {60, 900, 900}, {0, 0, 0}, {0, 10, 30}, {0, 300, 300},
+	} {
+		d.Config.TimeoutSeconds = c.config
+		req := request()
+		req.TimeoutSeconds = c.jobs
+		if got := aws.ToInt32(d.revisionConfig(req, "arn:role").ServiceConfig.TimeoutSeconds); got != c.want {
+			t.Errorf("limit %d with jobs needing %d = %d, want %d", c.config, c.jobs, got, c.want)
+		}
+	}
+}
+
 func TestFunctionPrefixKeepsAnInstallationsNames(t *testing.T) {
 	t.Cleanup(func() { SetFunctionPrefix("app2it-") })
 	if got := FunctionName("prj_abc"); got != "app2it-prj-abc" {

@@ -899,6 +899,19 @@ func (s *MemStore) FinishJobRun(_ context.Context, id string, finished time.Time
 	return ErrNotFound
 }
 
+func (s *MemStore) InterruptJobRuns(_ context.Context, at time.Time, errMsg string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, r := range s.jobRuns {
+		if f := timestamp(at); r.FinishedAt == nil && r.StartedAt.Before(f) {
+			r.FinishedAt, r.Error = &f, errMsg
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (s *MemStore) ListJobRuns(_ context.Context, projectID, job string, limit int) ([]*models.JobRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

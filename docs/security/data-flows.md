@@ -24,6 +24,7 @@ Select the diagram to open it full size.
 | Your identity provider | The control plane | Sign-in results and SCIM changes | OIDC with PKCE and a nonce; SCIM with an expiring bearer token |
 | The control plane | Aurora | Platform data | TLS with certificate verification; settings envelope-encrypted with KMS; tokens stored as hashes |
 | The control plane | Lambda | The bundle, settings and database URL | AWS APIs over HTTPS |
+| The control plane | The live app's function | [Scheduled job](../users/jobs.md) calls | HTTPS, signed with the control plane's AWS role; each call also carries a signature the app checks |
 | Apps | Their own database | Queries | TLS with certificate verification; one database role per project |
 | Apps and builds | CloudWatch Logs | Logs | Within your account |
 | The control plane | CloudWatch Logs | The audit log, within 30 seconds | Your KMS key; the host can write but not delete |

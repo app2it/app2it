@@ -388,7 +388,7 @@ fetch per cold start.
 | # | Threat | Mitigation |
 |---|---|---|
 | T1 | Forged `App2it-Identity` header | Edge removes and overwrites it; SDK verifies the signature |
-| T2 | Direct request to the Lambda | Function URLs accept only CloudFront (OAC) |
+| T2 | Direct request to the Lambda | Function URLs accept only CloudFront (OAC), and the control plane's role for [scheduled jobs](long-jobs.md), which carry no identity |
 | T3 | Direct request to the control plane's `/_app2it/*` with a forged host | `X-App2it-Edge` HMAC, 60 seconds |
 | T4 | Cookie or token replayed on another app or installation | Seal binds the host; `aud`, `host`, `iss` checks; host-only cookie |
 | T5 | Forged or altered cookie | Edge checks the seal; SDK checks the ES256 signature |
