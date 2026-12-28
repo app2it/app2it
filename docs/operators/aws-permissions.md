@@ -475,7 +475,8 @@ CodeBuild or STS action.
 
 The example config with this setting packs into 10 managed policies and a 1.5 KB inline policy. Replace
 `--component` with `--simulate` for 31 read-only IAM checks. They pass against the packed policies, which
-have no Access Analyzer findings. No installation has used this grant yet.
+have no Access Analyzer findings. An installation used this
+grant in December 2026 to turn the feature on, off and on again.
 
 ### KMS key and named-secret component
 

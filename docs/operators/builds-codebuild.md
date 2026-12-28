@@ -9,9 +9,9 @@ By default, builds run in containers on the control-plane host, one at a time, a
 and memory. With `enable_codebuild_builds`, each build gets its own small VM on AWS CodeBuild instead, and
 four can run at once. There's no build image, proxy or cleanup for you to run.
 
-**Status:** new, and off by default. The isolation was tried on AWS in December 2026, but the finished
-feature hasn't yet run end to end on an installation. Try it on a test installation first. See the
-[design and trial results](../design/codebuild-builds.md).
+**Status:** new, and off by default. It passed its acceptance tests on one installation in December 2026,
+including attempts to escape the sandbox, timeouts and a control-plane crash mid-build. See the
+[design and results](../design/codebuild-builds.md#acceptance-results).
 
 ## Which executor to choose
 
@@ -70,6 +70,9 @@ To turn it off, set `enable_codebuild_builds = false`, then apply and run
 `APP2IT_ENV=<env> scripts/configure.sh` straight away. Builds fail between the two steps, because the project is gone and the host still expects it.
 Live apps aren't affected.
 
+Turning it off deletes the bucket, so turning it on again creates a new one. Run `scripts/configure.sh` after
+each change.
+
 ## What gets created
 
 | Resource | Name | Notes |
@@ -120,5 +123,6 @@ logs from the last day.
 | The control plane won't start: `build agent: … no such file` | The running release has no build agent. Install a newer release, or turn CodeBuild off |
 | The host installer says `This release has no build agent` | You're installing or rolling back to v0.1.0 or earlier. Turn CodeBuild off first |
 | `assume transfer role` or `start build VM` with an access error | The permissions boundary lacks the CodeBuild additions. See step 1 |
+| `upload build` fails right after an apply | The host has old settings. Run `scripts/configure.sh` |
 | `waiting: AWS's limit on simultaneous builds is reached` | Your account's CodeBuild quota. The build starts when another ends, or you can request an increase from AWS |
 | The build is killed or runs out of memory | Set a larger `codebuild_compute_type` and apply |

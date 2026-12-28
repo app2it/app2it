@@ -172,6 +172,16 @@ resource "aws_iam_role_policy" "codebuild_transfer" {
   })
 }
 
+# CodeBuild checks that it can assume the role when the project is created, and
+# refuses for some seconds after a new role appears (found on AWS).
+resource "terraform_data" "codebuild_role_ready" {
+  count            = var.enable_codebuild_builds ? 1 : 0
+  triggers_replace = aws_iam_role.codebuild[0].unique_id
+  provisioner "local-exec" {
+    command = "sleep 30"
+  }
+}
+
 # CloudFormation because the AWS provider (checked through 6.75.0) rejects the
 # MicroVM environment and compute types. The control plane supplies the build
 # specification and the image for each build; this image is only a default.
@@ -203,7 +213,7 @@ resource "aws_cloudformation_stack" "codebuild" {
       } }
     }
   })
-  depends_on = [aws_iam_role_policy.codebuild]
+  depends_on = [aws_iam_role_policy.codebuild, terraform_data.codebuild_role_ready]
 }
 
 resource "aws_iam_role_policy" "control_plane_codebuild" {
