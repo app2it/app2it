@@ -672,6 +672,11 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err != nil {
 		return nil, err
 	}
+	if plan.PackageManager == "pnpm" {
+		if err := removePnpmStore(app); err != nil {
+			return nil, err
+		}
+	}
 	if err := PrepareRuntime(app, plan); err != nil {
 		return nil, err
 	}

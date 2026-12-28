@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,4 +146,31 @@ func OpenArtifactStore(ctx context.Context, kind, dir, region, endpoint, bucket 
 	default:
 		return nil, fmt.Errorf("unknown artifact store %q", kind)
 	}
+}
+
+// pnpmStore is where pnpm keeps its package store when the project is on a
+// different filesystem from the home directory, as in a build container.
+const pnpmStore = ".pnpm-store"
+
+// removePnpmStore deletes pnpm's store from a finished build. node_modules has
+// its own copies (or hard links), so the store would only double the bundle.
+// The exception is pnpm's global virtual store, whose node_modules are symlinks
+// into <store>/<version>/links; that store stays.
+func removePnpmStore(dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	links, err := fs.Glob(root.FS(), pnpmStore+"/*/links")
+	if err != nil {
+		return err
+	}
+	if len(links) > 0 {
+		return nil
+	}
+	if err := root.RemoveAll(pnpmStore); err != nil {
+		return fmt.Errorf("remove the pnpm store: %w", err)
+	}
+	return nil
 }

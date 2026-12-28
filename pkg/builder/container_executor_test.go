@@ -126,7 +126,7 @@ func TestContainerExecutorPackageManagers(t *testing.T) {
 				exe.CacheDir = t.TempDir()
 				files := map[string]string{
 					"package.json": `{"name":"t","version":"1.0.0","packageManager":"` + tc.packageManager + `","devEngines":{"packageManager":{"name":"` + strings.Split(tc.packageManager, "@")[0] + `","onFail":"error"}},"engines":{"node":"` + node + `.x"},` +
-						`"scripts":{"build":"node -e \"require('fs').writeFileSync('built.txt',process.versions.node)\""}}`,
+						`"dependencies":{"ms":"2.1.3"},"scripts":{"build":"node -e \"require('fs').writeFileSync('built.txt',process.versions.node)\""}}`,
 					"server.js": "require('http').createServer().listen(process.env.PORT)",
 				}
 				for k, v := range tc.extra {
@@ -146,6 +146,15 @@ func TestContainerExecutorPackageManagers(t *testing.T) {
 				}
 				if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Runtime: plan.LambdaRuntime, Steps: plan.Steps}, &log); err != nil {
 					t.Fatalf("build: %v\n%s", err, log.String())
+				}
+				if err := removePnpmStore(dir); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Stat(filepath.Join(dir, pnpmStore)); !os.IsNotExist(err) {
+					t.Errorf("the pnpm store is still in the bundle: %v", err)
+				}
+				if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Runtime: plan.LambdaRuntime, Steps: []Step{{"load", []string{"node", "-e", "require('ms')"}}}}, &log); err != nil {
+					t.Errorf("dependencies don't load without the store: %v\n%s", err, log.String())
 				}
 				if b, err := os.ReadFile(filepath.Join(dir, "built.txt")); err != nil || !strings.HasPrefix(string(b), node+".") {
 					t.Fatalf("build output %q, %v\n%s", b, err, log.String())

@@ -12,6 +12,8 @@ to the version when releasing.
   `engines.node` range that rules out Node 24. Node 24 stays the default, and a rollback keeps the
   version a release was built for. **This can change an existing app:** if its `engines.node` already
   rules out Node 24, such as `">=26"`, its next deploy moves to Node 26. Until now that setting was ignored.
+- Apps built with pnpm no longer include pnpm's package store, a second copy of their packages, in the
+  deployed bundle.
 
 ### For administrators
 - Installations that build on disposable EC2 instances need a new build image before projects can use
