@@ -63,7 +63,7 @@ server.on('listening', () => {
 });`
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := exe.Run(ctx, BuildSpec{Dir: dir, Env: []string{"PORT=0"}, Steps: []Step{{"runtime check", []string{"node", "-e", runtimeCheck}}}}, &log); err != nil {
+	if err := exe.Run(ctx, BuildSpec{Dir: dir, Env: []string{"PORT=0"}, Steps: []Step{{Name: "runtime check", Cmd: []string{"node", "-e", runtimeCheck}}}}, &log); err != nil {
 		t.Fatalf("built app failed on Linux arm64: %v\n%s", err, log.String())
 	}
 	if !strings.Contains(log.String(), "built app HTTP 200: linux arm64 hi") {
@@ -80,8 +80,8 @@ func TestContainerExecutorFailureAndTimeout(t *testing.T) {
 
 	var log bytes.Buffer
 	err := exe.Run(context.Background(), BuildSpec{Dir: dir, Steps: []Step{
-		{"build", []string{"sh", "-c", "echo boom; exit 3"}},
-		{"never", []string{"sh", "-c", "touch ran"}},
+		{Name: "build", Cmd: []string{"sh", "-c", "echo boom; exit 3"}},
+		{Name: "never", Cmd: []string{"sh", "-c", "touch ran"}},
 	}}, &log)
 	if err == nil || !strings.Contains(log.String(), "boom") {
 		t.Fatalf("err = %v\n%s", err, log.String())
@@ -93,7 +93,7 @@ func TestContainerExecutorFailureAndTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	start := time.Now()
-	err = exe.Run(ctx, BuildSpec{Dir: dir, Steps: []Step{{"build", []string{"sleep", "120"}}}}, &log)
+	err = exe.Run(ctx, BuildSpec{Dir: dir, Steps: []Step{{Name: "build", Cmd: []string{"sleep", "120"}}}}, &log)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want deadline exceeded", err)
 	}
@@ -137,7 +137,7 @@ func TestContainerExecutorPackageManagers(t *testing.T) {
 				// Generate the lockfile a real project would have committed.
 				// Yarn 2+ refuses to create a lockfile when CI=true, which builds always set.
 				lockEnv := []string{"YARN_ENABLE_IMMUTABLE_INSTALLS=false"}
-				if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Env: lockEnv, Runtime: lambdaRuntime(node), Steps: []Step{{"lock", append(corepack(node), strings.Fields(tc.lockCmd)...)}}}, &log); err != nil {
+				if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Env: lockEnv, Runtime: lambdaRuntime(node), Steps: []Step{{Name: "lock", Cmd: append(corepack(node), strings.Fields(tc.lockCmd)...)}}}, &log); err != nil {
 					t.Fatalf("generate lockfile: %v\n%s", err, log.String())
 				}
 				plan, err := Detect(dir)
@@ -153,7 +153,7 @@ func TestContainerExecutorPackageManagers(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(dir, pnpmStore)); !os.IsNotExist(err) {
 					t.Errorf("the pnpm store is still in the bundle: %v", err)
 				}
-				if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Runtime: plan.LambdaRuntime, Steps: []Step{{"load", []string{"node", "-e", "require('ms')"}}}}, &log); err != nil {
+				if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Runtime: plan.LambdaRuntime, Steps: []Step{{Name: "load", Cmd: []string{"node", "-e", "require('ms')"}}}}, &log); err != nil {
 					t.Errorf("dependencies don't load without the store: %v\n%s", err, log.String())
 				}
 				if b, err := os.ReadFile(filepath.Join(dir, "built.txt")); err != nil || !strings.HasPrefix(string(b), node+".") {

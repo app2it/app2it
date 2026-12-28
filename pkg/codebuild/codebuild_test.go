@@ -380,6 +380,9 @@ func TestValidation(t *testing.T) {
 	if _, err := run(t, e, bad); err == nil {
 		t.Error("accepted an unknown runtime")
 	}
+	if img, err := buildImage("python3.15"); err != nil || img != imageRepository+":python3.15" {
+		t.Errorf("Python image = %q, %v", img, err)
+	}
 	if img, err := buildImage(""); err != nil || !strings.HasSuffix(img, ":nodejs24") {
 		t.Errorf("default image = %q, %v", img, err)
 	}

@@ -93,7 +93,7 @@ var (
 	bucketName  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 	roleARN     = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$`)
 	identifier  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
-	runtimeName = regexp.MustCompile(`^nodejs[0-9]{2}\.x$`)
+	runtimeName = regexp.MustCompile(`^(nodejs[0-9]{2}\.x|python3\.[0-9]{2})$`)
 )
 
 func (c Config) Validate() error {
@@ -185,7 +185,7 @@ func (e *Executor) Run(ctx context.Context, spec builder.BuildSpec, logs io.Writ
 	return e.receive(ctx, session, resultKey, spec.Dir)
 }
 
-// buildImage is AWS's image for a runtime such as "nodejs26.x".
+// buildImage is AWS's image for a runtime such as "nodejs26.x" or "python3.15".
 func buildImage(runtime string) (string, error) {
 	if runtime == "" {
 		runtime = "nodejs" + builder.DefaultNode + ".x"

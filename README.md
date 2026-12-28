@@ -48,7 +48,7 @@ releases are on the [releases page](https://github.com/app2it/app2it/releases), 
 | `cmd/control-plane`, `cmd/git-server` | The API, console and Git server that run on the control-plane host |
 | `pkg/` | The platform: API, store, builder, deployer, router, database provisioner, SSO and SCIM |
 | `web/` | The web console |
-| `sdk/node` | The Node SDK for app2it sign-in in hosted apps |
+| `sdk/node`, `sdk/python` | The SDKs for app2it sign-in in hosted apps |
 | `infra/` | Terraform for the installation and the installer's AWS permissions |
 | `scripts/` | Install, upgrade, release and test scripts |
 | `docs/` | The guides, plus research and design notes |

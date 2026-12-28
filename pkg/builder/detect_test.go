@@ -173,8 +173,8 @@ func TestLocalExecutorFailureAndTimeout(t *testing.T) {
 	exe := &LocalExecutor{}
 
 	err := exe.Run(context.Background(), BuildSpec{Dir: dir, Steps: []Step{
-		{"build", []string{"sh", "-c", "echo boom; exit 3"}},
-		{"never", []string{"sh", "-c", "touch ran"}},
+		{Name: "build", Cmd: []string{"sh", "-c", "echo boom; exit 3"}},
+		{Name: "never", Cmd: []string{"sh", "-c", "touch ran"}},
 	}}, &log)
 	if err == nil || !strings.Contains(err.Error(), "build step failed") || !strings.Contains(log.String(), "boom") {
 		t.Fatalf("err = %v, log:\n%s", err, log.String())
@@ -188,7 +188,7 @@ func TestLocalExecutorFailureAndTimeout(t *testing.T) {
 	defer cancel()
 	start := time.Now()
 	err = exe.Run(ctx, BuildSpec{Dir: dir, Steps: []Step{
-		{"build", []string{"sh", "-c", "sleep 30 & sleep 30; wait"}},
+		{Name: "build", Cmd: []string{"sh", "-c", "sleep 30 & sleep 30; wait"}},
 	}}, &log)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want deadline exceeded", err)

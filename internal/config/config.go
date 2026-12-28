@@ -96,7 +96,10 @@ type Config struct {
 	CheckSecrets string
 	CheckSignIn  string
 	CheckOwner   string
-	GitleaksPath string // the scanner; empty uses gitleaks from PATH
+	// PreviewRuntimes is "allow" to run apps on Lambda runtimes AWS still calls
+	// a preview (Python). Unset or "refuse" stops their builds.
+	PreviewRuntimes string
+	GitleaksPath    string // the scanner; empty uses gitleaks from PATH
 
 	// FunctionPrefix starts project Web Function names (APP2IT_FUNCTION_PREFIX,
 	// default "app2it-"; Terraform's function_prefix sets it).
@@ -180,6 +183,7 @@ func Load() *Config {
 		CheckSecrets:          getEnv("APP2IT_CHECK_SECRETS", ""),
 		CheckSignIn:           getEnv("APP2IT_CHECK_SIGNIN", ""),
 		CheckOwner:            getEnv("APP2IT_CHECK_OWNER", ""),
+		PreviewRuntimes:       getEnv("APP2IT_PREVIEW_RUNTIMES", ""),
 		GitleaksPath:          getEnv("APP2IT_GITLEAKS_PATH", ""),
 		FunctionPrefix:        getEnv("APP2IT_FUNCTION_PREFIX", "app2it-"),
 		DatabasePrefix:        getEnv("APP2IT_DATABASE_PREFIX", "app2it"),
@@ -259,6 +263,9 @@ func (c *Config) Validate() error {
 		if value != "" && value != "off" && value != "report" && value != "block" {
 			return fmt.Errorf("%s must be off, report or block", name)
 		}
+	}
+	if v := c.PreviewRuntimes; v != "" && v != "allow" && v != "refuse" {
+		return errors.New("APP2IT_PREVIEW_RUNTIMES must be allow or refuse")
 	}
 	if c.CheckSignIn == "block" && c.OIDCIssuerURL == "" {
 		return errors.New("APP2IT_CHECK_SIGNIN=block needs single sign-on: app sign-in depends on it. Configure OIDC, or use report")

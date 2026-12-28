@@ -78,6 +78,9 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
   running server imports go in `dependencies`.
 - Read each request body to the end before writing the response. No WebSockets. A request
   lasts 30 seconds.
+- Or one Python 3.15 app: FastAPI, Flask or Django, if the administrator allows Python. Put `app = ...`
+  at the top level of `main.py`, or set `[run] entry = "module:name"`. No start command, port or
+  `uvicorn`. Commit `uv.lock` with `pyproject.toml`, or `requirements.txt`. No Streamlit.
 - A static site (`index.html` at the root, or `[static] dir` in `app2it.toml`) also works.
 
 ### Deploy
@@ -95,7 +98,7 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
   The previous release keeps serving.
 - `CHECKS_FAILED`: a deploy check stopped it. The log's `# check` lines say which check, and
   for a secret, the file, line and rule. Remove the value from the code, set it with
-  `app2it env set --secret NAME`, read it from `process.env.NAME`, commit and push again.
+  `app2it env set --secret NAME`, read it from `process.env.NAME` (or `os.environ["NAME"]`), commit and push again.
   Tell the person the value must be rotated if it was ever shared. Never try to get past a check:
   only a platform admin can override one.
 

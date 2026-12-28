@@ -7,6 +7,12 @@ to the version when releasing.
 
 ## Unreleased
 
+- **Python apps, as a preview.** FastAPI, Flask, Django and other ASGI or WSGI apps deploy on Python 3.15, installed
+  with uv from `uv.lock`, `requirements.txt` or `pyproject.toml`. AWS still calls its Python runtime a preview, so
+  this is off until an administrator runs `scripts/configure.sh --preview-runtimes allow`. Projects with a
+  `package.json` or `index.html` keep the type they have. Not available with EC2 builds.
+- A Python version of the app sign-in SDK, `sdk/python/app2it_auth.py`.
+
 ## v0.2.0 — 2026-12-28
 
 Node 26, and a separate VM for every build in new installations.

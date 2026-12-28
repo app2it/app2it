@@ -46,6 +46,26 @@ func TestFunctionPrefixReachesTheControlPlane(t *testing.T) {
 	}
 }
 
+func TestPreviewRuntimesOption(t *testing.T) {
+	const key = "APP2IT_PREVIEW_RUNTIMES"
+	cfg, err := Build(parse(t), nil, opts)
+	if err != nil || cfg[ControlPlane][key] != "" {
+		t.Fatalf("first install = %q, %v", cfg[ControlPlane][key], err)
+	}
+	allow := opts
+	allow.PreviewRuntimes = "allow"
+	if cfg, err = Build(parse(t), cfg, allow); err != nil || cfg[ControlPlane][key] != "allow" {
+		t.Fatalf("allow = %q, %v", cfg[ControlPlane][key], err)
+	}
+	if cfg, err = Build(parse(t), cfg, opts); err != nil || cfg[ControlPlane][key] != "allow" {
+		t.Fatalf("omitted = %q, %v", cfg[ControlPlane][key], err)
+	}
+	allow.PreviewRuntimes = "on"
+	if _, err := Build(parse(t), nil, allow); err == nil {
+		t.Fatal("accepted an unknown value")
+	}
+}
+
 func TestDeployCheckModeOptions(t *testing.T) {
 	set := opts
 	set.CheckSecrets, set.CheckOwner = "off", "report"

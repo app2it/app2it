@@ -79,6 +79,9 @@ type Options struct {
 	CheckSecrets string
 	CheckSignIn  string
 	CheckOwner   string
+	// PreviewRuntimes is allow or refuse. Empty keeps the current setting, or
+	// refuse on a first install.
+	PreviewRuntimes string
 }
 
 // terraformKeys are the control_plane_env output entries the host accepts;
@@ -249,6 +252,9 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	if err := setSSO(cp, existing[ControlPlane], opts); err != nil {
 		return nil, err
 	}
+	if err := setPreviewRuntimes(cp, existing, opts); err != nil {
+		return nil, err
+	}
 	if err := setChecks(cp, existing, opts); err != nil {
 		return nil, err
 	}
@@ -407,6 +413,23 @@ func setBrowserPolicy(cp, old map[string]string, opts Options) error {
 	}
 	if idle < time.Second || idle > maximum || maximum > 7*24*time.Hour {
 		return errors.New("browser sessions require 1s <= idle <= maximum <= 168h")
+	}
+	return nil
+}
+
+// setPreviewRuntimes sets whether apps may use Lambda runtimes AWS still calls
+// a preview.
+func setPreviewRuntimes(cp map[string]string, existing Config, opts Options) error {
+	const key = "APP2IT_PREVIEW_RUNTIMES"
+	switch v := opts.PreviewRuntimes; v {
+	case "":
+		if have := existing[ControlPlane][key]; have != "" {
+			cp[key] = have
+		}
+	case "allow", "refuse":
+		cp[key] = v
+	default:
+		return fmt.Errorf("preview runtimes %q: use allow or refuse", v)
 	}
 	return nil
 }

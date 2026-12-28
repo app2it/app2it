@@ -85,6 +85,9 @@ func (e *Executor) Run(ctx context.Context, spec builder.BuildSpec, logs io.Writ
 	if !identifier.MatchString(spec.ProjectID) || !identifier.MatchString(spec.DeploymentID) {
 		return errors.New("EC2 build requires project and deployment IDs")
 	}
+	if builder.IsPython(spec.Runtime) {
+		return errors.New("Python apps can't be built on EC2 build machines; the installation needs CodeBuild or container builds")
+	}
 	deadline, ok := ctx.Deadline()
 	if !ok || time.Until(deadline) > time.Hour {
 		return errors.New("EC2 builds require a deadline of at most one hour")

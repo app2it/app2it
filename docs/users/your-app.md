@@ -7,6 +7,8 @@ sidebar:
 
 app2it runs one Node process per project, on arm64: Node 24, or [Node 26 if you choose it](#node-version). The process is a normal HTTP server. The platform imports your entry file. It does not run a shell command such as `npm start`.
 
+[Python apps](python.md) run on their own runtime, and this page is mostly about Node.
+
 Two other kinds of project run on the same Node process, with an entry file app2it adds: [static sites](#static-sites) and [binaries](#binaries) built for linux/arm64 (Go, Rust).
 
 ## A server that deploys
@@ -104,7 +106,7 @@ dir = "dist"                   # directory to serve (default: the root)
 spa = true                     # unknown HTML paths get index.html
 ```
 
-`[run] type` is `"node"` (the default), `"static"` or `"binary"`; `[run] binary`
+`[run] type` is `"node"`, `"python"`, `"static"` or `"binary"`. Without it, app2it decides from your files; `[run] binary`
 names the executable of a binary project.
 
 `[build] command` runs with `sh -c` in the isolated build. `[database]` is described in [Databases](databases.md).

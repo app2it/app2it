@@ -286,6 +286,29 @@ func TestDeployUsesTheBundlesRuntime(t *testing.T) {
 	}
 }
 
+func TestDeployPython(t *testing.T) {
+	d, api := newDeployer(t, ok)
+	req := request()
+	req.Runtime, req.Entry, req.Env = "python3.15", "main:app", map[string]string{"API_URL": "https://x"}
+	if _, err := d.Deploy(context.Background(), req, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	env := api.createdFunction.RevisionConfig.ServiceConfig.EnvironmentVariables
+	if env["AWS_LAMBDA_PYTHON_ENTRYPOINT"] != "main:app" || env["API_URL"] != "https://x" || env["APP2IT_PROJECT_ID"] != "prj_abc" {
+		t.Errorf("env = %v", env)
+	}
+	for _, k := range []string{"AWS_LAMBDA_NODEJS_ENTRYPOINT", "NODE_ENV"} {
+		if v, ok := env[k]; ok {
+			t.Errorf("%s = %q on a Python app", k, v)
+		}
+	}
+
+	broken, _ := newDeployer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	if _, err := broken.Deploy(context.Background(), req, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "importing main:app") {
+		t.Errorf("a Python app that doesn't start: %v", err)
+	}
+}
+
 func TestFirstDeployCreatesFunctionAndEndpoint(t *testing.T) {
 	d, api := newDeployer(t, ok)
 	var log bytes.Buffer

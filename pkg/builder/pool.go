@@ -51,6 +51,9 @@ type Pool struct {
 	// Checks runs the deploy checks before any of the app's code. Nil
 	// runs none.
 	Checks *checks.Checker
+	// AllowPreviewRuntimes permits runtimes AWS still calls a preview
+	// (previewRuntimes). Without it, builds for them fail with an explanation.
+	AllowPreviewRuntimes bool
 	// MaxWorkspaceBytes stops a build whose workspace (source, dependencies
 	// and output) grows beyond it, so one tenant cannot fill the host's
 	// disk. Zero disables the check.
@@ -479,7 +482,7 @@ func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer
 	if err != nil {
 		return nil, fmt.Errorf("load environment variables: %w", err)
 	}
-	env, _, err := p.releaseEnv(ctx, dep.ProjectID, vars, logw)
+	env, _, err := p.releaseEnv(ctx, dep.ProjectID, source.Runtime, vars, logw)
 	if err != nil {
 		return nil, err
 	}
@@ -491,7 +494,7 @@ func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer
 // point common clients at it. The release (not the build) gets DATABASE_URL:
 // build containers can't reach the database's VPC in production. It
 // reports whether the project has a database.
-func (p *Pool) releaseEnv(ctx context.Context, projectID string, vars []*models.EnvVar, logw io.Writer) (map[string]string, bool, error) {
+func (p *Pool) releaseEnv(ctx context.Context, projectID, runtime string, vars []*models.EnvVar, logw io.Writer) (map[string]string, bool, error) {
 	vals := make(map[string]string, len(vars)+4)
 	for _, v := range vars {
 		vals[v.Key] = v.Value
@@ -511,6 +514,9 @@ func (p *Pool) releaseEnv(ctx context.Context, projectID string, vars []*models.
 		if len(p.DatabaseCA) > 0 {
 			// Point common clients at it unless the project chose its own.
 			for _, k := range []string{"NODE_EXTRA_CA_CERTS", "PGSSLROOTCERT"} {
+				if k == "NODE_EXTRA_CA_CERTS" && IsPython(runtime) {
+					continue
+				}
 				if _, set := vals[k]; !set {
 					vals[k] = ReleaseRoot + "/" + DatabaseCAPath
 				}
@@ -626,6 +632,12 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err != nil {
 		return nil, err
 	}
+	if previewRuntimes[plan.LambdaRuntime] {
+		if !p.AllowPreviewRuntimes {
+			return nil, fmt.Errorf("%w: this is a %s app, and AWS still calls its %s runtime a preview, not for production. An administrator can allow preview runtimes on this installation (configure.sh --preview-runtimes allow)", ErrUnsupported, plan.Runtime, plan.LambdaRuntime)
+		}
+		plan.Warnings = append(plan.Warnings, fmt.Sprintf("AWS calls the %s runtime a preview: it has no support or uptime commitment and can change", plan.LambdaRuntime))
+	}
 	fmt.Fprintf(logw, "# detected %s app (%s); entry file: %s; runtime: %s\n", plan.Runtime, plan.PackageManager, plan.Entry, plan.LambdaRuntime)
 	if plan.Database {
 		if p.Databases == nil {
@@ -687,7 +699,7 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err := writeManifest(app, plan); err != nil {
 		return nil, err
 	}
-	vals, hasDB, err := p.releaseEnv(ctx, project.ID, vars, logw)
+	vals, hasDB, err := p.releaseEnv(ctx, project.ID, plan.LambdaRuntime, vars, logw)
 	if err != nil {
 		return nil, err
 	}

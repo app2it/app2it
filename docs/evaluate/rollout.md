@@ -24,7 +24,8 @@ For a pilot, you can put checks in `report` to see what they'd find in real apps
 
 ## What to tell builders
 
-- Build for Node. Python tools won't run on it today.
+- Build for Node. Python (FastAPI, Flask, Django) is a preview that an administrator has to allow, and
+  Streamlit won't run.
 - Deploy with the CLI, and read the check messages if a deploy stops.
 - Don't put secrets in code. Set them as project settings, and rotate any that were committed.
 - Ask for sign-in to be on unless an app is meant to be public.

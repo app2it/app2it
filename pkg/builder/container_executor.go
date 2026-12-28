@@ -27,7 +27,7 @@ const (
 // host and produces Linux arm64 output, matching Lambda Web Functions.
 type ContainerExecutor struct {
 	Runtime  string // container CLI, from container.Detect()
-	Image    string // replaces DefaultBuildImage; other Node versions keep AWS's image
+	Image    string // replaces DefaultBuildImage; Python and other Node versions keep AWS's image
 	Platform string // default DefaultBuildPlatform
 	CPUs     string // e.g. "2"; empty for the runtime default
 	Memory   string // e.g. "4G"; empty for the runtime default
@@ -107,6 +107,9 @@ func (e *ContainerExecutor) runStep(ctx context.Context, spec BuildSpec, step St
 // image is the build image for a runtime, so the toolchain and native modules
 // match what the app will run on.
 func (e *ContainerExecutor) image(runtime string) string {
+	if IsPython(runtime) {
+		return "public.ecr.aws/lambda/python:" + strings.TrimPrefix(runtime, "python")
+	}
 	if v := AlternateNode(runtime); v != "" {
 		return "public.ecr.aws/lambda/nodejs:" + v
 	}
