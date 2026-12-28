@@ -84,8 +84,12 @@ class InstallerPermissions(unittest.TestCase):
                 match = re.search(r'name\s*=\s*"\$\{local.name\}-([^"$]+)"', block)
                 self.assertIsNotNone(match, f"Review role naming in {path}")
                 suffixes.add(match[1])
-        self.assertEqual(role_count, 5)
-        self.assertEqual(suffixes, set(module.ROLE_SUFFIXES))
+        # The build roles have their own opt-in generator.
+        spec = importlib.util.spec_from_file_location("installer_codebuild", ROOT / "scripts/installer-codebuild-policy.py")
+        codebuild = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(codebuild)
+        self.assertEqual(role_count, 7)
+        self.assertEqual(suffixes, set(module.ROLE_SUFFIXES) | set(codebuild.ROLE_SUFFIXES))
 
     def test_reject_unsafe_inputs(self):
         cases = [dict(account="*"), dict(prefix="app2it*"), dict(environment="prod/other"),

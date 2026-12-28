@@ -12,7 +12,9 @@ import policy_eval  # noqa: E402
 
 CFG = {"account_id": "123456789012", "region": "us-east-1", "name_prefix": "app2it", "environment": "acc",
        "platform_boundary_arn": "arn:aws:iam::123456789012:policy/app2it-acc-platform-boundary",
-       "project_boundary_arn": "arn:aws:iam::123456789012:policy/app2it-acc-project-boundary"}
+       "project_boundary_arn": "arn:aws:iam::123456789012:policy/app2it-acc-project-boundary",
+       # infra/aws is read whole, so the coverage tests need every opt-in grant.
+       "codebuild_builds": True}
 
 BLOCK = re.compile(r'^(resource|data) "([a-z0-9_]+)" "([A-Za-z0-9_-]+)" \{', re.M)
 ACTIONS = re.compile(r'\b(?:actions|Action)\s*=\s*(\[[^\]]*\]|"[^"]*")')

@@ -9,6 +9,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/control-plane/git-server ./cmd/git-server
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/build-agent-linux-arm64 ./cmd/build-agent
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "${GO_LDFLAGS:-}" -o dist/build-proxy-linux-arm64 ./cmd/build-proxy
+# Also in the release: CodeBuild builds upload it to each build VM.
+cp dist/build-agent-linux-arm64 dist/control-plane/build-agent
 # The secrets scanner for deploy checks, pinned and verified.
 gitleaks_version=8.30.1
 gitleaks_sha256=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
@@ -25,10 +27,10 @@ import tarfile
 from pathlib import Path
 root = Path('dist/control-plane')
 with (root / 'SHA256SUMS').open('w') as checksums:
-    for name in ('control-plane', 'git-server', 'gitleaks'):
+    for name in ('control-plane', 'git-server', 'build-agent', 'gitleaks'):
         checksums.write(f'{hashlib.sha256((root / name).read_bytes()).hexdigest()}  {name}\n')
 with tarfile.open('dist/control-plane-linux-arm64.tar.gz', 'w:gz') as archive:
-    for name in ('control-plane', 'git-server', 'gitleaks', 'SHA256SUMS'):
+    for name in ('control-plane', 'git-server', 'build-agent', 'gitleaks', 'SHA256SUMS'):
         archive.add(root / name, arcname=name)
 artifact = Path('dist/control-plane-linux-arm64.tar.gz')
 Path(str(artifact) + '.sha256').write_text(f'{hashlib.sha256(artifact.read_bytes()).hexdigest()}  {artifact.name}\n')

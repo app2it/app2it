@@ -2,6 +2,8 @@
 script itself so the test can't drift from what hosts execute."""
 import hashlib
 import io
+import json
+import os
 import re
 import subprocess
 import sys
@@ -12,13 +14,14 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("install-control-plane.sh").read_text()
 UNPACK = re.search(r'"\$working_dir/release\.tar\.gz".*?<<\'PY\'\n(.*?)\nPY\n', SCRIPT, re.S).group(1)
+CONFIGURE = re.search(r'python3 - "\$config_secret" .*?<<\'PY\'\n(.*?)\nPY\n', SCRIPT, re.S).group(1)
 
 
 def release(path, files, sums=None):
     """Write a release tarball of files, with a matching SHA256SUMS by default."""
     if sums is None:
         sums = "".join(f"{hashlib.sha256(body).hexdigest()}  {name}\n" for name, body in files
-                       if name in ("control-plane", "git-server", "gitleaks"))
+                       if name in ("control-plane", "git-server", "gitleaks", "build-agent"))
     with tarfile.open(path, "w:gz") as archive:
         for name, body in files + [("SHA256SUMS", sums.encode())]:
             info = tarfile.TarInfo(name)
@@ -29,6 +32,7 @@ def release(path, files, sums=None):
 
 BASE = [("control-plane", b"cp"), ("git-server", b"git")]
 WITH_SCANNER = BASE + [("gitleaks", b"scanner")]
+WITH_AGENT = WITH_SCANNER + [("build-agent", b"agent")]
 
 
 class UnpackRelease(unittest.TestCase):
@@ -48,6 +52,16 @@ class UnpackRelease(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.dest / "gitleaks").read_bytes(), b"scanner")
         self.assertTrue((self.dest / "gitleaks").stat().st_mode & 0o111)
+
+    def test_release_with_build_agent(self):
+        result = self.unpack(release(self.artifact, WITH_AGENT))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.dest / "build-agent").read_bytes(), b"agent")
+        self.assertTrue((self.dest / "build-agent").stat().st_mode & 0o055 == 0o055)
+
+    def test_rejects_tampered_build_agent(self):
+        sums = "".join(f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in WITH_SCANNER) + "0" * 64 + "  build-agent\n"
+        self.assertIn("Binary checksum mismatch", self.unpack(release(self.artifact, WITH_AGENT, sums)).stderr)
 
     def test_older_release_without_scanner_for_rollback(self):
         result = self.unpack(release(self.artifact, BASE))
@@ -71,6 +85,66 @@ class UnpackRelease(unittest.TestCase):
         sums = "".join(f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in BASE) + "0" * 64 + "  gitleaks\n"
         result = self.unpack(release(self.artifact, WITH_SCANNER, sums))
         self.assertIn("Binary checksum mismatch", result.stderr)
+
+
+class HostConfiguration(unittest.TestCase):
+    """The step that checks the configuration secret, with a stand-in aws command."""
+
+    CODEBUILD = {"BUILD_EXECUTOR": "codebuild", "BUILD_CONCURRENCY": "4", "BUILD_CODEBUILD_PROJECT": "app2it-test-builds",
+                 "BUILD_CODEBUILD_BUCKET": "app2it-test-builds-x",
+                 "BUILD_CODEBUILD_TRANSFER_ROLE_ARN": "arn:aws:iam::123456789012:role/app2it-test-build-transfer"}
+
+    def configure(self, agent=True, **changes):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            for name in ("bin", "etc", "release"):
+                (tmp / name).mkdir()
+            if agent:
+                (tmp / "release/build-agent").write_bytes(b"agent")
+            token = {"APP2IT_INTERNAL_TOKEN": "t" * 32, "APP_ENV": "production"}
+            plane = dict(token, STORE_DRIVER="postgres", DEPLOYER="lambdaweb", ARTIFACT_STORE="s3", BUILD_EXECUTOR="container",
+                         BUILD_CONCURRENCY="1", DATABASE_URL="x", SECRETS_KMS_KEY_ID="x", AWS_EXECUTION_ROLE_ARN="x",
+                         AWS_ARTIFACT_BUCKET="x", AURORA_MASTER_SECRET_ARN="x", TENANT_DB_HOST="x")
+            plane.update(changes)
+            git = dict(token, GIT_BACKUP_BUCKET="x", AWS_REGION="x", GIT_REPOS_ROOT="/var/lib/app2it-git/repos")
+            (tmp / "config.json").write_text(json.dumps({"control-plane": plane, "git-server": git}))
+            (tmp / "bin/aws").write_text(f"#!/bin/sh\ncat '{tmp}/config.json'\n")
+            (tmp / "bin/aws").chmod(0o755)
+            code = CONFIGURE.replace("/etc/app2it/", f"{tmp}/etc/")
+            self.assertNotEqual(code, CONFIGURE)
+            result = subprocess.run([sys.executable, "-I", "-c", code, "secret", str(tmp / "release")], capture_output=True,
+                                    text=True, env=dict(os.environ, PATH=f"{tmp}/bin:{os.environ['PATH']}"))
+            written = tmp / "etc/control-plane.env"
+            return result, written.read_text() if written.exists() else ""
+
+    def test_container_builds_run_one_at_a_time(self):
+        result, written = self.configure()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('BUILD_EXECUTOR="container"', written)
+        self.assertIn("unsafe defaults", self.configure(BUILD_CONCURRENCY="2")[0].stderr)
+
+    def test_codebuild(self):
+        result, written = self.configure(**self.CODEBUILD)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('BUILD_CODEBUILD_PROJECT="app2it-test-builds"', written)
+
+    def test_codebuild_needs_its_settings(self):
+        for key in ("BUILD_CODEBUILD_PROJECT", "BUILD_CODEBUILD_BUCKET", "BUILD_CODEBUILD_TRANSFER_ROLE_ARN"):
+            with self.subTest(key):
+                result, written = self.configure(**dict(self.CODEBUILD, **{key: ""}))
+                self.assertIn("incomplete", result.stderr)
+                self.assertEqual(written, "")
+        for value in ("0", "11", "x", ""):
+            with self.subTest(concurrency=value):
+                self.assertIn("BUILD_CONCURRENCY", self.configure(**dict(self.CODEBUILD, BUILD_CONCURRENCY=value))[0].stderr)
+
+    def test_codebuild_needs_a_release_with_the_agent(self):
+        result, written = self.configure(agent=False, **self.CODEBUILD)
+        self.assertIn("no build agent", result.stderr)
+        self.assertEqual(written, "")
+
+    def test_rejects_unknown_executor(self):
+        self.assertIn("container, codebuild or ec2", self.configure(BUILD_EXECUTOR="local")[0].stderr)
 
 
 if __name__ == "__main__":

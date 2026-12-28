@@ -11,7 +11,7 @@ checksum list and a signature over that list:
 | File | What it is |
 |---|---|
 | `app2it-<os>-<arch>` | The CLI for macOS and Linux, arm64 and amd64 |
-| `control-plane-linux-arm64.tar.gz` | The control plane and git server for the host |
+| `control-plane-linux-arm64.tar.gz` | The control plane, git server, secrets scanner and build agent for the host |
 | `build-agent-linux-arm64` | Unprivileged agent to bake into the disposable build AMI |
 | `build-proxy-linux-arm64` | Filtering CONNECT proxy for its separate private AMI |
 | `log-forwarder.zip` | The CloudWatch log forwarder (Lambda) |

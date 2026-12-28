@@ -480,3 +480,48 @@ func TestBuildMemoryFromTerraform(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeBuildSettings(t *testing.T) {
+	opts := Options{PublicURL: "https://api.example.net", AdminEmail: "ops@example.com"}
+	tf := parse(t)
+	for k, v := range map[string]string{
+		"BUILD_EXECUTOR": "codebuild", "BUILD_CODEBUILD_PROJECT": "app2it-test-builds", "BUILD_CODEBUILD_BUCKET": "app2it-test-builds-1",
+		"BUILD_CODEBUILD_TRANSFER_ROLE_ARN": "arn:aws:iam::123456789012:role/app2it-test-build-transfer",
+	} {
+		if _, err := ParseEnv(strings.NewReader(k + "=" + v)); err != nil {
+			t.Fatal(err)
+		}
+		tf[k] = v
+	}
+	c, err := Build(tf, nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := c[ControlPlane]
+	if cp["BUILD_EXECUTOR"] != "codebuild" || cp["BUILD_CONCURRENCY"] != "4" || cp["BUILD_CODEBUILD_PROJECT"] != "app2it-test-builds" {
+		t.Errorf("control plane = %v", cp)
+	}
+	if c[GitServer]["BUILD_CODEBUILD_BUCKET"] != "" {
+		t.Error("the git server got build settings")
+	}
+	// Going back to containers restores one build at a time.
+	back, err := Build(parse(t), c, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cp := back[ControlPlane]; cp["BUILD_EXECUTOR"] != "container" || cp["BUILD_CONCURRENCY"] != "1" || cp["BUILD_CODEBUILD_PROJECT"] != "" {
+		t.Errorf("after turning CodeBuild off: %v", cp)
+	}
+	for _, key := range []string{"BUILD_CODEBUILD_PROJECT", "BUILD_CODEBUILD_BUCKET", "BUILD_CODEBUILD_TRANSFER_ROLE_ARN"} {
+		old := tf[key]
+		tf[key] = ""
+		if _, err := Build(tf, nil, opts); err == nil {
+			t.Errorf("missing %s accepted", key)
+		}
+		tf[key] = old
+	}
+	tf["BUILD_EXECUTOR"] = "local"
+	if _, err := Build(tf, nil, opts); err == nil {
+		t.Error("local builds accepted on a host")
+	}
+}

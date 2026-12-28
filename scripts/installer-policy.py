@@ -23,7 +23,7 @@ REQUIRED = {"schema_version", "account_id", "region", "name_prefix", "environmen
             "project_boundary_arn", "installer_role_arn", "state_bucket", "controller_instance_id", "app_domain",
             "hosted_zone_id"}
 OPTIONAL = {"state_kms_key_arn", "artifact_bucket", "backup_bucket", "database_kms_key_arn", "data_kms_key_arn", "data_kms_key_alias", "cache_policy_id",
-            "origin_request_policy_id", "compute_profiles", "max_managed_policies", "use_inline_policy"}
+            "origin_request_policy_id", "compute_profiles", "codebuild_builds", "max_managed_policies", "use_inline_policy"}
 
 
 def load(name):
@@ -55,14 +55,15 @@ def validate(config):
         raise ValueError(f"missing keys {sorted(missing)}; unknown keys {sorted(unknown)}")
     if config["schema_version"] != 1:
         raise ValueError("schema_version must be 1")
-    for key in config.keys() - {"schema_version", "compute_profiles", "max_managed_policies", "use_inline_policy"}:
+    for key in config.keys() - {"schema_version", "compute_profiles", "codebuild_builds", "max_managed_policies", "use_inline_policy"}:
         if not isinstance(config[key], str) or not config[key] or "*" in config[key] or "?" in config[key]:
             raise ValueError(f"{key} must be a non-empty exact string")
     limit = config.get("max_managed_policies", 10)
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
         raise ValueError("max_managed_policies must be an integer from 1 to 20")
-    if not isinstance(config.get("use_inline_policy", True), bool):
-        raise ValueError("use_inline_policy must be true or false")
+    for key in ("use_inline_policy", "codebuild_builds"):
+        if not isinstance(config.get(key, True), bool):
+            raise ValueError(f"{key} must be true or false")
 
 
 def components(config):
@@ -72,7 +73,8 @@ def components(config):
     m = {name: load(name) for name in ("state-policy", "installer-iam-policy", "installer-service-policy",
                                        "installer-network-policy", "installer-compute-policy",
                                        "installer-database-policy", "installer-secrets-policy",
-                                       "installer-stacks-policy", "installer-edge-policy", "installer-ingress-policy")}
+                                       "installer-stacks-policy", "installer-edge-policy", "installer-ingress-policy",
+                                       "installer-codebuild-policy")}
     iam = (c["platform_boundary_arn"], c["project_boundary_arn"], c["installer_role_arn"])
     edge = (c["app_domain"], c["hosted_zone_id"], c.get("cache_policy_id", ""), c.get("origin_request_policy_id", ""))
     buckets = (c.get("artifact_bucket"), c.get("backup_bucket"))
@@ -98,6 +100,9 @@ def components(config):
         docs[part] = m["installer-ingress-policy"].generate(*values, part, c.get("data_kms_key_arn", ""), c.get("data_kms_key_alias", ""))
     for part in m["installer-edge-policy"].COMPONENTS:
         docs[part] = m["installer-edge-policy"].generate(*values, part, *edge)
+    if c.get("codebuild_builds"):
+        for part in m["installer-codebuild-policy"].COMPONENTS:
+            docs[part] = m["installer-codebuild-policy"].generate(*values, part, c["platform_boundary_arn"])
     return m, docs
 
 
@@ -225,6 +230,8 @@ def simulate(config, policies):
         results["ingress"] = modules["installer-ingress-policy"].simulate([], *values, c.get("data_kms_key_arn", ""), c.get("data_kms_key_alias", ""))
         results["edge"] = modules["installer-edge-policy"].simulate(
             [], *values, c["app_domain"], c["hosted_zone_id"], c.get("cache_policy_id", ""), c.get("origin_request_policy_id", ""))
+        if c.get("codebuild_builds"):
+            results["codebuild"] = modules["installer-codebuild-policy"].simulate([], *values, c["platform_boundary_arn"])
     count = sum(len(r["results"]) for r in results.values())
     return {"scope": "Every component's simulator cases evaluated against the packed policies together; read-only",
             "cases": count, "by_component": {k: len(v["results"]) for k, v in results.items()}}

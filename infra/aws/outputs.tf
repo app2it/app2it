@@ -59,7 +59,7 @@ output "control_plane_env" {
     "BUILD_EC2_SECURITY_GROUP_ID=${aws_security_group.builds[0].id}",
     "BUILD_EC2_DISK_GIB=${var.build_disk_gib}",
     "BUILD_EC2_PROXY_URL=http://${local.build_proxy_address}:${var.build_proxy_port}",
-    ] : [], var.enable_log_forwarder ? [
+    ] : [], local.codebuild_env, var.enable_log_forwarder ? [
     "LOG_FORWARDER_ARN=${aws_lambda_function.log_forwarder[0].arn}",
     "LOG_OWNER_ACCOUNT=${local.account_id}",
   ] : []))

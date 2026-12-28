@@ -18,7 +18,9 @@ with permanent keys. Keep installation and daily operation separate.
 | Installation/upgrade role | Reviewed Terraform changes | Required service actions on this installation's resource names, region, network, buckets, hosted zone and IAM namespace |
 | Controller instance role | Deploy apps, provision logical databases, transfer bundles, launch build VMs | App2it Web Functions only, installation buckets/secrets/keys, approved build parameters, bounded runtime roles |
 | Project runtime role | Running one app | Its two home-region log groups; no resource provisioning |
-| Build VM | Untrusted build scripts | No instance profile or platform AWS credentials; only its source/env and proxy access |
+| Build VM (EC2) | Untrusted build scripts | No instance profile or platform AWS credentials; only its source/env and proxy access |
+| Build service role (CodeBuild, optional) | Given by CodeBuild to each build VM | Writes to the build log group only; build steps are kept from reaching it |
+| Build transfer role (CodeBuild, optional) | Moving one build's files, assumed by the controller | Objects in the transfer bucket, narrowed to one build by a session policy |
 | Filtering proxy | Registry CONNECT service | No instance profile; network access constrained separately |
 | NAT instance (optional) | Outbound internet for the VPC instead of a NAT gateway | No instance profile; accepts traffic only from the VPC |
 
@@ -439,6 +441,41 @@ provider has no default tags, so the OAC stack now sets the tag explicitly.
 Replace `--component functions` with `--simulate` for 33 read-only IAM checks.
 Offline checks compare pairs with `scripts/testdata/stacks-authorization.json`
 and match names, resource types and tags in Terraform.
+
+### CodeBuild components
+
+Only needed for [CodeBuild builds](builds-codebuild.md). Set `"codebuild_builds": true` in the installer
+config to include them; without it, the generated policies and boundary don't change.
+`scripts/installer-codebuild-policy.py` emits `codebuild-roles`, `codebuild-storage` and
+`codebuild-project`:
+
+```sh
+python3 scripts/installer-codebuild-policy.py \
+  --account-id 123456789012 --region us-east-1 --environment prod \
+  --platform-boundary-arn arn:aws:iam::123456789012:policy/app2it-prod-platform-boundary \
+  --component codebuild-roles > installer-codebuild-roles.json
+```
+
+**Roles.** `<name>-build-service` and `<name>-build-transfer` can be created and changed only with the
+platform boundary attached. Only the service role can be passed, and only to CodeBuild.
+
+**Storage and logs.** Buckets named `<name>-builds-*` and the log group `/<name>/builds`. The installer
+can't read a build's files or logs.
+
+**Project.** `<name>-builds` can be created, changed and deleted only through the CloudFormation stack
+`<name>-codebuild`, which has no service role. The installer can't start builds. IAM doesn't constrain the
+template's contents. A stack is used because the Terraform provider doesn't support this kind of project yet.
+
+**Deletion.** Unlike the other components, these allow deleting everything they create, so that you can turn
+the feature off without the security admin. All of it is temporary build data.
+
+**Boundary.** `boundary-policy.py` reads the same setting. The platform boundary then also allows starting,
+stopping and reading builds in this one project, and assuming the transfer role. It allows no other
+CodeBuild or STS action.
+
+The example config with this setting packs into 10 managed policies and a 1.5 KB inline policy. Replace
+`--component` with `--simulate` for 31 read-only IAM checks. They pass against the packed policies, which
+have no Access Analyzer findings. No installation has used this grant yet.
 
 ### KMS key and named-secret component
 

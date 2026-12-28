@@ -27,7 +27,8 @@ Select the diagram to open it full size.
 | Apps | Their own database | Queries | TLS with certificate verification; one database role per project |
 | Apps and builds | CloudWatch Logs | Logs | Within your account |
 | The control plane | CloudWatch Logs | The audit log, within 30 seconds | Your KMS key; the host can write but not delete |
-| Package registries | Builds | Packages | Through the NAT gateway; the build network is firewalled |
+| Package registries | Builds | Packages | Through the NAT gateway; the build network is firewalled. [CodeBuild builds](../operators/builds-codebuild.md) connect from outside your VPC |
+| The control plane | CodeBuild build VMs, if turned on | Source and build settings, and the result back | HTTPS, through a private S3 bucket with signed links; deleted after each build |
 
 Your identity provider and any registries or services you connect are outside the account, and yours to approve.
 

@@ -21,6 +21,7 @@ import (
 
 	"github.com/app2it/app2it/pkg/auth"
 	"github.com/app2it/app2it/pkg/buildvm"
+	"github.com/app2it/app2it/pkg/codebuild"
 )
 
 // Daemon environment maps, keyed by daemon name as the installer expects.
@@ -92,10 +93,15 @@ var terraformKeys = map[string]bool{
 	"BUILD_EXECUTOR": true, "BUILD_EC2_INSTALLATION": true, "BUILD_EC2_AMI": true,
 	"BUILD_EC2_INSTANCE_TYPE": true, "BUILD_EC2_SUBNET_ID": true,
 	"BUILD_EC2_SECURITY_GROUP_ID": true, "BUILD_EC2_DISK_GIB": true, "BUILD_EC2_PROXY_URL": true,
+	"BUILD_CODEBUILD_PROJECT": true, "BUILD_CODEBUILD_BUCKET": true, "BUILD_CODEBUILD_TRANSFER_ROLE_ARN": true,
 	"PROJECT_EXECUTION_ROLE_PREFIX": true, "PROJECT_EXECUTION_BOUNDARY_ARN": true,
 	"APP2IT_FUNCTION_PREFIX": true, "APP2IT_APP_LOG_RETENTION_DAYS": true, "APP2IT_DATABASE_PREFIX": true,
 	"BUILD_MEMORY": true,
 }
+
+// codeBuildConcurrency is how many builds run at once on CodeBuild. Containers
+// run one at a time because they share the host's CPU and memory.
+const codeBuildConcurrency = "4"
 
 var buildMemoryPattern = regexp.MustCompile(`^[1-9][0-9]*[MG]$`)
 
@@ -212,10 +218,17 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 	if m := tf["BUILD_MEMORY"]; m != "" && !buildMemoryPattern.MatchString(m) {
 		return nil, errors.New("BUILD_MEMORY must be a whole number of megabytes or gigabytes, such as 2G")
 	}
-	if tf["BUILD_EXECUTOR"] != "" && tf["BUILD_EXECUTOR"] != "container" && tf["BUILD_EXECUTOR"] != "ec2" {
-		return nil, errors.New("hosted builds must use container or ec2")
-	}
-	if tf["BUILD_EXECUTOR"] == "ec2" {
+	switch tf["BUILD_EXECUTOR"] {
+	case "", "container":
+	case "codebuild":
+		vm := codebuild.Config{Project: tf["BUILD_CODEBUILD_PROJECT"], Bucket: tf["BUILD_CODEBUILD_BUCKET"], TransferRoleARN: tf["BUILD_CODEBUILD_TRANSFER_ROLE_ARN"],
+			AgentPath: "build-agent", WorkspaceLimit: buildvm.DefaultWorkspaceLimit} // the agent ships beside the control plane
+		if err := vm.Validate(); err != nil {
+			return nil, err
+		}
+		cp["BUILD_EXECUTOR"] = "codebuild"
+		cp["BUILD_CONCURRENCY"] = codeBuildConcurrency
+	case "ec2":
 		// Validate the same configuration as the daemon before writing the secret.
 		var disk int
 		if _, err := fmt.Sscan(tf["BUILD_EC2_DISK_GIB"], &disk); err != nil {
@@ -226,6 +239,8 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 			return nil, err
 		}
 		cp["BUILD_EXECUTOR"] = "ec2"
+	default:
+		return nil, errors.New("hosted builds must use container, codebuild or ec2")
 	}
 	cp["APP2IT_PUBLIC_URL"] = origin
 	if err := setGitHub(cp, existing[ControlPlane], opts); err != nil {
