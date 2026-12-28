@@ -24,6 +24,12 @@ Node 24, npm and corepack on `/usr/local/bin:/usr/bin:/bin`. Install and pin
 these from trusted, verified sources before preparing the image. Match the
 Amazon Linux runtime used by Lambda for native dependencies.
 
+Projects can choose Node 26. To build them, also install it in
+`/opt/app2it/node26`, so that `/opt/app2it/node26/bin/node` exists. Without it,
+those projects' builds stop with a message saying the image has no Node 26; other
+projects aren't affected. An image needs the `build-agent` from the same release
+or later. This part hasn't been tested on AWS.
+
 1. Obtain `build-agent-linux-arm64` from a signed app2it release. Verify the
    release signature and its SHA256SUMS using the release guide; a checksum
    supplied alongside an untrusted binary alone is insufficient.

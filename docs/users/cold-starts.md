@@ -10,7 +10,7 @@ up matters more than peak throughput.
 
 ## What happens to a quiet app
 
-- Web Functions run your app in **environments** (2 vCPU / 2 GB, Node 24). An
+- Web Functions run your app in **environments** (2 vCPU / 2 GB, Node 24 or 26). An
   environment that gets no requests for about **5 minutes** is stopped.
 - The next request then waits for a **cold start**: a new environment imports
   your entry file and your app starts listening. For a small Node app this is

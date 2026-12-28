@@ -18,7 +18,7 @@ import (
 // Defaults for ContainerExecutor: the Lambda runtime's own image, so glibc
 // and native module prebuilds match production.
 const (
-	DefaultBuildImage    = "public.ecr.aws/lambda/nodejs:24"
+	DefaultBuildImage    = "public.ecr.aws/lambda/nodejs:" + DefaultNode
 	DefaultBuildPlatform = "linux/arm64"
 )
 
@@ -27,7 +27,7 @@ const (
 // host and produces Linux arm64 output, matching Lambda Web Functions.
 type ContainerExecutor struct {
 	Runtime  string // container CLI, from container.Detect()
-	Image    string // default DefaultBuildImage
+	Image    string // replaces DefaultBuildImage; other Node versions keep AWS's image
 	Platform string // default DefaultBuildPlatform
 	CPUs     string // e.g. "2"; empty for the runtime default
 	Memory   string // e.g. "4G"; empty for the runtime default
@@ -89,7 +89,7 @@ func (e *ContainerExecutor) runStep(ctx context.Context, spec BuildSpec, step St
 	for _, kv := range env {
 		args = append(args, "-e", kv)
 	}
-	args = append(args, firstNonEmpty(e.Image, DefaultBuildImage))
+	args = append(args, e.image(spec.Runtime))
 	args = append(args, step.Cmd[1:]...)
 
 	cmd := exec.CommandContext(ctx, e.Runtime, args...)
@@ -102,6 +102,15 @@ func (e *ContainerExecutor) runStep(ctx context.Context, spec BuildSpec, step St
 		return cmd.Process.Kill()
 	}
 	return cmd.Run()
+}
+
+// image is the build image for a runtime, so the toolchain and native modules
+// match what the app will run on.
+func (e *ContainerExecutor) image(runtime string) string {
+	if v := AlternateNode(runtime); v != "" {
+		return "public.ecr.aws/lambda/nodejs:" + v
+	}
+	return firstNonEmpty(e.Image, DefaultBuildImage)
 }
 
 func firstNonEmpty(vals ...string) string {

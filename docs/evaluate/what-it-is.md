@@ -34,7 +34,7 @@ It's free and open source under Apache-2.0: [read the source](https://github.com
 
 ## What apps can run
 
-Each project runs one Node 24 process on arm64. Static sites and compiled binaries can run too, through a small launcher that app2it adds.
+Each project runs one Node process on arm64, on Node 24 or 26. Static sites and compiled binaries can run too, through a small launcher that app2it adds.
 
 These runtime limits matter when judging a specific app:
 

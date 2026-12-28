@@ -891,11 +891,11 @@ func testQueueRollback(t *testing.T, s store.Store) {
 	queue(t, s, "proj_1", base, "push:good")
 	claim(t, s)
 	if err := s.FinishBuild(ctx, "good", models.BuildResult{Status: models.StatusDeploying, ArtifactKey: "proj_1/good.zip",
-		ArtifactVersion: "v1", Entry: "server.js"}); err != nil {
+		ArtifactVersion: "v1", Entry: "server.js", Runtime: "nodejs26.x"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := status(t, s, "good"); got.Entry != "server.js" {
-		t.Fatalf("entry not recorded: %+v", got)
+	if got := status(t, s, "good"); got.Entry != "server.js" || got.Runtime != "nodejs26.x" {
+		t.Fatalf("entry or runtime not recorded: %+v", got)
 	}
 
 	rollback := func(id string) *models.Deployment {

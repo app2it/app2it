@@ -38,7 +38,10 @@ func (s Step) String() string { return strings.Join(s.Cmd, " ") }
 
 // Plan describes how to build and run a project.
 type Plan struct {
-	Runtime        string `json:"runtime"`
+	Runtime string `json:"runtime"`
+	// LambdaRuntime is the Web Functions runtime to build for and release on,
+	// such as "nodejs24.x". Static sites and binaries run on Node too.
+	LambdaRuntime  string `json:"lambda_runtime"`
 	PackageManager string `json:"package_manager"` // npm, pnpm, or yarn
 	Steps          []Step `json:"steps"`
 	// Entry is the file, relative to the bundle root, that the Web Functions
@@ -63,6 +66,19 @@ type packageJSON struct {
 	Main           string            `json:"main"`
 	Scripts        map[string]string `json:"scripts"`
 	PackageManager string            `json:"packageManager"`
+	Engines        engines           `json:"engines"`
+}
+
+// engines is package.json's engines.node. Old packages use other shapes for
+// engines, which npm ignores and so does this.
+type engines struct{ Node string }
+
+func (e *engines) UnmarshalJSON(b []byte) error {
+	var m map[string]any
+	if json.Unmarshal(b, &m) == nil {
+		e.Node, _ = m["node"].(string)
+	}
+	return nil
 }
 
 // Detect inspects a source tree and returns its build plan. V1 supports
@@ -105,8 +121,12 @@ func detect(dir string, manifest *models.App2itManifest) (*Plan, error) {
 		return nil, fmt.Errorf("parse package.json: %w", err)
 	}
 
-	plan := &Plan{Runtime: "nodejs", Database: manifest.Database.Enabled}
-	pm, err := detectPackageManager(dir, pkg)
+	node, warnings, err := chooseNode(manifest, pkg.Engines.Node)
+	if err != nil {
+		return nil, err
+	}
+	plan := &Plan{Runtime: "nodejs", LambdaRuntime: lambdaRuntime(node), Database: manifest.Database.Enabled, Warnings: warnings}
+	pm, err := detectPackageManager(dir, pkg, node)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +193,8 @@ var yarnNodeModulesLinker = regexp.MustCompile(`(?m)^\s*nodeLinker:\s*["']?node-
 
 // detectPackageManager picks npm, pnpm, or yarn from the packageManager
 // field, falling back to whichever lockfile is present.
-func detectPackageManager(dir string, pkg packageJSON) (*packageManager, error) {
+func detectPackageManager(dir string, pkg packageJSON, node string) (*packageManager, error) {
+	viaCorepack := func(args ...string) []string { return append(corepack(node), args...) }
 	name := strings.SplitN(pkg.PackageManager, "@", 2)[0]
 	if name == "" {
 		switch {
@@ -203,23 +224,23 @@ func detectPackageManager(dir string, pkg packageJSON) (*packageManager, error) 
 	case "pnpm":
 		return &packageManager{
 			name:     "pnpm",
-			install:  []string{"corepack", "pnpm", "install", "--frozen-lockfile"},
-			runBuild: []string{"corepack", "pnpm", "run", "build"},
-			prune:    []string{"corepack", "pnpm", "prune", "--prod"},
+			install:  viaCorepack("pnpm", "install", "--frozen-lockfile"),
+			runBuild: viaCorepack("pnpm", "run", "build"),
+			prune:    viaCorepack("pnpm", "prune", "--prod"),
 		}, nil
 	case "yarn":
-		pm := &packageManager{name: "yarn", runBuild: []string{"corepack", "yarn", "run", "build"}}
+		pm := &packageManager{name: "yarn", runBuild: viaCorepack("yarn", "run", "build")}
 		rc, err := os.ReadFile(filepath.Join(dir, ".yarnrc.yml"))
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			// Yarn 1 (classic) always installs into node_modules.
-			pm.install = []string{"corepack", "yarn", "install", "--frozen-lockfile"}
+			pm.install = viaCorepack("yarn", "install", "--frozen-lockfile")
 		case err != nil:
 			return nil, err
 		case !yarnNodeModulesLinker.Match(rc):
 			return nil, fmt.Errorf("%w: Yarn Plug'n'Play is not supported; add \"nodeLinker: node-modules\" to .yarnrc.yml", ErrUnsupported)
 		default:
-			pm.install = []string{"corepack", "yarn", "install", "--immutable"}
+			pm.install = viaCorepack("yarn", "install", "--immutable")
 		}
 		pm.warnings = append(pm.warnings, "yarn has no portable prune: dev dependencies are included in the bundle")
 		return pm, nil

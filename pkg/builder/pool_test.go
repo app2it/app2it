@@ -577,6 +577,31 @@ func TestPoolRollbackReusesBundleWithCurrentEnv(t *testing.T) {
 	}
 }
 
+// A rollback runs a bundle on the runtime it was built for, not on the one
+// the project uses now.
+func TestPoolRollbackKeepsTheBundlesRuntime(t *testing.T) {
+	f := newPool(t, nodeApp)
+	rel := &fakeReleaser{}
+	f.pool.Releaser = rel
+	old := &models.Deployment{ID: "dep_26", ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40), Status: models.StatusReady,
+		S3ArtifactKey: "prj_1/dep_26.zip", Entry: "server.js", Runtime: "nodejs26.x", CreatedAt: time.Now()}
+	if err := f.st.CreateDeployment(context.Background(), old); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.queue(t, "dep_24", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_24"); d.Runtime != "nodejs24.x" || f.exe.Builds()[0].Runtime != "nodejs24.x" {
+		t.Fatalf("build on the default runtime = %+v", d)
+	}
+	f.queueRollback(t, "dep_back", "dep_26")
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_back")
+	if d.Status != models.StatusReady || d.Runtime != "nodejs26.x" || rel.reqs[len(rel.reqs)-1].Runtime != "nodejs26.x" {
+		t.Fatalf("rollback = %+v, released on %q", d, rel.reqs[len(rel.reqs)-1].Runtime)
+	}
+}
+
 func TestPoolRollbackRebuildsSourcesWithoutEntry(t *testing.T) {
 	f := newPool(t, nodeApp)
 	f.pool.Releaser = &fakeReleaser{}
@@ -956,5 +981,42 @@ func TestPoolActivityCountsRunningBuilds(t *testing.T) {
 	after := waitBusy(0)
 	if !after.After(during) {
 		t.Fatalf("last poll did not advance: %v then %v", during, after)
+	}
+}
+
+func TestPoolLeavesPnpmStoreOutOfBundle(t *testing.T) {
+	for name, tc := range map[string]struct {
+		left string
+		want bool
+	}{
+		"store":                {".pnpm-store/v10/files/00/a", false},
+		"global virtual store": {".pnpm-store/v10/links/ms/index.js", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPool(t, map[string]string{"package.json": `{"scripts":{"start":"node server.js"}}`, "pnpm-lock.yaml": "", "server.js": "listen(process.env.PORT)"})
+			f.exe.after = func(dir string) error {
+				p := filepath.Join(dir, filepath.FromSlash(tc.left))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					return err
+				}
+				return os.WriteFile(p, []byte("x"), 0o644)
+			}
+			f.start(t)
+			f.queue(t, "dep_1", models.TriggerPush, time.Now())
+			f.pool.Notify()
+			d := f.waitFor(t, "dep_1")
+			zr, err := zip.OpenReader(filepath.Join(f.artifacts.Dir, filepath.FromSlash(d.S3ArtifactKey)))
+			if err != nil {
+				t.Fatalf("%v\n%s", err, d.BuildLog)
+			}
+			defer zr.Close()
+			found := false
+			for _, file := range zr.File {
+				found = found || file.Name == tc.left
+			}
+			if found != tc.want {
+				t.Errorf("%s in the bundle = %v, want %v", tc.left, found, tc.want)
+			}
+		})
 	}
 }

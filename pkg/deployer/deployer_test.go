@@ -274,6 +274,18 @@ func request() Request {
 
 func ok(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
 
+func TestDeployUsesTheBundlesRuntime(t *testing.T) {
+	d, api := newDeployer(t, ok)
+	req := request()
+	req.Runtime = "nodejs26.x"
+	if _, err := d.Deploy(context.Background(), req, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if rt := aws.ToString(api.createdFunction.RevisionConfig.BuildConfig.RuntimeConfig.Runtime); rt != "nodejs26.x" {
+		t.Errorf("runtime = %q", rt)
+	}
+}
+
 func TestFirstDeployCreatesFunctionAndEndpoint(t *testing.T) {
 	d, api := newDeployer(t, ok)
 	var log bytes.Buffer

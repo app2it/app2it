@@ -55,7 +55,7 @@ WebFunction  (name, state: Pending|Active|Failed|Deleting)
 
 | Topic | Detail | Status |
 |---|---|---|
-| Runtime | `nodejs24.x` only at launch (the image has Node 24.21, npm 11, and corepack) | Reported; image contents Verified |
+| Runtime | `nodejs24.x` only at launch (the image has Node 24.21, npm 11, and corepack). `nodejs26.x` and a `python3.15` preview came later: see [AWS features from late 2026](aws-features-december-2026.md) | Reported; image contents Verified |
 | Architecture | arm64 only; Amazon Linux 2023, glibc 2.34 | Reported; image Verified |
 | Size | 2 vCPU / 2 GB per environment at launch | Reported |
 | Entry point | The runtime `import()`s `/var/task/index.js`, or the path in `AWS_LAMBDA_NODEJS_ENTRYPOINT`, with a **9-second import timeout** | Reported |

@@ -68,7 +68,7 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
 
 ### Make the app something app2it can run
 
-- One Node 24 server. `"start"` in `package.json` is exactly `node <file>`, or `app2it.toml`
+- One Node server, on Node 24 or 26. `"start"` in `package.json` is exactly `node <file>`, or `app2it.toml`
   sets `[run] entry` to a file the build creates, such as `dist/server.js`.
 - The entry calls `listen` while it is being imported, on `0.0.0.0` and `process.env.PORT`,
   within about nine seconds. Keep the text `process.env.PORT` in a committed source file.

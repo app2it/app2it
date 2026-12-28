@@ -250,7 +250,7 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	}
 	var result models.BuildResult
 	if err == nil {
-		result = models.BuildResult{Status: models.StatusBuilt, ArtifactKey: art.Key, ArtifactVersion: art.Version, Entry: art.Plan.Entry, Jobs: art.Plan.Jobs}
+		result = models.BuildResult{Status: models.StatusBuilt, ArtifactKey: art.Key, ArtifactVersion: art.Version, Entry: art.Plan.Entry, Runtime: art.Plan.LambdaRuntime, Jobs: art.Plan.Jobs}
 		if p.Releaser != nil {
 			result.Status = models.StatusDeploying
 		}
@@ -341,6 +341,7 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 			ArtifactKey:     art.Key,
 			ArtifactVersion: art.Version,
 			Entry:           art.Plan.Entry,
+			Runtime:         art.Plan.LambdaRuntime,
 			Env:             art.Env,
 			Target:          dep.Target,
 			RevisionID:      art.RevisionID,
@@ -466,7 +467,7 @@ func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer
 			return nil, fmt.Errorf("deployment %s is not a release awaiting promote", source.ID)
 		}
 		fmt.Fprintf(logw, "# promoting %s: moving its revision %s live (no build)\n", source.ID, source.RevisionID)
-		return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, Jobs: source.Jobs},
+		return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, LambdaRuntime: source.Runtime, Jobs: source.Jobs},
 			Reused: true, RevisionID: source.RevisionID}, nil
 	}
 	if source.Entry == "" {
@@ -482,7 +483,7 @@ func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer
 	if err != nil {
 		return nil, err
 	}
-	return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, Jobs: source.Jobs}, Env: env, Reused: true}, nil
+	return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, LambdaRuntime: source.Runtime, Jobs: source.Jobs}, Env: env, Reused: true}, nil
 }
 
 // releaseEnv is the environment a release runs with: the project's variables
@@ -625,7 +626,7 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(logw, "# detected %s app (%s); entry file: %s\n", plan.Runtime, plan.PackageManager, plan.Entry)
+	fmt.Fprintf(logw, "# detected %s app (%s); entry file: %s; runtime: %s\n", plan.Runtime, plan.PackageManager, plan.Entry, plan.LambdaRuntime)
 	if plan.Database {
 		if p.Databases == nil {
 			return nil, errors.New("app2it.toml enables a database, but this app2it server has no database provisioner configured")
@@ -660,7 +661,7 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		// A plain static site: nothing to install or build, so no sandbox.
 		fmt.Fprintf(logw, "# nothing to build\n")
 	} else {
-		err = p.Executor.Run(buildCtx, BuildSpec{ProjectID: project.ID, DeploymentID: dep.ID, Dir: app, Steps: plan.Steps, Env: env}, logw)
+		err = p.Executor.Run(buildCtx, BuildSpec{ProjectID: project.ID, DeploymentID: dep.ID, Runtime: plan.LambdaRuntime, Dir: app, Steps: plan.Steps, Env: env}, logw)
 	}
 	cause := context.Cause(buildCtx)
 	stopBuild(nil)
@@ -670,6 +671,11 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	}
 	if err != nil {
 		return nil, err
+	}
+	if plan.PackageManager == "pnpm" {
+		if err := removePnpmStore(app); err != nil {
+			return nil, err
+		}
 	}
 	if err := PrepareRuntime(app, plan); err != nil {
 		return nil, err
