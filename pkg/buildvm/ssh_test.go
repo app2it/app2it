@@ -191,3 +191,50 @@ func TestSSHBuildDeadlineUnblocksTransfer(t *testing.T) {
 		t.Fatal("deadline did not unblock SSH transfer")
 	}
 }
+
+// A project on another Node version builds with it when the image has it, and
+// fails clearly when it doesn't, instead of building with the default.
+func TestSSHBuildUsesTheRuntimesNode(t *testing.T) {
+	t.Setenv("PATH", os.Getenv("PATH")) // restored after the agent changes it
+	previous := nodeRoot
+	t.Cleanup(func() { nodeRoot = previous })
+	build := func() (string, error) {
+		c, err := newCredentials()
+		if err != nil {
+			t.Fatal(err)
+		}
+		work := t.TempDir()
+		remote := testSSH(t, c, func(ctx context.Context, in io.Reader, out, logs io.Writer) error {
+			return RunAgent(ctx, in, out, logs, work)
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		var logs bytes.Buffer
+		spec := builder.BuildSpec{Dir: t.TempDir(), Runtime: "nodejs26.x", Steps: []builder.Step{{Name: "build", Cmd: []string{"sh", "-c", "node --which"}}}}
+		err = remote.Build(ctx, "127.0.0.1", c, spec, &logs, 1<<20, "http://10.0.1.5:3128")
+		return logs.String(), err
+	}
+
+	nodeRoot = t.TempDir()
+	// Whatever Node this machine has, make the default one report 24.
+	fake := func(dir, major string) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		script := "#!/bin/sh\nif [ \"$1\" = --which ]; then echo building-with-" + major + "; exit 0; fi\n[ \"$3\" = " + major + " ] || { echo \"no Node $3\" >&2; exit 1; }\n"
+		if err := os.WriteFile(filepath.Join(dir, "node"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defaults := t.TempDir()
+	fake(defaults, "24")
+	t.Setenv("PATH", defaults+":"+os.Getenv("PATH"))
+	if logs, err := build(); err == nil || !strings.Contains(logs, "no Node 26") || strings.Contains(logs, "building-with") {
+		t.Fatalf("image without Node 26: err = %v\n%s", err, logs)
+	}
+	t.Setenv("PATH", defaults+":"+os.Getenv("PATH"))
+	fake(filepath.Join(nodeRoot, "node26", "bin"), "26")
+	if logs, err := build(); err != nil || !strings.Contains(logs, "building-with-26") {
+		t.Fatalf("image with Node 26: err = %v\n%s", err, logs)
+	}
+}

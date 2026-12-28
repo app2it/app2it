@@ -107,45 +107,50 @@ func TestContainerExecutorFailureAndTimeout(t *testing.T) {
 }
 
 // TestContainerExecutorPackageManagers builds real pnpm and yarn projects
-// through corepack inside the Lambda build image.
+// through corepack inside each Node version's Lambda build image.
 func TestContainerExecutorPackageManagers(t *testing.T) {
 	exe := containerExecutor(t)
 	cases := []struct {
 		name, packageManager, lockCmd string
 		extra                         map[string]string
 	}{
-		{"pnpm", "pnpm@9.15.0", "corepack pnpm install --lockfile-only", nil},
-		{"yarn classic", "yarn@1.22.22", "corepack yarn install", nil},
-		{"yarn berry", "yarn@4.5.3", "corepack yarn install", map[string]string{".yarnrc.yml": "nodeLinker: node-modules\n"}},
+		{"pnpm", "pnpm@9.15.0", "pnpm install --lockfile-only", nil},
+		{"yarn classic", "yarn@1.22.22", "yarn install", nil},
+		{"yarn berry", "yarn@4.5.3", "yarn install", map[string]string{".yarnrc.yml": "nodeLinker: node-modules\n"}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			files := map[string]string{
-				"package.json": `{"name":"t","version":"1.0.0","packageManager":"` + tc.packageManager + `",` +
-					`"scripts":{"build":"node -e \"require('fs').writeFileSync('built.txt','ok')\""}}`,
-				"server.js": "require('http').createServer().listen(process.env.PORT)",
-			}
-			for k, v := range tc.extra {
-				files[k] = v
-			}
-			dir := writeFiles(t, files)
-			var log bytes.Buffer
-			// Generate the lockfile a real project would have committed.
-			// Yarn 2+ refuses to create a lockfile when CI=true, which builds always set.
-			lockEnv := []string{"YARN_ENABLE_IMMUTABLE_INSTALLS=false"}
-			if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Env: lockEnv, Steps: []Step{{"lock", []string{"sh", "-c", tc.lockCmd}}}}, &log); err != nil {
-				t.Fatalf("generate lockfile: %v\n%s", err, log.String())
-			}
-			plan, err := Detect(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Steps: plan.Steps}, &log); err != nil {
-				t.Fatalf("build: %v\n%s", err, log.String())
-			}
-			if b, err := os.ReadFile(filepath.Join(dir, "built.txt")); err != nil || string(b) != "ok" {
-				t.Fatalf("build output %q, %v\n%s", b, err, log.String())
-			}
-		})
+	for _, node := range nodeVersions {
+		for _, tc := range cases {
+			t.Run("node "+node+" "+tc.name, func(t *testing.T) {
+				t.Parallel()
+				exe := *exe
+				exe.CacheDir = t.TempDir()
+				files := map[string]string{
+					"package.json": `{"name":"t","version":"1.0.0","packageManager":"` + tc.packageManager + `","devEngines":{"packageManager":{"name":"` + strings.Split(tc.packageManager, "@")[0] + `","onFail":"error"}},"engines":{"node":"` + node + `.x"},` +
+						`"scripts":{"build":"node -e \"require('fs').writeFileSync('built.txt',process.versions.node)\""}}`,
+					"server.js": "require('http').createServer().listen(process.env.PORT)",
+				}
+				for k, v := range tc.extra {
+					files[k] = v
+				}
+				dir := writeFiles(t, files)
+				var log bytes.Buffer
+				// Generate the lockfile a real project would have committed.
+				// Yarn 2+ refuses to create a lockfile when CI=true, which builds always set.
+				lockEnv := []string{"YARN_ENABLE_IMMUTABLE_INSTALLS=false"}
+				if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Env: lockEnv, Runtime: lambdaRuntime(node), Steps: []Step{{"lock", append(corepack(node), strings.Fields(tc.lockCmd)...)}}}, &log); err != nil {
+					t.Fatalf("generate lockfile: %v\n%s", err, log.String())
+				}
+				plan, err := Detect(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := exe.Run(context.Background(), BuildSpec{Dir: dir, Runtime: plan.LambdaRuntime, Steps: plan.Steps}, &log); err != nil {
+					t.Fatalf("build: %v\n%s", err, log.String())
+				}
+				if b, err := os.ReadFile(filepath.Join(dir, "built.txt")); err != nil || !strings.HasPrefix(string(b), node+".") {
+					t.Fatalf("build output %q, %v\n%s", b, err, log.String())
+				}
+			})
+		}
 	}
 }

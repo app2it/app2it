@@ -41,6 +41,7 @@ type BuildResult struct {
 	ArtifactKey     string // set on success
 	ArtifactVersion string // S3 object version, when the store is versioned
 	Entry           string // detected entry file, set on success
+	Runtime         string // Web Functions runtime, such as "nodejs24.x", set on success
 	Jobs            []Job  // scheduled jobs from app2it.toml, set on success
 	Error           string // set on failure
 	Checks          []CheckResult
@@ -221,6 +222,9 @@ type Deployment struct {
 	// Entry is the app entry file the build detected; a rollback needs it to
 	// release the bundle again. Empty for deployments built before it was kept.
 	Entry string `json:"entry,omitempty" db:"entry"`
+	// Runtime is the Web Functions runtime the bundle was built for, such as
+	// "nodejs24.x". Empty for older deployments, which all used nodejs24.x.
+	Runtime string `json:"runtime,omitempty" db:"runtime"`
 	// SourceDeploymentID is the deployment whose bundle a rollback reuses,
 	// or whose revision a promote moves live.
 	SourceDeploymentID string `json:"source_deployment_id,omitempty" db:"source_deployment_id"`
@@ -499,6 +503,8 @@ type App2itManifest struct {
 	} `toml:"build"`
 	Run struct {
 		Entry string `toml:"entry"` // file the Web Functions runtime imports
+		// Node is the Node major version, "24" (default) or "26".
+		Node string `toml:"node"`
 		// Type is "node" (default), "static" or "binary".
 		Type string `toml:"type"`
 		// Binary is the linux-arm64 executable for type "binary", relative to

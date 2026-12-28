@@ -64,7 +64,7 @@ project's subdirectory with `app2it root-dir` before connecting. See
 ## Make the app something app2it can run
 
 Replit will happily build an app that only runs inside Replit. app2it runs
-one Node 24 process on linux/arm64, or a static site, or a linux/arm64
+one Node 24 or 26 process on linux/arm64, or a static site, or a linux/arm64
 binary. The full contract is in [Your app](your-app.md). The rules that
 Replit projects miss most often:
 
@@ -127,7 +127,7 @@ Do not run it, and do not add an `app2it` git remote while GitHub is connected.
 
 Ship one of these:
 
-- A Node 24 server. `"start"` is exactly `node <file>`, or `app2it.toml`
+- A Node 24 or 26 server. `"start"` is exactly `node <file>`, or `app2it.toml`
   sets `[run] entry` to a file the build creates.
 - A static site: `index.html` at the root, or a build with
   `[static] dir` (and `spa = true` for client-side routing).

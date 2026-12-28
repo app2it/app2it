@@ -207,6 +207,7 @@ type Request struct {
 	ArtifactKey     string
 	ArtifactVersion string
 	Entry           string            // bundle-relative file the runtime imports
+	Runtime         string            // runtime the bundle was built for; "" = Config.Runtime
 	Env             map[string]string // project environment variables
 	// Target is models.TargetLive (default), TargetNext or TargetPreview.
 	Target string
@@ -298,7 +299,9 @@ func (d *Deployer) authType() types.AuthType {
 	return types.AuthTypeApplicationManaged
 }
 
-func (d *Deployer) runtime() string { return firstNonEmpty(d.Config.Runtime, DefaultRuntime) }
+func (d *Deployer) runtime(req Request) string {
+	return firstNonEmpty(req.Runtime, d.Config.Runtime, DefaultRuntime)
+}
 func (d *Deployer) endpoint() string {
 	return firstNonEmpty(d.Config.EndpointName, DefaultEndpointName)
 }
@@ -540,7 +543,7 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 			CodeConfig: &types.CodeConfig{S3Object: &types.S3Object{
 				Bucket: aws.String(d.Config.Bucket), Key: aws.String(req.ArtifactKey), VersionId: aws.String(req.ArtifactVersion),
 			}},
-			RuntimeConfig: &types.RuntimeConfig{Runtime: aws.String(d.runtime())},
+			RuntimeConfig: &types.RuntimeConfig{Runtime: aws.String(d.runtime(req))},
 		},
 		ServiceConfig: svc,
 		Description:   aws.String(fmt.Sprintf("app2it %s (%s)", req.DeploymentID, sha)),

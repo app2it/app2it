@@ -24,6 +24,9 @@ not an approved change.
   `corepack`, so those builds would fail on 26: the same small pnpm project installed on 24 and
   failed on 26 with `corepack: command not found`. **Verified.**
 
+**Status:** built December 27, 2026, except that a deploy on real AWS hasn't been tested. Corepack comes
+from npm on Node 26. The list below is the original assessment.
+
 **What it would take**
 
 - Choose the version per project, from `engines.node` or a setting in `app2it.toml`, with 24 as the

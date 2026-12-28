@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run as root on a disposable, trusted AL2023 arm64 image-builder host.
-# The operator supplies a verified build-agent binary and Node 24 installation.
+# The operator supplies a verified build-agent binary and Node 24 installation, and
+# optionally Node 26 in /opt/app2it/node26 for projects that ask for it.
 # This script does not launch instances, create images, or contact AWS.
 set -euo pipefail
 if [[ $# != 2 || $EUID != 0 ]]; then
@@ -12,6 +13,13 @@ fi
 printf '%s  %s\n' "$2" "$1" | sha256sum -c -
 [[ $(node --version) == v24.* ]] || { echo 'Install verified Node 24 first' >&2; exit 1; }
 command -v npm >/dev/null
+if [[ -e /opt/app2it/node26 ]]; then
+  [[ $(/opt/app2it/node26/bin/node --version) == v26.* && -x /opt/app2it/node26/bin/npx ]] || { echo '/opt/app2it/node26 is not a Node 26 installation' >&2; exit 1; }
+  chown -R root:root /opt/app2it
+  chmod -R go-w /opt/app2it
+else
+  echo 'No Node 26 in /opt/app2it/node26: projects that ask for Node 26 will not build with this image.'
+fi
 command -v corepack >/dev/null
 command -v sshd >/dev/null
 command -v cloud-init >/dev/null

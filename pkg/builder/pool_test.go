@@ -577,6 +577,31 @@ func TestPoolRollbackReusesBundleWithCurrentEnv(t *testing.T) {
 	}
 }
 
+// A rollback runs a bundle on the runtime it was built for, not on the one
+// the project uses now.
+func TestPoolRollbackKeepsTheBundlesRuntime(t *testing.T) {
+	f := newPool(t, nodeApp)
+	rel := &fakeReleaser{}
+	f.pool.Releaser = rel
+	old := &models.Deployment{ID: "dep_26", ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40), Status: models.StatusReady,
+		S3ArtifactKey: "prj_1/dep_26.zip", Entry: "server.js", Runtime: "nodejs26.x", CreatedAt: time.Now()}
+	if err := f.st.CreateDeployment(context.Background(), old); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.queue(t, "dep_24", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_24"); d.Runtime != "nodejs24.x" || f.exe.Builds()[0].Runtime != "nodejs24.x" {
+		t.Fatalf("build on the default runtime = %+v", d)
+	}
+	f.queueRollback(t, "dep_back", "dep_26")
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_back")
+	if d.Status != models.StatusReady || d.Runtime != "nodejs26.x" || rel.reqs[len(rel.reqs)-1].Runtime != "nodejs26.x" {
+		t.Fatalf("rollback = %+v, released on %q", d, rel.reqs[len(rel.reqs)-1].Runtime)
+	}
+}
+
 func TestPoolRollbackRebuildsSourcesWithoutEntry(t *testing.T) {
 	f := newPool(t, nodeApp)
 	f.pool.Releaser = &fakeReleaser{}

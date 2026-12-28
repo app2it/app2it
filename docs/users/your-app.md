@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-app2it runs one Node 24 process per project, on arm64. The process is a normal HTTP server. The platform imports your entry file. It does not run a shell command such as `npm start`.
+app2it runs one Node process per project, on arm64: Node 24, or [Node 26 if you choose it](#node-version). The process is a normal HTTP server. The platform imports your entry file. It does not run a shell command such as `npm start`.
 
 Two other kinds of project run on the same Node process, with an entry file app2it adds: [static sites](#static-sites) and [binaries](#binaries) built for linux/arm64 (Go, Rust).
 
@@ -53,6 +53,19 @@ The entry is chosen in this order:
 
 The entry has to be a file inside the project. The check happens after the build, so `dist/server.js` is valid when your build creates it. Put the text `process.env.PORT` in a source file that you commit. The warning scan runs before the build and only sees `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, and `.cts` files outside `node_modules`.
 
+## Node version
+
+Apps run on Node 24 unless the project asks for Node 26. Either:
+
+- set `node = "26"` under `[run]` in `app2it.toml`, or
+- set `engines.node` in `package.json` to a range that rules out Node 24, such as `"26.x"` or `">=26"`.
+
+A range that allows both, such as `">=20"`, stays on Node 24. `app2it.toml` wins when both are set. If
+`engines.node` allows neither version, the app runs on Node 24 and the build log warns you.
+
+The build uses the same version as the running app, and the build log names it. A new version takes
+effect on the next deploy. A rollback runs the earlier release on the version it was built for.
+
 ## package.json and the build
 
 The platform picks npm, pnpm, or yarn from the `packageManager` field or from the lockfile. bun is unsupported. Commit a lockfile. Without `package-lock.json`, npm install does not pin versions, and the build log warns you.
@@ -81,6 +94,7 @@ command = "npm run compile"    # used instead of "<package manager> run build"
 
 [run]
 entry = "dist/server.js"       # file the platform imports
+node = "26"                    # Node version: "24" (default) or "26"
 
 [database]
 enabled = true                 # create the project database on the first build
@@ -137,7 +151,7 @@ through symlinks, are never served.
 
 ## Binaries
 
-Web Functions run Node 24 only, so app2it starts your binary from a small Node
+Web Functions run Node, so app2it starts your binary from a small Node
 launcher:
 
 ```toml

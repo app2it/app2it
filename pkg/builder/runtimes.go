@@ -12,7 +12,7 @@ import (
 	"github.com/app2it/app2it/pkg/models"
 )
 
-// Static sites and binaries: Web Functions run Node 24 only, so app2it
+// Static sites and binaries: Web Functions run Node, so app2it
 // adds its own entry file that serves the files or starts the binary.
 
 // RuntimeEntry is the bundle file the runtime imports for static sites and
@@ -59,16 +59,23 @@ func detectServed(dir string, m *models.App2itManifest, kind string) (*Plan, err
 		return nil, fmt.Errorf("[run] entry does not apply to %s projects; remove it from %s", kind, ManifestFile)
 	}
 	plan := &Plan{Runtime: kind, Entry: RuntimeEntry, Database: m.Database.Enabled, SPA: m.Static.SPA}
+	var pkg packageJSON
 	if exists(dir, "package.json") {
 		raw, err := os.ReadFile(filepath.Join(dir, "package.json"))
 		if err != nil {
 			return nil, err
 		}
-		var pkg packageJSON
 		if err := json.Unmarshal(raw, &pkg); err != nil {
 			return nil, fmt.Errorf("parse package.json: %w", err)
 		}
-		pm, err := detectPackageManager(dir, pkg)
+	}
+	node, warnings, err := chooseNode(m, pkg.Engines.Node)
+	if err != nil {
+		return nil, err
+	}
+	plan.LambdaRuntime, plan.Warnings = lambdaRuntime(node), warnings
+	if exists(dir, "package.json") {
+		pm, err := detectPackageManager(dir, pkg, node)
 		if err != nil {
 			return nil, err
 		}
@@ -82,7 +89,6 @@ func detectServed(dir string, m *models.App2itManifest, kind string) (*Plan, err
 	if m.Build.Command != "" {
 		plan.Steps = append(plan.Steps, Step{"build", []string{"sh", "-c", m.Build.Command}})
 	}
-	var err error
 	switch kind {
 	case "static":
 		if m.Run.Binary != "" {

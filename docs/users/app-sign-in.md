@@ -106,8 +106,8 @@ responses (`GET /api/projects` and `GET /api/projects/<slug>`) include
 
 Your app receives the user in the `App2it-Identity` header, a token signed by
 app2it. **Never trust that header without verifying it.** The app2it SDK for
-Node verifies it for you. It has no dependencies and needs Node 24, the
-runtime app2it deploys.
+Node verifies it for you. It has no dependencies and works on Node 24
+and 26, the versions app2it runs.
 
 The SDK isn't published to a registry yet. Copy it into your app:
 

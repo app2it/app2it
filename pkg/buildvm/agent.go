@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"regexp"
 	"time"
 
 	"github.com/app2it/app2it/pkg/builder"
@@ -17,11 +19,17 @@ import (
 const MaxHeader = 1 << 20
 const DefaultWorkspaceLimit int64 = 10 << 30
 
+// nodeRoot holds the image's extra Node versions, as node26/bin.
+var nodeRoot = "/opt/app2it"
+
+var nodeMajor = regexp.MustCompile(`^[0-9]{2}$`)
+
 type Job struct {
 	Steps   []builder.Step `json:"steps"`
 	Env     []string       `json:"env"`
 	Timeout time.Duration  `json:"timeout"`
 	Limit   int64          `json:"limit"`
+	Node    string         `json:"node,omitempty"` // major version, when not the image's default
 }
 
 // RunAgent is the fixed SSH command in the build AMI. stdout carries only the
@@ -49,6 +57,14 @@ func RunAgent(ctx context.Context, in io.Reader, out, logs io.Writer, workDir st
 		if len(step.Cmd) == 0 || step.Cmd[0] == "" {
 			return errors.New("empty build command")
 		}
+	}
+	if job.Node != "" {
+		if !nodeMajor.MatchString(job.Node) {
+			return errors.New("invalid Node version")
+		}
+		// The agent runs one build and exits, so this affects nothing else. An
+		// image without this version fails the build's first step.
+		os.Setenv("PATH", filepath.Join(nodeRoot, "node"+job.Node, "bin")+":"+os.Getenv("PATH"))
 	}
 	ctx, cancel := context.WithTimeout(ctx, job.Timeout)
 	defer cancel()

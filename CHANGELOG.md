@@ -7,6 +7,17 @@ to the version when releasing.
 
 ## Unreleased
 
+### For builders
+- **Node 26.** A project can run on Node 26 with `node = "26"` under `[run]` in `app2it.toml`, or an
+  `engines.node` range that rules out Node 24. Node 24 stays the default, and a rollback keeps the
+  version a release was built for. **This can change an existing app:** if its `engines.node` already
+  rules out Node 24, such as `">=26"`, its next deploy moves to Node 26. Until now that setting was ignored.
+
+### For administrators
+- Installations that build on disposable EC2 instances need a new build image before projects can use
+  Node 26. See [Disposable EC2 builds](https://github.com/app2it/app2it/blob/main/docs/operators/builds.md).
+- The database gains one column, `deployments.runtime`, added automatically at startup.
+
 ## v0.1.0 — 2026-12-27
 
 The first public release. app2it takes internal tools from a laptop to a production address inside

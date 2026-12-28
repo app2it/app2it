@@ -554,6 +554,7 @@ func (s *MemStore) FinishBuild(_ context.Context, id string, r models.BuildResul
 	d.S3ArtifactKey = r.ArtifactKey
 	d.ArtifactVersion = r.ArtifactVersion
 	d.Entry = r.Entry
+	d.Runtime = r.Runtime
 	d.Jobs = append([]models.Job(nil), r.Jobs...)
 	d.Checks = append([]models.CheckResult(nil), r.Checks...)
 	d.ErrorMessage = r.Error

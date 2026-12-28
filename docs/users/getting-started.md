@@ -164,7 +164,7 @@ A deployment made before rollback support recorded its entry file is rebuilt fro
 
 One deploy per project runs at a time. The states are `QUEUED`, `BUILDING`, `DEPLOYING`, then `READY` or `FAILED`.
 
-The platform builds in a Linux arm64 container with Node 24, the same runtime as production. Native addons need a linux-arm64 prebuild. The image has no compiler.
+The platform builds in a Linux arm64 container with the same Node version as production: 24, or [26 if you choose it](your-app.md#node-version). Native addons need a linux-arm64 prebuild. The image has no compiler.
 
 A warning in the build log does not fail the deploy. The line about `process.env.PORT` means the scanner did not find that string in the source you pushed. The app still has to listen on that port. Details are in [Your app](your-app.md).
 

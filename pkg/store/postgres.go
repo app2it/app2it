@@ -335,14 +335,14 @@ func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
 
 const deploymentColumns = `id, project_id, commit_sha, branch, trigger, status, build_log,
 	s3_artifact_key, artifact_version, function_arn, deployed_url, error_message, created_at, started_at, completed_at,
-	entry, source_deployment_id, target, revision_id, cold_response_ms, warm_response_ms, jobs, checks, checks_override`
+	entry, source_deployment_id, target, revision_id, cold_response_ms, warm_response_ms, jobs, checks, checks_override, runtime`
 
 func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 	var d models.Deployment
 	var jobs, checks []byte
 	err := row.Scan(&d.ID, &d.ProjectID, &d.CommitSHA, &d.Branch, &d.Trigger, &d.Status, &d.BuildLog,
 		&d.S3ArtifactKey, &d.ArtifactVersion, &d.FunctionARN, &d.DeployedURL, &d.ErrorMessage, &d.CreatedAt, &d.StartedAt, &d.CompletedAt,
-		&d.Entry, &d.SourceDeploymentID, &d.Target, &d.RevisionID, &d.ColdResponseMS, &d.WarmResponseMS, &jobs, &checks, &d.ChecksOverride)
+		&d.Entry, &d.SourceDeploymentID, &d.Target, &d.RevisionID, &d.ColdResponseMS, &d.WarmResponseMS, &jobs, &checks, &d.ChecksOverride, &d.Runtime)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -373,10 +373,10 @@ func insertDeployment(ctx context.Context, db interface {
 }, d *models.Deployment) error {
 	created := timestamp(d.CreatedAt)
 	_, err := db.Exec(ctx, `INSERT INTO deployments (`+deploymentColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
 		d.ID, d.ProjectID, d.CommitSHA, d.Branch, d.Trigger, d.Status, d.BuildLog,
 		d.S3ArtifactKey, d.ArtifactVersion, d.FunctionARN, d.DeployedURL, d.ErrorMessage, created, d.StartedAt, d.CompletedAt,
-		d.Entry, d.SourceDeploymentID, d.Target, d.RevisionID, d.ColdResponseMS, d.WarmResponseMS, jobsJSON(d.Jobs), checksJSON(d.Checks), d.ChecksOverride)
+		d.Entry, d.SourceDeploymentID, d.Target, d.RevisionID, d.ColdResponseMS, d.WarmResponseMS, jobsJSON(d.Jobs), checksJSON(d.Checks), d.ChecksOverride, d.Runtime)
 	return mapErr(err)
 }
 
@@ -557,8 +557,8 @@ func (s *Postgres) FinishBuild(ctx context.Context, id string, r models.BuildRes
 		completed = &t
 	}
 	return s.execOne(ctx, `UPDATE deployments SET status = $2, build_log = $3, s3_artifact_key = $4,
-		artifact_version = $5, error_message = $6, completed_at = $7, entry = $8, jobs = $9, checks = $10 WHERE id = $1 AND status = 'BUILDING'`,
-		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed, r.Entry, jobsJSON(r.Jobs), checksJSON(r.Checks))
+		artifact_version = $5, error_message = $6, completed_at = $7, entry = $8, jobs = $9, checks = $10, runtime = $11 WHERE id = $1 AND status = 'BUILDING'`,
+		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed, r.Entry, jobsJSON(r.Jobs), checksJSON(r.Checks), r.Runtime)
 }
 
 // checksJSON encodes deploy check results for the deployments.checks column.

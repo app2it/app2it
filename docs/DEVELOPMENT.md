@@ -194,7 +194,7 @@ app2it env unset KEY
 | `BUILD_CONCURRENCY` | `2` | control plane — builds run at once |
 | `BUILD_TIMEOUT` | `15m` | control plane — per build, including packaging and upload |
 | `BUILD_EXECUTOR` | `container` | control plane — `container` (Linux arm64, isolated) or `local` (host, unsandboxed; refused in production) |
-| `BUILD_IMAGE` | `public.ecr.aws/lambda/nodejs:24` | control plane — container build image |
+| `BUILD_IMAGE` | `public.ecr.aws/lambda/nodejs:24` | control plane — container build image for Node 24; Node 26 builds always use `public.ecr.aws/lambda/nodejs:26` |
 | `BUILD_CPUS`, `BUILD_MEMORY` | `2`, `4G` | control plane — limits per build container |
 | `BUILD_WORK_DIR` | OS temp dir | control plane — temporary build directories (must be mountable by the container runtime) |
 | `BUILD_CACHE_DIR` | *(none)* | control plane — npm cache shared between builds |
@@ -252,7 +252,7 @@ and explicit permission to launch instances. It is skipped by default.
 With `DEPLOYER=lambdaweb`, each successful build is released:
 
 1. **First deploy:** the project gets a Web Function named `app2it-<project id>`, with a `production` endpoint (`HomeRegion`, `ApplicationManaged` auth until Phase 6).
-2. **Every deploy** creates a revision from the bundle's S3 object version (runtime `nodejs24.x`), with these environment variables:
+2. **Every deploy** creates a revision from the bundle's S3 object version (runtime `nodejs24.x`, or `nodejs26.x` when the project chooses it), with these environment variables:
    * the project's variables
    * `NODE_ENV=production`, unless the project overrides it
    * `PORT=3000`
