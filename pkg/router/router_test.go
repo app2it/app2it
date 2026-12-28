@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"sort"
@@ -478,5 +479,50 @@ func TestAppAuthSealKeys(t *testing.T) {
 	}
 	if now, _ := r.AppAuthSealKeys(ctx); now != rotated {
 		t.Fatalf("cached keys after rotation = %+v", now)
+	}
+}
+
+func TestDirectRequestsSkipTheEdge(t *testing.T) {
+	ctx := context.Background()
+	r, _, functions := fixture()
+	r.Caller, r.Region = principal("arn:aws:sts::000000000000:assumed-role/app2it-host/i-0abc"), "us-east-1"
+	r.Credentials = aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
+		return aws.Credentials{AccessKeyID: "AKID", SecretAccessKey: "secret", SessionToken: "session"}, nil
+	})
+	const domain = "id.shard.lambda-web.us-east-1.on.aws"
+	if _, err := r.Publish(ctx, "demo", "arn:fn", "fn", "production", domain, deployer.RouteAccess{}); err != nil {
+		t.Fatal(err)
+	}
+	var policy struct {
+		Statement []struct {
+			Principal map[string]string
+			Action    string
+			Resource  string
+		}
+	}
+	if err := json.Unmarshal([]byte(functions.policy), &policy); err != nil {
+		t.Fatal(err)
+	}
+	// Only the live endpoint, and only for the control plane's role.
+	if len(policy.Statement) != 2 || policy.Statement[1].Principal["AWS"] != "arn:aws:iam::000000000000:role/app2it-host" ||
+		policy.Statement[1].Resource != "arn:fn/endpoint/production" || policy.Statement[1].Action != "lambda:InvokeWebFunctionEndpoint" {
+		t.Fatalf("policy = %s", functions.policy)
+	}
+
+	req, _ := http.NewRequest(http.MethodPost, "https://demo.example.test/jobs/a%20b?full=1", nil)
+	if err := r.DirectRequest(ctx, "prj_1", req); err != nil {
+		t.Fatal(err)
+	}
+	if req.URL.String() != "https://"+domain+"/jobs/a%20b?full=1" || req.Host != domain || req.Header.Get("X-Forwarded-Host") != "demo.example.test" ||
+		!strings.HasPrefix(req.Header.Get("Authorization"), "AWS4-HMAC-SHA256 ") || req.Header.Get("Cookie") != "" {
+		t.Fatalf("request = %s %v", req.URL, req.Header)
+	}
+	functions.domains = map[string]string{deployer.FunctionName("prj_1"): "evil.example.com"}
+	req, _ = http.NewRequest(http.MethodPost, "https://demo.example.test/", nil)
+	if err := r.DirectRequest(ctx, "prj_1", req); err == nil || req.Header.Get("Authorization") != "" {
+		t.Fatal("signed a request for an unexpected address")
+	}
+	if got := principal("arn:aws:iam::000000000000:user/ada"); got != "arn:aws:iam::000000000000:user/ada" {
+		t.Fatalf("user principal = %s", got)
 	}
 }

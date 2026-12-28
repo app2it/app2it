@@ -1089,6 +1089,15 @@ func testJobs(t *testing.T, s store.Store) {
 		t.Fatalf("limited runs = %+v", all)
 	}
 
+	// A restart closes the runs that were open, and only those.
+	if n, err := s.InterruptJobRuns(ctx, at(2), "restarted"); err != nil || n != 1 {
+		t.Fatalf("interrupted = %d, %v", n, err)
+	}
+	runs, err = s.ListJobRuns(ctx, "proj_1", "", 10)
+	if err != nil || len(runs) != 3 || runs[0].FinishedAt != nil || runs[1].FinishedAt == nil || runs[1].Error != "restarted" || runs[1].Succeeded() || !runs[2].Succeeded() {
+		t.Fatalf("runs after a restart = %+v, %v", runs, err)
+	}
+
 	// Deployments carry the jobs their build found.
 	queue(t, s, "proj_1", base, "push:d1")
 	claim(t, s)

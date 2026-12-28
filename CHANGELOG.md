@@ -14,6 +14,10 @@ to the version when releasing.
 - A Python version of the app sign-in SDK, `sdk/python/app2it_auth.py`.
 - **Scheduled jobs work on apps that use app sign-in.** They used to stop at the sign-in with a 401. If your app uses
   the SDK's middleware, copy the new SDK too. `verifyJob` and `verify_job` check a job's signature.
+- **Scheduled jobs can run for up to 15 minutes,** as the guide always said. Until now every job was cut off after 30
+  seconds. An app gets the longer limit on its next deploy after the upgrade. app2it now calls the live app directly,
+  not through CloudFront, and adds itself to each app's access policy at startup. No Terraform change is needed.
+- A job that was running when app2it restarted is recorded as interrupted, not left open.
 
 ## v0.2.0 — 2026-12-28
 

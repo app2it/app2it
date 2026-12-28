@@ -43,7 +43,7 @@ These runtime limits matter when judging a specific app:
 | Regions | `us-east-1`, `us-east-2`, `us-west-2`, `ap-northeast-1` and `eu-west-1`, as of October 2026 |
 | Compute | 2 vCPU and 2 GB per environment |
 | Start-up | The app must be listening within about 9 seconds |
-| Request length | 30 seconds, unless the operator raises it |
+| Request length | 30 seconds, unless the operator raises it. Scheduled jobs: up to 15 minutes |
 | WebSockets | Not available; streaming responses and server-sent events work |
 | Addresses | `<project>.<your platform domain>`; custom domains per app aren't supported |
 

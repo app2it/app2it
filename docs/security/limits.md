@@ -25,7 +25,7 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 - **Node, static sites, binaries, and Python as a preview.** Python apps are off until an administrator
   [allows them](../operators/preview-runtimes.md), because AWS doesn't support its Python runtime for production yet.
   Streamlit and other tools that need WebSockets won't run.
-- **No WebSockets,** and requests are limited to 30 seconds unless the operator raises it.
+- **No WebSockets,** and requests are limited to 30 seconds unless the operator raises it. [Scheduled jobs](../users/jobs.md) can run for up to 15 minutes.
 - **No custom domains per app.**
 - **The platform doesn't know what data an app touches.** The [app inventory](../operators/app-inventory.md) shows owners, sign-in, people, deployments and checks, not data.
 
