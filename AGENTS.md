@@ -99,8 +99,12 @@ app2it/
   Stack pushes use leases; never use an unguarded force push.
 * Resolve genuine conflicts explicitly. Do not replace this workflow with merge
   commits or GitHub's Rebase and merge strategy to avoid restacking.
-* A stack operation does not authorize merging PRs. The user reviews and merges;
-  existing push, PR, deployment and AWS approval requirements still apply.
+* **An agent merges its own PRs once every check passes.** Watch the checks in the
+  session, then run `gh pr merge <n> --squash --match-head-commit <sha>` and
+  sync `main`. Don't merge with a failed, missing or pending check, or with
+  conflicts, and don't merge other people's PRs. In a stack, merge from the bottom.
+* Put follow-up work in an open PR when you can, to keep the number of PRs low.
+* Existing push, release, deployment and AWS approval requirements still apply.
 
 ## 6. Maintainers
 

@@ -15,11 +15,11 @@ the builds they have** when they upgrade, until you [turn it on](#turn-it-on).
 **Status:** new. It passed its acceptance tests on one existing installation in December 2026, including
 attempts to escape the sandbox, timeouts and a control-plane crash mid-build. A new installation with it on
 from the start was also tested on AWS. See the
-[design and results](../design/codebuild-builds.md#acceptance-results).
+[design and results](https://github.com/app2it/app2it/blob/main/docs/design/codebuild-builds.md#acceptance-results).
 
 ## Which executor to choose
 
-| | CodeBuild (new installations) | Containers | [Disposable EC2](builds.md) |
+| Aspect | CodeBuild (new installations) | Containers | [Disposable EC2](builds.md) |
 |---|---|---|---|
 | Isolation | Own VM per build | Shares the control-plane host's kernel | Own VM per build |
 | Your private network | Outside your VPC | Blocked by the host's firewall | Proxy only |

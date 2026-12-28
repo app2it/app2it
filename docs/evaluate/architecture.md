@@ -71,7 +71,7 @@ Select the diagram to open it full size.
 1. **Push.** A builder or agent runs `git push app2it main` over HTTPS with their token. `app2it deploy` and a push to a connected GitHub repository work too.
 2. **Queue.** The Git server tells the control plane about the new commit, and a deployment is queued.
 3. **Check.** The control plane runs the [deploy checks](/docs/security/checks/) before any of the app's code. In block mode, a failure stops here.
-4. **Build.** A container installs dependencies and runs the app's build. It has no capabilities, its network is firewalled, and it can't reach the database.
+4. **Build.** An isolated VM or container installs dependencies and runs the app's build. It has no capabilities, its network is restricted, and it can't reach the database.
 5. **Package.** The control plane checks what came back and packages a bundle.
 6. **Upload.** The bundle goes to S3.
 7. **Create.** Lambda gets a new revision, with the project's settings and database URL, behind the private next endpoint.
