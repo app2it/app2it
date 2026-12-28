@@ -102,6 +102,9 @@ container images, so the open question of image builds inside a sandbox doesn't 
 
 ## Lambda MicroVMs
 
+**December 27, 2026:** CodeBuild can now run builds on Lambda MicroVMs. See
+[AWS features from late 2026](aws-features-december-2026.md#codebuild-on-lambda-microvms).
+
 - **What AWS documents:** "serverless compute environments that provide VM-level isolation with full
   operating system capabilities", on Firecracker. Use cases include "multi-tenant CI/CD" and AI code
   execution.
