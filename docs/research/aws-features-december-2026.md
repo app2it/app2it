@@ -133,7 +133,8 @@ The role could only write logs. Source and result moved through signed S3 addres
 - CodeBuild's own variables, including one named `CODEBUILD_AUTH_TOKEN`. Its use wasn't tested.
 
 **Conclusion:** fast and simple enough to design as the replacement for builds on the control-plane
-host. The design must settle the open outbound network and the second role.
+host. The design, and a second trial that blocked both roles, are in
+[Builds on CodeBuild MicroVMs](../design/codebuild-builds.md).
 
 This supersedes the Lambda MicroVMs section of
 [Nitro Sandboxes for builds](nitro-sandboxes-for-builds.md) as the managed option to try first.
