@@ -2,7 +2,8 @@
 
 **Status:** design approved December 27, 2026, and built. It's off by default; the
 [administrator guide](../operators/builds-codebuild.md) covers turning it on. The transfer and isolation
-parts were tried on AWS; see [Trial results](#trial-results). The finished feature hasn't run on AWS.
+parts were tried on AWS; see [Trial results](#trial-results). The finished feature passed the
+[acceptance tests](#acceptance-results) on the demo installation the same day.
 
 ## Goal
 
@@ -151,9 +152,34 @@ that have been deleted. The sandbox was built with shell commands; the real buil
 The Go version of the sandbox passes `TestSandbox`, which runs it in a Linux container and tries to reach
 the VM's addresses, a stand-in credential server, the job file, other processes and the VM's network.
 
-**Not tested on AWS:** the finished code, including the network setup in Go. Also unknown: whether
-privileged mode changes start time or cost, the concurrency limit, and creating the project through
-CloudFormation. AWS accepts the template's syntax, which doesn't check the environment type.
+## Acceptance results
+
+**December 27, 2026,** on the demo installation: us-east-1, the 2 GB size, a `t4g.medium` host, created by
+the restricted installer role.
+
+| Case | Result |
+|---|---|
+| npm and Yarn 1 on Node 24; pnpm and Yarn 4 on Node 26, all at once | All live. 13 to 16 s each in CodeBuild |
+| An app with a native module (`sharp`) | Live |
+| A fifth build at the same time | Waited for a worker, then ran |
+| A build probing its sandbox: credentials (also as IPv4-mapped), metadata, the VM over IPv4 and IPv6, private ranges, Docker, other processes, the agent's file | All unreachable or refused. The registry and public addresses work |
+| A build printing the agent's success marker | Treated as output |
+| Failing step | Deployment fails with the step and exit status |
+| Result over the size limit | Refused in the VM before upload |
+| Timeout (set to 90 s) | Deployment fails, VM stopped |
+| Control plane restarted mid-build | Deployment fails, VM stopped within seconds, files deleted |
+| Control plane killed mid-build | The VM ended at the build's own time limit. New builds worked at once. The deployment was marked failed by the stale-build check: 17 minutes with this test's 90 s limit, about 30 with the defaults |
+| Live log | 2 to 4 s behind |
+| Turned off, then on again | 19 s and 79 s, by the restricted installer |
+
+After every case except the kill, no VM was running and the bucket held only the agent. After the kill, that
+build's job file stayed for the bucket's expiry to remove.
+
+**Found and fixed:** CodeBuild refused the new service role for some seconds after it was created, so the
+first apply failed and a second one worked. Terraform now waits 30 seconds.
+
+**Not tested:** AWS's limit on simultaneous builds, the larger sizes, other Regions, and
+what privileged mode adds to start time or cost.
 
 Speed and reach before the sandbox are in
 [AWS features, December 2026](../research/aws-features-december-2026.md#codebuild-on-lambda-microvms).

@@ -24,7 +24,14 @@ Simulators check policy logic, not a live system. The denial counts come from re
 
 ## Isolated builds
 
-Tested once, in October 2026, on disposable EC2 builds through the filtering proxy:
+**CodeBuild builds,** tested once on our demo installation in December 2026:
+
+- A build couldn't reach the VM's AWS credentials, metadata or services, over IPv4 or IPv6.
+- It couldn't reach private addresses, Docker, other processes or the build agent's file.
+- A timeout, an oversized result and a control-plane restart each failed cleanly, leaving no VM or files.
+- After a forced kill, the VM ended at the build's time limit. That build's files stay until the bucket's one-day expiry.
+
+**Disposable EC2 builds,** tested once in October 2026 through the filtering proxy:
 
 - Instance metadata was blocked, with a 403 result.
 - The build guest had no credentials and no direct or IPv6 egress.

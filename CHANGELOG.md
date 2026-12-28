@@ -18,8 +18,8 @@ to the version when releasing.
 ### For administrators
 - **CodeBuild builds, new and off by default.** Each build can run in its own CodeBuild MicroVM instead of a
   container on the control-plane host, with no build image or proxy to manage, and four at once. Build code
-  can reach the public internet, as in containers. This hasn't run end to end on an installation yet, so try
-  it on a test one first. The restricted installer role and permissions boundary need an update before you turn
+  can reach the public internet, as in containers. It passed its acceptance tests on one
+  installation. The restricted installer role and permissions boundary need an update before you turn
   it on. See [CodeBuild builds](https://github.com/app2it/app2it/blob/main/docs/operators/builds-codebuild.md).
 - Installations that build on disposable EC2 instances need a new build image before projects can use
   Node 26. See [Disposable EC2 builds](https://github.com/app2it/app2it/blob/main/docs/operators/builds.md).
