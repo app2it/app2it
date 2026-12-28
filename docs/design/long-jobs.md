@@ -1,6 +1,7 @@
 # Jobs longer than 30 seconds
 
-**Status:** approved December 28, 2026, with option A. Built; the demo test is still to do.
+**Status:** approved December 28, 2026, with option A. Built,
+and tested on the demo the same day.
 
 ## Problem
 
@@ -60,14 +61,31 @@ A temporary function in AWS, December 28, 2026, with a 15-minute limit. Signed r
 app2it's own signing code also passed there, with encoded characters in the path and query.
 
 The control plane reaches Lambda through a network that may drop connections idle for 350 seconds. Go sends TCP keepalives
-well within that. The demo test checks it.
+well within that. The demo test confirmed it for 10 minutes.
 
 ## Tests
 
 - **Scheduler and router:** the signed call, the forwarded host, no sign-in cookie, the policy's two entries, the release's
   timeout, and interrupted runs after a restart.
-- **On the demo:** a 75-second and a 10-minute job on a Node and a Python app with app sign-in, a job over its limit, and a
-  direct unsigned call that is refused.
+- **On the demo:** see below.
+
+## Demo test, December 28, 2026
+
+Release `18c9f82`, with a Node (Express) app and a Python (FastAPI) app, both with app sign-in and the SDK's middleware.
+Upgrading was enough: the control plane added itself to the existing apps' access policies.
+
+| Check | Node | Python |
+|---|---|---|
+| Request limit, from a longest job of 12 minutes | 720 seconds | 720 seconds |
+| 75-second and 10-minute jobs | 204 | 204 |
+| Job every two minutes, six runs | 204 | 204 |
+| 60-second job with a 45-second `timeout` | Failed with the reason; the app finished the work | Same |
+| Unsigned call to the Lambda address, and to the public one | 403, 401 | 403, 401 |
+
+The apps saw the job's name and their public host, and no user, cookie, identity or AWS signature.
+
+**Not tested on an installation:** a restart during a job, and an app that wasn't deployed again after the upgrade. Unit
+tests cover both.
 
 ## Not included
 

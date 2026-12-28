@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -103,7 +104,25 @@ func runSummary(r *models.JobRun) string {
 	case r.HTTPStatus != 0:
 		return fmt.Sprintf("failed (HTTP %d) %s", r.HTTPStatus, ago(r.StartedAt))
 	}
-	return "failed: " + r.Error
+	return "failed: " + oneLine(r.Error)
+}
+
+// runDetail is runSummary with the app's answer to a failed run. A run
+// without an HTTP status already says why it failed.
+func runDetail(r *models.JobRun) string {
+	if r.HTTPStatus == 0 || r.Error == "" {
+		return runSummary(r)
+	}
+	return runSummary(r) + ": " + oneLine(r.Error)
+}
+
+// oneLine keeps an app's answer, such as an HTML page, on its table row.
+func oneLine(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 200 {
+		return string(r[:200]) + "…"
+	}
+	return s
 }
 
 func jobRuns(project, job string) error {
@@ -128,11 +147,7 @@ func jobRuns(project, job string) error {
 		if r.FinishedAt != nil {
 			duration = r.FinishedAt.Sub(r.StartedAt).Round(time.Millisecond).String()
 		}
-		result := runSummary(r)
-		if r.Error != "" && r.FinishedAt != nil {
-			result += ": " + r.Error
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Job, r.Trigger, r.StartedAt.Local().Format("Jan 2 15:04:05"), duration, result)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Job, r.Trigger, r.StartedAt.Local().Format("Jan 2 15:04:05"), duration, runDetail(r))
 	}
 	return tw.Flush()
 }

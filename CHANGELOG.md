@@ -18,6 +18,7 @@ to the version when releasing.
   seconds. An app gets the longer limit on its next deploy after the upgrade. app2it now calls the live app directly,
   not through CloudFront, and adds itself to each app's access policy at startup. No Terraform change is needed.
 - A job that was running when app2it restarted is recorded as interrupted, not left open.
+- `app2it jobs runs` prints why a run failed once, on one line.
 
 ## v0.2.0 — 2026-12-28
 
