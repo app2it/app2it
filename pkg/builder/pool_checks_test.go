@@ -23,7 +23,7 @@ func (s *fixedScanner) Scan(context.Context, string) ([]models.CheckFinding, err
 var plantedSecret = []models.CheckFinding{{File: "server.js", Line: 1, Rule: "generic-api-key"}}
 
 func withChecks(f *poolFixture, secrets, signIn checks.Mode, scanner checks.Scanner) {
-	f.pool.Checks = &checks.Checker{Policy: checks.Policy{Secrets: secrets, SignIn: signIn, Owner: checks.Off}, Scanner: scanner, Store: f.st}
+	f.pool.Checks = &checks.Checker{Policy: checks.Policy{Secrets: secrets, Dependencies: checks.Off, SignIn: signIn, Owner: checks.Off}, Scanner: scanner, Store: f.st}
 }
 
 func TestPoolBlocksBeforeRunningAnyBuildStep(t *testing.T) {
@@ -153,5 +153,45 @@ func TestPoolPromotionCannotPassTheSignInCheck(t *testing.T) {
 	}
 	if !strings.Contains(d.BuildLog, "app2it protect on") {
 		t.Errorf("log = %s", d.BuildLog)
+	}
+}
+
+type fixedPackages struct {
+	findings []models.CheckFinding
+	got      []checks.Packages
+}
+
+func (s *fixedPackages) ScanPackages(_ context.Context, p checks.Packages) (*checks.PackageReport, error) {
+	s.got = append(s.got, p)
+	return &checks.PackageReport{Findings: s.findings, DatabaseTime: time.Now()}, nil
+}
+
+func TestPoolStopsAMaliciousPackageBeforeInstall(t *testing.T) {
+	files := map[string]string{"package-lock.json": `{"lockfileVersion":3}`}
+	for name, body := range nodeApp {
+		files[name] = body
+	}
+	f := newPool(t, files)
+	scanner := &fixedPackages{findings: []models.CheckFinding{{File: "package-lock.json", Package: "evil", Version: "1.0.0", Rule: "MAL-2026-1", Severity: "malicious"}}}
+	f.pool.Checks = &checks.Checker{Policy: checks.Policy{Secrets: checks.Off, Dependencies: checks.Block, SignIn: checks.Off, Owner: checks.Off}, Packages: scanner, Store: f.st}
+	f.pool.Releaser = &fakeReleaser{}
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_1")
+	f.exe.mu.Lock()
+	builds := len(f.exe.builds)
+	f.exe.mu.Unlock()
+	if d.Status != models.StatusChecksFailed || builds != 0 {
+		t.Fatalf("status = %s (%s), %d builds", d.Status, d.ErrorMessage, builds)
+	}
+	if len(scanner.got) != 1 || scanner.got[0].File != "package-lock.json" {
+		t.Errorf("scanned %+v", scanner.got)
+	}
+	if !strings.Contains(d.BuildLog, "# check failed: dependencies: evil 1.0.0 is a known malicious package (MAL-2026-1)") {
+		t.Errorf("log = %s", d.BuildLog)
+	}
+	if len(d.Checks) != 1 || d.Checks[0].Findings[0].Package != "evil" {
+		t.Errorf("checks = %+v", d.Checks)
 	}
 }

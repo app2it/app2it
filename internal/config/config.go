@@ -93,13 +93,18 @@ type Config struct {
 
 	// Deploy checks: off, report or block for the installation. Unset
 	// means report, so an upgrade never starts blocking deploys.
-	CheckSecrets string
-	CheckSignIn  string
-	CheckOwner   string
+	CheckSecrets      string
+	CheckDependencies string
+	CheckSignIn       string
+	CheckOwner        string
 	// PreviewRuntimes is "allow" to run apps on Lambda runtimes AWS still calls
 	// a preview (Python). Unset or "refuse" stops their builds.
 	PreviewRuntimes string
 	GitleaksPath    string // the scanner; empty uses gitleaks from PATH
+	OSVScannerPath  string // the dependency scanner; empty uses osv-scanner from PATH
+	// VulnerabilityDir holds the downloaded vulnerability data. Empty uses the
+	// user's cache directory.
+	VulnerabilityDir string
 
 	// FunctionPrefix starts project Web Function names (APP2IT_FUNCTION_PREFIX,
 	// default "app2it-"; Terraform's function_prefix sets it).
@@ -181,10 +186,13 @@ func Load() *Config {
 		StoreDriver:           getEnv("STORE_DRIVER", "memory"),
 		DatabaseURL:           getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/app2it_control_plane?sslmode=disable"),
 		CheckSecrets:          getEnv("APP2IT_CHECK_SECRETS", ""),
+		CheckDependencies:     getEnv("APP2IT_CHECK_DEPENDENCIES", ""),
 		CheckSignIn:           getEnv("APP2IT_CHECK_SIGNIN", ""),
 		CheckOwner:            getEnv("APP2IT_CHECK_OWNER", ""),
 		PreviewRuntimes:       getEnv("APP2IT_PREVIEW_RUNTIMES", ""),
 		GitleaksPath:          getEnv("APP2IT_GITLEAKS_PATH", ""),
+		OSVScannerPath:        getEnv("APP2IT_OSV_SCANNER_PATH", ""),
+		VulnerabilityDir:      getEnv("APP2IT_VULNERABILITY_DIR", ""),
 		FunctionPrefix:        getEnv("APP2IT_FUNCTION_PREFIX", "app2it-"),
 		DatabasePrefix:        getEnv("APP2IT_DATABASE_PREFIX", "app2it"),
 		BuildConcurrency:      getEnvInt("BUILD_CONCURRENCY", 2),
@@ -259,7 +267,7 @@ func (c *Config) Validate() error {
 	if _, err := c.BuildMaxWorkspaceBytes(); err != nil {
 		return err
 	}
-	for name, value := range map[string]string{"APP2IT_CHECK_SECRETS": c.CheckSecrets, "APP2IT_CHECK_SIGNIN": c.CheckSignIn, "APP2IT_CHECK_OWNER": c.CheckOwner} {
+	for name, value := range map[string]string{"APP2IT_CHECK_SECRETS": c.CheckSecrets, "APP2IT_CHECK_DEPENDENCIES": c.CheckDependencies, "APP2IT_CHECK_SIGNIN": c.CheckSignIn, "APP2IT_CHECK_OWNER": c.CheckOwner} {
 		if value != "" && value != "off" && value != "report" && value != "block" {
 			return fmt.Errorf("%s must be off, report or block", name)
 		}

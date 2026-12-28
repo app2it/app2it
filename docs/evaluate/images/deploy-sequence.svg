@@ -66,7 +66,7 @@
   <!-- 3 -->
   <circle cx="40" cy="272" r="11" class="badge"/><text x="40" y="276" class="bn" text-anchor="middle">3</text>
   <path d="M428 252 L470 252 L470 286 L430 286" class="msg" marker-end="url(#seq-arrow)"/>
-  <text x="482" y="262" class="m">Deploy checks: secrets, sign-in, owner</text>
+  <text x="482" y="262" class="m">Checks: secrets, packages, sign-in, owner</text>
   <text x="482" y="280" class="n">Run before any of the app's code</text>
   <rect x="482" y="292" width="452" height="30" rx="6" class="warn"/>
   <text x="494" y="312" class="wt">In block mode, a failure stops the deploy here, and the log says what to fix</text>

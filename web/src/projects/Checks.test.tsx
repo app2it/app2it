@@ -58,3 +58,14 @@ it('lets an admin override with a reason, then opens the new deployment',async()
  expect(JSON.parse(calls[0].body)).toEqual({reason:'fixture key, not a real secret'});
  expect(assign).toHaveBeenCalledWith('/console/projects/shop/deployments/dep_2');
 });
+
+it('shows a package finding with its version, advisory and fix',()=>{
+ const deployment:Deployment={...base,checks:[{check:'dependencies',result:'blocked',message:'lodash 4.17.15 has a critical vulnerability.',findings:[
+  {file:'package-lock.json',line:0,rule:'GHSA-aaaa-aaaa-aaaa',package:'lodash',version:'4.17.15',severity:'critical',fixed:'4.17.21'},
+  {file:'package-lock.json',line:0,rule:'GHSA-bbbb-bbbb-bbbb',package:'qs',version:'6.7.0',severity:'moderate',dev:true}]}]};
+ render(<DeploymentChecks slug="shop" deployment={deployment} isAdmin={false}/>);
+ const items=within(screen.getByRole('list',{name:'Findings for Packages'})).getAllByRole('listitem');
+ expect(items[0].textContent).toBe('lodash 4.17.15 critical, GHSA-aaaa-aaaa-aaaa, fixed in 4.17.21');
+ expect(items[1].textContent).toBe('qs 6.7.0 moderate, development only, GHSA-bbbb-bbbb-bbbb');
+ expect(within(items[0]).getByRole('link').getAttribute('href')).toBe('https://osv.dev/vulnerability/GHSA-aaaa-aaaa-aaaa');
+});

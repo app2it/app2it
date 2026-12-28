@@ -99,7 +99,8 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
 - `CHECKS_FAILED`: a deploy check stopped it. The log's `# check` lines say which check, and
   for a secret, the file, line and rule. Remove the value from the code, set it with
   `app2it env set --secret NAME`, read it from `process.env.NAME` (or `os.environ["NAME"]`), commit and push again.
-  Tell the person the value must be rotated if it was ever shared. Never try to get past a check:
+  Tell the person the value must be rotated if it was ever shared. For a package, update it to the version the log
+  names, or remove it if it is malicious, and commit the lockfile. Never try to get past a check:
   only a platform admin can override one.
 
 ### Settings and data

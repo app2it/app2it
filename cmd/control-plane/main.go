@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -180,9 +181,18 @@ func main() {
 	secretsMode, _ := checks.ParseMode(cfg.CheckSecrets) // checked by Validate
 	signInMode, _ := checks.ParseMode(cfg.CheckSignIn)
 	ownerMode, _ := checks.ParseMode(cfg.CheckOwner)
-	pool.Checks = &checks.Checker{Policy: checks.Policy{Secrets: secretsMode, SignIn: signInMode, Owner: ownerMode},
-		Scanner: &checks.Gitleaks{Path: gitleaksPath(cfg.GitleaksPath)}, Store: st}
-	log.Printf("[app2it-control-plane] Deploy checks: secrets %s, sign-in %s, owner %s", secretsMode, signInMode, ownerMode)
+	dependenciesMode, _ := checks.ParseMode(cfg.CheckDependencies)
+	checker := &checks.Checker{Policy: checks.Policy{Secrets: secretsMode, Dependencies: dependenciesMode, SignIn: signInMode, Owner: ownerMode},
+		Scanner: &checks.Gitleaks{Path: scannerPath(cfg.GitleaksPath, "gitleaks")}, Store: st}
+	pool.Checks = checker
+	var vulnerabilities *checks.VulnerabilityDatabase // nil: no dependency check, so nothing to download
+	if dependenciesMode != checks.Off {
+		vulnerabilities = newVulnerabilityDatabase(cfg)
+	}
+	if vulnerabilities != nil {
+		checker.Packages = checks.NewOSVScanner(scannerPath(cfg.OSVScannerPath, "osv-scanner"), vulnerabilities)
+	}
+	log.Printf("[app2it-control-plane] Deploy checks: secrets %s, dependencies %s, sign-in %s, owner %s", secretsMode, dependenciesMode, signInMode, ownerMode)
 	log.Printf("[app2it-control-plane] Builder: %d worker(s), %s timeout, %s artifacts, %s workspace cap", cfg.BuildConcurrency, cfg.BuildTimeout, cfg.ArtifactStore, cfg.BuildMaxWorkspace)
 	routeRunCtx, stopRouting := context.WithCancel(context.Background())
 	defer stopRouting()
@@ -334,6 +344,10 @@ func main() {
 	checks = append(checks, builds)
 	if history != nil {
 		checks = append(checks, health.Logs{DB: st, History: history, LastBatch: ingest.LastBatch})
+	}
+	if vulnerabilities != nil {
+		checks = append(checks, health.Vulnerabilities{Data: vulnerabilities})
+		go vulnerabilities.Run(routeRunCtx)
 	}
 	monitor := health.NewMonitor(checks)
 	apiOpts = append(apiOpts, api.WithHealth(monitor))
@@ -558,17 +572,35 @@ func newProvisioner(cfg *config.Config) (*dbprov.Provisioner, error) {
 	return prov, nil
 }
 
-// gitleaksPath picks the secrets scanner: the configured path, the one shipped
-// beside this binary in a release, or gitleaks from PATH.
-func gitleaksPath(configured string) string {
+// newVulnerabilityDatabase is the local copy of the vulnerability data, or nil
+// without a scanner to read it, as on most development computers.
+func newVulnerabilityDatabase(cfg *config.Config) *checks.VulnerabilityDatabase {
+	if _, err := exec.LookPath(scannerPath(cfg.OSVScannerPath, "osv-scanner")); err != nil {
+		log.Printf("[app2it-control-plane] WARNING: no osv-scanner, so dependencies can't be checked")
+		return nil
+	}
+	dir := cfg.VulnerabilityDir
+	if dir == "" {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			log.Fatalf("[app2it-control-plane] Set APP2IT_VULNERABILITY_DIR, the directory for vulnerability data: %v", err)
+		}
+		dir = filepath.Join(cache, "app2it", "vulnerabilities")
+	}
+	return &checks.VulnerabilityDatabase{Dir: dir}
+}
+
+// scannerPath picks a scanner: the configured path, the one shipped beside
+// this binary in a release, or name from PATH.
+func scannerPath(configured, name string) string {
 	if configured != "" {
 		return configured
 	}
 	if self, err := os.Executable(); err == nil {
-		beside := filepath.Join(filepath.Dir(self), "gitleaks")
+		beside := filepath.Join(filepath.Dir(self), name)
 		if _, err := os.Stat(beside); err == nil {
 			return beside
 		}
 	}
-	return "gitleaks"
+	return name
 }

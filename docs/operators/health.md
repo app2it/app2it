@@ -18,6 +18,7 @@ no alerts: point your monitoring at `/readyz`.
 | Git server | `GET <GIT_SERVER_URL>/healthz` returns 200. |
 | Build executor | A build worker polled the queue (or is building) within two poll intervals plus 10 seconds, and the executor is ready: the container runtime answers, the CodeBuild project can be read, or EC2 accepts a `DescribeInstances` for this installation's build instances. Shows queued and running builds and the oldest wait. |
 | Runtime log history | A one-event CloudWatch read of the latest release's log group succeeds. Shown only when log history is configured. "Last batch" is for information: idle apps send no logs. |
+| Vulnerability data | The copy used by the [packages check](deploy-checks.md#packages) is at most 7 days old. Shown only when that check is on. It doesn't affect `ready` or `/readyz`: apps keep running and deploying. |
 
 Each check has a 5-second timeout. A component is **Healthy**, **Degraded**
 (with the reason) or **Unknown**: not checked yet, or no result for more than
@@ -31,7 +32,7 @@ Each check has a 5-second timeout. A component is **Healthy**, **Degraded**
   every 10 seconds.
 - **Monitors:** `GET https://api.<domain>/readyz`, without authentication
   (`HEAD /readyz` works too):
-  - when every component is healthy and fresh: 200 `{"status":"ok"}`;
+  - when every component but the vulnerability data is healthy and fresh: 200 `{"status":"ok"}`;
   - otherwise: 503 `{"status":"degraded"}`.
 
   It never names components. Right after start, `/readyz` can answer 503 for

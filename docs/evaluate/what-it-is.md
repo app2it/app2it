@@ -20,7 +20,7 @@ It's free and open source under Apache-2.0: [read the source](https://github.com
 
 - **A hosted service.** You install and run it in your AWS account. Nobody else runs it for you, and no data goes to us.
 - **A tool for writing apps.** It doesn't build anything. People keep using whichever AI tool your organization has approved.
-- **A compliance certificate.** Its deploy checks catch [three specific mistakes](/docs/security/checks/). A pass doesn't make an app secure or compliant.
+- **A compliance certificate.** Its deploy checks catch [four specific mistakes](/docs/security/checks/). A pass doesn't make an app secure or compliant.
 - **A way to see what data an app touches.** The platform doesn't know, and doesn't claim to.
 
 ## Does it fit?

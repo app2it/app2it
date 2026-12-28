@@ -102,7 +102,7 @@ func TestSecretsByMode(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Checker{Policy: Policy{Secrets: tt.mode, SignIn: Off, Owner: Off}, Scanner: tt.scanner, Store: goodStore()}
-			o := c.Run(context.Background(), p, d, t.TempDir())
+			o := c.Run(context.Background(), p, d, t.TempDir(), nil)
 			if got := find(t, o, models.CheckSecrets).Result; got != tt.want {
 				t.Errorf("result = %s, want %s", got, tt.want)
 			}
@@ -115,14 +115,14 @@ func TestSecretsByMode(t *testing.T) {
 
 func TestOffSkipsTheCheck(t *testing.T) {
 	c := &Checker{Policy: Policy{Secrets: Off, SignIn: Off, Owner: Off}, Scanner: fakeScanner{findings: secret}}
-	if o := c.Run(context.Background(), &models.Project{}, &models.Deployment{}, ""); len(o.Results) != 0 {
+	if o := c.Run(context.Background(), &models.Project{}, &models.Deployment{}, "", nil); len(o.Results) != 0 {
 		t.Errorf("results = %+v", o.Results)
 	}
 }
 
 func TestSecretFailureTellsYouWhatToDoWithoutTheValue(t *testing.T) {
 	c := &Checker{Policy: Policy{Secrets: Block, SignIn: Off, Owner: Off}, Scanner: fakeScanner{findings: secret}}
-	o := c.Run(context.Background(), &models.Project{}, &models.Deployment{}, "")
+	o := c.Run(context.Background(), &models.Project{}, &models.Deployment{}, "", nil)
 	line := strings.Join(o.Lines(), "\n")
 	for _, want := range []string{"src/config.js:12", "generic-api-key", "app2it env set --secret", "rotate"} {
 		if !strings.Contains(line, want) {
@@ -133,7 +133,7 @@ func TestSecretFailureTellsYouWhatToDoWithoutTheValue(t *testing.T) {
 
 func TestScannerErrorTextIsNotRepeated(t *testing.T) {
 	c := &Checker{Policy: Policy{Secrets: Block, SignIn: Off, Owner: Off}, Scanner: fakeScanner{err: errors.New("AKIA-secret-in-stderr")}}
-	o := c.Run(context.Background(), &models.Project{}, &models.Deployment{}, "")
+	o := c.Run(context.Background(), &models.Project{}, &models.Deployment{}, "", nil)
 	if strings.Contains(strings.Join(o.Lines(), " "), "AKIA") {
 		t.Errorf("scanner error leaked: %v", o.Lines())
 	}
@@ -158,7 +158,7 @@ func TestSignIn(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Checker{Policy: policy, Store: tt.st}
-			if got := find(t, c.Run(context.Background(), &tt.project, tt.dep, ""), models.CheckSignIn).Result; got != tt.want {
+			if got := find(t, c.Run(context.Background(), &tt.project, tt.dep, "", nil), models.CheckSignIn).Result; got != tt.want {
 				t.Errorf("result = %s, want %s", got, tt.want)
 			}
 		})
@@ -168,7 +168,7 @@ func TestSignIn(t *testing.T) {
 func TestSignInSkipsPrivateTargets(t *testing.T) {
 	c := &Checker{Policy: Policy{Secrets: Off, SignIn: Block, Owner: Off}, Store: fakeStore{}}
 	for _, target := range []string{models.TargetNext, models.TargetPreview} {
-		if o := c.Run(context.Background(), &models.Project{}, &models.Deployment{Target: target}, ""); len(o.Results) != 0 {
+		if o := c.Run(context.Background(), &models.Project{}, &models.Deployment{Target: target}, "", nil); len(o.Results) != 0 {
 			t.Errorf("%s: %+v", target, o.Results)
 		}
 	}
@@ -193,7 +193,7 @@ func TestOwner(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Checker{Policy: Policy{Secrets: Off, SignIn: Off, Owner: Block}, Store: tt.st}
-			if got := find(t, c.Run(context.Background(), &tt.project, &models.Deployment{}, ""), models.CheckOwner).Result; got != tt.want {
+			if got := find(t, c.Run(context.Background(), &tt.project, &models.Deployment{}, "", nil), models.CheckOwner).Result; got != tt.want {
 				t.Errorf("result = %s, want %s", got, tt.want)
 			}
 		})
@@ -202,7 +202,7 @@ func TestOwner(t *testing.T) {
 
 func TestAllChecksReportTogether(t *testing.T) {
 	c := &Checker{Policy: Policy{Secrets: Block, SignIn: Block, Owner: Block}, Scanner: fakeScanner{findings: secret}, Store: fakeStore{}}
-	o := c.Run(context.Background(), &models.Project{}, &models.Deployment{}, "")
+	o := c.Run(context.Background(), &models.Project{}, &models.Deployment{}, "", nil)
 	if len(o.Results) != 3 {
 		t.Fatalf("results = %+v", o.Results)
 	}

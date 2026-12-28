@@ -238,3 +238,32 @@ func (c Logs) Run(ctx context.Context) (map[string]string, error) {
 	d["latency"] = ms(time.Since(start))
 	return d, nil
 }
+
+// VulnerabilityData is the local copy the dependency check uses.
+type VulnerabilityData interface {
+	Updated() (time.Time, error)
+}
+
+// Vulnerabilities reports a missing or old copy of the vulnerability data. It
+// is advisory: apps keep running and deploying with an old copy.
+type Vulnerabilities struct {
+	Data VulnerabilityData
+	Now  func() time.Time
+}
+
+func (Vulnerabilities) ID() string   { return "vulnerabilities" }
+func (Vulnerabilities) Name() string { return "Vulnerability data" }
+func (Vulnerabilities) Advisory()    {}
+
+func (v Vulnerabilities) Run(context.Context) (map[string]string, error) {
+	updated, err := v.Data.Updated()
+	if err != nil {
+		return nil, err
+	}
+	age := now(v.Now).Sub(updated)
+	detail := map[string]string{"updated": human(age) + " ago"}
+	if age > 7*24*time.Hour {
+		return detail, errors.New("the daily download has failed for over 7 days")
+	}
+	return detail, nil
+}

@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import type {CheckResult, Deployment} from '../api/types';
+import type {CheckFinding, CheckResult, Deployment} from '../api/types';
 import {request} from '../api/client';
 import {navigation} from '../shared/navigation';
 import {failure, useLock} from '../shared/operations';
@@ -7,6 +7,7 @@ import {ConfirmDialog} from './Operations';
 
 const checkNames: Record<string, string> = {
   'secrets': 'Secrets in the code',
+  'dependencies': 'Packages',
   'sign-in': 'App sign-in',
   'owner': 'Project owner',
 };
@@ -49,10 +50,14 @@ function CheckRow({item}: {item: CheckResult}) {
     <td>
       {item.message ? <p>{item.message}</p> : item.result === 'passed' ? '—' : null}
       {item.findings && item.findings.length > 0 ? <ul className="findings" aria-label={'Findings for ' + checkName(item.check)}>
-        {item.findings.map((f, i) => <li key={i}><code>{f.file}:{f.line}</code> <small>rule {f.rule}</small></li>)}
+        {item.findings.map((f, i) => <li key={i}>{f.package ? <PackageFinding finding={f}/> : <><code>{f.file}:{f.line}</code> <small>rule {f.rule}</small></>}</li>)}
       </ul> : null}
     </td>
   </tr>;
+}
+
+function PackageFinding({finding: f}: {finding: CheckFinding}) {
+  return <><code>{f.package} {f.version}</code> <small>{f.severity}{f.dev ? ', development only' : ''}, <a href={'https://osv.dev/vulnerability/' + encodeURIComponent(f.rule)} target="_blank" rel="noreferrer">{f.rule}</a>{f.fixed ? ', fixed in ' + f.fixed : ''}</small></>;
 }
 
 function OverrideChecks({slug, deployment}: {slug: string; deployment: Deployment}) {

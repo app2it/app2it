@@ -23,6 +23,8 @@ to the version when releasing.
 - `app2it jobs` shows a job's last run even when another job runs much more often.
 - The console's top bar wraps when text is enlarged, instead of making the page scroll sideways.
 - `app2it jobs runs` prints why a run failed once, on one line.
+- **Deploys are checked for known malicious and vulnerable packages.** The log names the package and the version to
+  update to. Commit a lockfile so that yours can be checked.
 
 ### For administrators
 - **Python is off until you allow it,** with `scripts/configure.sh --preview-runtimes allow`, because AWS still calls
@@ -30,6 +32,12 @@ to the version when releasing.
   [Preview runtimes](https://github.com/app2it/app2it/blob/main/docs/operators/preview-runtimes.md).
 - **app2it calls live apps directly for scheduled jobs,** not through CloudFront. At startup it adds its own role to
   each app's access policy, for the live endpoint only. No Terraform change is needed.
+
+- **New deploy check: packages.** It compares each app's lockfile with the public OSV database. In `block` it stops only
+  malicious packages and critical vulnerabilities that have a fix. New installs start in `block`; **an upgrade starts in
+  `report`**. Change it with `scripts/configure.sh --check-dependencies`. The control plane downloads about 265 MB a
+  day from `osv-vulnerabilities.storage.googleapis.com`; use `off` to stop that. See
+  [Deploy checks](https://github.com/app2it/app2it/blob/main/docs/operators/deploy-checks.md#packages).
 
 ## v0.2.0 — 2026-12-28
 
