@@ -55,6 +55,14 @@ type Cleaner struct {
 	// the git server's 30-second authorization cache, so a push accepted just
 	// before deletion cannot recreate the repository after it is removed.
 	MinAge time.Duration
+	// LogSettle is how long after removing the function its log groups are
+	// deleted a second time (default 5 minutes). Lambda delivers an app's last
+	// lines late, about 30 seconds in one test, which recreates the groups.
+	LogSettle time.Duration
+
+	// removed holds when each project's resources went. It is lost on a
+	// restart, which only repeats the removal and the wait. Sweep's only.
+	removed map[string]time.Time
 }
 
 // Sweep cleans every tombstone that has no build or release in progress.
@@ -76,11 +84,14 @@ func (c *Cleaner) Sweep(ctx context.Context) error {
 		if err != nil || busy {
 			continue // a running build finishes first; retry next sweep
 		}
-		if err := c.clean(ctx, p); err != nil {
+		done, err := c.clean(ctx, p)
+		if err != nil {
 			errs = append(errs, fmt.Errorf("project %s (%s): %w", p.DeletedSlug, p.ID, err))
 			continue
 		}
-		log.Printf("[teardown] removed project %s (%s)", p.DeletedSlug, p.ID)
+		if done {
+			log.Printf("[teardown] finished project %s (%s)", p.DeletedSlug, p.ID)
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -98,7 +109,42 @@ func (c *Cleaner) busy(ctx context.Context, projectID string) (bool, error) {
 	return false, nil
 }
 
-func (c *Cleaner) clean(ctx context.Context, p *models.Project) error {
+// clean removes p's resources on one sweep and, once late logs have settled,
+// its log groups again and its rows on a later one. It reports whether p is done.
+func (c *Cleaner) clean(ctx context.Context, p *models.Project) (bool, error) {
+	at, ok := c.removed[p.ID]
+	if !ok {
+		if err := c.remove(ctx, p); err != nil {
+			return false, err
+		}
+		if c.LogGroups != nil {
+			if c.removed == nil {
+				c.removed = map[string]time.Time{}
+			}
+			c.removed[p.ID] = time.Now()
+			log.Printf("[teardown] removed project %s (%s); its logs are checked once more", p.DeletedSlug, p.ID)
+			return false, nil
+		}
+	} else {
+		settle := c.LogSettle
+		if settle == 0 {
+			settle = 5 * time.Minute
+		}
+		if time.Since(at) < settle {
+			return false, nil
+		}
+		if err := c.LogGroups.Delete(ctx, deployer.FunctionName(p.ID)); err != nil {
+			return false, fmt.Errorf("log groups: %w", err)
+		}
+	}
+	if err := c.Store.PurgeProjectData(ctx, p.ID); err != nil {
+		return false, err
+	}
+	delete(c.removed, p.ID)
+	return true, nil
+}
+
+func (c *Cleaner) remove(ctx context.Context, p *models.Project) error {
 	slug := p.DeletedSlug
 	if c.Routes != nil {
 		labels := []string{slug, models.NextLabel(slug)}
@@ -133,7 +179,7 @@ func (c *Cleaner) clean(ctx context.Context, p *models.Project) error {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
 	}
-	return c.Store.PurgeProjectData(ctx, p.ID)
+	return nil
 }
 
 // Run sweeps every Interval until ctx ends.
