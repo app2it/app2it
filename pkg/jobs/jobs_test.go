@@ -1,10 +1,14 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -198,5 +202,99 @@ func TestSweepsJustAfterEachMinute(t *testing.T) {
 	}
 	if got := (&Scheduler{Interval: 5 * time.Second}).untilNextSweep(at(30, 0)); got != 5*time.Second {
 		t.Errorf("an explicit Interval must win, got %s", got)
+	}
+}
+
+// sdkJobFixture holds signed calls that the Node and Python SDK tests check,
+// so their checks can't drift from Verify. Regenerate with:
+//
+//	APP2IT_UPDATE_SDK_FIXTURE=1 go test ./pkg/jobs -run TestSDKJobFixture
+const sdkJobFixture = "../../sdk/node/test/jobs.json"
+
+func TestSDKJobFixture(t *testing.T) {
+	type call struct {
+		Name      string `json:"name"`
+		Job       string `json:"job"`
+		Path      string `json:"path"` // where the call arrives
+		Signature string `json:"signature"`
+		OK        bool   `json:"ok"`
+	}
+	const secret, path = "job-secret-for-tests", "/jobs/report"
+	now := time.Unix(1_800_000_000, 0)
+	sign := func(secret string, age time.Duration, path string) string {
+		return Sign(secret, now.Add(-age), "report", path)
+	}
+	calls := []call{
+		{"valid", "report", path, sign(secret, 0, path), true},
+		{"with a query", "report", "/jobs/a:b?full=1&x=%20", sign(secret, 0, "/jobs/a:b?full=1&x=%20"), true},
+		{"five minutes old", "report", path, sign(secret, 5*time.Minute, path), true},
+		{"older", "report", path, sign(secret, 5*time.Minute+time.Second, path), false},
+		{"from the future", "report", path, sign(secret, -5*time.Minute-time.Second, path), false},
+		{"another path", "report", "/admin", sign(secret, 0, path), false},
+		{"an added query", "report", path + "?all=1", sign(secret, 0, path), false},
+		{"another job", "sync", path, sign(secret, 0, path), false},
+		{"another project's secret", "report", path, sign("other", 0, path), false},
+		{"no signature", "report", path, "", false},
+		{"garbage", "report", path, "t=1800000000,v1=zz", false},
+	}
+	for _, c := range calls {
+		if got := Verify(secret, c.Signature, c.Job, c.Path, now); got != c.OK {
+			t.Errorf("%s: Verify = %v", c.Name, got)
+		}
+	}
+	var want bytes.Buffer
+	enc := json.NewEncoder(&want)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(map[string]any{"secret": secret, "now": now.Unix(), "calls": calls}); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("APP2IT_UPDATE_SDK_FIXTURE") == "1" {
+		if err := os.WriteFile(sdkJobFixture, want.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(sdkJobFixture); err != nil || !bytes.Equal(got, want.Bytes()) {
+		t.Fatalf("%s is out of date (%v): run APP2IT_UPDATE_SDK_FIXTURE=1 go test ./pkg/jobs -run TestSDKJobFixture", sdkJobFixture, err)
+	}
+}
+
+func TestJobsPassAppSignIn(t *testing.T) {
+	const pass = "__Host-app2it-probe=secret-pass"
+	var cookies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookies = append(cookies, r.Header.Get("Cookie"))
+		w.WriteHeader(http.StatusTeapot) // a failure, so the history keeps the answer
+	}))
+	defer srv.Close()
+	st := store.NewMemStore()
+	job := models.Job{ProjectID: "prj_1", Name: "report", Path: "/jobs/report", TimeoutSeconds: 5}
+	done := time.Now()
+	if err := st.CreateProject(context.Background(), &models.Project{ID: "prj_1", Slug: "shop"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_1", ProjectID: "prj_1", Status: models.StatusReady, DeployedURL: srv.URL, CompletedAt: &done}); err != nil {
+		t.Fatal(err)
+	}
+	var answer string
+	var fail error
+	s := &Scheduler{Store: st, Keys: &Keys{Store: st}, EdgeCookie: func(_ context.Context, project, host string) (string, error) {
+		if project != "prj_1" || host != "127.0.0.1" {
+			t.Errorf("asked for %s at %s", project, host)
+		}
+		return answer, fail
+	}}
+	for _, answer = range []string{pass, ""} {
+		if status, msg := s.call(job); status != http.StatusTeapot || strings.Contains(msg, "secret-pass") {
+			t.Fatalf("call = %d %q", status, msg)
+		}
+	}
+	if len(cookies) != 2 || cookies[0] != pass || cookies[1] != "" {
+		t.Fatalf("cookies = %q", cookies)
+	}
+	// Without the pass the call would only get a 401: say why instead.
+	answer, fail = "", errors.New("keys unavailable")
+	if status, msg := s.call(job); status != 0 || !strings.Contains(msg, "keys unavailable") || len(cookies) != 2 {
+		t.Fatalf("call without keys = %d %q, %d requests", status, msg, len(cookies))
 	}
 }

@@ -1,7 +1,7 @@
 // Reads the app2it user from the App2it-Identity header that app2it's edge adds
 // on hosts protected by app2it sign-in (docs/users/app-sign-in.md). No
 // dependencies: Node 24's fetch and crypto verify the ES256 token.
-import { createPublicKey, verify as verifySignature, type JsonWebKey, type KeyObject } from 'node:crypto';
+import { createHmac, createPublicKey, timingSafeEqual, verify as verifySignature, type JsonWebKey, type KeyObject } from 'node:crypto';
 
 export interface App2itUser {
   id: string;
@@ -21,6 +21,7 @@ export interface App2itAuthOptions {
   jwksUrl?: string; // default: process.env.APP2IT_JWKS_URL
   fetch?: typeof fetch;
   now?: () => number; // milliseconds since the epoch; for tests
+  jobSecret?: string; // default: process.env.APP2IT_JOB_SECRET
 }
 
 // Request headers as Node's http module, Express, Fastify or fetch give them.
@@ -36,18 +37,28 @@ export interface ResponseLike {
 export interface App2itAuth {
   verify(headers: HeaderBag): Promise<App2itResult>;
   // middleware returns Connect-style middleware (Express and similar). On a
-  // user it sets req.app2itUser and calls next
-  // to continue; otherwise it
+  // user it sets req.app2itUser and calls next. A scheduled job's signed call
+  // has no user: it sets req.app2itJob and calls next. Otherwise it
   // answers 401 or 503 itself. An unexpected error is passed to next(error).
   middleware(): Middleware;
 }
 
-export type Middleware = (req: { headers: HeaderBag; app2itUser?: App2itUser }, res: ResponseLike, next: (error?: unknown) => void) => void;
+export interface RequestLike {
+  headers: HeaderBag;
+  method?: string;
+  url?: string;
+  originalUrl?: string; // Express: the URL before any router's prefix is removed
+  app2itUser?: App2itUser;
+  app2itJob?: string;
+}
+
+export type Middleware = (req: RequestLike, res: ResponseLike, next: (error?: unknown) => void) => void;
 
 const tokenType = 'app2it-id+jwt';
 const clockSkew = 60; // seconds, as pkg/appauth.ClockSkew
 const refetchAfter = 60_000; // milliseconds between key fetches
 const maxKeyAge = 10 * 60_000; // milliseconds before loaded keys are refetched, so a revoked key stops verifying
+const maxJobAge = 300; // seconds a job's signature is valid, either way, as pkg/jobs.Verify
 const fetchTimeout = 3_000; // milliseconds a key fetch may take
 
 export function app2itAuth(options: App2itAuthOptions = {}): App2itAuth {
@@ -144,6 +155,14 @@ export function app2itAuth(options: App2itAuthOptions = {}): App2itAuth {
           next();
           return;
         }
+        // Only a request without any identity can be a job's: the edge adds none.
+        const job = result.status === 'anonymous' && req.method === 'POST'
+          ? verifyJob(req.headers, req.originalUrl ?? req.url ?? '', { secret: options.jobSecret, now }) : undefined;
+        if (job !== undefined) {
+          req.app2itJob = job;
+          next();
+          return;
+        }
         const unavailable = result.status === 'unavailable';
         res.statusCode = unavailable ? 503 : 401;
         res.setHeader('content-type', 'application/json');
@@ -154,6 +173,20 @@ export function app2itAuth(options: App2itAuthOptions = {}): App2itAuth {
   }
 
   return { verify, middleware };
+}
+
+// verifyJob returns the name of the scheduled job a request comes from, or
+// undefined when app2it didn't sign it for this path. path is the request's
+// path with any query, as in app2it.toml. Jobs are POST requests.
+export function verifyJob(headers: HeaderBag, path: string, options: { secret?: string; now?: () => number } = {}): string | undefined {
+  const secret = options.secret ?? process.env.APP2IT_JOB_SECRET;
+  const job = header(headers, 'x-app2it-job');
+  const signature = header(headers, 'x-app2it-job-signature');
+  if (!secret || typeof job !== 'string' || job === '' || typeof signature !== 'string') return undefined;
+  const parts = /^t=([0-9]{1,12}),v1=([0-9a-f]{64})$/.exec(signature);
+  if (!parts || Math.abs((options.now ?? Date.now)() / 1000 - Number(parts[1])) > maxJobAge) return undefined;
+  const want = createHmac('sha256', secret).update(`${parts[1]}.${job}.${path}`).digest();
+  return timingSafeEqual(want, Buffer.from(parts[2], 'hex')) ? job : undefined;
 }
 
 const repeated = Symbol('repeated header');

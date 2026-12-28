@@ -8,10 +8,14 @@ the same tokens.
 
 import asyncio
 import base64
+import hashlib
+import hmac
 import json
 import os
+import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -21,13 +25,14 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
-__all__ = ["App2itAuth", "App2itResult", "App2itUser", "ASGIMiddleware", "WSGIMiddleware"]
+__all__ = ["App2itAuth", "App2itResult", "App2itUser", "ASGIMiddleware", "WSGIMiddleware", "verify_job"]
 
 _TOKEN_TYPE = "app2it-id+jwt"
 _CLOCK_SKEW = 60  # seconds, as pkg/appauth.ClockSkew
 _REFETCH_AFTER = 60  # seconds between key fetches
 _MAX_KEY_AGE = 600  # seconds before loaded keys are refetched, so a revoked key stops verifying
 _FETCH_TIMEOUT = 3  # seconds a key fetch may take
+_MAX_JOB_AGE = 300  # seconds a job's signature is valid, either way, as pkg/jobs.Verify
 _REPEATED = object()
 
 
@@ -49,7 +54,7 @@ class App2itResult:
 class App2itAuth:
     """Verifies requests. Create one per app: it keeps app2it's signing keys."""
 
-    def __init__(self, issuer=None, project_id=None, jwks_url=None, fetch=None, now=time.time):
+    def __init__(self, issuer=None, project_id=None, jwks_url=None, fetch=None, now=time.time, job_secret=None):
         self._issuer = issuer or os.environ.get("APP2IT_ISSUER")
         project_id = project_id or os.environ.get("APP2IT_PROJECT_ID")
         self._jwks_url = jwks_url or os.environ.get("APP2IT_JWKS_URL")
@@ -59,6 +64,7 @@ class App2itAuth:
         self._audience = "app2it:project:" + project_id
         self._fetch = fetch or _fetch
         self._now = now
+        self._job_secret = job_secret
         self._lock = threading.Lock()
         self._keys = {}
         self._fetched_at = self._loaded_at = float("-inf")
@@ -103,6 +109,12 @@ class App2itAuth:
         return App2itResult("user", App2itUser(claims["sub"], _text(claims.get("email")), _text(claims.get("name")), roles,
                                                datetime.fromtimestamp(expires, timezone.utc)))
 
+    def _job(self, result, method, headers, path):
+        # Only a request without any identity can be a job's: the edge adds none.
+        if result.status != "anonymous" or method != "POST":
+            return None
+        return verify_job(headers, path, self._job_secret, self._now)
+
     def _stale(self, kid):
         # Fetch for an unknown kid, or when the keys are old (a known kid may
         # have been revoked), at most once a minute either way.
@@ -138,9 +150,26 @@ class App2itAuth:
             self._fetched_at = self._now()
 
 
+def verify_job(headers, path, secret=None, now=time.time):
+    """Returns the name of the scheduled job a request comes from, or None when
+    app2it didn't sign it for this path. path is the request's path with any
+    query, as in app2it.toml. Jobs are POST requests."""
+    secret = secret or os.environ.get("APP2IT_JOB_SECRET")
+    job, signature = _header(headers, "x-app2it-job"), _header(headers, "x-app2it-job-signature")
+    if not secret or not job or job is _REPEATED or not isinstance(signature, str):
+        return None
+    parts = re.fullmatch(r"t=([0-9]{1,12}),v1=([0-9a-f]{64})", signature)
+    if not parts or abs(now() - int(parts[1])) > _MAX_JOB_AGE:
+        return None
+    want = hmac.new(secret.encode(), f"{parts[1]}.{job}.{path}".encode(), hashlib.sha256).hexdigest()
+    return job if hmac.compare_digest(want, parts[2]) else None
+
+
 class ASGIMiddleware:
     """For FastAPI and Starlette: app.add_middleware(ASGIMiddleware). The user is
-    request.state.app2it_user. Without one it answers 401, or 503 without keys."""
+    request.state.app2it_user. A scheduled job's signed call has no user;
+    request.state.app2it_job is its name. Anything else gets 401, or 503
+    without keys."""
 
     def __init__(self, app, auth=None):
         self.app, self.auth = app, auth or App2itAuth()
@@ -152,6 +181,11 @@ class ASGIMiddleware:
         if result.status == "user":
             scope.setdefault("state", {})["app2it_user"] = result.user
             return await self.app(scope, receive, send)
+        path = (scope.get("raw_path") or _quote(scope.get("path", "")).encode()).decode("latin-1")
+        job = self.auth._job(result, scope.get("method"), scope["headers"], _target(path, scope.get("query_string", b"").decode("latin-1")))
+        if job:
+            scope.setdefault("state", {})["app2it_job"] = job
+            return await self.app(scope, receive, send)
         if scope["type"] == "websocket":
             return await send({"type": "websocket.close", "code": 1008})
         status, headers, body = _refusal(result)
@@ -162,21 +196,37 @@ class ASGIMiddleware:
 
 class WSGIMiddleware:
     """For Flask (app.wsgi_app = WSGIMiddleware(app.wsgi_app)) and Django (wrap
-    application in wsgi.py). The user is request.environ["app2it.user"].
-    Without one it answers 401, or 503 without keys."""
+    application in wsgi.py). The user is request.environ["app2it.user"]. A
+    scheduled job's signed call has no user; request.environ["app2it.job"] is
+    its name. Anything else gets 401, or 503 without keys."""
 
     def __init__(self, app, auth=None):
         self.app, self.auth = app, auth or App2itAuth()
 
     def __call__(self, environ, start_response):
-        names = {"app2it-identity": "HTTP_APP2IT_IDENTITY", "x-forwarded-host": "HTTP_X_FORWARDED_HOST"}
-        result = self.auth.verify({name: environ[key] for name, key in names.items() if key in environ})
+        names = ("app2it-identity", "x-forwarded-host", "x-app2it-job", "x-app2it-job-signature")
+        keys = {name: "HTTP_" + name.upper().replace("-", "_") for name in names}
+        headers = {name: environ[key] for name, key in keys.items() if key in environ}
+        result = self.auth.verify(headers)
         if result.status == "user":
             environ["app2it.user"] = result.user
+            return self.app(environ, start_response)
+        path = _quote((environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")).encode("latin-1"))
+        job = self.auth._job(result, environ.get("REQUEST_METHOD"), headers, _target(path, environ.get("QUERY_STRING", "")))
+        if job:
+            environ["app2it.job"] = job
             return self.app(environ, start_response)
         status, headers, body = _refusal(result)
         start_response("503 Service Unavailable" if status == 503 else "401 Unauthorized", headers)
         return [body]
+
+
+def _quote(path):
+    return urllib.parse.quote(path, safe="/:@!$&'()*+,;=~")
+
+
+def _target(path, query):
+    return path + "?" + query if query else path
 
 
 def _refusal(result):

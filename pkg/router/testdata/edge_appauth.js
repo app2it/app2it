@@ -96,6 +96,20 @@ const shop = 'shop.example.test';
         assert.equal((await run(req(shop, { cookies: { '__Host-app2it-probe': value } }))).statusCode, 401, value);
     }
 
+    // A scheduled job's call uses the same cookie: a POST with its signature
+    // headers, which the edge leaves for the app to check.
+    const job = { 'x-app2it-job': { value: 'tick' }, 'x-app2it-job-signature': { value: 't=1,v1=x' }, 'app2it-identity': { value: 'forged' } };
+    const call = req(shop, { headers: job, cookies: { '__Host-app2it-probe': env.PROBE } });
+    call.method = 'POST';
+    out = await run(call);
+    assert.equal(out.statusCode, undefined);
+    assert.equal(out.headers['app2it-identity'], undefined);
+    assert.equal(out.headers['x-app2it-job'].value, 'tick');
+    assert.deepEqual(Object.keys(out.cookies), []);
+    const bare = req(shop, { headers: job });
+    bare.method = 'POST';
+    assert.equal((await run(bare)).statusCode, 401);
+
     // T12: share links never open a protected host, or a public one.
     for (const host of ['shop--next.example.test', 'demo.example.test']) {
         out = await run(req(host, { headers: page, uri: '/_app2it/auth', querystring: { t: { value: 'x' } } }));
