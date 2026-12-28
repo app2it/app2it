@@ -1,7 +1,7 @@
 # Scheduled jobs on apps that use app sign-in
 
-**Status:** approved December 28, 2026, with option A. Built;
-the demo test is still to do.
+**Status:** approved December 28, 2026, with option A. Built,
+and tested on the demo the same day.
 
 ## Problem
 
@@ -66,3 +66,15 @@ Apps with an older copy of the SDK keep refusing jobs until they copy the new on
 
 One pull request: scheduler, SDKs, tests and guides. It removes the note in the guides that jobs don't work with app
 sign-in. Then the demo test, then v0.3.0 with Python.
+
+## Demo test, December 28, 2026
+
+Release `4f7dbae`, with a Node (Express) app and a Python (FastAPI) app. Both used app sign-in and the SDK's middleware.
+
+- Jobs run by hand and on schedule got `204` on both apps, including one whose path has a query.
+- The apps saw the job's name and no user, identity header or app2it cookie.
+- An unsigned `POST` and one with a forged signature got `401`. A page load went to sign-in.
+- **Found:** a 75-second job with `timeout = "3m"` failed with `504` after 30 seconds on both apps. app2it sets Lambda's
+  request timeout to 30 seconds for every app (`LAMBDA_TIMEOUT_SECONDS`), and CloudFront waits 60 seconds for an answer.
+  So a job's `timeout` over 30 seconds has never had an effect, with or without app sign-in. The guide now says so.
+- Both apps still finished the 75-second job after the `504`, so a failed run may have done its work.
