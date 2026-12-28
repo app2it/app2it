@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/app2it/app2it/pkg/codebuild"
 	"strings"
 	"testing"
 	"time"
@@ -249,6 +250,33 @@ func TestAppLogRetentionDays(t *testing.T) {
 		err := validRetention(Load().AppLogRetentionDays)
 		if (err == nil) != ok {
 			t.Errorf("%s: err = %v", value, err)
+		}
+	}
+}
+
+func TestCodeBuildSettings(t *testing.T) {
+	good := func() Config {
+		c := dev()
+		c.BuildExecutor, c.BuildMaxWorkspace = "codebuild", "10G"
+		c.BuildCodeBuild = codebuild.Config{Project: "app2it-builds", Bucket: "app2it-build-transfer",
+			TransferRoleARN: "arn:aws:iam::111122223333:role/app2it-build-transfer", AgentPath: "/opt/app2it/build-agent"}
+		return c
+	}
+	c := good()
+	if err := c.Validate(); err != nil || c.BuildCodeBuild.WorkspaceLimit != 10<<30 {
+		t.Errorf("valid settings: %v, limit %d", err, c.BuildCodeBuild.WorkspaceLimit)
+	}
+	for name, change := range map[string]func(*Config){
+		"no project":   func(c *Config) { c.BuildCodeBuild.Project = "" },
+		"bad role":     func(c *Config) { c.BuildCodeBuild.TransferRoleARN = "transfer" },
+		"no limit":     func(c *Config) { c.BuildMaxWorkspace = "0" },
+		"long timeout": func(c *Config) { c.BuildTimeout = 51 * time.Minute },
+		"shared cache": func(c *Config) { c.BuildCacheDir = "/cache" },
+	} {
+		c := good()
+		change(&c)
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s: accepted", name)
 		}
 	}
 }

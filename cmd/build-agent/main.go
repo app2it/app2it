@@ -1,4 +1,6 @@
-// build-agent is baked into an arm64 build AMI, never run on the control plane.
+// build-agent runs one build inside a disposable VM, never on the control
+// plane: baked into the EC2 build image (started over SSH), or downloaded by a
+// CodeBuild VM ("hosted").
 package main
 
 import (
@@ -15,6 +17,18 @@ import (
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println(version.String())
+		return
+	}
+	if len(os.Args) > 1 {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+		defer stop()
+		if os.Args[1] != "hosted" {
+			os.Exit(buildvm.RunSandboxed(ctx, os.Args[1:]))
+		}
+		if err := buildvm.HostedAgent(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, "build agent:", err)
+			os.Exit(1)
+		}
 		return
 	}
 	// Ignore the SSH client's environment and use only baked runtime locations.

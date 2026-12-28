@@ -24,7 +24,8 @@ not an approved change.
   `corepack`, so those builds would fail on 26: the same small pnpm project installed on 24 and
   failed on 26 with `corepack: command not found`. **Verified.**
 
-**Status:** built December 27, 2026, except that a deploy on real AWS hasn't been tested. Corepack comes
+**Status:** built December 27, 2026, and tested on AWS that day: a pnpm app went from Node 24 to 26,
+back to 24 and to 26 again, and the revision serving it had the right runtime each time. Corepack comes
 from npm on Node 26. The list below is the original assessment.
 
 **What it would take**
@@ -107,9 +108,33 @@ builds. It would suit replacing the default, with EC2 kept for customers who nee
 - Check the account's limit on concurrent builds. Several CodeBuild limits default to 1, and the
   quota page doesn't list one for MicroVMs.
 
-**Spike before any design:** time from start to first build step, a real npm and pip build compared
-with the container build, what the build can reach, and which credentials it can see. It needs the
-user's approval, because it creates AWS resources.
+### Trial, December 27, 2026 **Verified in AWS**
+
+Eight short builds in us-east-1 on the 1 vCPU, 2 GiB size, in a temporary project that has been deleted.
+The role could only write logs. Source and result moved through signed S3 addresses.
+
+| Measure | Result |
+|---|---|
+| Request to the first build command | 4.9 to 5.8 seconds (6 builds) |
+| pnpm install, Vite build and prune, Node 26 | 6.4 to 8.1 seconds (5 builds). The same app took 12 to 20 seconds in containers on a `t4g.medium` control-plane host |
+| pip install of FastAPI, psycopg and pandas, Python 3.15 | 20.1 seconds (1 build) |
+| Four builds started together | All ran at once, with no queueing |
+| Environment | Root user, 4 vCPUs and 8 GiB visible, glibc 2.34 as on Web Functions. Has git and gcc; the Node 26 image has no Corepack |
+
+**What a build can reach**
+
+- Any public address tried, over HTTP and HTTPS, as expected without a VPC.
+- Three private addresses, in the ranges installations use, didn't answer.
+- **Its service role's credentials,** through `AWS_CONTAINER_CREDENTIALS_FULL_URI`. With the log-only
+  role, listing S3 buckets and reading the CodeBuild project were both denied.
+- **A second role through the metadata service:** `CoFaBuildMicroVmGuestRole`, which appears to be
+  AWS's own for running the VM. We only asked for its name and didn't test what it can do. Ask AWS
+  before relying on this for untrusted code.
+- CodeBuild's own variables, including one named `CODEBUILD_AUTH_TOKEN`. Its use wasn't tested.
+
+**Conclusion:** fast and simple enough to design as the replacement for builds on the control-plane
+host. The design, and a second trial that blocked both roles, are in
+[Builds on CodeBuild MicroVMs](../design/codebuild-builds.md).
 
 This supersedes the Lambda MicroVMs section of
 [Nitro Sandboxes for builds](nitro-sandboxes-for-builds.md) as the managed option to try first.
@@ -145,7 +170,7 @@ can't do today. Look again when it reaches a supported PostgreSQL version.
 
 ## Not checked
 
-- Anything on real AWS: Node 26 and Python cold starts, CodeBuild start times, and branch creation.
+- On real AWS: Node 26 and Python cold starts, Python apps, and branch creation.
 - Smaller launches from the same period. This was a quick survey, not a full list.
 
 ## Sources
