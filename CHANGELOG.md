@@ -7,10 +7,6 @@ to the version when releasing.
 
 ## Unreleased
 
-## v0.3.0 — 2026-12-28
-
-Python apps as a preview, and scheduled jobs that work with app sign-in and run for up to 15 minutes.
-
 ### For builders
 - **Python apps, as a preview.** FastAPI, Flask, Django and other ASGI or WSGI apps deploy on Python 3.15, installed
   with uv from `uv.lock`, `requirements.txt` or `pyproject.toml`. An administrator must allow it first. Projects with a
