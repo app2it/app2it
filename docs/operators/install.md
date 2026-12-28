@@ -280,8 +280,9 @@ control mapping.
 Apps' Web Functions are created by the control plane, not by Terraform, so
 remove them first with `app2it projects delete <slug> --confirm <slug>`. If a project has a
 database, delete that first with `app2it db destroy --project <slug> --confirm <slug>`. Deletion
-continues in the background: wait for each project's `<prefix>-<env>-runtime-*` role
-to disappear before going on, because destroying the host would strand the rest.
+continues in the background: wait at least ten minutes after the last one, and
+for each project's `<prefix>-<env>-runtime-*` role to disappear, before going on,
+because destroying the host would strand the rest.
 
 Aurora has deletion protection on by default. Set
 `database_deletion_protection = false` and apply, only after exporting any data
