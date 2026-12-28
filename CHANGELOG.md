@@ -21,6 +21,7 @@ to the version when releasing.
 - **The console's Jobs tab shows schedules, next runs, last results and recent runs,** with why a run failed. It used to
   list only names.
 - `app2it jobs` shows a job's last run even when another job runs much more often.
+- The console's top bar wraps when text is enlarged, instead of making the page scroll sideways.
 - `app2it jobs runs` prints why a run failed once, on one line.
 
 ### For administrators

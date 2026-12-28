@@ -29,7 +29,7 @@ input,select {border:1px solid #dbe1e9;border-radius:6px;padding:.65rem .7rem;ba
 .nav-tail button {margin-top:1rem}
 .user {color:white;font-size:.875rem;overflow-wrap:anywhere}
 .shell {min-width:0}
-.topbar {min-height:67px;min-width:0;background:white;border-bottom:1px solid var(--line);padding:0 2.25rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;color:var(--muted);font-size:.875rem}
+.topbar {min-height:67px;min-width:0;background:white;border-bottom:1px solid var(--line);padding:.5rem 2.25rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;color:var(--muted);font-size:.875rem}
 main.content {padding:2rem 2.25rem 2.5rem;max-width:1510px;margin:auto}
 h1 {font-size:1.6875rem;letter-spacing:-.9px;line-height:1.25;margin:.3rem 0 .5rem;font-weight:650}
 h2 {font-size:1.125rem;margin:0 0 .6rem}
@@ -88,11 +88,11 @@ dd {margin:0 0 1rem;overflow-wrap:anywhere}
 @media(max-width:1100px) {
   .layout {grid-template-columns:12.25rem minmax(0,1fr)}
   main.content {padding:1.6rem 1.4rem}
-  .topbar {padding:0 1.4rem}
+  .topbar {padding:.5rem 1.4rem}
 }
 @media(max-width:760px) {
   .desktop {display:none}.mobile {display:inline-flex}.layout {display:block}
-  .topbar {padding:.5rem 1rem;min-height:4.5rem;flex-wrap:wrap}
+  .topbar {padding:.5rem 1rem;min-height:4.5rem}
   main.content {padding:1.5rem 1rem}
   button,.button,input,select,.nav-group a {min-height:44px}
   input,select {font-size:1rem}
