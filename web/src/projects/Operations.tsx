@@ -1,5 +1,5 @@
 import {useRef, useState, type FormEvent, type ReactNode} from 'react';
-import type {AccessEntry, Capabilities, DatabaseInfo, Deployment, EnvVar, JobsInfo, Preview, Project, TeamInfo} from '../api/types';
+import type {AccessEntry, Capabilities, DatabaseInfo, Deployment, EnvVar, Preview, Project, TeamInfo} from '../api/types';
 import {APIError, request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
@@ -351,34 +351,5 @@ export function GitHubPanel({project, enabled}: {project: Project; enabled: bool
     {confirming ? <ConfirmDialog title={'Disconnect ' + project.github_repo + ' from ' + project.slug} confirmLabel="Disconnect GitHub" pending={lock.pending} message={message} onConfirm={() => { void disconnect(); }} onCancel={() => { if (!lock.pending) setConfirming(false); }}>
       <p>Disconnect {project.github_repo} from {project.slug}.</p>
     </ConfirmDialog> : null}
-  </section>;
-}
-
-export function JobsPanel({slug, role, canRun}: {slug: string; role?: string; canRun: boolean}) {
-  const result = useResource<JobsInfo>('/api/projects/' + encodeURIComponent(slug) + '/jobs');
-  const [pending, setPending] = useState('');
-  const [message, setMessage] = useState('');
-  const held = useRef(false);
-  if (result.error) return <Problem error={result.error}/>;
-  if (!result.data || !Array.isArray(result.data.jobs)) return null;
-  const jobs = result.data.jobs;
-  async function run(name: string) {
-    if (held.current) return;
-    held.current = true;
-    setPending(name); setMessage('');
-    try {
-      await request('/api/projects/' + encodeURIComponent(slug) + '/jobs/' + encodeURIComponent(name) + '/run', {method: 'POST', body: {}});
-      reloadPage();
-    } catch (error) {
-      setMessage(failure(error));
-      held.current = false;
-      setPending('');
-    }
-  }
-  return <section className="card card-body">
-    <h2>Jobs</h2>
-    {message ? <p role="alert">{message}</p> : null}
-    {jobs.length === 0 ? <p>No jobs.</p> : <ul>{jobs.map(job => <li key={job.name}>{job.name}{canRun && roleAtLeast(role, 'builder') ? <button type="button" disabled={pending !== ''} onClick={() => { void run(job.name); }}>Run job {job.name}</button> : null}</li>)}</ul>}
-    {canRun ? null : <p>This installation does not run jobs.</p>}
   </section>;
 }

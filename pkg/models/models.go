@@ -614,11 +614,12 @@ type AdminProject struct {
 	ProjectActivity
 }
 
-// JobsInfo is GET /api/projects/{slug}/jobs: the live release's jobs and the
-// latest runs.
+// JobsInfo is GET /api/projects/{slug}/jobs: the live release's jobs, the
+// recent runs, and each job's last run, which a busier job can push out of Runs.
 type JobsInfo struct {
-	Jobs []Job     `json:"jobs"`
-	Runs []*JobRun `json:"runs"`
+	Jobs   []Job     `json:"jobs"`
+	Runs   []*JobRun `json:"runs"`
+	Latest []*JobRun `json:"latest"`
 }
 
 // AppInventory is GET /api/admin/apps: every app on the installation, with what

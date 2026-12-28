@@ -18,6 +18,9 @@ to the version when releasing.
 - **Scheduled jobs can run for up to 15 minutes,** as the guide always said. Until now every job was cut off after 30
   seconds. **Deploy your app again** after the upgrade to get the longer limit.
 - A job that was running when app2it restarted is recorded as interrupted, not left open.
+- **The console's Jobs tab shows schedules, next runs, last results and recent runs,** with why a run failed. It used to
+  list only names.
+- `app2it jobs` shows a job's last run even when another job runs much more often.
 - `app2it jobs runs` prints why a run failed once, on one line.
 
 ### For administrators

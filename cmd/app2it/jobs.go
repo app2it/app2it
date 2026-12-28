@@ -80,7 +80,9 @@ func jobsList(project string) error {
 		return nil
 	}
 	last := map[string]*models.JobRun{}
-	for _, r := range info.Runs {
+	// Latest first: a busy job can push another's last run out of Runs. An
+	// older control plane sends only Runs.
+	for _, r := range append(info.Latest, info.Runs...) {
 		if last[r.Job] == nil {
 			last[r.Job] = r
 		}
