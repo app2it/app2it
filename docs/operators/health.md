@@ -16,7 +16,7 @@ no alerts: point your monitoring at `/readyz`.
 | Control-plane API | Always, while the process answers. Shows uptime. |
 | Metadata database | A round trip through the connection pool succeeds. Shows latency and connections in use. |
 | Git server | `GET <GIT_SERVER_URL>/healthz` returns 200. |
-| Build executor | A build worker polled the queue (or is building) within two poll intervals plus 10 seconds, and the executor is ready: the container runtime answers, or EC2 accepts a `DescribeInstances` for this installation's build instances. Shows queued and running builds and the oldest wait. |
+| Build executor | A build worker polled the queue (or is building) within two poll intervals plus 10 seconds, and the executor is ready: the container runtime answers, the CodeBuild project can be read, or EC2 accepts a `DescribeInstances` for this installation's build instances. Shows queued and running builds and the oldest wait. |
 | Runtime log history | A one-event CloudWatch read of the latest release's log group succeeds. Shown only when log history is configured. "Last batch" is for information: idle apps send no logs. |
 
 Each check has a 5-second timeout. A component is **Healthy**, **Degraded**
