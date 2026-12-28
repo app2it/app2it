@@ -178,11 +178,14 @@ run "one_executor_at_a_time" {
   }
   expect_failures = [aws_cloudwatch_log_group.codebuild]
 }
-run "requires_the_host" {
+run "waits_for_the_host" {
   command = plan
   variables {
     enable_codebuild_builds   = true
     enable_control_plane_host = false
   }
-  expect_failures = [aws_cloudwatch_log_group.codebuild]
+  assert {
+    condition     = length(aws_cloudformation_stack.codebuild) + length(aws_s3_bucket.codebuild) + length(aws_iam_role.codebuild_transfer) + length(aws_iam_role_policy.control_plane_codebuild) + length(local.codebuild_env) == 0
+    error_message = "A new installation's base stack must plan with CodeBuild chosen and no host yet."
+  }
 }

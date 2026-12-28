@@ -107,7 +107,7 @@ spa = true                     # unknown HTML paths get index.html
 `[run] type` is `"node"` (the default), `"static"` or `"binary"`; `[run] binary`
 names the executable of a binary project.
 
-`[build] command` runs with `sh -c` inside the build container. `[database]` is described in [Databases](databases.md).
+`[build] command` runs with `sh -c` in the isolated build. `[database]` is described in [Databases](databases.md).
 
 ## Requests
 

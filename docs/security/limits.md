@@ -29,7 +29,7 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 
 ## Isolation
 
-- **Builds differ from running apps.** They run in containers on the control-plane host by default, unless you turn on CodeBuild or disposable EC2 builds.
+- **Builds differ from running apps.** In new installations each runs in its own CodeBuild MicroVM. Installations from v0.1.0 use containers on the control-plane host until you change that.
 - **The runtime role is shared by default.** Per-project roles are opt-in. See [isolation](/docs/security/isolation/).
 - **Secrets are visible to AWS principals** who can read a function's configuration.
 - **Previews use production data.** A preview link grants the same data access as the live app.

@@ -17,7 +17,8 @@ generated, not hand-written, so the manifests carry real SHA-256s:
 | `missing-boundary/` | `ok/` without `project-boundary.json`; the manifest still lists its hash. |
 
 `acc.installer.json` is `docs/operators/examples/installer.json` with the
-environment changed to `acc` and `app_domain` changed to `acc.example.com`.
+environment changed to `acc`, `app_domain` changed to `acc.example.com`, and
+`codebuild_builds` left out so that the grant needs no inline policy.
 
 Regenerate all of them after a generator change (offline, no AWS calls):
 

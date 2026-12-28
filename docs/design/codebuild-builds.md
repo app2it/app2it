@@ -1,17 +1,17 @@
 # Builds on CodeBuild MicroVMs
 
-**Status:** design approved December 27, 2026, and built. It's off by default; the
-[administrator guide](../operators/builds-codebuild.md) covers turning it on. The transfer and isolation
+**Status:** design approved December 27, 2026, and built. It's on in new
+installations; the [administrator guide](../operators/builds-codebuild.md) covers existing ones. The transfer and isolation
 parts were tried on AWS; see [Trial results](#trial-results). The finished feature passed the
 [acceptance tests](#acceptance-results) on the demo installation the same day.
 
 ## Goal
 
 Give each build its own VM with nothing for the operator to run: no build image, proxy instance or
-cleanup loop. Today's default, containers on the control-plane host, shares that host's kernel, CPU and
+cleanup loop. Containers on the control-plane host, the only choice in v0.1.0 besides EC2 builds, share that host's kernel, CPU and
 memory with tenant builds.
 
-| | Containers (default today) | CodeBuild | Disposable EC2 |
+| | Containers | CodeBuild | Disposable EC2 |
 |---|---|---|---|
 | Isolation | Shares the control-plane host's kernel | Own VM per build | Own VM per build |
 | Private network | Blocked by host firewall | Outside the VPC | Proxy only |
@@ -27,7 +27,8 @@ caching, and Python apps, which come next and use the same executor.
    `enable_ec2_builds`. Existing installations update the installer's permissions first.
 2. **Demo.** Pass the acceptance tests below.
 3. **Default for new installations.** `infra/aws/example.tfvars` and the example installer config turn it on.
-   The Terraform default stays off, so existing installations never change by upgrading.
+   The Terraform default stays off, so existing installations never change by upgrading. A new
+   installation applies its base stack before the host exists, so the CodeBuild resources wait for the host.
 
 A CodeBuild failure fails the deployment with a clear message. app2it never falls back to the host.
 

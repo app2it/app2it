@@ -1,5 +1,6 @@
-# Opt-in builds on CodeBuild MicroVMs: one VM per build, outside the VPC, with
-# nothing to run. See docs/operators/builds-codebuild.md and
+# Builds on CodeBuild MicroVMs: one VM per build, outside the VPC, with nothing
+# to run. On for new installations through example.tfvars; the default here stays
+# off so that upgrading never changes an existing one. See docs/operators/builds-codebuild.md and
 # docs/design/codebuild-builds.md. Nothing here exists until it is enabled.
 variable "enable_codebuild_builds" {
   type        = bool
@@ -17,10 +18,13 @@ variable "codebuild_compute_type" {
 }
 
 locals {
+  # A new installation applies its base stack before the host exists. Nothing is
+  # created until the host that uses it is turned on.
+  codebuild_on          = var.enable_codebuild_builds && var.enable_control_plane_host
   codebuild_project     = "${local.name}-builds"
   codebuild_project_arn = "arn:${local.partition}:codebuild:${var.region}:${local.account_id}:project/${local.codebuild_project}"
   # Part of control_plane_env.
-  codebuild_env = var.enable_codebuild_builds ? [
+  codebuild_env = local.codebuild_on ? [
     "BUILD_EXECUTOR=codebuild",
     "BUILD_CODEBUILD_PROJECT=${local.codebuild_project}",
     "BUILD_CODEBUILD_BUCKET=${aws_s3_bucket.codebuild[0].bucket}",
@@ -30,16 +34,12 @@ locals {
 
 # Build output, kept a day: the deployment's own log is the lasting copy.
 resource "aws_cloudwatch_log_group" "codebuild" {
-  count             = var.enable_codebuild_builds ? 1 : 0
+  count             = local.codebuild_on ? 1 : 0
   name              = "/${local.name}/builds"
   retention_in_days = 1
   kms_key_id        = local.data_kms_key_arn
   tags              = local.installation_tags
   lifecycle {
-    precondition {
-      condition     = var.enable_control_plane_host
-      error_message = "CodeBuild builds require the control-plane host (enable_control_plane_host)."
-    }
     precondition {
       condition     = !var.enable_ec2_builds
       error_message = "Choose one build executor: enable_codebuild_builds or enable_ec2_builds."
@@ -50,12 +50,12 @@ resource "aws_cloudwatch_log_group" "codebuild" {
 # Each build's source, settings and result, deleted when the build ends. Not
 # versioned, so a deleted object is gone; whatever a crash leaves expires.
 resource "aws_s3_bucket" "codebuild" {
-  count         = var.enable_codebuild_builds ? 1 : 0
+  count         = local.codebuild_on ? 1 : 0
   bucket_prefix = "${local.name}-builds-"
   force_destroy = true # only temporary copies
 }
 resource "aws_s3_bucket_public_access_block" "codebuild" {
-  count                   = var.enable_codebuild_builds ? 1 : 0
+  count                   = local.codebuild_on ? 1 : 0
   bucket                  = aws_s3_bucket.codebuild[0].id
   block_public_acls       = true
   block_public_policy     = true
@@ -63,7 +63,7 @@ resource "aws_s3_bucket_public_access_block" "codebuild" {
   restrict_public_buckets = true
 }
 resource "aws_s3_bucket_server_side_encryption_configuration" "codebuild" {
-  count  = var.enable_codebuild_builds ? 1 : 0
+  count  = local.codebuild_on ? 1 : 0
   bucket = aws_s3_bucket.codebuild[0].id
   rule {
     # SSE-S3: a build's upload would otherwise need its own access to the data key.
@@ -73,14 +73,14 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "codebuild" {
   }
 }
 resource "aws_s3_bucket_ownership_controls" "codebuild" {
-  count  = var.enable_codebuild_builds ? 1 : 0
+  count  = local.codebuild_on ? 1 : 0
   bucket = aws_s3_bucket.codebuild[0].id
   rule {
     object_ownership = "BucketOwnerEnforced"
   }
 }
 resource "aws_s3_bucket_lifecycle_configuration" "codebuild" {
-  count  = var.enable_codebuild_builds ? 1 : 0
+  count  = local.codebuild_on ? 1 : 0
   bucket = aws_s3_bucket.codebuild[0].id
   rule {
     id     = "expire"
@@ -95,7 +95,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "codebuild" {
   }
 }
 resource "aws_s3_bucket_policy" "codebuild" {
-  count  = var.enable_codebuild_builds ? 1 : 0
+  count  = local.codebuild_on ? 1 : 0
   bucket = aws_s3_bucket.codebuild[0].id
   policy = jsonencode({
     Version = "2012-10-17"
@@ -115,7 +115,7 @@ resource "aws_s3_bucket_policy" "codebuild" {
 # may only write to the build log group.
 resource "aws_iam_role" "codebuild" {
   permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
-  count                = var.enable_codebuild_builds ? 1 : 0
+  count                = local.codebuild_on ? 1 : 0
   name                 = "${local.name}-build-service"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -129,7 +129,7 @@ resource "aws_iam_role" "codebuild" {
   tags = local.installation_tags
 }
 resource "aws_iam_role_policy" "codebuild" {
-  count = var.enable_codebuild_builds ? 1 : 0
+  count = local.codebuild_on ? 1 : 0
   name  = "build-logs"
   role  = aws_iam_role.codebuild[0].id
   policy = jsonencode({
@@ -146,7 +146,7 @@ resource "aws_iam_role_policy" "codebuild" {
 # naming that build's objects, and signs the VM's download and upload with it.
 resource "aws_iam_role" "codebuild_transfer" {
   permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
-  count                = var.enable_codebuild_builds ? 1 : 0
+  count                = local.codebuild_on ? 1 : 0
   name                 = "${local.name}-build-transfer"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -159,7 +159,7 @@ resource "aws_iam_role" "codebuild_transfer" {
   tags = local.installation_tags
 }
 resource "aws_iam_role_policy" "codebuild_transfer" {
-  count = var.enable_codebuild_builds ? 1 : 0
+  count = local.codebuild_on ? 1 : 0
   name  = "build-transfer"
   role  = aws_iam_role.codebuild_transfer[0].id
   policy = jsonencode({
@@ -175,7 +175,7 @@ resource "aws_iam_role_policy" "codebuild_transfer" {
 # CodeBuild checks that it can assume the role when the project is created, and
 # refuses for some seconds after a new role appears (found on AWS).
 resource "terraform_data" "codebuild_role_ready" {
-  count            = var.enable_codebuild_builds ? 1 : 0
+  count            = local.codebuild_on ? 1 : 0
   triggers_replace = aws_iam_role.codebuild[0].unique_id
   provisioner "local-exec" {
     command = "sleep 30"
@@ -186,7 +186,7 @@ resource "terraform_data" "codebuild_role_ready" {
 # MicroVM environment and compute types. The control plane supplies the build
 # specification and the image for each build; this image is only a default.
 resource "aws_cloudformation_stack" "codebuild" {
-  count              = var.enable_codebuild_builds ? 1 : 0
+  count              = local.codebuild_on ? 1 : 0
   name               = "${local.name}-codebuild"
   timeout_in_minutes = 20
   tags               = local.installation_tags
@@ -217,7 +217,7 @@ resource "aws_cloudformation_stack" "codebuild" {
 }
 
 resource "aws_iam_role_policy" "control_plane_codebuild" {
-  count = var.enable_codebuild_builds ? 1 : 0
+  count = local.codebuild_on ? 1 : 0
   name  = "codebuild-builds"
   role  = one(aws_iam_role.control_plane_host[*].id)
   policy = jsonencode({ Version = "2012-10-17", Statement = [

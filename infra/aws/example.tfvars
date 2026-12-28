@@ -14,9 +14,9 @@ app_hosted_zone_id = "Z0123456789EXAMPLE"
 # default, true, suits development). Aurora deletion protection is on by default.
 # force_destroy = false
 
-# Run each build in its own CodeBuild MicroVM instead of a container on the
-# host. Read docs/operators/builds-codebuild.md first.
-# enable_codebuild_builds = true
+# Run each build in its own CodeBuild MicroVM. false runs builds in containers on
+# the control-plane host. See docs/operators/builds-codebuild.md.
+enable_codebuild_builds = true
 
 # Optionally attach the control-plane policy to IAM users or roles whose
 # credentials run the real-AWS tests.
