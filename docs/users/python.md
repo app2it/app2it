@@ -99,7 +99,7 @@ For Django, serve those files with [WhiteNoise](https://whitenoise.readthedocs.i
 ## Database
 
 Turn on the [project database](databases.md) and read `DATABASE_URL`. app2it also sets `PGSSLROOTCERT`, so psycopg
-checks the database's certificate without more settings.
+checks the database's certificate. The examples below ask for `verify-full`, which checks its host name too.
 
 With SQLAlchemy, name the driver and keep the pool small:
 
@@ -108,6 +108,7 @@ import os
 from sqlalchemy import create_engine
 
 url = os.environ["DATABASE_URL"].replace("postgres://", "postgresql+psycopg://", 1)
+url = url.replace("sslmode=require", "sslmode=verify-full")
 engine = create_engine(url, pool_size=2, max_overflow=1, pool_pre_ping=True)
 ```
 
@@ -117,6 +118,8 @@ With Django, add [`dj-database-url`](https://pypi.org/project/dj-database-url/) 
 import dj_database_url
 
 DATABASES = {"default": dj_database_url.config()}
+if DATABASES["default"].get("OPTIONS", {}).get("sslmode") == "require":
+    DATABASES["default"]["OPTIONS"]["sslmode"] = "verify-full"
 ```
 
 The app runs as **two processes**, and more when it's busy. Each has its own memory and its own pool. Keep

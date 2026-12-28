@@ -28,6 +28,8 @@ Schedules also accept `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly`.
 - At each scheduled time app2it sends `POST <path>` to the live address. A 2xx
   answer counts as success. The work must finish within the timeout and the
   platform's request limit.
+- **Jobs don't work yet on an app that uses [app sign-in](app-sign-in.md).** The call has no signed-in user, so it
+  stops at the sign-in with a 401 and never reaches your app.
 - A job never overlaps itself: if the previous run is still going, the next is
   skipped. If app2it's control plane was down at the scheduled time, the job runs
   once when it is back, then follows its schedule.

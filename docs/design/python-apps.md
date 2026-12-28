@@ -1,7 +1,7 @@
 # Python apps
 
-**Status:** approved December 28, 2026, with option A and uv. The AWS trial passed the same day. Built; the
-acceptance test on the demo is still to do.
+**Status:** approved December 28, 2026, with option A and uv. The AWS trial passed the same day. Built, and
+accepted on the demo installation the same day.
 
 ## Goal
 
@@ -130,6 +130,26 @@ What this changes in the design:
   process.
 
 Still unknown: the maximum bundle size (478 MB works) and how many threads a WSGI app gets.
+
+## Acceptance on an installation
+
+December 28, 2026, on the demo with CodeBuild builds. Test projects were deleted afterwards.
+
+| Check | Result |
+|---|---|
+| Setting off (the default) | Refused before the build, naming the setting |
+| FastAPI from `uv.lock` | Built in 22 s. Streaming works |
+| Flask with pandas and scikit-learn, from `requirements.txt` | Built in 40 s. Cold start 2.1 s |
+| Django from `pyproject.toml`, with a database and `collectstatic` | Built in 24 s. Cold start 1.0 s. Migrations, static files, and TLS from both Django and SQLAlchemy |
+| Three builds at once | All live in 97 s |
+| Preview, new version, rollback | Work. The rollback took 16 s |
+| App and package with the same name | Build stopped, naming `click`; the old release kept serving |
+| Crash on import | 502 at the next host; live traffic didn't move; the traceback is in the runtime logs |
+| Sign-in SDK | A missing identity is `anonymous`, a forged one `invalid`. A real signed-in user wasn't tested |
+| Scheduled job | Not proven for Python. The app used app sign-in, so the edge answered 401 before the app. That isn't specific to Python: a job's call carries no sign-in |
+
+`DATABASE_URL` has `sslmode=require`. With `PGSSLROOTCERT` that checks the certificate but not the host name, so the
+guide's examples switch to `verify-full`.
 
 ## Order of work
 
