@@ -14,7 +14,7 @@ against `BUILD_TIMEOUT` (default 15 minutes, maximum one hour).
 For a VM per build with no image or proxy to run, but open internet access, see
 [CodeBuild builds](builds-codebuild.md).
 
-**Status:** off by default. It passed one test on real AWS in October 2026, on a
+**Status:** off by default. To use it on a new installation, set `enable_codebuild_builds = false` first. It passed one test on real AWS in October 2026, on a
 temporary installation with private images and the filtering proxy; see
 [Tested on AWS](#tested-on-aws). Startup latency and cost come from that one run.
 

@@ -39,7 +39,7 @@ app2it runs in your account, so your team owns it. It's meant to be a small job,
 ## Limits to plan around
 
 - One control-plane host, with no high availability.
-- Builds share that host by default, unless you turn on CodeBuild or disposable EC2 builds.
+- Installations from v0.1.0 build on that host until you turn on CodeBuild or disposable EC2 builds.
 - There's no logged hard delete or project export yet.
 - Support is limited. This is a small project, with no promised response times.
 

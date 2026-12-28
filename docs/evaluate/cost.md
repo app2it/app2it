@@ -50,7 +50,7 @@ Hourly prices use 730 hours a month. Monthly prices are converted at 30.4 days a
 
 | Feature | What it adds | List price |
 |---|---|---|
-| CodeBuild builds | One MicroVM per build, billed for at least a minute | About $0.0025 a minute, up to about $0.01 at its peak size |
+| CodeBuild builds (on in new installations) | One MicroVM per build, billed for at least a minute | About $0.0025 a minute, up to about $0.01 at its peak size |
 | Disposable EC2 builds | One `m7g.large` instance per build, for the build's length, plus its disk | $0.0816 an hour, about $0.0014 per build-minute |
 | The filtering build proxy | One `t4g.small` instance, running all the time | $0.0168 an hour, about $0.40 a day |
 | Per-project runtime roles | IAM roles | No charge |
@@ -82,7 +82,7 @@ App2it's usage estimate uses default compute prices that admins can override, so
 - **Log volume,** at $0.50 per GB ingested. A chatty app can cost more in logs than in compute.
 - **How long logs are kept.** App logs are kept for 90 days by default, and longer retention costs more to store.
 - **Apps kept busy all day,** because an environment exists, and is billed for memory, while it's serving traffic.
-- **Build traffic** through the NAT gateway, and CodeBuild or EC2 builds if you turn them on.
+- **Build traffic** through the NAT gateway, if builds run on the host, and CodeBuild or EC2 build time if they don't.
 
 ## Keeping it down
 

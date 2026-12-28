@@ -5,31 +5,35 @@ sidebar:
   order: 8
 ---
 
-By default, builds run in containers on the control-plane host, one at a time, and share its kernel, CPU
-and memory. With `enable_codebuild_builds`, each build gets its own small VM on AWS CodeBuild instead, and
-four can run at once. There's no build image, proxy or cleanup for you to run.
+With `enable_codebuild_builds`, each build gets its own small VM on AWS CodeBuild, and four can run at once.
+There's no build image, proxy or cleanup for you to run. Without it, builds run in containers on the
+control-plane host, one at a time, and share its kernel, CPU and memory.
 
-**Status:** new, and off by default. It passed its acceptance tests on one installation in December 2026,
-including attempts to escape the sandbox, timeouts and a control-plane crash mid-build. See the
+**New installations use CodeBuild,** because the example settings turn it on. **Existing installations keep
+the builds they have** when they upgrade, until you [turn it on](#turn-it-on).
+
+**Status:** new. It passed its acceptance tests on one existing installation in December 2026, including
+attempts to escape the sandbox, timeouts and a control-plane crash mid-build. A new installation with it on
+from the start was also tested on AWS. See the
 [design and results](../design/codebuild-builds.md#acceptance-results).
 
 ## Which executor to choose
 
-| | Containers (default) | CodeBuild | [Disposable EC2](builds.md) |
+| | CodeBuild (new installations) | Containers | [Disposable EC2](builds.md) |
 |---|---|---|---|
-| Isolation | Shares the control-plane host's kernel | Own VM per build | Own VM per build |
-| Your private network | Blocked by the host's firewall | Outside your VPC | Proxy only |
-| Public internet | Open | **Open** | Approved registries only |
-| Builds at once | One | Four | One |
-| Upkeep | None; uses the host's CPU and memory | None | Build image and proxy instance |
-| Cost | Included in the host | About $0.0025 to $0.01 a minute | About $0.0014 a minute, plus the proxy |
+| Isolation | Own VM per build | Shares the control-plane host's kernel | Own VM per build |
+| Your private network | Outside your VPC | Blocked by the host's firewall | Proxy only |
+| Public internet | **Open** | **Open** | Approved registries only |
+| Builds at once | Four | One | One |
+| Upkeep | None | None; uses the host's CPU and memory | Build image and proxy instance |
+| Cost | About $0.0025 to $0.01 a minute | Included in the host | About $0.0014 a minute, plus the proxy |
 
-**Build code can reach any public address,** as it can with containers. If builds must only reach
+**Build code can reach any public address,** with CodeBuild and with containers. If builds must only reach
 registries you approve, use disposable EC2 builds.
 
 ## Turn it on
 
-You need a release that contains the build agent, which means one later than v0.1.0. CodeBuild
+These steps are for an existing installation. You need a release that contains the build agent, which means one later than v0.1.0. CodeBuild
 offers MicroVMs in every Region app2it supports.
 
 1. **If you use the restricted installer role,** add its new permissions first. As the security admin, add
@@ -66,7 +70,13 @@ offers MicroVMs in every Region app2it supports.
 4. Run `APP2IT_ENV=<env> scripts/configure.sh`. It writes the new settings to the host and restarts the control plane.
    Deploy an app, and check that its build finishes.
 
-To turn it off, set `enable_codebuild_builds = false`, then apply and run
+## Turn it off
+
+To use containers from the start of a new installation, set `enable_codebuild_builds = false` in
+`infra/aws/<env>.tfvars` before you install. With the restricted installer, also set `"codebuild_builds": false`
+in `infra/aws/<env>.installer.json`.
+
+On a running installation, set `enable_codebuild_builds = false`, then apply and run
 `APP2IT_ENV=<env> scripts/configure.sh` straight away. Builds fail between the two steps, because the project is gone and the host still expects it.
 Live apps aren't affected.
 

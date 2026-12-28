@@ -83,7 +83,7 @@
     <rect x="116" y="734" width="348" height="44" rx="6" fill="#1A2320" stroke="#33403B"/>
     <text x="130" y="761" class="sw">Git server, as a separate unprivileged user</text>
     <rect x="116" y="786" width="348" height="44" rx="6" fill="#1A2320" stroke="#57D9B7"/>
-    <text x="130" y="813" class="sw">Deploy checks and build containers</text>
+    <text x="130" y="813" class="sw">Deploy checks; starts builds</text>
     <rect x="116" y="838" width="348" height="44" rx="6" fill="#1A2320" stroke="#33403B"/>
     <text x="130" y="865" class="sw">Scheduled jobs, health and live logs</text>
   </g>

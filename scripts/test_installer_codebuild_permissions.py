@@ -19,7 +19,8 @@ def load(name):
 
 
 module, assembly, boundary = load("installer-codebuild-policy"), load("installer-policy"), load("boundary-policy")
-CONFIG = json.loads((ROOT / "docs/operators/examples/installer.json").read_text())
+EXAMPLE = json.loads((ROOT / "docs/operators/examples/installer.json").read_text())
+CONFIG = {k: v for k, v in EXAMPLE.items() if k != "codebuild_builds"}
 ENABLED = dict(CONFIG, codebuild_builds=True)
 VALUES = tuple(CONFIG[k] for k in ("account_id", "region", "name_prefix", "environment"))
 NAME = f"{CONFIG['name_prefix']}-{CONFIG['environment']}"
@@ -39,6 +40,10 @@ class CodeBuildPermissions(unittest.TestCase):
         self.assertFalse([c for c in manifest["components"] if c.startswith("codebuild")])
         self.assertNotIn("codebuild", json.dumps(off))
         self.assertNotRegex(json.dumps(boundary.platform(CONFIG)), "codebuild|sts:")
+
+    def test_new_installations_choose_codebuild_in_both_examples(self):
+        self.assertIs(EXAMPLE["codebuild_builds"], True)
+        self.assertRegex((ROOT / "infra/aws/example.tfvars").read_text(), r"(?m)^enable_codebuild_builds = true$")
 
     def test_config_flag_must_be_boolean(self):
         with self.assertRaises(ValueError):

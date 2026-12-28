@@ -32,14 +32,14 @@ By default, all functions in an install share one execution role, so one app cou
 
 Builds run untrusted code, so they have their own rules. Their isolation depends on which executor you choose.
 
-| Aspect | Containers (default) | CodeBuild (optional) | Disposable EC2 (optional) |
+| Aspect | CodeBuild (new installations) | Containers (installations from v0.1.0) | Disposable EC2 (optional) |
 |---|---|---|---|
-| Where | Docker on the control-plane host | A new CodeBuild MicroVM per build, outside your VPC | A new EC2 instance per build, terminated afterward |
-| Privileges | Unprivileged user, all capabilities dropped, no new privileges, CPU, memory and process limits | Unprivileged user in a private network inside the VM. The VM has a role that can only write build logs, and build steps are blocked from reaching it | No instance profile or platform AWS credentials |
-| Network | Firewall blocks instance metadata, the VPC and host ports. Public addresses are open | Credentials, metadata and private addresses are blocked. Public addresses are open | Only through a filtering proxy that allows named registries |
-| Shared with other builds | The host's kernel | Nothing | Nothing |
+| Where | A new CodeBuild MicroVM per build, outside your VPC | Docker on the control-plane host | A new EC2 instance per build, terminated afterward |
+| Privileges | Unprivileged user in a private network inside the VM. The VM has a role that can only write build logs, and build steps are blocked from reaching it | Unprivileged user, all capabilities dropped, no new privileges, CPU, memory and process limits | No instance profile or platform AWS credentials |
+| Network | Credentials, metadata and private addresses are blocked. Public addresses are open | Firewall blocks instance metadata, the VPC and host ports. Public addresses are open | Only through a filtering proxy that allows named registries |
+| Shared with other builds | Nothing | The host's kernel | Nothing |
 
-**Containers share the host's kernel with the control plane.** If that isn't acceptable, turn on [CodeBuild](../operators/builds-codebuild.md) or [disposable EC2](../operators/builds.md) builds.
+**Containers share the host's kernel with the control plane.** If your installation uses them and that isn't acceptable, turn on [CodeBuild](../operators/builds-codebuild.md) or [disposable EC2](../operators/builds.md) builds.
 
 **CodeBuild builds are new.** Our acceptance test in December 2026 ran a build that tried to escape: it couldn't reach the VM's credentials, its metadata, other processes or private addresses. Nobody outside the project has reviewed this. If a build broke out of its unprivileged user, it would still be inside a VM used once, whose role can only write build logs. AWS's own credentials for the VM would also be in reach.
 

@@ -59,12 +59,12 @@ Select the diagram to open it full size.
 | API, console and CLI endpoints | Everything builders and admins do, with a bearer token or a sign-in session |
 | Sign-in, access rules and audit | Single sign-on, SCIM, roles, app grants, and the append-only audit log |
 | Git server | Receives pushes over HTTPS, as a separate unprivileged user, and backs repositories up to S3 |
-| Deploy checks and builds | Runs the three checks, then builds in a restricted container, or in a CodeBuild MicroVM or disposable EC2 instance if you choose |
+| Deploy checks and builds | Runs the three checks, then builds in a CodeBuild MicroVM. Builds can use a restricted container on the host or a disposable EC2 instance instead |
 | Jobs, health and logs | Calls apps on their schedules, checks the platform's own health, and streams logs to the CLI and console |
 
 ## What happens on a deploy
 
-[![Sequence diagram of a deploy, across the builder or agent, the Git server, the control plane, a build container, S3, Lambda Web Functions, CloudFront and people using the app. The steps are described in the list below.](images/deploy-sequence.svg)](images/deploy-sequence.svg)
+[![Sequence diagram of a deploy, across the builder or agent, the Git server, the control plane, a build VM, S3, Lambda Web Functions, CloudFront and people using the app. The steps are described in the list below.](images/deploy-sequence.svg)](images/deploy-sequence.svg)
 
 Select the diagram to open it full size.
 

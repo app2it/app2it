@@ -33,6 +33,7 @@
       "disk_gib": 8
     }
   },
+  "codebuild_builds": true,
   "max_managed_policies": 10,
   "use_inline_policy": true
 }

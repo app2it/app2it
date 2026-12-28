@@ -58,7 +58,7 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if err := recent.Sweep(ctx); err != nil || len(rec.calls) != 0 {
 		t.Fatalf("swept a just-deleted project: %v %v", rec.calls, err)
 	}
-	c := &Cleaner{Store: st, Routes: rec, Functions: rec, LogGroups: rec, Bundles: bundles{rec}, Repos: rec, MinAge: time.Nanosecond}
+	c := &Cleaner{Store: st, Routes: rec, Functions: rec, LogGroups: rec, Bundles: bundles{rec}, Repos: rec, MinAge: time.Nanosecond, LogSettle: time.Nanosecond}
 
 	// A build in progress finishes first.
 	if err := c.Sweep(ctx); err != nil || len(rec.calls) != 0 {
@@ -83,6 +83,29 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	want := []string{"route shop", "route shop--next", "route shop--feature", "delete prj_1", "logs app2it-prj-1", "bundles prj_1", "repo shop"}
 	if strings.Join(rec.calls, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls = %v\nwant    %v", rec.calls, want)
+	}
+
+	// Lambda may recreate the log groups with late lines: the project stays
+	// pending until they have been deleted once more.
+	rec.calls = nil
+	c.LogSettle = time.Hour
+	if err := c.Sweep(ctx); err != nil || len(rec.calls) != 0 {
+		t.Fatalf("swept again before the logs settled: %v %v", rec.calls, err)
+	}
+	if pending, _ := st.ListDeletedProjects(ctx); len(pending) != 1 {
+		t.Fatal("finished before the logs settled")
+	}
+	c.LogSettle = time.Nanosecond
+	rec.fail = "logs"
+	if err := c.Sweep(ctx); err == nil {
+		t.Fatal("a failed log cleanup must be reported")
+	}
+	if pending, _ := st.ListDeletedProjects(ctx); len(pending) != 1 {
+		t.Fatal("a failed log cleanup must stay pending")
+	}
+	rec.calls = nil
+	if err := c.Sweep(ctx); err != nil || strings.Join(rec.calls, "|") != "logs app2it-prj-1" {
+		t.Fatalf("final sweep: %v %v", rec.calls, err)
 	}
 	if pending, _ := st.ListDeletedProjects(ctx); len(pending) != 0 {
 		t.Fatal("cleaned project still pending")

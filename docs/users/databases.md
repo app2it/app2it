@@ -39,7 +39,7 @@ The role and the database are both named `app2it_<project id>`. The role can log
 
 `DATABASE_URL` is set on the running function whenever the project has a database. It is a normal Postgres URL with `sslmode=require`.
 
-The build does not receive `DATABASE_URL`. The build container cannot reach the database, so a build script cannot migrate. A start script cannot migrate either, because the platform imports one file instead of running a command. Migrate after the process is listening.
+The build does not receive `DATABASE_URL`. The build cannot reach the database, so a build script cannot migrate. A start script cannot migrate either, because the platform imports one file instead of running a command. Migrate after the process is listening.
 
 While this database exists, `app2it env set DATABASE_URL=...` is rejected. `app2it db create` is rejected if you already set `DATABASE_URL` yourself. Pick one: the managed database, or your own URL in the environment.
 

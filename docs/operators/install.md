@@ -49,7 +49,7 @@ It creates a restricted installer role, its reviewed grant and the permissions
 boundaries, and the installer can't change any of them. The module's reference is `infra/bootstrap/README.md` in the repository.
 
 > **Status:** passed a live test on November 6, 2026, in an account that already
-> had the service-linked roles. Isolated builds were off.
+> had the service-linked roles. CodeBuild and EC2 builds were off.
 
 As the **admin**:
 
@@ -67,6 +67,9 @@ As the **admin**:
      main stack creates the host (step 8).
    - `hosted_zone_id`, with `create_zone`: use a placeholder such as
      `ZPLACEHOLDER` until the first apply creates the zone.
+
+   The example allows [CodeBuild builds](builds-codebuild.md), like the example Terraform settings. If you
+   turn them off, set `"codebuild_builds": false` here too.
 
    Then generate the policies:
 
@@ -175,6 +178,9 @@ to generate the grant and create the same resources with your own tooling.
    Set `account_id`, `region`, `environment`, `app_domain` and
    `app_hosted_zone_id`. For production, also set `force_destroy = false`.
 
+   Each build runs in its own CodeBuild MicroVM. To run builds in containers on the host instead, set
+   `enable_codebuild_builds = false`. See [CodeBuild builds](builds-codebuild.md).
+
 2. Run the installer with the first admin's email address:
 
    ```bash
@@ -209,7 +215,7 @@ to generate the grant and create the same resources with your own tooling.
 | 1. Terraform state | `scripts/bootstrap-state.sh` creates the state bucket `app2it-tfstate-<account>` (versioned, encrypted, TLS only) and writes `infra/aws/<env>.tfbackend`. | The bucket and file exist |
 | 2. Base stack | Turns on databases, routing and the log forwarder in `<env>.tfvars` and applies: the VPC, Aurora, the CloudFront wildcard distribution and certificate, and the log forwarder. | The apply finishes |
 | 3. Release | Builds the control plane for Linux arm64, uploads it to the bundle bucket under its SHA-256 digest, and records both digests in `<env>.tfvars`. Skipped when digests are already recorded. | The digests are in the tfvars |
-| 4. Host | Turns on the control-plane host and applies: the EC2 instance (private subnet, SSM only), the ALB with WAF, and `api.<domain>`. | The apply finishes |
+| 4. Host | Turns on the control-plane host and applies: the EC2 instance (private subnet, SSM only), the ALB with WAF, `api.<domain>`, and the CodeBuild project for builds. | The apply finishes |
 | 5. Configuration | `cmd/host-config` writes the daemons' settings and generated credentials to Secrets Manager. The host was waiting for this; it now installs and starts the daemons. | The secret has a value |
 | 6. First admin | Waits for `https://api.<domain>/healthz`. Then it signs in with the generated bootstrap token, creates the admin's own token, revokes the bootstrap token and removes it from the configuration. | The bootstrap token is retired |
 
@@ -272,9 +278,11 @@ control mapping.
 ## Uninstall
 
 Apps' Web Functions are created by the control plane, not by Terraform, so
-remove them first with `app2it projects delete <slug> --confirm <slug>`. Deletion
-continues in the background: wait for each project's `<prefix>-<env>-runtime-*` role
-to disappear before going on, because destroying the host would strand the rest.
+remove them first with `app2it projects delete <slug> --confirm <slug>`. If a project has a
+database, delete that first with `app2it db destroy --project <slug> --confirm <slug>`. Deletion
+continues in the background: wait at least ten minutes after the last one, and
+for each project's `<prefix>-<env>-runtime-*` role to disappear, before going on,
+because destroying the host would strand the rest.
 
 Aurora has deletion protection on by default. Set
 `database_deletion_protection = false` and apply, only after exporting any data
@@ -311,8 +319,7 @@ of the stack; delete it last if nothing else uses it.
 ## Known limits
 
 - One control-plane host per installation, with no high availability yet.
-- Builds run in containers on the control-plane host by default. Each
-  build can have its own VM instead, with [CodeBuild](builds-codebuild.md) or
-  [disposable EC2 instances](builds.md).
+- Build code can reach any public address, unless you use
+  [disposable EC2 builds](builds.md).
 - By default the installer builds the release from your clone. To install a
   signed release instead, see [Releases](releases.md).

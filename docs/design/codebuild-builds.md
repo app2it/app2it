@@ -1,17 +1,17 @@
 # Builds on CodeBuild MicroVMs
 
-**Status:** design approved December 27, 2026, and built. It's off by default; the
-[administrator guide](../operators/builds-codebuild.md) covers turning it on. The transfer and isolation
+**Status:** design approved December 27, 2026, and built. It's on in new
+installations; the [administrator guide](../operators/builds-codebuild.md) covers existing ones. The transfer and isolation
 parts were tried on AWS; see [Trial results](#trial-results). The finished feature passed the
 [acceptance tests](#acceptance-results) on the demo installation the same day.
 
 ## Goal
 
 Give each build its own VM with nothing for the operator to run: no build image, proxy instance or
-cleanup loop. Today's default, containers on the control-plane host, shares that host's kernel, CPU and
+cleanup loop. Containers on the control-plane host, the only choice in v0.1.0 besides EC2 builds, share that host's kernel, CPU and
 memory with tenant builds.
 
-| | Containers (default today) | CodeBuild | Disposable EC2 |
+| | Containers | CodeBuild | Disposable EC2 |
 |---|---|---|---|
 | Isolation | Shares the control-plane host's kernel | Own VM per build | Own VM per build |
 | Private network | Blocked by host firewall | Outside the VPC | Proxy only |
@@ -27,7 +27,8 @@ caching, and Python apps, which come next and use the same executor.
    `enable_ec2_builds`. Existing installations update the installer's permissions first.
 2. **Demo.** Pass the acceptance tests below.
 3. **Default for new installations.** `infra/aws/example.tfvars` and the example installer config turn it on.
-   The Terraform default stays off, so existing installations never change by upgrading.
+   The Terraform default stays off, so existing installations never change by upgrading. A new
+   installation applies its base stack before the host exists, so the CodeBuild resources wait for the host.
 
 A CodeBuild failure fails the deployment with a clear message. app2it never falls back to the host.
 
@@ -178,8 +179,12 @@ build's job file stayed for the bucket's expiry to remove.
 **Found and fixed:** CodeBuild refused the new service role for some seconds after it was created, so the
 first apply failed and a second one worked. Terraform now waits 30 seconds.
 
-**Not tested:** AWS's limit on simultaneous builds, the larger sizes, other Regions, and
-what privileged mode adds to start time or cost.
+**New installation,** the same day: `scripts/install.sh` with the example settings, as an administrator, took
+15 minutes, and a second plan showed no changes. A pnpm app and an app with a database built on CodeBuild
+and went live.
+
+**Not tested:** a new installation by the restricted installer role with CodeBuild on, AWS's limit on
+simultaneous builds, the larger sizes, other Regions, and what privileged mode adds to start time or cost.
 
 Speed and reach before the sandbox are in
 [AWS features, December 2026](../research/aws-features-december-2026.md#codebuild-on-lambda-microvms).

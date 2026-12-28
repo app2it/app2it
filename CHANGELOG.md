@@ -7,6 +7,10 @@ to the version when releasing.
 
 ## Unreleased
 
+## v0.2.0 — 2026-12-28
+
+Node 26, and a separate VM for every build in new installations.
+
 ### For builders
 - **Node 26.** A project can run on Node 26 with `node = "26"` under `[run]` in `app2it.toml`, or an
   `engines.node` range that rules out Node 24. Node 24 stays the default, and a rollback keeps the
@@ -16,14 +20,18 @@ to the version when releasing.
   deployed bundle.
 
 ### For administrators
-- **CodeBuild builds, new and off by default.** Each build can run in its own CodeBuild MicroVM instead of a
+- **CodeBuild builds, on in new installations.** Each build runs in its own CodeBuild MicroVM instead of a
   container on the control-plane host, with no build image or proxy to manage, and four at once. Build code
   can reach the public internet, as in containers. It passed its acceptance tests on one
-  installation. The restricted installer role and permissions boundary need an update before you turn
-  it on. See [CodeBuild builds](https://github.com/app2it/app2it/blob/main/docs/operators/builds-codebuild.md).
+  existing installation, and a new installation was tested on AWS. **Existing installations don't change
+  when they upgrade.** The restricted installer role and permissions boundary need an update before you turn
+  it on there. See [CodeBuild builds](https://github.com/app2it/app2it/blob/main/docs/operators/builds-codebuild.md).
 - Installations that build on disposable EC2 instances need a new build image before projects can use
   Node 26. See [Disposable EC2 builds](https://github.com/app2it/app2it/blob/main/docs/operators/builds.md).
 - The database gains one column, `deployments.runtime`, added automatically at startup.
+- Deleting a project no longer leaves small log groups behind. Lambda could recreate them with an app's last
+  lines after cleanup, with no expiry. Projects deleted before this release may have left some, named
+  `/aws/lambda/web/<prefix>prj-…`.
 
 ## v0.1.0 — 2026-12-27
 

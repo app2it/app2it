@@ -28,7 +28,7 @@ You can [read the script](https://app2it.com/install.sh) first. Set `APP2IT_VERS
 Download the CLI from the [releases page](https://github.com/app2it/app2it/releases). There are builds for macOS and Linux, on both arm64 and amd64. These commands pick the right one, check it against the release's checksums, and install it:
 
 ```bash
-version=v0.1.0
+version=v0.2.0
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 base=https://github.com/app2it/app2it/releases/download/$version
@@ -176,7 +176,7 @@ app2it projects delete my-app --confirm my-app --reason "replaced by my-app-v2"
 ```
 
 Only the project's owner (or an admin) can delete it. The name is free again
-immediately. Within a few minutes app2it removes the app, its previews, scheduled
+immediately. Within about ten minutes app2it removes the app, its previews, scheduled
 jobs, environment variables, release bundles and git repository. The deletion,
 with its reason, stays in the audit log. Bundles and the repository's backup
 remain recoverable by your platform team for 30 days.

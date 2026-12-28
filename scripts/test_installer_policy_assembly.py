@@ -19,6 +19,8 @@ LONGEST = dict(EXAMPLE, name_prefix="abcdefghijklmnopqr", data_kms_key_alias="al
                origin_request_policy_id="00000000-0000-0000-0000-000000000001",
                state_kms_key_arn="arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000003")
 
+CONTAINERS = dict(EXAMPLE, codebuild_builds=False)
+
 
 def all_statements(policies):
     return [s for document in policies.values() for s in document["Statement"]]
@@ -47,7 +49,7 @@ class PolicyAssembly(unittest.TestCase):
         self.assertIn("kms:ResourceAliases", json.dumps(docs))
 
     def test_packing_preserves_every_permission_and_deny(self):
-        for config in (EXAMPLE, LONGEST, dict(EXAMPLE, codebuild_builds=True)):
+        for config in (EXAMPLE, LONGEST, CONTAINERS):
             with self.subTest(prefix=config["name_prefix"]):
                 _, docs = module.components(config)
                 original = [s for doc in docs.values() for s in doc["Statement"]]
@@ -59,7 +61,7 @@ class PolicyAssembly(unittest.TestCase):
                                  {a for a in module.atoms(packed) if a[0] == "Deny"})
 
     def test_sizes_and_attachment_limits(self):
-        for config in (EXAMPLE, LONGEST, dict(EXAMPLE, codebuild_builds=True), dict(LONGEST, codebuild_builds=True)):
+        for config in (EXAMPLE, LONGEST, CONTAINERS, dict(LONGEST, codebuild_builds=False)):
             policies, manifest = module.assemble(config)
             managed = [n for n in policies if n.startswith("managed-")]
             self.assertLessEqual(len(managed), config["max_managed_policies"])
@@ -68,7 +70,7 @@ class PolicyAssembly(unittest.TestCase):
                 self.assertLessEqual(len(json.dumps(document, separators=(",", ":"))), limit, name)
                 self.assertEqual(manifest["policies"][name]["statements"], len(document["Statement"]))
                 self.assertNotIn("Sources", json.dumps(document))
-        self.assertNotIn("inline-01", module.assemble(EXAMPLE)[0])
+        self.assertNotIn("inline-01", module.assemble(CONTAINERS)[0])
         self.assertIn("inline-01", module.assemble(LONGEST)[0])
         with self.assertRaisesRegex(RuntimeError, "managed-policy quota"):
             module.assemble(dict(LONGEST, use_inline_policy=False))
@@ -78,7 +80,8 @@ class PolicyAssembly(unittest.TestCase):
         policies, manifest = module.assemble(EXAMPLE)
         sources = {source.split(":")[0] for p in manifest["policies"].values() for group in p["sources"] for source in group}
         self.assertEqual(sources, set(manifest["components"]))
-        self.assertEqual(len(manifest["components"]), 21)
+        self.assertEqual(len(manifest["components"]), 24)
+        self.assertEqual(len(module.assemble(CONTAINERS)[1]["components"]), 21)
         without_compute = {k: v for k, v in EXAMPLE.items() if k != "compute_profiles"}
         self.assertNotIn("compute-launch", module.assemble(without_compute)[1]["components"])
 

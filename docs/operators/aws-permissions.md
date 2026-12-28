@@ -19,8 +19,8 @@ with permanent keys. Keep installation and daily operation separate.
 | Controller instance role | Deploy apps, provision logical databases, transfer bundles, launch build VMs | App2it Web Functions only, installation buckets/secrets/keys, approved build parameters, bounded runtime roles |
 | Project runtime role | Running one app | Its two home-region log groups; no resource provisioning |
 | Build VM (EC2) | Untrusted build scripts | No instance profile or platform AWS credentials; only its source/env and proxy access |
-| Build service role (CodeBuild, optional) | Given by CodeBuild to each build VM | Writes to the build log group only; build steps are kept from reaching it |
-| Build transfer role (CodeBuild, optional) | Moving one build's files, assumed by the controller | Objects in the transfer bucket, narrowed to one build by a session policy |
+| Build service role (CodeBuild) | Given by CodeBuild to each build VM | Writes to the build log group only; build steps are kept from reaching it |
+| Build transfer role (CodeBuild) | Moving one build's files, assumed by the controller | Objects in the transfer bucket, narrowed to one build by a session policy |
 | Filtering proxy | Registry CONNECT service | No instance profile; network access constrained separately |
 | NAT instance (optional) | Outbound internet for the VPC instead of a NAT gateway | No instance profile; accepts traffic only from the VPC |
 
@@ -127,9 +127,10 @@ actions or resources match. Generation then checks that every
 their effect wherever they land, because all policies attach to the same role.
 
 Limits: each managed policy is at most 6,144 characters and the default role
-quota is **10 managed policies**. The example packs into 10 with about 2 KB
-spare. The longest allowed names overflow by about 2 KB into one inline
-policy; inline policies share a 10,240-character limit per role, including
+quota is **10 managed policies**. The example packs into 10 plus one
+inline policy of about 1.5 KB. With the longest allowed names, the inline policy
+is about 6 KB. Without CodeBuild builds, the example needs no inline policy.
+Inline policies share a 10,240-character limit per role, including
 any the customer already has. Set `"use_inline_policy": false` to refuse that,
 or request a higher managed-policy quota and raise `max_managed_policies`
 (up to 20). The installer role should carry no other policies; a customer
@@ -444,8 +445,8 @@ and match names, resource types and tags in Terraform.
 
 ### CodeBuild components
 
-Only needed for [CodeBuild builds](builds-codebuild.md). Set `"codebuild_builds": true` in the installer
-config to include them; without it, the generated policies and boundary don't change.
+Only needed for [CodeBuild builds](builds-codebuild.md). The example installer config includes them with
+`"codebuild_builds": true`. Without that line, the generated policies and boundary leave them out.
 `scripts/installer-codebuild-policy.py` emits `codebuild-roles`, `codebuild-storage` and
 `codebuild-project`:
 
@@ -473,7 +474,7 @@ the feature off without the security admin. All of it is temporary build data.
 stopping and reading builds in this one project, and assuming the transfer role. It allows no other
 CodeBuild or STS action.
 
-The example config with this setting packs into 10 managed policies and a 1.5 KB inline policy. Replace
+The example config packs into 10 managed policies and a 1.5 KB inline policy. Replace
 `--component` with `--simulate` for 31 read-only IAM checks. They pass against the packed policies, which
 have no Access Analyzer findings. An installation used this
 grant in December 2026 to turn the feature on, off and on again.
