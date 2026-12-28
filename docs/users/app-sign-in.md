@@ -149,6 +149,9 @@ withdraws in an emergency stops working within that time.
 through a team. Project members who reach the app only through their project
 role get `["user"]`.
 
+[Scheduled jobs](jobs.md#apps-that-use-app-sign-in) have no user. The middleware lets them through only when app2it
+signed the call.
+
 app2it sets three variables on every deployment, so the SDK needs no
 configuration: `APP2IT_PROJECT_ID`, `APP2IT_ISSUER` and `APP2IT_JWKS_URL`. Names
 starting with `APP2IT_` are reserved ([Configuration](configuration.md)).

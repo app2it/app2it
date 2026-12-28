@@ -12,6 +12,8 @@ to the version when releasing.
   this is off until an administrator runs `scripts/configure.sh --preview-runtimes allow`. Projects with a
   `package.json` or `index.html` keep the type they have. Not available with EC2 builds.
 - A Python version of the app sign-in SDK, `sdk/python/app2it_auth.py`.
+- **Scheduled jobs work on apps that use app sign-in.** They used to stop at the sign-in with a 401. If your app uses
+  the SDK's middleware, copy the new SDK too. `verifyJob` and `verify_job` check a job's signature.
 
 ## v0.2.0 — 2026-12-28
 

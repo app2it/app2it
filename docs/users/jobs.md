@@ -28,8 +28,6 @@ Schedules also accept `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly`.
 - At each scheduled time app2it sends `POST <path>` to the live address. A 2xx
   answer counts as success. The work must finish within the timeout and the
   platform's request limit.
-- **Jobs don't work yet on an app that uses [app sign-in](app-sign-in.md).** The call has no signed-in user, so it
-  stops at the sign-in with a 401 and never reaches your app.
 - A job never overlaps itself: if the previous run is still going, the next is
   skipped. If app2it's control plane was down at the scheduled time, the job runs
   once when it is back, then follows its schedule.
@@ -44,22 +42,48 @@ X-App2it-Job: nightly-report
 X-App2it-Job-Signature: t=1792360000,v1=<hex HMAC-SHA256(APP2IT_JOB_SECRET, "<t>.<job>.<path>")>
 ```
 
+The app2it SDKs check it for you. Copy the one for your app as described in
+[App sign-in](app-sign-in.md#reading-the-user-in-your-app). They work with or without app sign-in.
+
 In Node:
 
 ```js
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { verifyJob } from './vendor/app2it-auth/index.js';
 
-export function fromApp2it(req, path) {
-  const job = req.headers['x-app2it-job'] || '';
-  const sig = Object.fromEntries((req.headers['x-app2it-job-signature'] || '').split(',').map((p) => p.split('=')));
-  const t = Number(sig.t);
-  if (!t || Math.abs(Date.now() / 1000 - t) > 300) return false;
-  const want = createHmac('sha256', process.env.APP2IT_JOB_SECRET).update(`${sig.t}.${job}.${path}`).digest('hex');
-  return want.length === (sig.v1 || '').length && timingSafeEqual(Buffer.from(want), Buffer.from(sig.v1));
-}
+app.post('/jobs/nightly-report', async (req, res) => {
+  if (!verifyJob(req.headers, req.originalUrl)) return res.sendStatus(401);
+  await sendReport();
+  res.sendStatus(204);
+});
 ```
 
-Answer `401` when it returns false.
+In Python:
+
+```python
+from app2it_auth import verify_job
+
+@app.post("/jobs/nightly-report")
+def nightly_report(request: Request):
+    if not verify_job(request.headers, "/jobs/nightly-report"):
+        raise HTTPException(401)
+    send_report()
+```
+
+In Django, mark the view `@csrf_exempt`, because the call has no CSRF token.
+
+In another language, compute the HMAC as above, compare it in constant time, and refuse a time more than five
+minutes away. `<path>` is the `path` from `app2it.toml`, including any query.
+
+## Apps that use app sign-in
+
+Jobs reach the app without anyone signing in, and only app2it can make those calls.
+There is **no signed-in user** during a job, so its handler must not expect one.
+
+The SDK's middleware lets a job through when app2it signed it for that exact path. It sets the job's name:
+`req.app2itJob` in Node, `request.state.app2it_job` in FastAPI, and `request.environ["app2it.job"]` in Flask and Django.
+Other requests still need a user.
+
+If you copied the SDK before December 28, 2026, copy it again. The older middleware answers `401` to jobs.
 
 ## Commands
 

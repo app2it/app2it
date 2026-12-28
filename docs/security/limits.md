@@ -22,7 +22,6 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 
 - **One control-plane host.** There's no high availability. By design, live apps keep being served by Lambda and CloudFront, but sign-in, deploys, management and scheduled jobs depend on the host. We haven't tested an outage.
 - **AWS only,** in the Regions that offer Lambda Web Functions.
-- **Scheduled jobs don't reach apps that use app sign-in.** They get a 401 before the app.
 - **Node, static sites, binaries, and Python as a preview.** Python apps are off until an administrator
   [allows them](../operators/preview-runtimes.md), because AWS doesn't support its Python runtime for production yet.
   Streamlit and other tools that need WebSockets won't run.

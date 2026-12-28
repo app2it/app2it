@@ -193,7 +193,8 @@ func main() {
 		cleaner.Bundles = b
 	}
 	var links api.PreviewLinks
-	var seals appauth.SealKeySource  // nil: managed authentication answers 503 on app hosts
+	var seals appauth.SealKeySource // nil: managed authentication answers 503 on app hosts
+	var jobCookie func(ctx context.Context, projectID, host string) (string, error)
 	var protection api.AppProtection // nil: turning on app2it sign-in is refused
 	if cfg.Deployer == "lambdaweb" {
 		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
@@ -223,6 +224,7 @@ func main() {
 			d.Routes = routes
 			reaper.Routes, links, cleaner.Routes = routes, routes, routes
 			seals = routes
+			jobCookie = routes.JobCookie
 			// The edge sends sign-in to api.<domain>; protection is
 			// enforceable only when that is this control plane.
 			if strings.TrimSuffix(cfg.PublicURL, "/") == "https://api."+cfg.CloudFrontWildcardDomain {
@@ -280,7 +282,7 @@ func main() {
 	}
 	jobKeys := &jobs.Keys{Store: st}
 	pool.JobKeys = jobKeys
-	scheduler := &jobs.Scheduler{Store: st, Keys: jobKeys}
+	scheduler := &jobs.Scheduler{Store: st, Keys: jobKeys, EdgeCookie: jobCookie}
 	apiOpts = append(apiOpts, api.WithJobs(scheduler))
 	jobsDone := make(chan struct{})
 	go func() { defer close(jobsDone); scheduler.Run(routeRunCtx) }()

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { app2itAuth } from '../dist/index.js';
+import { app2itAuth, verifyJob } from '../dist/index.js';
 
 const fx = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url)));
 const jwksUrl = 'https://api.example.test/.well-known/app2it/jwks.json';
@@ -195,4 +195,40 @@ test('middleware passes an unexpected error to next', async () => {
   const res = { statusCode: 200, setHeader() {}, end() { assert.fail('answered instead of calling next'); } };
   const got = await new Promise((resolve) => auth.middleware()(req, res, resolve));
   assert.equal(got, boom);
+});
+
+// Calls signed by pkg/jobs, which also checks them (TestSDKJobFixture).
+const jobs = JSON.parse(readFileSync(new URL('./jobs.json', import.meta.url)));
+const jobNow = () => jobs.now * 1000;
+const jobHeaders = (c) => ({ 'x-app2it-job': c.job, 'x-app2it-job-signature': c.signature });
+
+test('verifyJob accepts only calls app2it signed for the path', () => {
+  for (const c of jobs.calls) {
+    assert.equal(verifyJob(jobHeaders(c), c.path, { secret: jobs.secret, now: jobNow }), c.ok ? c.job : undefined, c.name);
+  }
+  const { path, ...valid } = jobs.calls[0];
+  const saved = process.env.APP2IT_JOB_SECRET;
+  delete process.env.APP2IT_JOB_SECRET;
+  assert.equal(verifyJob(jobHeaders(valid), path, { now: jobNow }), undefined, 'no secret');
+  if (saved !== undefined) process.env.APP2IT_JOB_SECRET = saved;
+  assert.equal(verifyJob({}, path, { secret: jobs.secret, now: jobNow }), undefined);
+  const twice = { ...jobHeaders(valid), 'x-app2it-job': [valid.job, valid.job] };
+  assert.equal(verifyJob(twice, path, { secret: jobs.secret, now: jobNow }), undefined);
+});
+
+test('middleware lets a signed job through without a user', async () => {
+  const auth = app2itAuth({ issuer: fx.issuer, projectId: fx.project_id, jwksUrl, fetch: jwks(fx.jwks), now: jobNow, jobSecret: jobs.secret });
+  const run = (req) => new Promise((resolve) => {
+    const res = { statusCode: 200, setHeader() {}, end() { resolve({ req, status: this.statusCode }); } };
+    auth.middleware()(req, res, () => resolve({ req, status: 'next' }));
+  });
+  for (const c of jobs.calls) {
+    const got = await run({ method: 'POST', url: c.path, headers: jobHeaders(c) });
+    assert.deepEqual([got.status, got.req.app2itJob, got.req.app2itUser], c.ok ? ['next', c.job, undefined] : [401, undefined, undefined], c.name);
+  }
+  const { path, ...valid } = jobs.calls[0];
+  assert.equal((await run({ method: 'POST', url: '/', originalUrl: path, headers: jobHeaders(valid) })).status, 'next');
+  assert.equal((await run({ method: 'GET', url: path, headers: jobHeaders(valid) })).status, 401);
+  // A bad identity is never excused by job headers.
+  assert.equal((await run({ method: 'POST', url: path, headers: { ...jobHeaders(valid), ...request(fx.tokens.tampered) } })).status, 401);
 });

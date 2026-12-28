@@ -1,0 +1,83 @@
+{
+  "calls": [
+    {
+      "name": "valid",
+      "job": "report",
+      "path": "/jobs/report",
+      "signature": "t=1800000000,v1=3e95c9c7103aefdf22ffa77f653b5566008dfb60d962326895ca6f7c742cd05f",
+      "ok": true
+    },
+    {
+      "name": "with a query",
+      "job": "report",
+      "path": "/jobs/a:b?full=1&x=%20",
+      "signature": "t=1800000000,v1=a7c4566ebf5c1568d9c424c018f652ab38086f5fb2de41ab0a6328bd47fb0171",
+      "ok": true
+    },
+    {
+      "name": "five minutes old",
+      "job": "report",
+      "path": "/jobs/report",
+      "signature": "t=1799999700,v1=3aa07bba6401e314e1d613bde16f99ab6bb21f3676c1775408d3d5557482cb87",
+      "ok": true
+    },
+    {
+      "name": "older",
+      "job": "report",
+      "path": "/jobs/report",
+      "signature": "t=1799999699,v1=a32c60f3b788ca7eea6690f139b2cd91d1c56e86c5dda15e421025c1301ee5d9",
+      "ok": false
+    },
+    {
+      "name": "from the future",
+      "job": "report",
+      "path": "/jobs/report",
+      "signature": "t=1800000301,v1=2bd5c8bdfad102c6689734e696ad09de73e1f1126996db1b329d5459351cf867",
+      "ok": false
+    },
+    {
+      "name": "another path",
+      "job": "report",
+      "path": "/admin",
+      "signature": "t=1800000000,v1=3e95c9c7103aefdf22ffa77f653b5566008dfb60d962326895ca6f7c742cd05f",
+      "ok": false
+    },
+    {
+      "name": "an added query",
+      "job": "report",
+      "path": "/jobs/report?all=1",
+      "signature": "t=1800000000,v1=3e95c9c7103aefdf22ffa77f653b5566008dfb60d962326895ca6f7c742cd05f",
+      "ok": false
+    },
+    {
+      "name": "another job",
+      "job": "sync",
+      "path": "/jobs/report",
+      "signature": "t=1800000000,v1=3e95c9c7103aefdf22ffa77f653b5566008dfb60d962326895ca6f7c742cd05f",
+      "ok": false
+    },
+    {
+      "name": "another project's secret",
+      "job": "report",
+      "path": "/jobs/report",
+      "signature": "t=1800000000,v1=222846eb25e85f048802943a9b5f74f673d4eb5df8369c054007818c3fa125d0",
+      "ok": false
+    },
+    {
+      "name": "no signature",
+      "job": "report",
+      "path": "/jobs/report",
+      "signature": "",
+      "ok": false
+    },
+    {
+      "name": "garbage",
+      "job": "report",
+      "path": "/jobs/report",
+      "signature": "t=1800000000,v1=zz",
+      "ok": false
+    }
+  ],
+  "now": 1800000000,
+  "secret": "job-secret-for-tests"
+}

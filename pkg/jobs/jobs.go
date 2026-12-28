@@ -118,7 +118,11 @@ type Scheduler struct {
 	Keys     *Keys
 	HTTP     *http.Client
 	Interval time.Duration // default: once a minute, just after it starts
-	Now      func() time.Time
+	// EdgeCookie returns the Cookie header that lets a call to the project's
+	// live host past app2it sign-in, or "" when the project doesn't use it.
+	// It is a secret: never log or store it. Nil sends none.
+	EdgeCookie func(ctx context.Context, projectID, host string) (string, error)
+	Now        func() time.Time
 
 	mu      sync.Mutex
 	running map[string]bool
@@ -245,6 +249,15 @@ func (s *Scheduler) call(job models.Job) (int, string) {
 	req.Header.Set(JobHeader, job.Name)
 	req.Header.Set(SignatureHeader, signature)
 	req.Header.Set("User-Agent", "app2it-jobs")
+	if s.EdgeCookie != nil {
+		cookie, err := s.EdgeCookie(ctx, job.ProjectID, req.URL.Hostname())
+		if err != nil {
+			return 0, "could not get past the app's sign-in: " + err.Error()
+		}
+		if cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+	}
 	client := s.HTTP
 	if client == nil {
 		client = &http.Client{}

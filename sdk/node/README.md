@@ -34,6 +34,10 @@ app.use(auth.middleware()); // sets req.app2itUser; 401 without a user, 503 with
 
 Only `user` means someone is signed in. An unverified token is never a user.
 
+The middleware also lets a [scheduled job](../../docs/users/jobs.md) through, without a user, when app2it signed the
+call for that path. It sets `req.app2itJob` to the job's name. Without the middleware, use
+`verifyJob(req.headers, req.originalUrl)`, which returns the name or `undefined`.
+
 Signing keys are fetched from `APP2IT_JWKS_URL` and refreshed every 10 minutes,
 so a key app2it withdraws stops working within that time. An unknown key
 triggers a refetch at most once a minute. A fetch gives up after 3 seconds.
