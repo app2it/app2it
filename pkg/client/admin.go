@@ -100,6 +100,15 @@ func (c *Client) ListAdminProjects(ctx context.Context, needsOwner bool) ([]mode
 	return projects, nil
 }
 
+// ListDeletedProjects returns the deleted projects, latest first.
+func (c *Client) ListDeletedProjects(ctx context.Context) ([]models.DeletedProject, error) {
+	var projects []models.DeletedProject
+	if err := c.do(ctx, http.MethodGet, "/api/admin/projects/deleted", nil, &projects); err != nil {
+		return nil, err
+	}
+	return projects, nil
+}
+
 // AppInventory is GET /api/admin/apps: every app with its owner, sign-in,
 // people, newest deployment and check results.
 func (c *Client) AppInventory(ctx context.Context) (*models.AppInventory, error) {

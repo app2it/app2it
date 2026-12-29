@@ -61,6 +61,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("POST /api/admin/users/{user}/tokens/reset", h.resetTokens)
 	mux.HandleFunc("POST /api/admin/users/{user}/sso-subject", h.linkSSO)
 	mux.HandleFunc("GET /api/admin/projects", h.listAdminProjects)
+	mux.HandleFunc("GET /api/admin/projects/deleted", h.listDeletedProjects)
 	mux.HandleFunc("GET /api/admin/apps", h.adminApps)
 	mux.HandleFunc("POST /api/admin/projects/{slug}/transfer", h.transferProject)
 	mux.HandleFunc("GET /api/admin/audit", h.listAudit)
@@ -126,6 +127,8 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("DELETE /api/projects/{slug}/env/{key}", h.deleteEnv)
 	mux.HandleFunc("POST /api/projects/{slug}/database", h.createDatabase)
 	mux.HandleFunc("GET /api/projects/{slug}/database", h.getDatabase)
+	mux.HandleFunc("POST /api/projects/{slug}/database/export", h.exportDatabase)
+	mux.HandleFunc("POST /api/projects/{slug}/export", h.exportProject)
 	mux.HandleFunc("DELETE /api/projects/{slug}/database", h.deleteDatabase)
 	return requireUser(st, h.opts.browser, mux)
 }

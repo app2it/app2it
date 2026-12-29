@@ -45,7 +45,7 @@ func newProjectsCmd() *cobra.Command {
 release bundles and git repository are removed in the background, usually
 within 10 minutes. The name can be used again after that. Only the project's owner (or an admin) can
 delete it. A project with a database must have it removed first with
-"app2it db destroy". Deletion is recorded in the audit log with the reason.`,
+"app2it db destroy"; "app2it projects export" takes a copy of everything. Deletion is recorded in the audit log with the reason.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			slug := args[0]
@@ -63,7 +63,7 @@ delete it. A project with a database must have it removed first with
 	}
 	del.Flags().StringVar(&confirm, "confirm", "", "the project slug, to confirm deletion")
 	del.Flags().StringVar(&reason, "reason", "", "why it is deleted (kept in the audit log)")
-	cmd.AddCommand(del)
+	cmd.AddCommand(del, newProjectExportCmd())
 	return cmd
 }
 

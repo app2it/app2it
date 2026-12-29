@@ -117,6 +117,10 @@ DATABASE_URL='postgres://127.0.0.1:5432/dock_slips?sslmode=disable' npm start
 
 The same migration files run locally and in production.
 
+## Take a copy
+
+`app2it projects export <slug>` saves the database as SQL, with the project's code and settings. See [Export or delete a project](export-delete.md).
+
 ## Remove it
 
 ```bash

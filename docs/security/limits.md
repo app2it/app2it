@@ -44,7 +44,8 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 
 ## Data
 
-- **No logged hard delete or project export yet.**
+- **A deleted project's data can't be removed from Aurora's backups early.** It leaves them after 7 days.
+- **Deleted users keep their name and email address.** There's no way to erase them yet.
 - **Restore drills are yours to run.**
 
 ## Untested

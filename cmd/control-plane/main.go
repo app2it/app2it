@@ -325,7 +325,7 @@ func main() {
 			// Let tenant clients verify Aurora's certificate.
 			pool.DatabaseCA = dbprov.RDSCABundle
 		}
-		apiOpts = append(apiOpts, api.WithDatabases(prov))
+		apiOpts = append(apiOpts, api.WithDatabases(prov), api.WithDatabaseDumper(&dbprov.Dumper{Path: cfg.PgDumpPath}))
 		log.Printf("[app2it-control-plane] Tenant databases on %s:%d (sslmode=%s, %d connections per project)", prov.Host, prov.Port, prov.SSLMode, prov.ConnectionLimit)
 	} else {
 		log.Printf("[app2it-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)")

@@ -101,6 +101,7 @@ type Config struct {
 	// a preview (Python). Unset or "refuse" stops their builds.
 	PreviewRuntimes string
 	GitleaksPath    string // the scanner; empty uses gitleaks from PATH
+	PgDumpPath      string // for database exports; empty uses pg_dump from PATH
 	OSVScannerPath  string // the dependency scanner; empty uses osv-scanner from PATH
 	// VulnerabilityDir holds the downloaded vulnerability data. Empty uses the
 	// user's cache directory.
@@ -191,6 +192,7 @@ func Load() *Config {
 		CheckOwner:            getEnv("APP2IT_CHECK_OWNER", ""),
 		PreviewRuntimes:       getEnv("APP2IT_PREVIEW_RUNTIMES", ""),
 		GitleaksPath:          getEnv("APP2IT_GITLEAKS_PATH", ""),
+		PgDumpPath:            getEnv("APP2IT_PG_DUMP_PATH", ""),
 		OSVScannerPath:        getEnv("APP2IT_OSV_SCANNER_PATH", ""),
 		VulnerabilityDir:      getEnv("APP2IT_VULNERABILITY_DIR", ""),
 		FunctionPrefix:        getEnv("APP2IT_FUNCTION_PREFIX", "app2it-"),

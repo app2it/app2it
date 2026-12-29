@@ -47,6 +47,7 @@ type options struct {
 	logs       *logger.Broker
 	onQueued   func()
 	databases  dbprov.Manager
+	dumper     DatabaseDumper
 	links      PreviewLinks
 	github     *GitHubSettings
 	trees      TreeResolver

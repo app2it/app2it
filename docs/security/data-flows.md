@@ -65,4 +65,6 @@ TLS 1.2 or later at the load balancer and CloudFront, TLS to Aurora with verific
 - **Secrets reach the running app as Lambda environment variables.** Anyone in the AWS account with permission to read a function's configuration can read them, so limit that access.
 - **Previews use production data.** A preview shares its project's database and settings.
 - **Audit events and logs hold no secret values, tokens or database URLs.** Settings changes record key names only.
-- **Deleting data is limited today.** Project databases are deleted on request with confirmation, and users are soft-deleted. There's no logged hard delete or project export yet.
+- **Deleted projects stay in backups for a while:** 30 days for code and release bundles, and 7 days for databases. An administrator can remove the first two sooner. See [Deleted projects](../operators/deleted-projects.md).
+- **Deleted users keep their name and email address,** so the audit log still makes sense.
+- **An export leaves your AWS account.** A project's owner can download its code and database. Each export is in the audit log.

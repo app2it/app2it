@@ -324,6 +324,15 @@ func (s *Postgres) ListDeletedProjects(ctx context.Context) ([]*models.Project, 
 	return collect(rows, scanProject)
 }
 
+func (s *Postgres) ListAllDeletedProjects(ctx context.Context) ([]*models.Project, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+projectColumns+` FROM projects
+		WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id`)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, scanProject)
+}
+
 // projectTables hold rows that belong to a project and go when it is purged.
 // database_resources isn't here: a project with a database can't be deleted.
 var projectTables = []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "project_grants", "app_visits",

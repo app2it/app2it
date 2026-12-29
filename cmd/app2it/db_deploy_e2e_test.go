@@ -1,6 +1,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"context"
 	"fmt"
 	"io"
@@ -104,7 +105,7 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	rel := &databaseRelease{requests: make(chan deployer.Request, 4)}
 	pool := &appbuilder.Pool{Store: st, Source: source, Executor: &appbuilder.LocalExecutor{}, Artifacts: &appbuilder.LocalArtifacts{Dir: t.TempDir()},
 		Databases: prov, Releaser: rel, Concurrency: 2, Timeout: time.Minute, PollInterval: 10 * time.Millisecond}
-	opts := []api.Option{api.WithDatabases(prov), api.WithOnQueued(pool.Notify)}
+	opts := []api.Option{api.WithDatabases(prov), api.WithDatabaseDumper(&dbprov.Dumper{}), api.WithOnQueued(pool.Notify)}
 	cpMux.Handle("/internal/", api.NewInternalHandler(st, internalToken, opts...))
 	cpMux.Handle("/api/", api.NewHandler(st, source, gitServer.URL, opts...))
 	poolCtx, stop := context.WithCancel(ctx)
@@ -216,6 +217,7 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	}
 	other := newBuilder(t, bin, cp.URL)
 	other.run("", "app2it", "login", "--token", otherToken)
+	t.Run("export", func(t *testing.T) { testExport(t, dev, other, connectionURL, third.CommitSHA) })
 	for _, args := range [][]string{{"db", "info", "--url"}, {"db", "create"}, {"db", "destroy", "--confirm", "database-deploy"}} {
 		args = append(args, "--project", "database-deploy")
 		if out, err := other.try("", "app2it", args...); err == nil || !strings.Contains(out, "not found") || strings.Contains(out, connectionURL) {
@@ -229,4 +231,83 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	if _, err := st.GetDatabaseResourceByProject(ctx, project.ID); err != store.ErrNotFound {
 		t.Fatalf("database metadata remains: %v", err)
 	}
+}
+
+// testExport takes the whole project out and opens each part without app2it.
+func testExport(t *testing.T, dev, other *builder, connectionURL, commit string) {
+	testutil.RequirePgDump(t)
+	dir := t.TempDir()
+	if out, err := other.try(dir, "app2it", "projects", "export", "database-deploy"); err == nil || !strings.Contains(out, "not found") {
+		t.Fatalf("a stranger's export: %v, %s", err, out)
+	}
+	target := filepath.Join(dir, "copy")
+	out := dev.run(dir, "app2it", "projects", "export", "database-deploy", "--output", target)
+	if !strings.Contains(out, "real data") {
+		t.Errorf("no warning about the data: %s", out)
+	}
+	entries, err := os.ReadDir(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+		if info, err := e.Info(); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("%s is readable by others: %v, %v", e.Name(), info.Mode(), err)
+		}
+	}
+	if got := strings.Join(names, " "); got != "README.md code.bundle database.sql.gz project.json" {
+		t.Fatalf("exported files: %s", got)
+	}
+	if info, _ := os.Stat(target); info.Mode().Perm() != 0o700 {
+		t.Errorf("folder mode = %v", info.Mode())
+	}
+
+	dev.run(dir, "git", "clone", "-q", filepath.Join(target, "code.bundle"), "code")
+	if head := strings.TrimSpace(dev.run(filepath.Join(dir, "code"), "git", "rev-parse", "HEAD")); head != commit {
+		t.Errorf("the bundle's HEAD is %s, want %s", head, commit)
+	}
+	f, err := os.Open(filepath.Join(target, "database.sql.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql, err := io.ReadAll(gz)
+	if err != nil || !strings.Contains(string(sql), "CREATE TABLE public.releases") {
+		t.Fatalf("database export: %v\n%s", err, sql)
+	}
+	settings, err := os.ReadFile(filepath.Join(target, "project.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	password := pgPassword(t, connectionURL)
+	for _, secret := range []string{"secret-value", password, "postgres://"} {
+		if strings.Contains(string(settings), secret) || strings.Contains(string(sql), secret) || strings.Contains(out, secret) {
+			t.Errorf("the export contains the secret %q", secret)
+		}
+	}
+	if !strings.Contains(string(settings), `"key": "BUILD_SECRET"`) || strings.Count(string(settings), `"status": "READY"`) != 3 {
+		t.Errorf("project.json: %s", settings)
+	}
+
+	// It never writes into an existing folder, and leaves it alone.
+	if out, err := dev.try(dir, "app2it", "projects", "export", "database-deploy", "--output", target); err == nil || !strings.Contains(out, "already exists") {
+		t.Errorf("second export: %v, %s", err, out)
+	}
+	if left, _ := os.ReadDir(target); len(left) != 4 {
+		t.Errorf("the refused export changed the folder: %v", left)
+	}
+}
+
+func pgPassword(t *testing.T, connectionURL string) string {
+	t.Helper()
+	cfg, err := pgx.ParseConfig(connectionURL)
+	if err != nil || cfg.Password == "" {
+		t.Fatalf("connection URL: %v", err)
+	}
+	return cfg.Password
 }

@@ -1212,6 +1212,9 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if deleted, _ := s.ListDeletedProjects(ctx); len(deleted) != 0 {
 		t.Fatalf("cleaned tombstone still pending: %+v", deleted)
 	}
+	if all, err := s.ListAllDeletedProjects(ctx); err != nil || len(all) != 1 || all[0].ID != "proj_1" || all[0].CleanedAt == nil {
+		t.Fatalf("all deleted = %+v, %v", all, err)
+	}
 	if got, _ := s.GetProjectByID(ctx, "proj_1"); got.CleanedAt == nil || got.DeletedSlug != "shop" {
 		t.Fatalf("cleaned tombstone = %+v", got)
 	}

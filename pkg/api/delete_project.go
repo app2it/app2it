@@ -44,7 +44,7 @@ func (h *handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 	tomb, err := h.store.SoftDeleteProject(r.Context(), p.ID, CurrentUser(r.Context()).ID, reason, ev)
 	switch {
 	case errors.Is(err, store.ErrHasDatabase):
-		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s still has a database; delete it first with `app2it db destroy --project %s --confirm %s`", p.Slug, p.Slug, p.Slug)})
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s still has a database; delete it first with `app2it db destroy --project %s --confirm %s` (`app2it projects export %s` takes a copy)", p.Slug, p.Slug, p.Slug, p.Slug)})
 		return
 	case errors.Is(err, store.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("project %q not found", p.Slug)})

@@ -16,6 +16,10 @@ fi
 dnf install -y docker python3 dnf-plugins-core
 # Amazon Linux 2023 ships AWS CLI v2 (package awscli-2); install only if absent.
 command -v aws >/dev/null || dnf install -y awscli-2
+# pg_dump, for database exports. Everything else works without it, and an older
+# Amazon Linux release may not have the package, so don't stop here.
+command -v pg_dump >/dev/null || dnf install -y --releasever=latest postgresql18 ||
+  echo 'WARNING: could not install postgresql18; database exports are not available' >&2
 systemctl enable --now docker
 if ! id app2it >/dev/null 2>&1; then
   useradd --system --create-home --home-dir /var/lib/app2it --shell /sbin/nologin app2it

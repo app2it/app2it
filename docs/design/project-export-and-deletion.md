@@ -1,6 +1,6 @@
 # Project export and permanent deletion
 
-**Status:** proposed December 28, 2026. Not built.
+**Status:** approved December 28, 2026, with all four recommendations. Built; not yet run on an installation.
 
 ## Problem
 
@@ -11,7 +11,7 @@
 
 ## Fix first
 
-Two faults in today's deletion, found while writing this:
+Two faults in deletion, found while writing this and fixed in #17:
 
 1. **A name can be reused too early.** Deleting a project frees its name at once, but cleanup removes the repository and
    routes by name at least two minutes later. A new project that takes the name in between starts with the old project's
@@ -55,7 +55,9 @@ shop-export-2026-12-28/
 2. The output is plain SQL, compressed and streamed straight to the CLI. Nothing is written to the server's disk.
 3. The compressed file is closed properly only if `pg_dump` succeeded. The CLI checks this, so a partial export is
    reported as a failure and its file removed.
-4. One export runs at a time, for up to an hour. It uses one of the project's 20 connections, and the app keeps running.
+4. While `pg_dump` is silent, the server sends an empty block every 20 seconds, so the load balancer, which allows 120
+   seconds of silence, keeps the connection open.
+5. One export runs at a time, for up to an hour. It uses one of the project's 20 connections, and the app keeps running.
 
 The server needs the `postgresql18` package, 2 MB, which Amazon Linux 2023 offers in the same version as our default
 database (18.6). `pg_dump` must be at least as new as the database, so it has to be updated with it.
@@ -88,9 +90,10 @@ With option A:
 
 - `app2it admin projects --deleted` lists deleted projects: who, when and why, whether cleanup has finished, and the date
   by which the backup copies expire. Cleanup finishing also goes in the audit log, so there is a record to show.
-- `scripts/purge-project.sh <project id>` removes that project's old S3 versions, using the administrator's own AWS access.
+- `scripts/purge-project.py <project id>` removes that project's old S3 versions, using the administrator's own AWS access.
   It refuses a project that isn't deleted and cleaned up, shows what it would remove, and needs `--confirm`.
-  Code backups are stored by name, so it takes only versions from that project's own lifetime.
+  Code backups are stored by name, so it takes only versions from that project's own lifetime, and keeps
+  the delete marker if an earlier project had the name. Without it, that project's old backup would be current again.
 - **Aurora backups can't be edited.** The deleted data leaves them after 7 days, whatever we build. The guide will say so.
 
 **No change:** deleting a database stays its own step. `projects delete` still refuses while there is one, and now also
@@ -112,5 +115,5 @@ suggests an export first.
   try it as each role; search the whole export for a known secret value.
 - **Deletion:** run the script against the AWS emulator with two projects that used the same name, and check that only the
   right versions go.
-- **On the demo, with your approval:** export and restore a real app's database, then delete it and run the script. The load
-  balancer closes a connection that is silent for 120 seconds, so test a database with a slow start.
+- **On the demo, with your approval:** export and restore a real app's database, then delete it and run the script. Check that
+  the upgrade installs `postgresql18`.

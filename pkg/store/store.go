@@ -236,6 +236,8 @@ type Store interface {
 	// ListDeletedProjects returns tombstones whose resources are not yet
 	// cleaned up, oldest deletion first.
 	ListDeletedProjects(ctx context.Context) ([]*models.Project, error)
+	// ListAllDeletedProjects returns every tombstone, latest deletion first.
+	ListAllDeletedProjects(ctx context.Context) ([]*models.Project, error)
 	// PurgeProjectData removes a tombstone's remaining rows (deployments,
 	// environment variables, previews, jobs, runs, access) and sets CleanedAt,
 	// which frees its slug.
