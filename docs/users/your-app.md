@@ -72,6 +72,17 @@ app2it adds browser security headers to your app's responses, unless your admini
   styles sent as another type.
 - **Consider your own Content Security Policy.** app2it doesn't add one, because it depends on what your app loads.
 
+## If visitors get a 429 or 403
+
+A web firewall stands in front of apps, unless your administrator turned it off. When it stops a request, your app never
+sees it, so your app's log shows nothing.
+
+- **429 with "Too many requests from your network":** more than 10,000 requests in 5 minutes came from one address to your
+  app, or the limit your administrator chose. An office can share one address. Look for a page that polls too often. It
+  clears by itself within minutes once the requests slow down.
+- **A CloudFront 403 page** can mean that the request looked like a known attack, or came from an address known for them.
+  If it's a mistake, send your administrator the time and the web address.
+
 ## Node version
 
 Apps run on Node 24 unless the project asks for Node 26. Either:

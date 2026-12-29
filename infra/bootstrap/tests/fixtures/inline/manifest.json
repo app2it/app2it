@@ -1,5 +1,6 @@
 {
   "components": [
+    "apps-firewall",
     "certificates-dns",
     "cloudfront",
     "compute-launch",
@@ -22,8 +23,8 @@
     "storage",
     "waf-logs"
   ],
-  "original_statements": 189,
-  "packed_statements": 161,
+  "original_statements": 194,
+  "packed_statements": 162,
   "policies": {
     "managed-01": {
       "characters": 6079,
@@ -318,7 +319,7 @@
       "sha256": "a8720a9e9040e36a3aca14cbedc392703cd871283c9758d009a90a2d70d3aaa6"
     },
     "managed-07": {
-      "characters": 6108,
+      "characters": 6143,
       "statements": 18,
       "sources": [
         [
@@ -338,6 +339,14 @@
         ],
         [
           "database-create:CreateClusterMasterSecret"
+        ],
+        [
+          "apps-firewall:PreventAppsFirewallOwnershipReplacement",
+          "waf-logs:PreventWebAclOwnershipReplacement"
+        ],
+        [
+          "apps-firewall:CreateAppsFirewall",
+          "waf-logs:CreateWebAcl"
         ],
         [
           "database-create:UseOwnedSubnetGroup",
@@ -370,6 +379,16 @@
           "load-balancer-create:CreateRules"
         ],
         [
+          "load-balancer-manage:ManageOwnedRules"
+        ]
+      ],
+      "sha256": "5c6469acfe58df1cb1d9286db6cd152fc3d5cbda6e6168330b2a55251c1cebdb"
+    },
+    "managed-08": {
+      "characters": 6105,
+      "statements": 20,
+      "sources": [
+        [
           "functions:ConfigureOwnedForwarder"
         ],
         [
@@ -378,16 +397,6 @@
         ],
         [
           "operations:ManageSecurityAlarms"
-        ]
-      ],
-      "sha256": "eeeac4669decb514a77469ef2518135409d98cc2c6e40d2cf25536dda62cd909"
-    },
-    "managed-08": {
-      "characters": 6134,
-      "statements": 21,
-      "sources": [
-        [
-          "load-balancer-manage:ManageOwnedRules"
         ],
         [
           "certificates-dns:ManageOwnedCertificates"
@@ -403,6 +412,9 @@
         ],
         [
           "functions:CreateForwarder"
+        ],
+        [
+          "apps-firewall:ManageAppsFirewall"
         ],
         [
           "stacks:PreventStackOwnershipRemoval"
@@ -435,10 +447,25 @@
           "database-create:CreateWriter"
         ],
         [
+          "apps-firewall:PreventAppsFirewallOwnershipRemoval",
+          "waf-logs:PreventWebAclOwnershipRemoval"
+        ]
+      ],
+      "sha256": "afdf526fdc6451233ba969899112e59294d3b091090a27c3010d766b71a9f263"
+    },
+    "managed-09": {
+      "characters": 6126,
+      "statements": 24,
+      "sources": [
+        [
           "keys-secrets:ManageInstallationAliases"
         ],
         [
           "waf-logs:PreventLogGroupOwnershipRemoval"
+        ],
+        [
+          "apps-firewall:UseManagedRulesForApps",
+          "waf-logs:UseManagedRuleGroups"
         ],
         [
           "waf-logs:AssociateApiLoadBalancer"
@@ -447,24 +474,8 @@
           "database-manage:ReadClusterPg"
         ],
         [
-          "state:ManageStateLock"
-        ]
-      ],
-      "sha256": "d7fd3ca1b76f86f732d64c2df0d27657907cbd068173be115b679068d32d578d"
-    },
-    "managed-09": {
-      "characters": 6132,
-      "statements": 25,
-      "sources": [
-        [
           "functions:CreateOacThroughStack",
           "functions:ListConnectorsThroughStack"
-        ],
-        [
-          "waf-logs:PreventWebAclOwnershipReplacement"
-        ],
-        [
-          "waf-logs:CreateWebAcl"
         ],
         [
           "database-create:DescribeAwsManagedKeys"
@@ -519,6 +530,16 @@
           "keys-secrets:PreventKeyOwnershipRemoval"
         ],
         [
+          "state:ManageStateLock"
+        ]
+      ],
+      "sha256": "2334cf7951cce277066e8e82db2363b83b5dde74ef2350b480ae93f7595f92e2"
+    },
+    "managed-10": {
+      "characters": 4872,
+      "statements": 24,
+      "sources": [
+        [
           "network-create:CreateRouteTable"
         ],
         [
@@ -530,16 +551,6 @@
         [
           "network-create:CreateElasticIp"
         ],
-        [
-          "certificates-dns:ReadChanges"
-        ]
-      ],
-      "sha256": "375d2ad2feffeac4dfb7e10d4cfc2a5458e5916e4cbabf5876f2d5b94f99d227"
-    },
-    "managed-10": {
-      "characters": 4287,
-      "statements": 21,
-      "sources": [
         [
           "database-manage:ReadDb"
         ],
@@ -556,13 +567,7 @@
           "network-create:CreateVpc"
         ],
         [
-          "waf-logs:PreventWebAclOwnershipRemoval"
-        ],
-        [
           "keys-secrets:PreventKeyOwnershipAdoption"
-        ],
-        [
-          "waf-logs:UseManagedRuleGroups"
         ],
         [
           "database-guards:RequireManagedPasswordCluster"
@@ -602,9 +607,12 @@
         ],
         [
           "state:ReadWriteState"
+        ],
+        [
+          "certificates-dns:ReadChanges"
         ]
       ],
-      "sha256": "175eba8fe7c519eaaa440fce36862bfc3ac2b5361cdb45e0eb68cc9054926620"
+      "sha256": "a4cefb89d13d37758153e993b414eb7718c7752fcb835b3bb17ee1203ca77bd5"
     },
     "inline-01": {
       "characters": 216,

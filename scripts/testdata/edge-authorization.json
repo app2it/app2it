@@ -72,7 +72,29 @@
     ],
     "route53:GetChange": [],
     "route53:GetHostedZone": [],
-    "route53:ListResourceRecordSets": []
+    "route53:ListResourceRecordSets": [],
+    "wafv2:CreateWebACL": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "wafv2:DeleteWebACL": [],
+    "wafv2:GetWebACL": [
+      "aws:ResourceTag/${TagKey}"
+    ],
+    "wafv2:ListTagsForResource": [
+      "aws:ResourceTag/${TagKey}"
+    ],
+    "wafv2:TagResource": [
+      "aws:RequestTag/${TagKey}",
+      "aws:ResourceTag/${TagKey}",
+      "aws:TagKeys"
+    ],
+    "wafv2:UntagResource": [
+      "aws:TagKeys"
+    ],
+    "wafv2:UpdateWebACL": [
+      "aws:ResourceTag/${TagKey}"
+    ]
   },
   "actions": {
     "acm:AddTagsToCertificate": {
@@ -288,9 +310,91 @@
     },
     "route53:ListResourceRecordSets": {
       "hostedzone": []
+    },
+    "wafv2:CreateWebACL": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "managedruleset": [],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:DeleteWebACL": {
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:GetWebACL": {
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:ListTagsForResource": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:TagResource": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:UntagResource": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
+    "wafv2:UpdateWebACL": {
+      "ipset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "managedruleset": [],
+      "regexpatternset": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "rulegroup": [
+        "aws:ResourceTag/${TagKey}"
+      ],
+      "webacl": [
+        "aws:ResourceTag/${TagKey}"
+      ]
     }
   },
   "reviewed": "2026-10-17",
   "scope": "Only actions granted or denied by installer-edge-policy.py; resource types and condition keys copied from the AWS programmatic service reference.",
-  "source": "https://servicereference.us-east-1.amazonaws.com/v1/{acm,route53,cloudfront}/<service>.json"
+  "source": "https://servicereference.us-east-1.amazonaws.com/v1/{acm,route53,cloudfront,wafv2}/<service>.json"
 }

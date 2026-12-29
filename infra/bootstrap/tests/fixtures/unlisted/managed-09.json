@@ -4,6 +4,88 @@
     {
       "Effect": "Allow",
       "Action": [
+        "kms:CreateAlias",
+        "kms:DeleteAlias",
+        "kms:UpdateAlias"
+      ],
+      "Resource": [
+        "arn:aws:kms:us-east-1:123456789012:alias/app2it-acc-data",
+        "arn:aws:kms:us-east-1:123456789012:alias/app2it-acc-secrets"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "logs:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit",
+        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit:*"
+      ],
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "wafv2:CreateWebACL",
+        "wafv2:UpdateWebACL"
+      ],
+      "Resource": [
+        "arn:aws:wafv2:us-east-1:123456789012:global/managedruleset/*",
+        "arn:aws:wafv2:us-east-1:123456789012:regional/managedruleset/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "wafv2:AssociateWebACL",
+        "wafv2:DisassociateWebACL",
+        "wafv2:GetWebACLForResource"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "rds:DescribeDBClusterParameterGroups",
+        "rds:DescribeDBClusterParameters",
+        "rds:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "cloudfront:CreateOriginAccessControl",
         "cloudfront:ListOriginAccessControls",
         "lambda:ListNetworkConnectors"
@@ -15,39 +97,6 @@
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
           "aws:CalledViaFirst": "cloudformation.amazonaws.com"
-        }
-      }
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
-        "wafv2:TagResource"
-      ],
-      "Resource": [
-        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/app2it-acc-api/*"
-      ],
-      "Condition": {
-        "Null": {
-          "aws:RequestTag/app2it:installation": "false"
-        },
-        "StringNotEquals": {
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "wafv2:CreateWebACL",
-        "wafv2:TagResource"
-      ],
-      "Resource": [
-        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/app2it-acc-api/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -331,70 +380,12 @@
     {
       "Effect": "Allow",
       "Action": [
-        "ec2:CreateRouteTable"
+        "s3:DeleteObject",
+        "s3:GetObject",
+        "s3:PutObject"
       ],
       "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:route-table/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "ec2:DeleteNatGateway"
-      ],
-      "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:natgateway/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "ec2:ResourceTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "ec2:CreateNatGateway"
-      ],
-      "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:natgateway/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "ec2:AllocateAddress"
-      ],
-      "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:elastic-ip/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "route53:GetChange"
-      ],
-      "Resource": [
-        "arn:aws:route53:::change/*"
+        "arn:aws:s3:::example-app2it-tfstate/app2it/acc/terraform.tfstate.tflock"
       ]
     }
   ]

@@ -133,6 +133,59 @@ run "apps_key_must_be_exact" {
   variables { apps_kms_key_arn = "alias/app2it-dev-apps" }
   expect_failures = [var.apps_kms_key_arn]
 }
+run "app_firewall" {
+  command = plan
+  override_resource {
+    target          = aws_wafv2_web_acl.apps[0]
+    override_during = plan
+    values          = { arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-dev-apps/mock" }
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.apps[0].web_acl_id == "arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-dev-apps/mock" && aws_wafv2_web_acl.apps[0].scope == "CLOUDFRONT"
+    error_message = "Apps must be behind their own firewall by default."
+  }
+  assert {
+    condition = { for r in aws_wafv2_web_acl.apps[0].rule : r.priority => r.name } == {
+      "1" = "rate-limit", "2" = "ip-reputation", "3" = "known-bad-inputs"
+    }
+    error_message = "The firewall must have these three rules, the rate limit first."
+  }
+  assert {
+    condition = alltrue([for r in aws_wafv2_web_acl.apps[0].rule : r.name == "rate-limit" ? (
+      one(one(one(r.action).block).custom_response).response_code == 429 &&
+      one(one(r.statement).rate_based_statement).limit == 10000 &&
+      length(one(one(r.statement).rate_based_statement).custom_key) == 2
+      ) : (
+      length(one(r.override_action).none) == 1 &&
+      contains(["AWSManagedRulesAmazonIpReputationList", "AWSManagedRulesKnownBadInputsRuleSet"], one(one(r.statement).managed_rule_group_statement).name)
+    )])
+    error_message = "The limit must count each address and app and answer 429, and Amazon's rules must block, without the common rule set, which refuses uploads."
+  }
+}
+run "no_app_firewall" {
+  command = plan
+  variables { app_firewall = false }
+  assert {
+    condition     = length(aws_wafv2_web_acl.apps) == 0 && aws_cloudfront_distribution.apps[0].web_acl_id == null
+    error_message = "app_firewall = false must remove the firewall and its cost."
+  }
+}
+run "no_app_firewall_without_routing" {
+  command = plan
+  variables {
+    enable_control_plane_host = false
+    enable_routing            = false
+  }
+  assert {
+    condition     = length(aws_wafv2_web_acl.apps) == 0
+    error_message = "Without the apps' distribution there is nothing to protect."
+  }
+}
+run "app_rate_limit_range" {
+  command = plan
+  variables { app_rate_limit_per_5min = 5 }
+  expect_failures = [var.app_rate_limit_per_5min]
+}
 run "no_test_role" {
   command = plan
   assert {

@@ -36,7 +36,7 @@ stopped.
 - A clone of this repository. The installer builds the control-plane release
   and the log forwarder from it.
 
-**Cost.** A minimal installation costs as little as about $7 a day (about $200 a
+**Cost.** A minimal installation costs as little as about $7 a day (about $213 a
 month) before usage: an `m7g.large` host, an ALB, WAF, a NAT gateway, a VPC
 endpoint and Aurora Serverless v2 at 0.5 ACU minimum. The
 [cost page](https://app2it.com/cost/) lists every resource and price.

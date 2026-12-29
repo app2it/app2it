@@ -4,16 +4,53 @@
     {
       "Effect": "Allow",
       "Action": [
-        "elasticloadbalancing:DeleteRule",
-        "elasticloadbalancing:ModifyRule"
+        "lambda:UpdateFunctionConfiguration"
       ],
       "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*"
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
           "aws:ResourceTag/app2it:installation": "app2it-acc"
+        },
+        "Null": {
+          "lambda:VpcIds": "true",
+          "lambda:Layer": "true"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreatePolicy",
+        "iam:CreatePolicyVersion",
+        "iam:DeletePolicy",
+        "iam:DeletePolicyVersion",
+        "iam:SetDefaultPolicyVersion",
+        "iam:TagPolicy",
+        "iam:UntagPolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:policy/app2it-acc-platform-boundary",
+        "arn:aws:iam::123456789012:policy/app2it-acc-project-boundary"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:DeleteAlarms",
+        "cloudwatch:ListTagsForResource",
+        "cloudwatch:PutMetricAlarm",
+        "cloudwatch:TagResource",
+        "cloudwatch:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudwatch:us-east-1:123456789012:alarm:app2it-acc-security-*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
         }
       }
     },
@@ -103,6 +140,25 @@
         "Null": {
           "lambda:VpcIds": "true",
           "lambda:Layer": "true"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "wafv2:DeleteWebACL",
+        "wafv2:GetWebACL",
+        "wafv2:ListTagsForResource",
+        "wafv2:TagResource",
+        "wafv2:UntagResource",
+        "wafv2:UpdateWebACL"
+      ],
+      "Resource": [
+        "arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-acc-apps/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
         }
       }
     },
@@ -278,30 +334,13 @@
       }
     },
     {
-      "Effect": "Allow",
-      "Action": [
-        "kms:CreateAlias",
-        "kms:DeleteAlias",
-        "kms:UpdateAlias"
-      ],
-      "Resource": [
-        "arn:aws:kms:us-east-1:123456789012:alias/app2it-acc-data",
-        "arn:aws:kms:us-east-1:123456789012:alias/app2it-acc-secrets"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        }
-      }
-    },
-    {
       "Effect": "Deny",
       "Action": [
-        "logs:UntagResource"
+        "wafv2:UntagResource"
       ],
       "Resource": [
-        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit",
-        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit:*"
+        "arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-acc-apps/*",
+        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/app2it-acc-api/*"
       ],
       "Condition": {
         "ForAnyValue:StringEquals": {
@@ -310,49 +349,6 @@
           ]
         }
       }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "wafv2:AssociateWebACL",
-        "wafv2:DisassociateWebACL",
-        "wafv2:GetWebACLForResource"
-      ],
-      "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/app2it-acc-api/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "rds:DescribeDBClusterParameterGroups",
-        "rds:DescribeDBClusterParameters",
-        "rds:ListTagsForResource"
-      ],
-      "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "s3:DeleteObject",
-        "s3:GetObject",
-        "s3:PutObject"
-      ],
-      "Resource": [
-        "arn:aws:s3:::example-app2it-tfstate/app2it/acc/terraform.tfstate.tflock"
-      ]
     }
   ]
 }

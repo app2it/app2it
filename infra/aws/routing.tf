@@ -121,6 +121,7 @@ resource "aws_cloudfront_distribution" "apps" {
   aliases         = ["*.${var.app_domain}"]
   price_class     = "PriceClass_100"
   comment         = "app2it wildcard application front door"
+  web_acl_id      = one(aws_wafv2_web_acl.apps[*].arn)
   tags            = local.installation_tags
   origin {
     domain_name              = "placeholder.lambda-web.${var.region}.on.aws"

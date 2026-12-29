@@ -18,6 +18,11 @@ app_hosted_zone_id = "Z0123456789EXAMPLE"
 # the control-plane host. See docs/operators/builds-codebuild.md.
 enable_codebuild_builds = true
 
+# A web firewall in front of apps: a rate limit and two of Amazon's rule sets.
+# About $7.30 a month. See docs/operators/security.md.
+# app_firewall            = false
+# app_rate_limit_per_5min = 10000 # from one address to one app
+
 # Optionally attach the control-plane policy to IAM users or roles whose
 # credentials run the real-AWS tests.
 # operator_user_names = ["your-iam-user"]

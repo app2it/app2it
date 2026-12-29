@@ -84,6 +84,10 @@ to the version when releasing.
 - **Security: ready-made alarms** for a vulnerable live app, a new administrator, overridden checks and repeated refused
   sign-ins. Set `security_alarm_topic_arn` to an SNS topic you have. A restricted installer role needs its policies
   regenerated first. See [Security alarms](https://github.com/app2it/app2it/blob/main/docs/operators/security.md#security-alarms).
+- **Security: a web firewall in front of apps, at the next Terraform apply.** It limits each address to 10,000 requests in
+  5 minutes to one app, and blocks known attackers and exploits. It costs about $8 a month; `app_firewall = false` turns
+  it off. A restricted installer role needs its policies regenerated first. See
+  [The apps' firewall](https://github.com/app2it/app2it/blob/main/docs/operators/security.md#the-apps-firewall).
 - **Security: apps get browser security headers at the next Terraform apply.** To keep them off, set
   `app_security_headers = false`. See
   [Browser security headers](https://github.com/app2it/app2it/blob/main/docs/operators/security.md#browser-security-headers).

@@ -65,6 +65,30 @@ security_alarm_topic_arn = "arn:aws:sns:us-east-1:123456789012:security"
 - **Cost:** AWS charges for four alarms, and for each metric in months when its event happens.
 - **Test it** after the apply: `aws cloudwatch set-alarm-state --alarm-name <name> --state-value ALARM --state-reason test`.
 
+## The apps' firewall
+
+AWS's web firewall (WAF) stands in front of every app, with three rules:
+
+| Rule | What it stops | What the visitor gets |
+|---|---|---|
+| Rate limit | More than 10,000 requests in 5 minutes from one address to one app | 429 and "Too many requests from your network" |
+| Amazon's IP reputation list | Addresses that AWS has seen attacking or scanning | CloudFront's 403 page |
+| Amazon's known bad inputs | Requests that match known exploits | CloudFront's 403 page |
+
+- **Change the limit** with `app_rate_limit_per_5min`. People in one office often share an address, so don't set it low.
+  It's protection against floods, not an exact quota: AWS can take 30 seconds or more to act.
+- **See what it blocked** in the AWS console, under WAF, Global, `<prefix>-<env>-apps`: counts, and samples from the last
+  3 hours. app2it keeps no log of blocked requests.
+- **It doesn't replace safe code.** It doesn't look for SQL injection or cross-site scripting, or stop an attack spread
+  over many addresses. Amazon's common rule set is left out because it blocks requests over 8 KB, so most uploads.
+- **Cost:** $8 a month, about $7.30 from February 1, 2027, plus $0.60 for each million requests. It costs the same while
+  the installation is stopped.
+- **Turn it off** with `app_firewall = false` and a Terraform apply.
+- **The restricted installer role** needs permission for it. Run `make installer-policies ENV=<env>`, then review and
+  apply the bootstrap first.
+
+The API, Git and the console have their own firewall, with a rate limit and the same IP reputation list.
+
 ## Browser security headers
 
 CloudFront adds these headers to every app's responses, with AWS's managed `SecurityHeadersPolicy`:

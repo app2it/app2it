@@ -19,7 +19,7 @@ Select the diagram to open it full size.
 | From | To | What | Protection |
 |---|---|---|---|
 | Builders and agents | Load balancer, then the control plane | Code, commands and API tokens | HTTPS with TLS 1.2 or later; WAF rate limits; allow-listed paths |
-| People using apps | CloudFront | App requests and sign-in cookies | HTTPS; cookies sealed and bound to one app's host |
+| People using apps | CloudFront | App requests and sign-in cookies | HTTPS; WAF rate limit and rules, unless turned off; cookies sealed and bound to one app's host |
 | CloudFront | The app's function | The request, plus who the visitor is | Signed by CloudFront; identity token signed with ES256, lasting at most 15 minutes |
 | Your identity provider | The control plane | Sign-in results and SCIM changes | OIDC with PKCE and a nonce; SCIM with an expiring bearer token |
 | The control plane | Aurora | Platform data | TLS with certificate verification; settings envelope-encrypted with KMS; tokens stored as hashes |
