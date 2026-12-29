@@ -12,7 +12,7 @@ execution role and, with CodeBuild builds, the build service and transfer roles.
     Manager, SSM and SSM Messages;
   * IAM only on this installation's roles: create, tag, read, set the inline
     policy of, delete, and pass to Lambda the project runtime roles
-    (role/app2it/<name>-runtime-*), and pass the shared execution role to Lambda;
+    (role/app2it/<name>-runtime-*), and pass a role that apps share to Lambda;
   * only with "codebuild_builds": true in the config, run builds in this
     installation's CodeBuild project and assume its build transfer role.
 It denies, whatever a role's own policies say:
@@ -50,7 +50,7 @@ PLATFORM_SERVICES = ["cloudfront-keyvaluestore", "cloudwatch", "ec2", "ec2messag
 # AWS managed policies the main stack attaches to platform roles, and the services they use.
 PLATFORM_MANAGED_POLICIES = {
     "AmazonSSMManagedInstanceCore": ["ssm", "ssmmessages", "ec2messages"],  # controller host (hosting.tf)
-    "AWSLambdaBasicExecutionRole": ["logs"],                                 # shared execution role (main.tf)
+    "AWSLambdaBasicExecutionRole": ["logs"],                                 # role apps share when they have none of their own (main.tf)
     "AWSLambdaVPCAccessExecutionRole": ["ec2", "logs"],                      # database test function (database.tf)
     "AWSLambdaNetworkConnectorOperatorPolicy": ["ec2"],                      # database connector (database.tf)
 }

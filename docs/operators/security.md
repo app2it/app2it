@@ -81,4 +81,4 @@ app2it adds no Content Security Policy, because a safe one depends on each app.
 
 ## AWS permissions
 
-See [AWS permissions](aws-permissions.md) for the installer and controller policies, permissions boundaries and project runtime roles. Per-project roles apply when a project is next deployed, so redeploy projects after turning them on.
+See [AWS permissions](aws-permissions.md) for the installer and controller policies, permissions boundaries and project runtime roles. Each app has its own role. With `enable_project_execution_roles = false`, all apps share one, and one app could write to another's logs.

@@ -414,8 +414,8 @@ func (c *Config) Validate() error {
 		if c.ArtifactStore != "s3" {
 			return errors.New("DEPLOYER=lambdaweb loads code from S3; set ARTIFACT_STORE=s3 with a versioned bucket")
 		}
-		if c.AWSExecutionRoleARN == "" {
-			return errors.New("DEPLOYER=lambdaweb requires AWS_EXECUTION_ROLE_ARN")
+		if c.AWSExecutionRoleARN == "" && c.ProjectRolePrefix == "" {
+			return errors.New("DEPLOYER=lambdaweb requires a role for apps: PROJECT_EXECUTION_ROLE_PREFIX and PROJECT_EXECUTION_BOUNDARY_ARN for one each, or AWS_EXECUTION_ROLE_ARN for one they share")
 		}
 		if c.LambdaTimeoutSeconds < 3 || c.LambdaTimeoutSeconds > 900 {
 			return errors.New("LAMBDA_TIMEOUT_SECONDS must be between 3 and 900")

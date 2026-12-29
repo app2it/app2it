@@ -1,16 +1,24 @@
-# Opt-in per-project Lambda runtime roles. The deployer creates role instances;
-# Terraform supplies their immutable ceiling and scoped controller permissions.
+# Each app runs with its own role, limited to its own logs. The deployer creates
+# the roles; Terraform supplies their immutable ceiling and scoped controller permissions.
 variable "enable_project_execution_roles" {
-  type    = bool
-  default = false
+  type        = bool
+  default     = true
+  description = "Give each app its own AWS role. false creates one role that every app shares, for accounts that don't allow the controller to create roles, or for a control plane that runs outside this stack."
 }
 locals {
+  # The controller that creates the roles exists only once the host does.
+  project_roles_on = var.enable_project_execution_roles && var.enable_control_plane_host
+  # What the control plane is told: how to make each app's role, or the one they share.
+  app_role_env = concat([for r in aws_iam_role.execution : "AWS_EXECUTION_ROLE_ARN=${r.arn}"], local.project_roles_on ? [
+    "PROJECT_EXECUTION_ROLE_PREFIX=${local.project_role_prefix}",
+    "PROJECT_EXECUTION_BOUNDARY_ARN=${local.project_boundary_arn}",
+  ] : [])
   project_role_prefix  = "${local.name}-runtime-"
-  project_boundary_arn = var.project_execution_boundary_arn != "" ? var.project_execution_boundary_arn : (var.enable_project_execution_roles ? aws_iam_policy.project_execution_boundary[0].arn : "")
+  project_boundary_arn = var.project_execution_boundary_arn != "" ? var.project_execution_boundary_arn : (local.project_roles_on ? aws_iam_policy.project_execution_boundary[0].arn : "")
   project_role_arn     = "arn:${local.partition}:iam::${local.account_id}:role/app2it/${local.project_role_prefix}*"
 }
 resource "aws_iam_policy" "project_execution_boundary" {
-  count       = var.enable_project_execution_roles && var.project_execution_boundary_arn == "" ? 1 : 0
+  count       = local.project_roles_on && var.project_execution_boundary_arn == "" ? 1 : 0
   name        = "${local.name}-project-execution-boundary"
   description = "Project runtimes may write only their own home-region Web Function logs"
   policy = jsonencode({ Version = "2012-10-17", Statement = [{
@@ -23,13 +31,13 @@ resource "aws_iam_policy" "project_execution_boundary" {
   }] })
   lifecycle {
     precondition {
-      condition     = var.enable_control_plane_host && length(local.project_role_prefix) <= 32
-      error_message = "Project execution roles require a hosted controller and a role prefix of at most 32 characters."
+      condition     = length(local.project_role_prefix) <= 32
+      error_message = "Project execution roles require a role prefix of at most 32 characters."
     }
   }
 }
 resource "aws_iam_role_policy" "project_execution_manager" {
-  count = var.enable_project_execution_roles ? 1 : 0
+  count = local.project_roles_on ? 1 : 0
   name  = "project-execution-roles"
   role  = aws_iam_role.control_plane_host[0].id
   policy = jsonencode({ Version = "2012-10-17", Statement = [
@@ -58,8 +66,8 @@ resource "aws_iam_role_policy" "project_execution_manager" {
   ] })
   lifecycle {
     precondition {
-      condition     = var.enable_control_plane_host && length(local.project_role_prefix) <= 32
-      error_message = "Project roles require a hosted controller and a role prefix of at most 32 characters."
+      condition     = length(local.project_role_prefix) <= 32
+      error_message = "Project roles require a role prefix of at most 32 characters."
     }
   }
 }

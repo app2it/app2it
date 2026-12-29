@@ -138,6 +138,7 @@ func TestEC2BuildConfigValidation(t *testing.T) {
 func TestProjectRoleConfiguration(t *testing.T) {
 	cfg := prod()
 	cfg.AWSRegion = "us-east-1"
+	cfg.AWSExecutionRoleARN = "" // not needed when each app has its own
 	cfg.ProjectRolePrefix = "app2it-test-runtime-"
 	if cfg.Validate() == nil {
 		t.Fatal("accepted missing role boundary")

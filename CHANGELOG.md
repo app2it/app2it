@@ -67,6 +67,10 @@ to the version when releasing.
 - **Security: a maximum lifetime for API tokens,** with `scripts/configure.sh --token-max-lifetime 720h`, and
   `app2it admin tokens` to list everyone's tokens, find those that never expire or go unused, and revoke one. See
   [How long tokens last](https://github.com/app2it/app2it/blob/main/docs/operators/access.md#how-long-tokens-last).
+- **Security: each app has its own AWS role,** which can only write that app's logs. Until now all apps shared one unless
+  you set `enable_project_execution_roles`, so one app could write to another's logs. If your AWS account can't let app2it
+  create roles, set it to `false`. **There's no automatic change for apps deployed before this:** the shared role goes at
+  the next Terraform apply, so deploy them again.
 - **Security: ready-made alarms** for a vulnerable live app, a new administrator, overridden checks and repeated refused
   sign-ins. Set `security_alarm_topic_arn` to an SNS topic you have. A restricted installer role needs its policies
   regenerated first. See [Security alarms](https://github.com/app2it/app2it/blob/main/docs/operators/security.md#security-alarms).

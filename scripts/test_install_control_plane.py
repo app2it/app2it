@@ -134,6 +134,16 @@ class HostConfiguration(unittest.TestCase):
         self.assertIn('BUILD_EXECUTOR="container"', written)
         self.assertIn("unsafe defaults", self.configure(BUILD_CONCURRENCY="2")[0].stderr)
 
+    def test_apps_need_a_role(self):
+        own = {"AWS_EXECUTION_ROLE_ARN": "", "PROJECT_EXECUTION_ROLE_PREFIX": "app2it-test-runtime-",
+               "PROJECT_EXECUTION_BOUNDARY_ARN": "arn:aws:iam::123456789012:policy/runtime"}
+        result, written = self.configure(**own)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(written)
+        for missing in ("PROJECT_EXECUTION_ROLE_PREFIX", "PROJECT_EXECUTION_BOUNDARY_ARN"):
+            with self.subTest(missing=missing):
+                self.assertNotEqual(self.configure(**dict(own, **{missing: ""}))[0].returncode, 0)
+
     def test_codebuild(self):
         result, written = self.configure(**self.CODEBUILD)
         self.assertEqual(result.returncode, 0, result.stderr)

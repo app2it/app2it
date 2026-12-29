@@ -24,6 +24,10 @@ export APP2IT_TEST_LAMBDAWEB=1
 APP2IT_TEST_LAMBDAWEB_BUCKET="$(tf_output artifact_bucket)"
 APP2IT_TEST_LAMBDAWEB_ROLE_ARN="$(tf_output execution_role_arn)"
 AWS_REGION="$(tf_output region)"
+if [ -z "$APP2IT_TEST_LAMBDAWEB_ROLE_ARN" ]; then
+  echo "This test needs one shared role: set enable_project_execution_roles = false in a test environment and apply." >&2
+  exit 1
+fi
 export APP2IT_TEST_LAMBDAWEB_BUCKET APP2IT_TEST_LAMBDAWEB_ROLE_ARN AWS_REGION
 
 echo "Deploying a test Web Function in $AWS_REGION (bucket $APP2IT_TEST_LAMBDAWEB_BUCKET)..."

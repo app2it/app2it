@@ -22,6 +22,7 @@ A problem is listed here only once it has a fix, or when it is a known limit tha
 | D4 | Low | **Git size limits came before decompression,** and clones had none. A signed-in person could make the Git server use a lot of memory. | The limits apply before and after decompression. `TestRequestLimitsApplyAfterDecompression`. A pack's own compressed deltas can still use much memory, so the installer now has Linux stop the Git server first when memory runs out. |
 | D13 | High | **Connecting a GitHub repository didn't check the person's access to it,** only that the GitHub App was installed there. | The repository's `app2it.toml` must name the project's ID on the default branch. An ID, because a deleted project's name can be used again. Older connections keep working and are listed for administrators. `TestConnectNeedsTheRepositoryToNameTheProject`. |
 | D5 | Low–Medium | **Tokens never expired unless asked to.** | New ones last 90 days, administrators can set a maximum, and they can list and revoke anyone's tokens. Without a maximum, people can still ask for one that never expires. Without single sign-on, a person's sign-in token doesn't expire by default, because nobody could replace the last administrator's. `TestTokenPolicy`. |
+| D6 | Low–Medium | **Apps shared one runtime role by default** (S5), so an app could write to another's log group. | Each app has its own role, limited to its own logs. An administrator can still choose one shared role. See [app-roles.md](app-roles.md). |
 | D7 | Low | **Nobody was told about security events.** They were only in the audit log. | Optional CloudWatch alarms that notify the customer's SNS topic. |
 | D8 | Low | **app2it added no browser security headers to apps.** | AWS's managed set, which an app can override except for `nosniff`. No Content Security Policy, because it depends on the app. |
 
@@ -29,7 +30,6 @@ A problem is listed here only once it has a fix, or when it is a known limit tha
 
 | # | Severity | Finding | Plan |
 |---|---|---|---|
-| D6 | Low–Medium | **Apps share one runtime role by default** (S5), so an app can write to another's log group. Roles per project exist but are off. | Turn them on in new installations, with a guided change for existing ones. |
 | D9 | Low | **The web firewall covers the API, not the apps.** | Optional rules for apps. |
 | D10 | Low | **Apps with a database can connect to any internet address.** | Optional allow-list. |
 | D11 | Low | **App secrets are readable by people with access to the AWS account** (S8). | Undecided. |

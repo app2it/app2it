@@ -136,10 +136,13 @@ var emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
 // Terraform environment, and credentials from existing (a previous
 // configuration, possibly nil) or newly generated ones.
 func Build(tf map[string]string, existing Config, opts Options) (Config, error) {
-	for _, key := range []string{"AWS_ARTIFACT_BUCKET", "AWS_EXECUTION_ROLE_ARN", "SECRETS_KMS_KEY_ID", "TENANT_DB_HOST", "AURORA_MASTER_SECRET_ARN", "LAMBDA_NETWORK_CONNECTOR_ARN", "GIT_BACKUP_BUCKET"} {
+	for _, key := range []string{"AWS_ARTIFACT_BUCKET", "SECRETS_KMS_KEY_ID", "TENANT_DB_HOST", "AURORA_MASTER_SECRET_ARN", "LAMBDA_NETWORK_CONNECTOR_ARN", "GIT_BACKUP_BUCKET"} {
 		if tf[key] == "" {
 			return nil, fmt.Errorf("terraform environment lacks %s (enable databases, hosting and the operator policy)", key)
 		}
+	}
+	if tf["PROJECT_EXECUTION_ROLE_PREFIX"] == "" && tf["AWS_EXECUTION_ROLE_ARN"] == "" {
+		return nil, errors.New("terraform environment has no role for apps (enable hosting)")
 	}
 	public, err := url.Parse(opts.PublicURL)
 	if err != nil || public.Scheme != "https" || public.Host == "" || (public.Path != "" && public.Path != "/") {

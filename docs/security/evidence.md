@@ -58,7 +58,7 @@ Our browser and conformance suites also run on every change, using Keycloak and 
 
 ## Review
 
-An internal security review in October 2026 covered the API, Git server, build pipeline, log ingestion, secrets, the host, and IAM and networking. It found nine issues, including one high-severity issue, which was fixed. Most were fixed at the time. Two were left open: the shared runtime role, since addressed by opt-in per-project roles, and secrets being readable by AWS principals who can read a function's configuration, which we accepted and list under [known limits](/docs/security/limits/). The review wasn't independent.
+An internal security review in October 2026 covered the API, Git server, build pipeline, log ingestion, secrets, the host, and IAM and networking. It found nine issues, including one high-severity issue, which was fixed. Most were fixed at the time. Two were left open: the shared runtime role, since replaced by a role for each app, and secrets being readable by AWS principals who can read a function's configuration, which we accepted and list under [known limits](/docs/security/limits/). The review wasn't independent.
 
 ## Not tested
 

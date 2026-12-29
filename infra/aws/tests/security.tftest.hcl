@@ -109,3 +109,41 @@ run "topic_in_another_region" {
   }
   expect_failures = [var.security_alarm_topic_arn]
 }
+run "each_app_has_its_own_role" {
+  command = plan
+  assert {
+    condition     = length(aws_iam_role.execution) == 0 && output.execution_role_arn == "" && length(aws_iam_role_policy.project_execution_manager) == 1
+    error_message = "By default there must be no shared role, and the controller must be able to create one for each app."
+  }
+  assert {
+    condition     = [for e in local.app_role_env : split("=", e)[0]] == ["PROJECT_EXECUTION_ROLE_PREFIX", "PROJECT_EXECUTION_BOUNDARY_ARN"]
+    error_message = "The controller must get the settings for separate roles only."
+  }
+}
+# The installer applies once before the host exists. Its restricted role can't
+# delete roles, so that apply must not create a shared role either.
+run "no_shared_role_before_the_host" {
+  command = plan
+  variables {
+    enable_control_plane_host = false
+  }
+  assert {
+    condition     = length(aws_iam_role.execution) + length(aws_iam_role_policy.project_execution_manager) + length(aws_iam_policy.project_execution_boundary) == 0
+    error_message = "The first apply must create neither a shared role nor the controller's permissions."
+  }
+}
+run "one_shared_role" {
+  command = plan
+  variables {
+    enable_project_execution_roles    = false
+    platform_permissions_boundary_arn = "arn:aws:iam::123456789012:policy/CustomerPlatformBoundary"
+  }
+  assert {
+    condition     = aws_iam_role.execution[0].permissions_boundary == var.platform_permissions_boundary_arn && length(aws_iam_role_policy.project_execution_manager) == 0
+    error_message = "A shared role must carry the customer's ceiling, and the controller must not create roles."
+  }
+  assert {
+    condition     = [for e in local.app_role_env : split("=", e)[0]] == ["AWS_EXECUTION_ROLE_ARN"]
+    error_message = "The controller must get the shared role only."
+  }
+}

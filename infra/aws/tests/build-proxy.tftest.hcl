@@ -143,13 +143,11 @@ run "customer_boundaries_and_scoped_runtime_management" {
   command = plan
   variables {
     platform_permissions_boundary_arn = "arn:aws:iam::123456789012:policy/CustomerPlatformBoundary"
-    enable_project_execution_roles    = true
     project_execution_boundary_arn    = "arn:aws:iam::123456789012:policy/CustomerRuntimeBoundary"
   }
   assert {
     condition = alltrue([
       aws_iam_role.control_plane_host[0].permissions_boundary == var.platform_permissions_boundary_arn,
-      aws_iam_role.execution.permissions_boundary == var.platform_permissions_boundary_arn,
       aws_iam_role.connector[0].permissions_boundary == var.platform_permissions_boundary_arn,
       aws_iam_role.database_test[0].permissions_boundary == var.platform_permissions_boundary_arn
     ])

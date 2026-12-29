@@ -75,9 +75,9 @@ def identity_statements():
         for m in ACTIONS.finditer(body):
             stmt = enclosing(body, m.start())
             effect = "Deny" if re.search(r'\b(?:effect|Effect)\s*=\s*"Deny"', stmt) else "Allow"
-            res = re.search(r"\b(?:resources|Resource)\s*=\s*(\[[^\]]*\]|[^\n,}]+)", stmt)
+            res = re.search(r"\b(?:resources|Resource)\s*=\s*(\[(?:[^\[\]]|\[[^\]]*\])*\]|[^\n,}]+)", stmt)  # allows role[0] in a list
             raw = res.group(1).strip() if res else ""
-            items = re.findall(r'"[^"]*"|[A-Za-z_][A-Za-z0-9_.\[\]]*', raw.strip("[]")) if raw.startswith("[") else [raw]
+            items = re.findall(r'"[^"]*"|[A-Za-z_][A-Za-z0-9_.\[\]]*', raw[1:-1]) if raw.startswith("[") else [raw]
             out.append((effect, re.findall(r'"([^"]+)"', m.group(1)), [i for i in items if i]))
     return out
 

@@ -142,7 +142,9 @@ data "aws_iam_policy_document" "lambda_assume" {
   }
 }
 
+# Only when apps share one role (enable_project_execution_roles = false).
 resource "aws_iam_role" "execution" {
+  count                = var.enable_project_execution_roles ? 0 : 1
   permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
   name                 = "${local.name}-webfunction-execution"
   description          = "Assumed by app2it Lambda Web Functions"
@@ -151,7 +153,8 @@ resource "aws_iam_role" "execution" {
 
 # CloudWatch Logs (/aws/lambda/web/<function>[.local]).
 resource "aws_iam_role_policy_attachment" "execution_logs" {
-  role       = aws_iam_role.execution.name
+  count      = var.enable_project_execution_roles ? 0 : 1
+  role       = aws_iam_role.execution[0].name
   policy_arn = "arn:${local.partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
@@ -215,14 +218,17 @@ data "aws_iam_policy_document" "operator" {
     }
   }
 
-  statement {
-    sid       = "PassExecutionRole"
-    actions   = ["iam:PassRole"]
-    resources = [aws_iam_role.execution.arn]
-    condition {
-      test     = "StringEquals"
-      variable = "iam:PassedToService"
-      values   = ["lambda.amazonaws.com"]
+  dynamic "statement" {
+    for_each = var.enable_project_execution_roles ? [] : [1]
+    content {
+      sid       = "PassExecutionRole"
+      actions   = ["iam:PassRole"]
+      resources = [aws_iam_role.execution[0].arn]
+      condition {
+        test     = "StringEquals"
+        variable = "iam:PassedToService"
+        values   = ["lambda.amazonaws.com"]
+      }
     }
   }
 

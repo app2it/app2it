@@ -5,7 +5,7 @@ Creates the account-level prerequisites for deploying to Lambda Web Functions (`
 | Resource | Purpose |
 |---|---|
 | Versioned S3 bucket `app2it-<env>-bundles-…` | Build bundles. Web Functions load code by object version. Lambda may read it, only for this account; TLS is required, public access is blocked, and objects are encrypted with SSE-S3. |
-| IAM role `app2it-<env>-webfunction-execution` | Assumed by every Web Function (V1 shares one role). Has CloudWatch Logs access. |
+| IAM permissions boundary for apps | The most any app's role may do: write its own logs. The control plane creates one role for each app under it. With `enable_project_execution_roles = false`, every app shares the role `app2it-<env>-webfunction-execution` instead. |
 | IAM policy `app2it-<env>-control-plane` (optional) | What the control plane's credentials need: manage Web Functions, pass the execution role, upload bundles. Attach it with `operator_user_names` or `operator_role_names`. |
 
 The Web Functions themselves are created by app2it's deployer on each deploy, not by Terraform.

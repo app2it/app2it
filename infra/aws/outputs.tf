@@ -12,8 +12,8 @@ output "artifact_bucket" {
 }
 
 output "execution_role_arn" {
-  description = "Role assumed by every Web Function (AWS_EXECUTION_ROLE_ARN)."
-  value       = aws_iam_role.execution.arn
+  description = "Role that every app shares (AWS_EXECUTION_ROLE_ARN); empty when each app has its own."
+  value       = join("", aws_iam_role.execution[*].arn)
 }
 
 output "operator_policy_arn" {
@@ -32,7 +32,6 @@ output "control_plane_env" {
     "ARTIFACT_STORE=s3",
     "AWS_REGION=${var.region}",
     "AWS_ARTIFACT_BUCKET=${aws_s3_bucket.artifacts.bucket}",
-    "AWS_EXECUTION_ROLE_ARN=${aws_iam_role.execution.arn}",
     "SECRETS_KMS_KEY_ID=${aws_kms_key.secrets.arn}",
     ], var.enable_databases ? [
     "TENANT_DB_HOST=${aws_rds_cluster.database[0].endpoint}",
@@ -47,10 +46,7 @@ output "control_plane_env" {
     "GIT_BACKUP_BUCKET=${aws_s3_bucket.repo_backups[0].bucket}",
     ] : [], var.enable_control_plane_host ? [
     "AUDIT_LOG_GROUP=${aws_cloudwatch_log_group.audit[0].name}",
-    ] : [], var.enable_project_execution_roles ? [
-    "PROJECT_EXECUTION_ROLE_PREFIX=${local.project_role_prefix}",
-    "PROJECT_EXECUTION_BOUNDARY_ARN=${local.project_boundary_arn}",
-    ] : [], var.enable_ec2_builds ? [
+    ] : [], local.app_role_env, var.enable_ec2_builds ? [
     "BUILD_EXECUTOR=ec2",
     "BUILD_EC2_INSTALLATION=${local.name}",
     "BUILD_EC2_AMI=${var.build_ami_id}",

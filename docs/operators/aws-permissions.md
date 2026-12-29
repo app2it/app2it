@@ -767,12 +767,11 @@ Customers supply policy ARNs in their private environment tfvars:
 
 ```hcl
 platform_permissions_boundary_arn = "arn:aws:iam::123456789012:policy/CustomerApp2itPlatformBoundary"
-enable_project_execution_roles   = true
 project_execution_boundary_arn   = "arn:aws:iam::123456789012:policy/CustomerApp2itRuntimeBoundary"
 ```
 
 The platform boundary attaches to every IAM role Terraform creates (host,
-shared legacy runtime, network connector, database test runner and forwarder).
+network connector, database test runner and forwarder).
 It must permit the union of their necessary actions; each role's own policy
 is narrower. An existing role's effective permissions can be reduced when a
 boundary is attached, so review the upgrade plan and test first.
@@ -787,6 +786,12 @@ deleted bundles and repository snapshots stay recoverable until the buckets'
 noncurrent-version lifecycle (30 days) expires them. Without these actions a
 deleted project's tombstone stays pending and the control plane logs which
 step was refused.
+
+Each app gets its own role by default. If your account can't allow the
+controller to create roles, set `enable_project_execution_roles = false`.
+Terraform then creates one role that all apps share, and one app could write
+to another's logs. AWS allows 1,000 roles in an account by default, and raises
+that on request.
 
 The project boundary must enforce the template in
 `infra/aws/project-roles.tf`: only the three CloudWatch Logs write actions for
