@@ -25,7 +25,7 @@ Each check is `off`, `report` or `block`, set for the whole install.
 
 New installs start with secrets, packages and owner in `block`. Sign-in starts in `block` if single sign-on is set up at install, and in `report` otherwise. Upgrades keep what you have. An administrator changes a mode with one command.
 
-**Testing so far:** the packages check is new and hasn't run on AWS yet. For the others, report and block modes have both been tested on AWS. In block mode, a live deploy of an app without sign-in was stopped with the message above, the previous release kept serving, and an admin override with a reason deployed it, with both recorded in the audit log (November 15, 2026).
+**Testing so far:** on AWS, the packages check recorded a problem in report mode. In block mode it stopped deploys that listed a critically vulnerable or known malicious package, and let through an override and the updated packages (December 28, 2026). For the others, report and block modes have both been tested on AWS. In block mode, a live deploy of an app without sign-in was stopped with the message above, the previous release kept serving, and an admin override with a reason deployed it, with both recorded in the audit log (November 15, 2026).
 
 ## What they don't catch
 

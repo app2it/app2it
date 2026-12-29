@@ -120,7 +120,7 @@ func (c *Checker) dependencies(ctx context.Context, p Packages) models.CheckResu
 	}
 	failure := ""
 	if len(stopping) > 0 {
-		failure = some(stopping, 3) + ". Update the lockfile, commit it and push again."
+		failure = some(stopping, 3) + ". Update " + p.File + ", commit it and push again."
 	}
 	var notes []string
 	if len(findings) > len(stopping) {
