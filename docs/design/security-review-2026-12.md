@@ -33,7 +33,7 @@ A problem is listed here only once it has a fix, or when it is a known limit tha
 |---|---|---|---|
 | D9 | Low | **The web firewall covers the API, not the apps.** | Optional rules for apps. |
 | D10 | Low | **Apps with a database can connect to any internet address.** | Optional allow-list. |
-| D11 | Low | **App secrets are readable by people with access to the AWS account** (S8). | Undecided. |
+| D11 | Low | **App secrets are readable by people with access to the AWS account** (S8). | A key that only app2it and Lambda may use. Proposed in [app-secrets.md](app-secrets.md). |
 
 ## Checked, with no problem found
 
