@@ -34,9 +34,11 @@ maintainer role on the app2it project.
    app2it init --name Shop --slug shop
    ```
 
-3. Point the project at GitHub:
+3. Point the project at GitHub. `app2it github` prints two lines to add to
+   `app2it.toml`; push them to the default branch first:
 
    ```bash
+   app2it github
    app2it github connect acme/shop
    ```
 

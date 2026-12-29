@@ -143,6 +143,36 @@ func (a *App) Token(ctx context.Context, installation int64) (string, error) {
 	return out.Token, nil
 }
 
+// ErrNoFile means the repository's default branch has no such file.
+var ErrNoFile = errors.New("no such file on the repository's default branch")
+
+// File reads a file of at most 1 MB from repo's default branch.
+func (a *App) File(ctx context.Context, installation int64, repo, path string) ([]byte, error) {
+	if !validRepo(repo) {
+		return nil, fmt.Errorf("invalid repository %q; use owner/name", repo)
+	}
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	var out struct {
+		Encoding string `json:"encoding"`
+		Content  []byte `json:"content"` // base64 with line breaks, which encoding/json accepts
+	}
+	err := a.installationCall(ctx, installation, http.MethodGet, "/repos/"+repo+"/contents/"+strings.Join(parts, "/"), nil, &out)
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+		return nil, ErrNoFile
+	}
+	if err != nil {
+		return nil, err
+	}
+	if out.Encoding != "base64" {
+		return nil, fmt.Errorf("read %s: not a file of at most 1 MB", path)
+	}
+	return out.Content, nil
+}
+
 // Status states GitHub accepts for commit statuses.
 const (
 	StatePending = "pending"

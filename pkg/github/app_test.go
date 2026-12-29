@@ -64,6 +64,10 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.Unmarshal(body, &s)
 		f.statuses = append(f.statuses, s)
 		w.WriteHeader(201)
+	case r.URL.Path == "/repos/acme/shop/contents/apps/my web/app2it.toml":
+		w.Write([]byte(`{"type":"file","encoding":"base64","content":"W2dpdGh1\nYl0K\n"}`))
+	case strings.HasPrefix(r.URL.Path, "/repos/acme/shop/contents/"):
+		http.Error(w, `{"message":"Not Found"}`, 404)
 	case r.URL.Path == "/repos/acme/shop/pulls":
 		if r.URL.Query().Get("head") == "acme:feature/x" && r.URL.Query().Get("state") == "open" {
 			w.Write([]byte(`[{"number":7}]`))
@@ -228,4 +232,15 @@ func hmacHex(secret, body []byte) string {
 	m := hmac.New(sha256.New, secret)
 	m.Write(body)
 	return hex.EncodeToString(m.Sum(nil))
+}
+
+func TestFileReadsTheDefaultBranch(t *testing.T) {
+	app, _ := newTestApp(t)
+	got, err := app.File(context.Background(), 42, "acme/shop", "apps/my web/app2it.toml")
+	if err != nil || string(got) != "[github]\n" {
+		t.Fatalf("file = %q, %v", got, err)
+	}
+	if _, err := app.File(context.Background(), 42, "acme/shop", "app2it.toml"); !errors.Is(err, ErrNoFile) {
+		t.Fatalf("missing file: %v", err)
+	}
 }

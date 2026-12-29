@@ -20,6 +20,7 @@ A problem is listed here only once it has a fix, or when it is a known limit tha
 | D2 | Medium | **A sign-in could finish in another browser.** The `state` value was checked, but not that this browser had started the sign-in, so a link could sign someone in to another person's account. | `state` is tied to a secret cookie in the browser. `TestSignInBelongsToItsBrowser`. |
 | D3 | Medium | **Scoped tokens could change app sign-in.** The guides say they can't. A project owner's token without a role limit could turn sign-in off or grant access to the app. | Refused. `TestScopedTokenCannotChangeAppSignIn`. |
 | D4 | Low | **Git size limits came before decompression,** and clones had none. A signed-in person could make the Git server use a lot of memory. | The limits apply before and after decompression. `TestRequestLimitsApplyAfterDecompression`. A pack's own compressed deltas can still use much memory, so the installer now has Linux stop the Git server first when memory runs out. |
+| D13 | High | **Connecting a GitHub repository didn't check the person's access to it,** only that the GitHub App was installed there. | The repository's `app2it.toml` must name the project's ID on the default branch. An ID, because a deleted project's name can be used again. Older connections keep working and are listed for administrators. `TestConnectNeedsTheRepositoryToNameTheProject`. |
 
 ## Open
 

@@ -7,9 +7,14 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"path"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/BurntSushi/toml"
+
+	"github.com/app2it/app2it/pkg/builder"
 	"github.com/app2it/app2it/pkg/github"
 	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
@@ -19,6 +24,7 @@ import (
 type GitHubApp interface {
 	Installation(ctx context.Context, repo string) (int64, error)
 	Token(ctx context.Context, installation int64) (string, error)
+	File(ctx context.Context, installation int64, repo, path string) ([]byte, error)
 	OpenPullRequests(ctx context.Context, installation int64, repo, branch string) ([]int, error)
 	UpsertComment(ctx context.Context, installation int64, repo string, pr int, marker, body string) error
 }
@@ -72,12 +78,30 @@ func (h *handler) connectGitHub(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, apiError{"could not reach GitHub"})
 		return
 	}
-	p.GitHubRepo, p.GitHubInstallationID = req.Repo, installation
+	// The App sees every repository it is installed on, so seeing this one
+	// says nothing about the person. The repository must name the project.
+	file := path.Join(p.RootDir, builder.ManifestFile)
+	content, err := h.opts.github.App.File(r.Context(), installation, req.Repo, file)
+	if err != nil && !errors.Is(err, github.ErrNoFile) {
+		log.Printf("[api] read %s from %s: %v", file, req.Repo, err)
+		writeJSON(w, http.StatusBadGateway, apiError{"could not read " + file + " from GitHub"})
+		return
+	}
+	var manifest models.App2itManifest
+	if _, err := toml.Decode(string(content), &manifest); err != nil {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s on %s's default branch is not valid TOML", file, req.Repo)})
+		return
+	}
+	if !slices.Contains(manifest.GitHub.Projects, p.ID) {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s has to name this project first. Add this to %s on its default branch, then connect again:\n\n[github]\nprojects = [%q]\n", req.Repo, file, p.ID)})
+		return
+	}
+	p.GitHubRepo, p.GitHubInstallationID, p.GitHubConfirmed = req.Repo, installation, true
 	if err := h.store.UpdateProject(r.Context(), p); err != nil {
 		internalError(w, "connect GitHub", err)
 		return
 	}
-	h.record(r, models.AuditGitHubConnect, "project", p.ID, map[string]string{"slug": p.Slug, "repo": req.Repo})
+	h.record(r, models.AuditGitHubConnect, "project", p.ID, map[string]string{"slug": p.Slug, "repo": req.Repo, "confirmed_by": file})
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -87,7 +111,7 @@ func (h *handler) disconnectGitHub(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	previous := p.GitHubRepo
-	p.GitHubRepo, p.GitHubInstallationID = "", 0
+	p.GitHubRepo, p.GitHubInstallationID, p.GitHubConfirmed = "", 0, false
 	if err := h.store.UpdateProject(r.Context(), p); err != nil {
 		internalError(w, "disconnect GitHub", err)
 		return

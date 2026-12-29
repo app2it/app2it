@@ -320,3 +320,36 @@ it('loads the organization list once for both access cards',async()=>{
  await screen.findByLabelText('Team',{selector:'#app-grant-team'});
  expect(urls.filter(u=>u.endsWith('/api/orgs'))).toHaveLength(1);
 });
+
+it('says what the repository must contain, and confirms an older GitHub connection',async()=>{
+ setCSRF('csrf-value');
+ const assign=vi.spyOn(navigation,'assign').mockImplementation(()=>{});
+ const puts:unknown[]=[];
+ let project:typeof ownerProject&{github_repo?:string;github_confirmed?:boolean;root_dir?:string}={...ownerProject,root_dir:'apps/web'};
+ let answer=()=>json({error:'acme/shop has to name this project first.'},409);
+ vi.stubGlobal('fetch',vi.fn(async(path:string,init?:RequestInit)=>{
+  const url=String(path);
+  if(init?.method==='PUT'&&url.endsWith('/github')){puts.push(JSON.parse(String(init.body)));return answer();}
+  if(url.endsWith('/capabilities'))return json({databases:false,github:true,preview_links:false,jobs:false,runtime_history:true});
+  return ownerPage(url,project);
+ }));
+ render(<ProjectPage slug="lantern" tab="settings" organization="org_harbor"/>);
+ const form=await screen.findByRole('form',{name:'Connect GitHub'});
+ expect(form.textContent).toContain('apps/web/app2it.toml');
+ expect(form.textContent).toContain('projects = ["prj"]');
+ fireEvent.change(screen.getByLabelText('Repository'),{target:{value:'acme/shop'}});
+ fireEvent.submit(form);
+ expect((await screen.findByRole('alert')).textContent).toContain('has to name this project first');
+ cleanup();
+ project={...ownerProject,github_repo:'acme/old'};
+ answer=()=>json({...project,github_confirmed:true});
+ render(<ProjectPage slug="lantern" tab="settings" organization="org_harbor"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Confirm connection'}));
+ await waitFor(()=>expect(assign).toHaveBeenCalled());
+ expect(puts).toEqual([{repo:'acme/shop'},{repo:'acme/old'}]);
+ cleanup();
+ project={...ownerProject,github_repo:'acme/old',github_confirmed:true};
+ render(<ProjectPage slug="lantern" tab="settings" organization="org_harbor"/>);
+ await screen.findByText('Connected repository: acme/old');
+ expect(screen.queryByRole('form',{name:'Connect GitHub'})).toBeNull();
+});

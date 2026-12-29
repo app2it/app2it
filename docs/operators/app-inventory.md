@@ -35,6 +35,8 @@ Apps that need attention are listed first.
 - **Needs an owner:** the project has no owner, or its owner's account was deleted. See
   [Managing users](users.md).
 - **Live without sign-in:** the app is live, sign-in is off, and no admin has allowed it to be public.
+- **GitHub repository hasn't named this project:** it was connected before app2it checked this. See
+  [Connect a project](github.md#connect-a-project).
 - **A package with a serious problem:** the [daily check](deploy-checks.md#live-apps-every-day) found a known malicious
   package, or a critical vulnerability that has a fix, in the live app. It names the package, the advisory and the day.
 - **Packages not checked since** a date: the daily check has had no result for 3 days.

@@ -169,13 +169,13 @@ func testProjectUpdate(t *testing.T, s store.Store) {
 	p.Slug = "alpha-renamed"
 	p.ManualDeploy = true
 	p.VerifyFirst = true
-	p.GitHubRepo, p.GitHubInstallationID, p.RootDir = "acme/alpha", 42, "apps/web"
+	p.GitHubRepo, p.GitHubInstallationID, p.GitHubConfirmed, p.RootDir = "acme/alpha", 42, true, "apps/web"
 	p.CreatedAt = base // must be ignored
 	if err := s.UpdateProject(ctx, p); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	got, err := s.GetProjectBySlug(ctx, "alpha-renamed")
-	if err != nil || !got.ManualDeploy || !got.VerifyFirst || got.GitHubRepo != "acme/alpha" || got.GitHubInstallationID != 42 || got.RootDir != "apps/web" {
+	if err != nil || !got.ManualDeploy || !got.VerifyFirst || got.GitHubRepo != "acme/alpha" || got.GitHubInstallationID != 42 || !got.GitHubConfirmed || got.RootDir != "apps/web" {
 		t.Fatalf("renamed project: %+v, %v", got, err)
 	}
 	if !got.CreatedAt.Equal(orig.CreatedAt) {
