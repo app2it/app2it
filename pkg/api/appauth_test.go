@@ -75,7 +75,7 @@ func newAppAuthFixtureWrapped(t *testing.T, configure func(*AppAuthOptions), wra
 	}
 	var cookie *http.Cookie
 	for _, c := range w.Result().Cookies() {
-		if c.Name == browserSessionCookie {
+		if c.Name == hostCookie(browserSessionCookie, true) {
 			cookie = c
 		}
 	}

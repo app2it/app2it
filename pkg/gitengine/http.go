@@ -29,6 +29,9 @@ const (
 
 	// DefaultMaxPushBytes caps the size of a single push request body.
 	DefaultMaxPushBytes int64 = 512 << 20
+
+	// maxFetchBytes caps a clone or fetch request, which only lists commits.
+	maxFetchBytes int64 = 10 << 20
 )
 
 // HandlerOptions configures the Smart HTTP handler.
@@ -171,7 +174,7 @@ func (h *Handler) serveUploadPack(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.authorize(w, r, slug, models.GitRead); !ok {
 		return
 	}
-	body, err := requestBody(r)
+	body, err := requestBody(w, r, maxFetchBytes)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -201,8 +204,7 @@ func (h *Handler) serveReceivePack(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, h.opts.MaxPushBytes)
-	body, err := requestBody(r)
+	body, err := requestBody(w, r, h.opts.MaxPushBytes)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -338,8 +340,10 @@ func short(sha string) string {
 }
 
 // requestBody returns the request body, transparently decompressing gzip
-// bodies that git sends for larger negotiations.
-func requestBody(r *http.Request) (io.ReadCloser, error) {
+// bodies that git sends for larger negotiations. The limit applies before and
+// after decompression.
+func requestBody(w http.ResponseWriter, r *http.Request, limit int64) (io.ReadCloser, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if r.Header.Get("Content-Encoding") != "gzip" {
 		return r.Body, nil
 	}
@@ -347,7 +351,7 @@ func requestBody(r *http.Request) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid gzip body: %w", err)
 	}
-	return zr, nil
+	return http.MaxBytesReader(w, zr, limit), nil
 }
 
 func writeServiceError(w http.ResponseWriter, err error) {
@@ -356,7 +360,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrRepoNotFound):
 		http.Error(w, "repository not found", http.StatusNotFound)
 	case errors.As(err, &maxErr):
-		http.Error(w, "push exceeds maximum size", http.StatusRequestEntityTooLarge)
+		http.Error(w, "request exceeds maximum size", http.StatusRequestEntityTooLarge)
 	default:
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	}

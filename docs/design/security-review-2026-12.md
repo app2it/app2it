@@ -1,0 +1,45 @@
+# Security review — December 28, 2026
+
+Scope: what was added since the [October 14 review](security-review.md): browser sessions and the
+console, app sign-in, organizations, scoped tokens and service accounts, SCIM, the GitHub App, previews,
+CodeBuild builds, deploy checks, scheduled jobs, database exports, project deletion, and the Terraform and
+installer behind them.
+
+Method: reading the code by attack surface, then a failing test for each suspected problem before
+changing anything. `govulncheck` and `npm audit` (console and Node SDK) found no known vulnerabilities.
+Nothing was tested against an installation, and this is a review by the project itself, not an
+independent one.
+
+A problem is listed here only once it has a fix, or when it is a known limit that needs none at once.
+
+## Fixed
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| D1 | Medium | **An app could set the console's session cookie.** Apps and the console share a parent domain, and the cookie had an ordinary name. An app could lock a visitor out of the console, or sign a signed-out visitor in to the attacker's account. It couldn't read anyone's session. | The cookies are named `__Host-…`, which browsers accept only from the console's own host. `TestConsoleIgnoresCookiesFromApps`. |
+| D2 | Medium | **A sign-in could finish in another browser.** The `state` value was checked, but not that this browser had started the sign-in, so a link could sign someone in to another person's account. | `state` is tied to a secret cookie in the browser. `TestSignInBelongsToItsBrowser`. |
+| D3 | Medium | **Scoped tokens could change app sign-in.** The guides say they can't. A project owner's token without a role limit could turn sign-in off or grant access to the app. | Refused. `TestScopedTokenCannotChangeAppSignIn`. |
+| D4 | Low | **Git size limits came before decompression,** and clones had none. A signed-in person could make the Git server use a lot of memory. | The limits apply before and after decompression. `TestRequestLimitsApplyAfterDecompression`. A pack's own compressed deltas can still use much memory, so the installer now has Linux stop the Git server first when memory runs out. |
+
+## Open
+
+| # | Severity | Finding | Plan |
+|---|---|---|---|
+| D5 | Low–Medium | **Tokens never expire unless asked to,** and a 12-hour CLI sign-in can create one that never expires. | A default and a maximum lifetime. |
+| D6 | Low–Medium | **Apps share one runtime role by default** (S5), so an app can write to another's log group. Roles per project exist but are off. | Turn them on in new installations, with a guided change for existing ones. |
+| D7 | Low | **Nobody is told about security events.** They are only in the audit log. | Ready-made alarms. |
+| D8 | Low | **app2it adds no browser security headers to apps.** | Defaults that an app can override. |
+| D9 | Low | **The web firewall covers the API, not the apps.** | Optional rules for apps. |
+| D10 | Low | **Apps with a database can connect to any internet address.** | Optional allow-list. |
+| D11 | Low | **App secrets are readable by people with access to the AWS account** (S8). | Undecided. |
+| D12 | Low | **Terraform always creates a test role that can read the database's administrator secret.** No app and no app2it service can use it. | Create it only for tests. |
+
+## Checked, with no problem found
+
+- **Console:** exact-origin and CSRF checks on every write, session expiry, and rechecks on long log streams.
+- **App sign-in:** codes, state and cookies are bound to one host; the edge removes identity headers that a visitor sends.
+- **Access:** role checks on every project, organization and admin route; SCIM; service accounts.
+- **Names:** a project can't take another project's preview or next address.
+- **Builds:** archive extraction, the build VM's network and user, each build's access to its own files only, and the build proxy.
+- **Database:** a role per project, and exports that run as that role.
+- **Infrastructure:** IAM policies, bucket policies, the release installer's checksum checks, and the GitHub workflows.

@@ -54,6 +54,12 @@ to the version when releasing.
   records when cleanup finished. `scripts/purge-project.py` removes the S3 copies sooner, with your own AWS access. See
   [Deleted projects](https://github.com/app2it/app2it/blob/main/docs/operators/deleted-projects.md).
 - The upgrade installs Amazon Linux's `postgresql18` package on the server, for database exports.
+- **Security: console sign-in.** An app on the platform's domain can no longer set the console's session cookie, and a
+  sign-in finishes only in the browser that started it. **Everyone signs in to the console once more after the upgrade.**
+- **Security: scoped tokens can't change app sign-in,** as the guide always said. They could turn it off or grant access
+  to an app if their owner could. Use an unscoped token to change it.
+- Security: the Git server's request size limits also apply to compressed requests and to clones, and if the server
+  runs out of memory, Linux stops the Git server before the control plane.
 - Deleting a project now also removes its sign-in setting and the list of who could use its app. The upgrade removes
   them for projects deleted earlier.
 

@@ -32,7 +32,7 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 	}
 	var cookie *http.Cookie
 	for _, c := range w.Result().Cookies() {
-		if c.Name == browserSessionCookie {
+		if c.Name == hostCookie(browserSessionCookie, true) {
 			cookie = c
 		}
 	}
@@ -113,7 +113,7 @@ func TestBrowserAuthenticationParity(t *testing.T) {
 	}
 	var cookie *http.Cookie
 	for _, c := range w.Result().Cookies() {
-		if c.Name == browserSessionCookie {
+		if c.Name == hostCookie(browserSessionCookie, true) {
 			cookie = c
 		}
 	}
@@ -171,7 +171,7 @@ func TestBrowserSessionDeadlinesAndDisabledSSO(t *testing.T) {
 	}
 	var cookie *http.Cookie
 	for _, c := range w.Result().Cookies() {
-		if c.Name == browserSessionCookie {
+		if c.Name == hostCookie(browserSessionCookie, true) {
 			cookie = c
 		}
 	}
