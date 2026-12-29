@@ -1,6 +1,6 @@
 # Project export and permanent deletion
 
-**Status:** approved December 28, 2026, with all four recommendations. Built; not yet run on an installation.
+**Status:** approved December 28, 2026, with all four recommendations. Built, and tested on the demo the same day.
 
 ## Problem
 
@@ -115,5 +115,20 @@ suggests an export first.
   try it as each role; search the whole export for a known secret value.
 - **Deletion:** run the script against the AWS emulator with two projects that used the same name, and check that only the
   right versions go.
-- **On the demo, with your approval:** export and restore a real app's database, then delete it and run the script. Check that
-  the upgrade installs `postgresql18`.
+
+## Demo test, December 28, 2026
+
+An upgraded installation, with one Node app that had a 68 MB database:
+
+| Test | Result |
+|---|---|
+| The upgrade | Installed `postgresql18` (18.7) by itself |
+| Export | 2.7 seconds. Restored into an empty Postgres 18: all 60,000 rows, and the next ID was right |
+| Secrets | The database password was in neither the SQL nor `project.json` |
+| Deleting while it had a database | Refused, and suggested an export |
+| Reusing the name during cleanup | Refused |
+| Cleanup | Finished in about 8 minutes, with a `project.removed` audit entry |
+| `purge-project.py` | The dry run changed nothing. With `--confirm`, it removed the app's 4 entries and left the other 278 in the two buckets |
+
+**Not tested there:** an export that takes longer than the load balancer's 120 seconds, and a name used by two projects.
+Local tests cover the empty blocks that keep a quiet connection open, and the shared name.
