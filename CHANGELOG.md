@@ -101,6 +101,8 @@ to the version when releasing.
   to an app if their owner could. Use an unscoped token to change it.
 - Security: the Git server's request size limits also apply to compressed requests and to clones, and if the server
   runs out of memory, Linux stops the Git server before the control plane.
+- Deleting a project finishes even if app2it restarts during the cleanup. It could stay at "running" and keep the
+  project's name in use, because AWS refuses to delete a role that is already gone.
 - Deleting a project now also removes its sign-in setting and the list of who could use its app. The upgrade removes
   them for projects deleted earlier.
 

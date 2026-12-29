@@ -15,7 +15,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	webtypes "github.com/aws/aws-sdk-go-v2/service/lambdaweb/types"
+	"github.com/aws/smithy-go"
 )
+
+// errRoleGone is AWS's answer when a role to delete no longer exists: the
+// permission depends on the role's tags, and there are none to match.
+var errRoleGone = &smithy.GenericAPIError{Code: "AccessDenied", Message: "not authorized to perform: iam:DeleteRolePolicy"}
 
 type fakeIAMRoles struct {
 	mu       sync.Mutex
@@ -58,6 +63,9 @@ func (f *fakeIAMRoles) PutRolePolicy(_ context.Context, in *iam.PutRolePolicyInp
 func (f *fakeIAMRoles) DeleteRolePolicy(_ context.Context, in *iam.DeleteRolePolicyInput, _ ...func(*iam.Options)) (*iam.DeleteRolePolicyOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.roles[aws.ToString(in.RoleName)] == nil {
+		return nil, errRoleGone
+	}
 	if _, ok := f.policies[aws.ToString(in.RoleName)]; !ok {
 		return nil, &iamtypes.NoSuchEntityException{}
 	}
@@ -69,7 +77,7 @@ func (f *fakeIAMRoles) DeleteRole(_ context.Context, in *iam.DeleteRoleInput, _ 
 	defer f.mu.Unlock()
 	name := aws.ToString(in.RoleName)
 	if f.roles[name] == nil {
-		return nil, &iamtypes.NoSuchEntityException{}
+		return nil, errRoleGone
 	}
 	if _, ok := f.policies[name]; ok {
 		return nil, &iamtypes.DeleteConflictException{}

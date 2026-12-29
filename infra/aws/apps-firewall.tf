@@ -32,6 +32,9 @@ resource "aws_wafv2_web_acl" "apps" {
   description = "In front of app2it apps"
   scope       = "CLOUDFRONT"
   tags        = local.installation_tags
+  # Turning it off must first detach it from the distribution: AWS refuses to
+  # delete a firewall in use, and Terraform would otherwise delete it first.
+  lifecycle { create_before_destroy = true }
   default_action {
     allow {}
   }

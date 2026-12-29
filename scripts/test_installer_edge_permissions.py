@@ -98,6 +98,8 @@ class EdgePermissions(unittest.TestCase):
         terraform = (ROOT / "infra/aws/apps-firewall.tf").read_text()
         self.assertRegex(terraform, r'\n  name\s+= "\$\{local\.name\}-apps"\n')
         self.assertRegex(terraform, r"\n  tags\s+= local\.installation_tags\n")
+        # Without this, app_firewall = false fails: AWS won't delete a firewall still attached.
+        self.assertIn("lifecycle { create_before_destroy = true }", terraform)
 
     def test_terraform_names_and_tags(self):
         terraform = "".join((ROOT / f"infra/aws/{f}").read_text() for f in ("routing.tf", "hosting-edge.tf"))
