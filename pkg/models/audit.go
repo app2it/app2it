@@ -14,6 +14,7 @@ const (
 	AuditUserDisable     = "user.disable"
 	AuditUserEnable      = "user.enable"
 	AuditUserDelete      = "user.delete"
+	AuditUserErase       = "user.erase"
 	AuditUserTokensReset = "user.tokens.reset"
 	AuditUserSSOLink     = "user.sso.link"
 	AuditProjectTransfer = "project.transfer"
@@ -55,12 +56,20 @@ const (
 // gaps), Time, PrevHash and Hash. Each event's hash covers the previous
 // event's hash, so any edit, removal or reordering breaks the chain
 // (VerifyAuditChain).
+//
+// Events never hold a person's name or email address, because they can't be
+// edited when someone asks to be erased. They name people by user ID, and
+// AuditEntry adds the names when the log is shown.
 type AuditEvent struct {
-	Seq        int64             `json:"seq"`
-	ID         string            `json:"id"`
-	Time       time.Time         `json:"time"`
-	ActorID    string            `json:"actor_id"`
-	ActorEmail string            `json:"actor_email"`
+	Seq  int64     `json:"seq"`
+	ID   string    `json:"id"`
+	Time time.Time `json:"time"`
+	// ActorID is a user ID, or what acted when it wasn't a user: "app2it",
+	// "scim", "sso", "git-server" or "github:<login>".
+	ActorID string `json:"actor_id"`
+	// ActorEmail is only in events recorded before events named people by ID.
+	// It stays so that their hashes still verify.
+	ActorEmail string            `json:"actor_email,omitempty"`
 	Source     string            `json:"source"` // client IP address
 	Action     string            `json:"action"`
 	TargetType string            `json:"target_type"` // "user" or "project"
@@ -68,6 +77,14 @@ type AuditEvent struct {
 	Detail     map[string]string `json:"detail,omitempty"`
 	PrevHash   string            `json:"prev_hash"`
 	Hash       string            `json:"hash"`
+}
+
+// AuditEntry is an audit event as app2it shows it, with the current email
+// address of the people it names. Only the event itself is stored and hashed.
+type AuditEntry struct {
+	AuditEvent
+	Actor string            `json:"actor"`
+	Names map[string]string `json:"names,omitempty"` // user ID in the target or detail -> email
 }
 
 // ComputeHash returns the SHA-256 (hex) of the event's canonical JSON

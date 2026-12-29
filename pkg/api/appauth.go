@@ -259,18 +259,18 @@ func (h *appAuthHandler) access(w http.ResponseWriter, r *http.Request, user *mo
 	}
 	management, err := projectRole(ctx, h.store, user, p)
 	if err != nil {
-		log.Printf("[appauth] role of %s on %s: %v", user.Email, p.Slug, err)
+		log.Printf("[appauth] role of %s on %s: %v", user.ID, p.Slug, err)
 		page(w, http.StatusInternalServerError, "Sign-in failed", "Something went wrong. Try again.", nil)
 		return nil, false
 	}
 	roles, err := appauth.Roles(ctx, h.store, user, p, management)
 	if err != nil {
-		log.Printf("[appauth] access of %s to %s: %v", user.Email, p.Slug, err)
+		log.Printf("[appauth] access of %s to %s: %v", user.ID, p.Slug, err)
 		page(w, http.StatusInternalServerError, "Sign-in failed", "Something went wrong. Try again.", nil)
 		return nil, false
 	}
 	if len(roles) == 0 {
-		recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: user.ID, ActorEmail: user.Email, Source: clientIP(r),
+		recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: user.ID, Source: clientIP(r),
 			Action: models.AuditAppSignInDenied, TargetType: "project", TargetID: p.ID, Detail: map[string]string{"host": host}})
 		page(w, http.StatusForbidden, "No access", "You don't have access to "+host+". Ask the app's owner for access.", nil)
 		return nil, true
@@ -349,7 +349,7 @@ func (h *appAuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	if first, err := h.store.MarkAppSignIn(ctx, req.SessionID, host); err != nil {
 		log.Printf("[appauth] mark sign-in: %v", err)
 	} else if first {
-		recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: user.ID, ActorEmail: user.Email, Source: clientIP(r),
+		recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: user.ID, Source: clientIP(r),
 			Action: models.AuditAppSignIn, TargetType: "project", TargetID: p.ID, Detail: map[string]string{"host": host}})
 	}
 	http.Redirect(w, r, req.Next, http.StatusFound)
@@ -369,7 +369,7 @@ func (h *appAuthHandler) logout(w http.ResponseWriter, r *http.Request) {
 			set, err := h.opts.Keys.JWKS(r.Context())
 			if err == nil {
 				if claims, err := appauth.Verify(token, set, appauth.Expect{Issuer: h.opts.PublicURL, Audience: appauth.Audience(p.ID), Host: host}, h.now()); err == nil {
-					recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: claims.Subject, ActorEmail: claims.Email, Source: clientIP(r),
+					recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: claims.Subject, Source: clientIP(r),
 						Action: models.AuditAppLogout, TargetType: "project", TargetID: p.ID, Detail: map[string]string{"host": host}})
 				}
 			}

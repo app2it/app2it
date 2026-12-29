@@ -131,7 +131,7 @@ func TestRollbackEndpoint(t *testing.T) {
 	}
 	events, _ := f.st.ListAuditEvents(ctx, 0, 100)
 	last := events[len(events)-1]
-	if last.Action != models.AuditDeployRollback || last.Detail["target"] != "dep_a" || last.Detail["auto_deploy_paused"] != "true" || last.ActorEmail != "owner@example.com" {
+	if last.Action != models.AuditDeployRollback || last.Detail["target"] != "dep_a" || last.Detail["auto_deploy_paused"] != "true" || last.ActorID != f.userID("owner@example.com") {
 		t.Fatalf("audit event = %+v", last)
 	}
 

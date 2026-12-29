@@ -267,7 +267,7 @@ func TestAppAuthAuthorizeRefusesWithoutAccess(t *testing.T) {
 		t.Fatalf("refusal: %d %s", w.Code, w.Body)
 	}
 	events, _ := f.st.ListTargetAuditEvents(ctx, "project", "prj_1", 5)
-	if len(events) == 0 || events[0].Action != models.AuditAppSignInDenied || events[0].ActorEmail != "ada@example.test" || events[0].Detail["host"] != "lantern.example.test" {
+	if len(events) == 0 || events[0].Action != models.AuditAppSignInDenied || events[0].ActorID == "" || events[0].ActorEmail != "" || events[0].Detail["host"] != "lantern.example.test" {
 		t.Fatalf("denial audit: %+v", events)
 	}
 }

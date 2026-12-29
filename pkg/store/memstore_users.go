@@ -118,6 +118,46 @@ func (s *MemStore) SoftDeleteUser(_ context.Context, id, reason string, ev *mode
 	return s.appendAudit(ev)
 }
 
+func (s *MemStore) EraseUser(_ context.Context, id string, ev *models.AuditEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[id]
+	if !ok || u.DeletedAt == nil || u.ErasedAt != nil {
+		return ErrNotFound
+	}
+	if s.auditIDs[ev.ID] {
+		return ErrAlreadyExists
+	}
+	at := now()
+	delete(s.emailToID, u.Email)
+	s.emailToID[models.ErasedEmail(id)] = id
+	u.Email, u.Name, u.SSOSubject, u.DeleteReason, u.ErasedAt = models.ErasedEmail(id), "", "", "", &at
+	delete(s.scim().profiles, id)
+	for _, members := range s.quota().members {
+		delete(members, id)
+	}
+	for hash, sess := range s.sso().sessions {
+		if sess.UserID == id {
+			delete(s.sso().sessions, hash)
+		}
+	}
+	for dev, d := range s.sso().devices {
+		if d.UserID == id {
+			delete(s.sso().devices, dev)
+		}
+	}
+	for project, grants := range s.appAuth().grants {
+		kept := grants[:0:0]
+		for _, g := range grants {
+			if g.SubjectType != "user" || g.SubjectID != id {
+				kept = append(kept, g)
+			}
+		}
+		s.appAuth().grants[project] = kept
+	}
+	return s.appendAudit(ev)
+}
+
 // revokeTokens deletes all of userID's tokens; s.mu must be held.
 func (s *MemStore) revokeTokens(userID string) int {
 	n := 0

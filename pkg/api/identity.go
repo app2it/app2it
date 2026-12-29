@@ -66,6 +66,17 @@ func (h *handler) adminIdentity(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "list SCIM tokens", err)
 		return
 	}
+	who := &people{store: h.store}
+	for _, t := range tokens {
+		email, err := who.name(r.Context(), t.CreatedBy)
+		if err != nil {
+			internalError(w, "name who created SCIM tokens", err)
+			return
+		}
+		if email != "" {
+			t.CreatedBy = email
+		}
+	}
 	out := AdminIdentity{SCIM: scimInfo(h.scimBaseURL(), tokens, time.Now())}
 	if b := h.opts.browser; b != nil && b.opts.Enabled {
 		out.SSO = SSOInfo{Enabled: true, Issuer: h.opts.identity.Issuer, ClientID: h.opts.identity.ClientID,
@@ -144,7 +155,7 @@ func (h *handler) rotateSCIMToken(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	token := SCIMTokenPrefix + randomToken()
 	k := &models.SCIMToken{ID: ids.New("scimtok"), Hash: hashSecret(token), Prefix: token[:len(SCIMTokenPrefix)+6],
-		CreatedAt: now, CreatedBy: u.Email}
+		CreatedAt: now, CreatedBy: u.ID}
 	expiry := "never"
 	if days > 0 {
 		e := now.Add(time.Duration(days) * 24 * time.Hour)
@@ -156,7 +167,7 @@ func (h *handler) rotateSCIMToken(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "create SCIM token", err)
 		return
 	}
-	log.Printf("[api] %s created SCIM token %s (expires %s)", u.Email, k.Prefix, expiry)
+	log.Printf("[api] %s created SCIM token %s (expires %s)", u.ID, k.Prefix, expiry)
 	writeJSON(w, http.StatusCreated, models.SCIMTokenResponse{Token: token, BaseURL: h.scimBaseURL(), ExpiresAt: k.ExpiresAt})
 }
 

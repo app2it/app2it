@@ -153,7 +153,7 @@ func (k *KeyRing) Rotate(ctx context.Context, emergency bool) (*models.AppAuthKe
 			}
 		}
 	}
-	ev := &models.AuditEvent{ID: ids.New("aud"), ActorEmail: "app2it", Action: models.AuditAppKeyRotate, TargetType: "app_auth_key",
+	ev := &models.AuditEvent{ID: ids.New("aud"), ActorID: "app2it", Action: models.AuditAppKeyRotate, TargetType: "app_auth_key",
 		TargetID: key.ID, Detail: map[string]string{"emergency": strconv.FormatBool(emergency), "active_from": key.ActiveFrom.Format(time.RFC3339)}}
 	if err := k.st.AppendAuditEvent(ctx, ev); err != nil {
 		return nil, fmt.Errorf("audit key rotation: %w", err)

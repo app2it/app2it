@@ -73,7 +73,7 @@ func (h *handler) issueToken(w http.ResponseWriter, r *http.Request, u *models.U
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to create token"})
 		return
 	}
-	detail := map[string]string{"name": tok.Name, "prefix": tok.Prefix, "user": u.Email}
+	detail := map[string]string{"name": tok.Name, "prefix": tok.Prefix, "user": u.ID}
 	if tok.Scoped() {
 		detail["scope_projects"], detail["scope_role"] = strings.Join(req.Projects, ","), tok.ScopeRole
 	}
@@ -142,10 +142,10 @@ func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to create user"})
 		return
 	}
-	log.Printf("[api] %s created user %s (admin=%t)", CurrentUser(r.Context()).Email, user.Email, user.IsAdmin)
+	log.Printf("[api] %s created user %s (admin=%t)", CurrentUser(r.Context()).ID, user.ID, user.IsAdmin)
 	// Creating a user and its first token are separate writes, so the audit
 	// event follows them.
 	h.record(r, models.AuditUserCreate, "user", user.ID,
-		map[string]string{"email": user.Email, "admin": strconv.FormatBool(user.IsAdmin)})
+		map[string]string{"admin": strconv.FormatBool(user.IsAdmin)})
 	writeJSON(w, http.StatusCreated, models.CreateUserResponse{User: *user, Token: token})
 }

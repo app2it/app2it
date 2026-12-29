@@ -98,7 +98,8 @@ type CheckResult struct {
 
 // User is a builder account. Admins can manage users and access every project.
 // Users are never removed: a disabled user can be enabled again, and a
-// soft-deleted one keeps its record (who deleted it, when and why).
+// soft-deleted one keeps its record (who deleted it, when and why). Erasing a
+// deleted user clears their personal data and keeps the ID.
 type User struct {
 	ID        string    `json:"id" db:"id"`
 	Email     string    `json:"email" db:"email"`
@@ -111,6 +112,8 @@ type User struct {
 	DeletedAt    *time.Time `json:"deleted_at,omitempty" db:"deleted_at"`
 	DeletedBy    string     `json:"deleted_by,omitempty" db:"deleted_by"`
 	DeleteReason string     `json:"delete_reason,omitempty" db:"delete_reason"`
+	// ErasedAt is set once a deleted user's personal data is erased.
+	ErasedAt *time.Time `json:"erased_at,omitempty" db:"erased_at"`
 	// SSOSubject is the identity provider's "sub" for this user, linked on
 	// their first single sign-on.
 	SSOSubject string `json:"sso_subject,omitempty" db:"sso_subject"`
@@ -120,12 +123,19 @@ type User struct {
 	IsService bool `json:"is_service,omitempty" db:"is_service"`
 }
 
+// ErasedEmail is what replaces an erased user's email address, so that every
+// page and command that names the user shows it. It isn't a valid address, so
+// nobody can sign in or be looked up by it.
+func ErasedEmail(id string) string { return "erased user (" + id + ")" }
+
 // Active reports whether the user may sign in: neither disabled nor deleted.
 func (u *User) Active() bool { return u.DisabledAt == nil && u.DeletedAt == nil }
 
-// Status is "active", "disabled" or "deleted".
+// Status is "active", "disabled", "deleted" or "erased".
 func (u *User) Status() string {
 	switch {
+	case u.ErasedAt != nil:
+		return "erased"
 	case u.DeletedAt != nil:
 		return "deleted"
 	case u.DisabledAt != nil:
@@ -593,7 +603,7 @@ func (r *JobRun) Succeeded() bool {
 // UserSummary is a user in the admin listing (GET /api/admin/users).
 type UserSummary struct {
 	User
-	Status       string     `json:"status"` // active, disabled or deleted
+	Status       string     `json:"status"` // active, disabled, deleted or erased
 	ProjectCount int        `json:"project_count"`
 	LastTokenUse *time.Time `json:"last_token_use,omitempty"`
 	Projects     []string   `json:"projects,omitempty"` // slugs; only for a single user
@@ -602,6 +612,12 @@ type UserSummary struct {
 // DeleteUserRequest is the body of POST /api/admin/users/{user}/delete.
 type DeleteUserRequest struct {
 	Reason string `json:"reason"`
+}
+
+// EraseUserRequest is the body of POST /api/admin/users/{user}/erase. Confirm
+// is the user's email address.
+type EraseUserRequest struct {
+	Confirm string `json:"confirm"`
 }
 
 // LinkSSORequest is the body of POST /api/admin/users/{user}/sso-subject: the

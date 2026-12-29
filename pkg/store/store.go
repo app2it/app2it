@@ -37,6 +37,12 @@ type Store interface {
 	// SoftDeleteUser marks the user deleted by ev.ActorID with reason and
 	// removes all their tokens. The record and its email are kept.
 	SoftDeleteUser(ctx context.Context, id, reason string, ev *models.AuditEvent) error
+	// EraseUser clears a soft-deleted user's name, email address, sign-in,
+	// deletion reason and SCIM profile, and removes their quota and app
+	// grants. The ID stays, and the email address can be used again. Audit
+	// events and app visits, which hold only the ID, are not touched.
+	// ErrNotFound unless the user is deleted and not yet erased.
+	EraseUser(ctx context.Context, id string, ev *models.AuditEvent) error
 	// ReplaceUserTokens revokes all the user's tokens and, if replacement is
 	// non-nil, adds it. It returns how many tokens were revoked and records
 	// that count in ev.Detail["revoked"].

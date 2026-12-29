@@ -49,4 +49,4 @@ Take the ID from `app2it admin projects --deleted`. You need:
 
 ## People
 
-Deleting a user turns the account off and keeps its name and email address, so the audit log still makes sense. The audit log can't be edited either.
+Deleting a user turns the account off and keeps its name and email address. To remove those too, [erase the user](users.md#erasing-personal-data). No log is changed: the audit log names people by ID.

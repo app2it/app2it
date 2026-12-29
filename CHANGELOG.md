@@ -103,6 +103,11 @@ to the version when releasing.
   runs out of memory, Linux stops the Git server before the control plane.
 - Deleting a project finishes even if app2it restarts during the cleanup. It could stay at "running" and keep the
   project's name in use, because AWS refuses to delete a role that is already gone.
+- **Erase a deleted user's name and email address,** with `app2it admin erase` or on the console's Users page. No log is
+  changed. See [Erasing personal data](https://github.com/app2it/app2it/blob/main/docs/operators/users.md#erasing-personal-data).
+- **The audit log names people by user ID, no longer by email address.** The console and CLI still show the address. **If a
+  SIEM reads the CloudWatch copy,** events no longer have `actor_email`; use `actor_id`, and `app2it admin users --all --json`
+  to see whose it is. Events from before the upgrade keep their addresses.
 - Deleting a project now also removes its sign-in setting and the list of who could use its app. The upgrade removes
   them for projects deleted earlier.
 

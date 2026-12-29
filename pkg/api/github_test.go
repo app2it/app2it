@@ -134,7 +134,7 @@ func TestGitHubConnectAndWebhooks(t *testing.T) {
 	var sources []string
 	for _, e := range events {
 		if e.Action == models.AuditGitPush {
-			sources = append(sources, e.Source+"/"+e.ActorEmail)
+			sources = append(sources, e.Source+"/"+e.ActorID)
 		}
 	}
 	if len(sources) != 3 || sources[0] != "github/github:ada" {

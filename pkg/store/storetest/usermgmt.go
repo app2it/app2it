@@ -13,7 +13,7 @@ import (
 // event returns an unsealed audit event by usr_admin.
 func event(action, targetType, targetID string) *models.AuditEvent {
 	return &models.AuditEvent{ID: fmt.Sprintf("aud_%s_%s_%d", action, targetID, time.Now().UnixNano()),
-		ActorID: "usr_admin", ActorEmail: "admin@example.com", Source: "192.0.2.1",
+		ActorID: "usr_admin", Source: "192.0.2.1",
 		Action: action, TargetType: targetType, TargetID: targetID}
 }
 
@@ -176,7 +176,7 @@ func testAuditLog(t *testing.T, s store.Store) {
 		t.Fatalf("empty log: %+v, %v", events, err)
 	}
 	first := event(models.AuditUserCreate, "user", "usr_1")
-	first.Detail = map[string]string{"email": "ada@example.com", "admin": "false"}
+	first.Detail = map[string]string{"user": "usr_1", "admin": "false"}
 	if err := s.AppendAuditEvent(ctx, first); err != nil {
 		t.Fatalf("append: %v", err)
 	}
@@ -203,7 +203,7 @@ func testAuditLog(t *testing.T, s store.Store) {
 		}
 	}
 	events := auditLog(t, s)
-	if len(events) != 21 || events[0].Detail["email"] != "ada@example.com" || events[0].Hash != first.Hash {
+	if len(events) != 21 || events[0].Detail["user"] != "usr_1" || events[0].Hash != first.Hash {
 		t.Fatalf("log = %d events, first %+v", len(events), events[0])
 	}
 

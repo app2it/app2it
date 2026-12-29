@@ -63,7 +63,7 @@ func testSCIMProfiles(t *testing.T, s store.Store) {
 		t.Fatal(err)
 	}
 	byIdP := event(models.AuditUserDelete, "user", "usr_3")
-	byIdP.ActorID, byIdP.ActorEmail = "scim", "scim"
+	byIdP.ActorID = "scim"
 	if err := s.SoftDeleteUser(ctx, "usr_3", "deprovisioned by SCIM", byIdP); err != nil {
 		t.Fatalf("delete by scim: %v", err)
 	}

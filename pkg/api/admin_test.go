@@ -24,11 +24,25 @@ func decode[T any](t *testing.T, rec *httptest.ResponseRecorder, status int) T {
 	return v
 }
 
+// auditLogOf returns the audit log as the API shows it.
+func auditLogOf(t *testing.T, admin http.Handler) []models.AuditEntry {
+	t.Helper()
+	return decode[[]models.AuditEntry](t, do(admin, http.MethodGet, "/api/admin/audit?limit=1000", ""), http.StatusOK)
+}
+
+func storedEvents(entries []models.AuditEntry) []*models.AuditEvent {
+	out := make([]*models.AuditEvent, len(entries))
+	for i := range entries {
+		out[i] = &entries[i].AuditEvent
+	}
+	return out
+}
+
 // auditActions returns the audit log's actions after checking its chain.
 func auditActions(t *testing.T, admin http.Handler) []string {
 	t.Helper()
-	events := decode[[]*models.AuditEvent](t, do(admin, http.MethodGet, "/api/admin/audit", ""), http.StatusOK)
-	if _, err := models.VerifyAuditChain(events, 0, ""); err != nil {
+	events := auditLogOf(t, admin)
+	if _, err := models.VerifyAuditChain(storedEvents(events), 0, ""); err != nil {
 		t.Fatalf("audit chain: %v", err)
 	}
 	var actions []string
@@ -47,6 +61,7 @@ func TestAdminRoutesRequireAdmin(t *testing.T) {
 		{http.MethodPost, "/api/admin/users/other@example.com/disable", ""},
 		{http.MethodPost, "/api/admin/users/other@example.com/enable", ""},
 		{http.MethodPost, "/api/admin/users/other@example.com/delete", `{"reason":"x"}`},
+		{http.MethodPost, "/api/admin/users/other@example.com/erase", `{"confirm":"other@example.com"}`},
 		{http.MethodPost, "/api/admin/users/other@example.com/tokens/reset", `{}`},
 		{http.MethodGet, "/api/admin/projects", ""},
 		{http.MethodPost, "/api/admin/projects/demo/transfer", `{"owner":"owner@example.com"}`},
@@ -215,7 +230,7 @@ func TestAdminLinkSSO(t *testing.T) {
 	if got.SSOSubject != "00u2" {
 		t.Fatalf("replaced = %+v", got)
 	}
-	events := decode[[]*models.AuditEvent](t, do(admin, http.MethodGet, "/api/admin/audit", ""), http.StatusOK)
+	events := auditLogOf(t, admin)
 	if len(events) != 2 || events[0].Action != models.AuditUserSSOLink || events[0].Detail["subject"] != "00u1" || events[0].Detail["previous"] != "" ||
 		events[1].Detail["subject"] != "00u2" || events[1].Detail["previous"] != "00u1" {
 		t.Fatalf("audit = %+v", events)
@@ -242,12 +257,12 @@ func TestAdminResetTokens(t *testing.T) {
 	if rec := do(withToken(f.h, reset.Token), http.MethodGet, "/api/me", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked replacement: status %d", rec.Code)
 	}
-	events := decode[[]*models.AuditEvent](t, do(admin, http.MethodGet, "/api/admin/audit", ""), http.StatusOK)
+	events := auditLogOf(t, admin)
 	if len(events) != 2 || events[0].Detail["revoked"] != "1" || events[0].Detail["issued"] != "replacement" {
 		t.Fatalf("audit = %+v", events)
 	}
 	for _, e := range events {
-		if strings.Contains(e.Hash+e.PrevHash+e.ActorEmail+e.Detail["issued"], reset.Token) {
+		if strings.Contains(e.Hash+e.PrevHash+e.Actor+e.Detail["issued"], reset.Token) {
 			t.Fatal("audit event contains the issued token")
 		}
 	}
@@ -262,13 +277,13 @@ func TestAdminCreateUserIsAudited(t *testing.T) {
 	admin.ServeHTTP(rec, req)
 	created := decode[models.CreateUserResponse](t, rec, http.StatusCreated)
 
-	events := decode[[]*models.AuditEvent](t, do(admin, http.MethodGet, "/api/admin/audit", ""), http.StatusOK)
+	events := auditLogOf(t, admin)
 	if len(events) != 1 {
 		t.Fatalf("audit = %+v", events)
 	}
 	e := events[0]
-	if e.Action != models.AuditUserCreate || e.TargetID != created.User.ID || e.ActorEmail != "admin@example.com" ||
-		e.Detail["email"] != "new@example.com" || e.Detail["admin"] != "true" {
+	if e.Action != models.AuditUserCreate || e.TargetID != created.User.ID || e.Actor != "admin@example.com" ||
+		e.Names[e.TargetID] != "new@example.com" || e.Detail["admin"] != "true" {
 		t.Fatalf("event = %+v", e)
 	}
 	// The load balancer appends the address it saw; earlier entries are the

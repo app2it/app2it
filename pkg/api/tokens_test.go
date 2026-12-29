@@ -139,7 +139,7 @@ func TestAdminTokenList(t *testing.T) {
 		t.Fatalf("revoke twice: %d", c)
 	}
 	events, _ := st.ListTargetAuditEvents(ctx, "token", "tok_fine", 5)
-	if len(events) != 1 || events[0].Action != models.AuditTokenRevoke || events[0].Detail["user"] != "ada@example.com" {
+	if len(events) != 1 || events[0].Action != models.AuditTokenRevoke || events[0].Detail["user"] == "" || strings.Contains(events[0].Detail["user"], "@") {
 		t.Errorf("audit = %+v", events)
 	}
 }

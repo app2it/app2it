@@ -17,10 +17,10 @@ var activityDetail = []string{"commit", "deployment", "branch", "ref", "job", "r
 
 // ProjectActivity is one entry of a project's recent activity.
 type ProjectActivity struct {
-	Action     string            `json:"action"`
-	ActorEmail string            `json:"actor_email"`
-	Time       time.Time         `json:"time"`
-	Detail     map[string]string `json:"detail,omitempty"`
+	Action string            `json:"action"`
+	Actor  string            `json:"actor"` // email address, or what acted
+	Time   time.Time         `json:"time"`
+	Detail map[string]string `json:"detail,omitempty"`
 }
 
 // projectActivity returns the project's latest audit events, newest first,
@@ -36,8 +36,14 @@ func (h *handler) projectActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]ProjectActivity, 0, len(events))
+	who := &people{store: h.store}
 	for _, e := range events {
-		item := ProjectActivity{Action: e.Action, ActorEmail: e.ActorEmail, Time: e.Time}
+		actor, err := who.actor(r.Context(), e)
+		if err != nil {
+			internalError(w, "name the people in project activity", err)
+			return
+		}
+		item := ProjectActivity{Action: e.Action, Actor: actor, Time: e.Time}
 		for _, key := range activityDetail {
 			if v := e.Detail[key]; v != "" {
 				if item.Detail == nil {

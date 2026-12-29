@@ -225,16 +225,21 @@ func (h *ssoHandler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	user, msg := h.resolveUser(r.Context(), id)
 	if user == nil {
-		log.Printf("[sso] refused sign-in of %q (sub %s; email_verified %s): %s", id.Email, id.Subject, id.VerifiedFrom, msg)
-		// The provider authenticated this person, so only its users can add
-		// these events. The email is what the provider sent, not an app2it account.
-		who := id.Email
-		if who == "" {
-			who = id.Subject
+		// The host's log has the address the provider sent, for an administrator
+		// who helps someone get in. The audit log can't be edited, so it has only
+		// the provider's ID. The provider authenticated this person, so only its
+		// users can add these events.
+		who := subjectForAudit(id.Subject)
+		reason := strings.ReplaceAll(msg, thisEmail, "this email address")
+		log.Printf("[sso] refused sign-in of %q (sub %s; email_verified %s): %s", id.Email, id.Subject, id.VerifiedFrom, reason)
+		if id.Email != "" {
+			msg = strings.ReplaceAll(msg, thisEmail, id.Email)
+		} else {
+			msg = strings.ReplaceAll(msg, thisEmail, "you")
 		}
-		recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: "sso", ActorEmail: "sso", Source: clientIP(r),
+		recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: "sso", Source: clientIP(r),
 			Action: models.AuditSignInRefused, TargetType: "identity", TargetID: who,
-			Detail: map[string]string{"email": id.Email, "subject": id.Subject, "email_verified": id.VerifiedFrom, "reason": msg}})
+			Detail: map[string]string{"subject": who, "email_verified": id.VerifiedFrom, "reason": reason}})
 		page(w, http.StatusForbidden, "No access", msg, nil)
 		return
 	}
@@ -244,9 +249,21 @@ func (h *ssoHandler) callback(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusInternalServerError, "Sign-in failed", "Something went wrong. Try again.", nil)
 		return
 	}
-	recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: user.ID, ActorEmail: user.Email, Source: clientIP(r),
+	recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: user.ID, Source: clientIP(r),
 		Action: models.AuditSignIn, TargetType: "user", TargetID: user.ID, Detail: map[string]string{"method": "oidc"}})
 	http.Redirect(w, r, safeReturn(req.ReturnTo), http.StatusFound)
+}
+
+// thisEmail stands for the person's email address in resolveUser's messages.
+const thisEmail = "{email}"
+
+// subjectForAudit is a sign-in subject as the audit log may hold it. Some
+// providers use the email address as the subject.
+func subjectForAudit(subject string) string {
+	if strings.Contains(subject, "@") {
+		return "an email address"
+	}
+	return subject
 }
 
 // resolveUser finds the app2it user for a verified identity: by subject, or
@@ -273,18 +290,18 @@ func (h *ssoHandler) resolveUser(ctx context.Context, id *sso.Identity) (*models
 		}
 		user, err = h.store.GetUserByEmail(ctx, email)
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, "There is no app2it account for " + email + ". Ask your platform admin for access."
+			return nil, "There is no app2it account for " + thisEmail + ". Ask your platform admin for access."
 		}
 		if err != nil {
-			log.Printf("[sso] look up %s: %v", email, err)
+			log.Printf("[sso] look up the user of subject %s: %v", id.Subject, err)
 			return nil, "Something went wrong. Try again."
 		}
 		if user.SSOSubject != "" {
-			return nil, "The app2it account for " + email + " is linked to a different sign-in. Ask your platform admin."
+			return nil, "The app2it account for " + thisEmail + " is linked to a different sign-in. Ask your platform admin."
 		}
 		if user.Active() {
 			if err := h.store.SetUserSSOSubject(ctx, user.ID, id.Subject); err != nil {
-				log.Printf("[sso] link %s: %v", email, err)
+				log.Printf("[sso] link %s: %v", user.ID, err)
 				return nil, "Something went wrong. Try again."
 			}
 		}
@@ -326,11 +343,11 @@ func (h *ssoHandler) matchSCIMExternalID(ctx context.Context, subject string) (*
 		return nil, "Something went wrong. Try again."
 	}
 	if user.SSOSubject != "" {
-		return nil, "The app2it account for " + user.Email + " is linked to a different sign-in. Ask your platform admin."
+		return nil, "The app2it account for " + thisEmail + " is linked to a different sign-in. Ask your platform admin."
 	}
 	if user.Active() && !user.IsService {
 		if err := h.store.SetUserSSOSubject(ctx, user.ID, subject); err != nil {
-			log.Printf("[sso] link %s: %v", user.Email, err)
+			log.Printf("[sso] link %s: %v", user.ID, err)
 			return nil, "Something went wrong. Try again."
 		}
 	}
@@ -437,7 +454,7 @@ func (h *ssoHandler) deviceApprove(w http.ResponseWriter, r *http.Request) {
 	if approve {
 		action, title, msg = models.AuditDeviceApprove, "Approved", "Return to your terminal; the CLI is now signed in."
 	}
-	recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: user.ID, ActorEmail: user.Email, Source: clientIP(r),
+	recordAction(h.store, &models.AuditEvent{ID: ids.New("aud"), ActorID: user.ID, Source: clientIP(r),
 		Action: action, TargetType: "user", TargetID: user.ID, Detail: map[string]string{"client": d.ClientName, "user_code": d.UserCode}})
 	page(w, http.StatusOK, title, msg, nil)
 }

@@ -103,6 +103,7 @@ func newSSOFixture(t *testing.T) *ssoFixture {
 	_, admTok, _ := auth.CreateUser(context.Background(), st, "admin@example.com", "Admin", true)
 	idp := &fakeIdP{pending: map[string][2]string{}, next: &sso.Identity{Subject: "sub-ada", Email: "Ada@Example.com", EmailVerified: true}}
 	h := NewSSOHandler(st, idp, SSOOptions{PublicURL: "https://api.example.test"})
+	noEmailsLogged(t, st)
 	return &ssoFixture{t: t, st: st, idp: idp, h: h, api: NewHandler(st, &fakeResolver{}, ""), ada: ada, admTok: admTok, browser: &browser{t: t, h: h}}
 }
 
@@ -276,7 +277,7 @@ func TestSignInMatching(t *testing.T) {
 			}
 			events, _ := f.st.ListAuditEvents(context.Background(), 0, 100)
 			last := events[len(events)-1]
-			if tc.want == http.StatusForbidden && (last.Action != models.AuditSignInRefused || last.Detail["subject"] != tc.id.Subject || last.Detail["reason"] == "" || last.TargetType != "identity" || last.TargetID != tc.id.Email) {
+			if tc.want == http.StatusForbidden && (last.Action != models.AuditSignInRefused || last.Detail["subject"] != tc.id.Subject || last.Detail["reason"] == "" || last.TargetType != "identity" || last.TargetID != tc.id.Subject) {
 				t.Errorf("last audit event = %+v, want a refused sign-in", last)
 			}
 			if tc.want == http.StatusOK && last.Action != models.AuditSignIn {

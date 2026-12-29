@@ -81,15 +81,16 @@ func (s *Postgres) execOne(ctx context.Context, sql string, args ...any) error {
 // Users
 
 // deleted_by and sso_subject are NULL until set; the model uses "".
-const userColumns = `id, email, name, is_admin, created_at, disabled_at, deleted_at, COALESCE(deleted_by, ''), delete_reason, COALESCE(sso_subject, ''), is_service`
+const userColumns = `id, email, name, is_admin, created_at, disabled_at, deleted_at, COALESCE(deleted_by, ''), delete_reason, COALESCE(sso_subject, ''), is_service, erased_at`
 
 func scanUser(row pgx.Row) (*models.User, error) {
 	var u models.User
-	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.CreatedAt, &u.DisabledAt, &u.DeletedAt, &u.DeletedBy, &u.DeleteReason, &u.SSOSubject, &u.IsService); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.CreatedAt, &u.DisabledAt, &u.DeletedAt, &u.DeletedBy, &u.DeleteReason, &u.SSOSubject, &u.IsService, &u.ErasedAt); err != nil {
 		return nil, mapErr(err)
 	}
 	u.CreatedAt = u.CreatedAt.UTC()
 	u.DisabledAt, u.DeletedAt = utcPtr(u.DisabledAt), utcPtr(u.DeletedAt)
+	u.ErasedAt = utcPtr(u.ErasedAt)
 	return &u, nil
 }
 

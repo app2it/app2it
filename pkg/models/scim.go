@@ -57,7 +57,7 @@ type SCIMToken struct {
 	Hash       string     `json:"-"`
 	Prefix     string     `json:"prefix"`
 	CreatedAt  time.Time  `json:"created_at"`
-	CreatedBy  string     `json:"created_by"` // the admin's email
+	CreatedBy  string     `json:"created_by"` // the admin's user ID; their email address in responses
 	ExpiresAt  *time.Time `json:"expires_at"` // nil never expires
 	RevokedAt  *time.Time `json:"revoked_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`

@@ -44,7 +44,7 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 ## Data
 
 - **A deleted project's data can't be removed from Aurora's backups early.** It leaves them after 7 days.
-- **Deleted users keep their name and email address.** There's no way to erase them yet.
+- **Erasing a user doesn't reach everything.** IP addresses in the audit log, backups, Git commits and what apps stored are [listed here](../operators/users.md#erasing-personal-data).
 - **Restore drills are yours to run.**
 
 ## Untested
