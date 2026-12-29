@@ -26,11 +26,54 @@ The signing key is 32 random bytes the control plane stores under `_key` in the 
 
 Previews share the production database and settings, so a preview link grants the same data access as the live app.
 
+## Security alarms
+
+app2it sends no messages itself. It can create CloudWatch alarms on the exported [audit log](users.md#audit-log) that notify
+an SNS topic you already have. Set the topic in your Terraform variables, then plan and apply:
+
+```hcl
+security_alarm_topic_arn = "arn:aws:sns:us-east-1:123456789012:security"
+```
+
+| Alarm | When |
+|---|---|
+| `<prefix>-<env>-security-vulnerable-app` | The [daily check](deploy-checks.md#live-apps-every-day) finds a serious problem in a live app |
+| `<prefix>-<env>-security-new-administrator` | Someone creates a platform administrator |
+| `<prefix>-<env>-security-checks-overridden` | An administrator runs a deployment past its checks |
+| `<prefix>-<env>-security-refused-sign-ins` | app2it refuses at least 5 sign-ins within an hour |
+
+- **The topic** must be a standard one in the same account and Region. If it's encrypted, use a customer-managed key whose
+  policy lets CloudWatch use it. The `alias/aws/sns` key doesn't work with alarms.
+- **Refused sign-ins** are people your identity provider signed in but app2it didn't accept. Wrong passwords are in your
+  identity provider's own log.
+- **The restricted installer role** needs permission for alarms. Run `make installer-policies ENV=<env>`, then review and
+  apply the bootstrap before turning them on.
+- **Cost:** AWS charges for four alarms, and for each metric in months when its event happens.
+- **Test it** after the apply: `aws cloudwatch set-alarm-state --alarm-name <name> --state-value ALARM --state-reason test`.
+
+## Browser security headers
+
+CloudFront adds these headers to every app's responses, with AWS's managed `SecurityHeadersPolicy`:
+
+| Header | Value | If the app sends its own |
+|---|---|---|
+| `Strict-Transport-Security` | `max-age=31536000` | The app's is used |
+| `X-Frame-Options` | `SAMEORIGIN` | The app's is used |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | The app's is used |
+| `X-XSS-Protection` | `1; mode=block` | The app's is used |
+| `X-Content-Type-Options` | `nosniff` | Always `nosniff` |
+
+They start with the first Terraform apply after an upgrade to v0.3.0. **Check first for apps shown inside a page on another
+site,** such as an intranet portal: browsers stop showing them there until the app
+[allows it](../users/your-app.md#security-headers). To keep the headers off, set `app_security_headers = false`.
+
+app2it adds no Content Security Policy, because a safe one depends on each app.
+
 ## Your responsibilities
 
 - Your AWS account and its administrator access.
 - Your identity provider, MFA, and who is assigned to app2it.
-- Who is a platform admin, and reviewing access.
+- Who is a platform admin, and reviewing access and [tokens](access.md#how-long-tokens-last).
 - Reviewing the [audit log](users.md#audit-log), and recording its hash outside app2it.
 - Applying [releases](releases.md).
 - Backups beyond the defaults, and restore drills.
@@ -38,4 +81,4 @@ Previews share the production database and settings, so a preview link grants th
 
 ## AWS permissions
 
-See [AWS permissions](aws-permissions.md) for the installer and controller policies, permissions boundaries and project runtime roles. Per-project roles apply when a project is next deployed, so redeploy projects after turning them on.
+See [AWS permissions](aws-permissions.md) for the installer and controller policies, permissions boundaries and project runtime roles. Each app has its own role. With `enable_project_execution_roles = false`, all apps share one, and one app could write to another's logs.

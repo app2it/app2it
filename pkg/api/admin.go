@@ -264,7 +264,13 @@ func (h *handler) resetTokens(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = "issued-by-admin"
 		}
+		expires, err := h.opts.tokens.expiry("", !u.IsService)
+		if err != nil {
+			internalError(w, "token lifetime", err)
+			return
+		}
 		plaintext, replacement = auth.NewTokenRecord(u.ID, name)
+		replacement.ExpiresAt = expires
 		detail["issued"] = name
 	}
 	ev := auditEvent(r, models.AuditUserTokensReset, "user", u.ID, detail)

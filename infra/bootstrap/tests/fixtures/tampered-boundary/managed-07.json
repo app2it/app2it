@@ -260,6 +260,22 @@
     {
       "Effect": "Allow",
       "Action": [
+        "elasticloadbalancing:CreateRule"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "lambda:UpdateFunctionConfiguration"
       ],
       "Resource": [
@@ -295,34 +311,18 @@
     {
       "Effect": "Allow",
       "Action": [
-        "elasticloadbalancing:DeleteRule",
-        "elasticloadbalancing:ModifyRule"
+        "cloudwatch:DeleteAlarms",
+        "cloudwatch:ListTagsForResource",
+        "cloudwatch:PutMetricAlarm",
+        "cloudwatch:TagResource",
+        "cloudwatch:UntagResource"
       ],
       "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*"
+        "arn:aws:cloudwatch:us-east-1:123456789012:alarm:app2it-acc-security-*"
       ],
       "Condition": {
         "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "acm:AddTagsToCertificate",
-        "acm:DeleteCertificate",
-        "acm:DescribeCertificate",
-        "acm:ListTagsForCertificate",
-        "acm:RemoveTagsFromCertificate"
-      ],
-      "Resource": [
-        "arn:aws:acm:us-east-1:123456789012:certificate/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:ResourceTag/app2it:installation": "app2it-acc"
+          "aws:RequestedRegion": "us-east-1"
         }
       }
     }

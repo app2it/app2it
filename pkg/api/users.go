@@ -32,9 +32,6 @@ func (h *handler) createToken(w http.ResponseWriter, r *http.Request) {
 	h.issueToken(w, r, CurrentUser(r.Context()), name, req, "")
 }
 
-// maxTokenLifetime bounds expires_in.
-const maxTokenLifetime = 366 * 24 * time.Hour
-
 // issueToken creates a token for u with req's optional scope and lifetime
 // and responds with it. Scoped projects are named by
 // slug; the caller must have a role on each and, when orgID is set, they
@@ -65,15 +62,12 @@ func (h *handler) issueToken(w http.ResponseWriter, r *http.Request, u *models.U
 		}
 		tok.ScopeProjects = append(tok.ScopeProjects, p.ID)
 	}
-	if req.ExpiresIn != "" {
-		d, err := time.ParseDuration(req.ExpiresIn)
-		if err != nil || d <= 0 || d > maxTokenLifetime {
-			writeJSON(w, http.StatusBadRequest, apiError{"expires_in must be a duration such as 720h, up to 8784h"})
-			return
-		}
-		expires := time.Now().Add(d).UTC().Truncate(time.Microsecond)
-		tok.ExpiresAt = &expires
+	expires, err := h.opts.tokens.expiry(req.ExpiresIn, !u.IsService && !tok.Scoped())
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, apiError{err.Error()})
+		return
 	}
+	tok.ExpiresAt = expires
 	if err := h.store.CreateAPIToken(r.Context(), tok); err != nil {
 		log.Printf("[api] issue token: %v", err)
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to create token"})
@@ -82,6 +76,10 @@ func (h *handler) issueToken(w http.ResponseWriter, r *http.Request, u *models.U
 	detail := map[string]string{"name": tok.Name, "prefix": tok.Prefix, "user": u.Email}
 	if tok.Scoped() {
 		detail["scope_projects"], detail["scope_role"] = strings.Join(req.Projects, ","), tok.ScopeRole
+	}
+	detail["expires"] = "never"
+	if tok.ExpiresAt != nil {
+		detail["expires"] = tok.ExpiresAt.Format(time.RFC3339)
 	}
 	h.record(r, models.AuditTokenCreate, "token", tok.ID, detail)
 	writeJSON(w, http.StatusCreated, models.CreateTokenResponse{Token: plaintext, APIToken: *tok})
@@ -126,7 +124,12 @@ func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	user, token, err := auth.CreateUser(r.Context(), h.store, req.Email, req.Name, req.Admin)
+	expires, err := h.opts.tokens.expiry("", true)
+	if err != nil {
+		internalError(w, "token lifetime", err)
+		return
+	}
+	user, token, err := auth.CreateUserUntil(r.Context(), h.store, req.Email, req.Name, req.Admin, expires)
 	switch {
 	case errors.Is(err, store.ErrAlreadyExists):
 		writeJSON(w, http.StatusConflict, apiError{"a user with that email already exists"})

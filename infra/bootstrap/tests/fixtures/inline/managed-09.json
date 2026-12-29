@@ -2,6 +2,23 @@
   "Version": "2012-10-17",
   "Statement": [
     {
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateOriginAccessControl",
+        "cloudfront:ListOriginAccessControls",
+        "lambda:ListNetworkConnectors"
+      ],
+      "Resource": [
+        "*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:CalledViaFirst": "cloudformation.amazonaws.com"
+        }
+      }
+    },
+    {
       "Effect": "Deny",
       "Action": [
         "wafv2:TagResource"
@@ -293,6 +310,25 @@
       }
     },
     {
+      "Effect": "Deny",
+      "Action": [
+        "kms:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:kms:us-east-1:123456789012:key/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        },
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
+        }
+      }
+    },
+    {
       "Effect": "Allow",
       "Action": [
         "ec2:CreateRouteTable"
@@ -355,41 +391,10 @@
     {
       "Effect": "Allow",
       "Action": [
-        "rds:DescribeDBInstances",
-        "rds:ListTagsForResource"
+        "route53:GetChange"
       ],
       "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "rds:DescribeDBSubnetGroups",
-        "rds:ListTagsForResource"
-      ],
-      "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:subgrp:app2it-acc-aurora"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "route53:GetHostedZone",
-        "route53:ListResourceRecordSets"
-      ],
-      "Resource": [
-        "arn:aws:route53:::hostedzone/Z0123456789ABCDEFGHIJ"
+        "arn:aws:route53:::change/*"
       ]
     }
   ]

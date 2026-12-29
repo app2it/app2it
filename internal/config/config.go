@@ -91,6 +91,10 @@ type Config struct {
 	BuildMaxWorkspace string
 	BuildWorkDir      string // temporary build directories; empty = OS temp dir
 
+	// TokenMaxLifetime is the longest a new API token may last; 0 means the
+	// installation sets no maximum.
+	TokenMaxLifetime time.Duration
+
 	// Deploy checks: off, report or block for the installation. Unset
 	// means report, so an upgrade never starts blocking deploys.
 	CheckSecrets      string
@@ -177,6 +181,7 @@ func Load() *Config {
 		SSOCLITokenTTL:        getEnvDuration("SSO_CLI_TOKEN_TTL", 12*time.Hour),
 		SSOBrowserIdleTimeout: getEnvBrowserDuration("SSO_BROWSER_IDLE_TIMEOUT", time.Hour),
 		SSOBrowserMaxLifetime: getEnvBrowserDuration("SSO_BROWSER_MAX_LIFETIME", 24*time.Hour),
+		TokenMaxLifetime:      getEnvBrowserDuration("APP2IT_TOKEN_MAX_LIFETIME", 0),
 		AuditLogGroup:         getEnv("AUDIT_LOG_GROUP", ""),
 		GitHubAppID:           int64(getEnvInt("GITHUB_APP_ID", 0)),
 		GitHubAppPrivateKey:   getEnv("GITHUB_APP_PRIVATE_KEY", ""),
@@ -266,6 +271,9 @@ func (c *Config) Validate() error {
 		return errors.New("SSO_BROWSER_IDLE_TIMEOUT and SSO_BROWSER_MAX_LIFETIME require valid durations with 1s <= idle <= maximum <= 168h")
 	}
 
+	if d := c.TokenMaxLifetime; d != 0 && (d < 24*time.Hour || d > 366*24*time.Hour) {
+		return errors.New("APP2IT_TOKEN_MAX_LIFETIME must be a duration from 24h to 8784h")
+	}
 	if _, err := c.BuildMaxWorkspaceBytes(); err != nil {
 		return err
 	}
@@ -406,8 +414,8 @@ func (c *Config) Validate() error {
 		if c.ArtifactStore != "s3" {
 			return errors.New("DEPLOYER=lambdaweb loads code from S3; set ARTIFACT_STORE=s3 with a versioned bucket")
 		}
-		if c.AWSExecutionRoleARN == "" {
-			return errors.New("DEPLOYER=lambdaweb requires AWS_EXECUTION_ROLE_ARN")
+		if c.AWSExecutionRoleARN == "" && c.ProjectRolePrefix == "" {
+			return errors.New("DEPLOYER=lambdaweb requires a role for apps: PROJECT_EXECUTION_ROLE_PREFIX and PROJECT_EXECUTION_BOUNDARY_ARN for one each, or AWS_EXECUTION_ROLE_ARN for one they share")
 		}
 		if c.LambdaTimeoutSeconds < 3 || c.LambdaTimeoutSeconds > 900 {
 			return errors.New("LAMBDA_TIMEOUT_SECONDS must be between 3 and 900")

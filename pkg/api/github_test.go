@@ -221,6 +221,7 @@ func TestConnectNeedsTheRepositoryToNameTheProject(t *testing.T) {
 			t.Errorf("%s: %d %s, connected to %q", name, rec.Code, rec.Body, p.GitHubRepo)
 		}
 	}
+	app.files = nil
 	if body := connect().Body.String(); !strings.Contains(body, "app2it.toml") || !strings.Contains(body, "prj_1") {
 		t.Errorf("the refusal doesn't say what to add: %s", body)
 	}

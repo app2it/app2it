@@ -144,8 +144,7 @@ type APIToken struct {
 	TokenHash  string     `json:"-" db:"token_hash"`
 	CreatedAt  time.Time  `json:"created_at" db:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty" db:"last_used_at"`
-	// ExpiresAt is set for tokens that stop working at that time (SSO
-	// sign-ins); personal tokens have none.
+	// ExpiresAt is when the token stops working; nil means never.
 	ExpiresAt *time.Time `json:"expires_at,omitempty" db:"expires_at"`
 	// ScopeProjects limits the token to these project IDs, and ScopeRole caps
 	// its role on them. A token with either set is scoped:
@@ -386,11 +385,25 @@ type CreateUserResponse struct {
 // CreateTokenRequest is the body of POST /api/tokens.
 type CreateTokenRequest struct {
 	Name string `json:"name"`
-	// Optional scope: project slugs, a role cap (viewer,
-	// builder or maintainer), and a lifetime such as "720h".
+	// Optional scope: project slugs, a role cap (viewer, builder or
+	// maintainer), and a lifetime such as "720h", or "never". Without a
+	// lifetime the installation's default applies.
 	Projects  []string `json:"projects,omitempty"`
 	Role      string   `json:"role,omitempty"`
 	ExpiresIn string   `json:"expires_in,omitempty"`
+}
+
+// UnusedTokenAfter is how long a token goes unused before the administrator's
+// list points it out.
+const UnusedTokenAfter = 90 * 24 * time.Hour
+
+// AdminToken is a token in the administrator's list, with its owner.
+type AdminToken struct {
+	APIToken
+	UserEmail string `json:"user_email"`
+	IsService bool   `json:"is_service,omitempty"`
+	// Attention says why an administrator should look at the token.
+	Attention []string `json:"attention,omitempty"`
 }
 
 // CreateTokenResponse returns a new token's plaintext, shown once.

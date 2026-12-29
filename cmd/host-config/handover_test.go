@@ -20,6 +20,7 @@ import (
 	"github.com/app2it/app2it/pkg/auth"
 	"github.com/app2it/app2it/pkg/client"
 	"github.com/app2it/app2it/pkg/hostconfig"
+	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
 )
 
@@ -146,7 +147,7 @@ func TestHandoverRetiresBootstrapToken(t *testing.T) {
 func TestHandoverResumesWithSavedToken(t *testing.T) {
 	f := newHandoverFixture(t)
 	ctx := context.Background()
-	created, err := f.newAPI(f.bootstrap).CreateToken(ctx, "ops-laptop")
+	created, err := f.newAPI(f.bootstrap).CreateScopedToken(ctx, models.CreateTokenRequest{Name: "ops-laptop"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -74,6 +74,7 @@ func main() {
 	flag.StringVar(&o.CheckSignIn, "check-signin", "", "deploy check mode for app sign-in: off, report or block; block needs single sign-on (kept when omitted)")
 	flag.StringVar(&o.CheckOwner, "check-owner", "", "deploy check mode for project owners: off, report or block (kept when omitted)")
 	flag.StringVar(&o.PreviewRuntimes, "preview-runtimes", "", "apps on Lambda runtimes AWS still calls a preview, such as Python: allow or refuse (kept when omitted)")
+	flag.StringVar(&o.TokenMaxLifetime, "token-max-lifetime", "", "longest a new API token may last, such as 720h, or none for no maximum (kept when omitted)")
 	retire := flag.Bool("retire-bootstrap-admin", false, "create the first admin's own token, revoke the bootstrap token and remove it from the secret")
 	tokenFile := flag.String("admin-token-file", "", "with --retire-bootstrap-admin: file for the admin's new token (created 0600; reused if it already holds a working token)")
 	tokenName := flag.String("token-name", "first-admin", "with --retire-bootstrap-admin: name of the admin's new token")

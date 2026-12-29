@@ -4,6 +4,36 @@
     {
       "Effect": "Allow",
       "Action": [
+        "rds:DescribeDBInstances",
+        "rds:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "rds:DescribeDBSubnetGroups",
+        "rds:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:subgrp:app2it-acc-aurora"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "ec2:CreateSubnet"
       ],
       "Resource": [
@@ -227,6 +257,20 @@
     {
       "Effect": "Allow",
       "Action": [
+        "cloudwatch:DescribeAlarms"
+      ],
+      "Resource": [
+        "arn:aws:cloudwatch:us-east-1:123456789012:alarm:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "cloudfront:GetCachePolicy"
       ],
       "Resource": [
@@ -241,30 +285,21 @@
     {
       "Effect": "Allow",
       "Action": [
-        "s3:DeleteObject",
-        "s3:GetObject",
-        "s3:PutObject"
+        "route53:GetHostedZone",
+        "route53:ListResourceRecordSets"
       ],
       "Resource": [
-        "arn:aws:s3:::example-app2it-tfstate/app2it/acc/terraform.tfstate.tflock"
-      ]
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
-        "iam:*"
-      ],
-      "Resource": [
-        "arn:aws:iam::123456789012:role/app2it-acc-installer"
+        "arn:aws:route53:::hostedzone/Z0123456789ABCDEFGHIJ"
       ]
     },
     {
       "Effect": "Allow",
       "Action": [
-        "route53:GetChange"
+        "s3:GetObject",
+        "s3:PutObject"
       ],
       "Resource": [
-        "arn:aws:route53:::change/*"
+        "arn:aws:s3:::example-app2it-tfstate/app2it/acc/terraform.tfstate"
       ]
     }
   ]

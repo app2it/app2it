@@ -238,21 +238,23 @@
     {
       "Effect": "Allow",
       "Action": [
-        "cloudformation:UpdateStack"
+        "logs:AssociateKmsKey",
+        "logs:DeleteMetricFilter",
+        "logs:DeleteRetentionPolicy",
+        "logs:DescribeMetricFilters",
+        "logs:ListTagsForResource",
+        "logs:PutMetricFilter",
+        "logs:PutRetentionPolicy",
+        "logs:TagResource",
+        "logs:UntagResource"
       ],
       "Resource": [
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-network/*",
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-oac/*"
+        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit",
+        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit:*"
       ],
       "Condition": {
         "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/app2it:installation": "app2it-acc"
-        },
-        "Null": {
-          "cloudformation:RoleArn": "true",
-          "cloudformation:TemplateUrl": "true",
-          "cloudformation:StackPolicyUrl": "true"
+          "aws:RequestedRegion": "us-east-1"
         }
       }
     }

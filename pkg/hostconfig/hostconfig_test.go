@@ -297,6 +297,10 @@ func TestEC2BuildConfiguration(t *testing.T) {
 
 func TestProjectRoleSettingsSurviveHostConfiguration(t *testing.T) {
 	tf := parse(t)
+	delete(tf, "AWS_EXECUTION_ROLE_ARN")
+	if _, err := Build(tf, nil, opts); err == nil {
+		t.Fatal("accepted a configuration without any role for apps")
+	}
 	tf["PROJECT_EXECUTION_ROLE_PREFIX"] = "app2it-test-runtime-"
 	tf["PROJECT_EXECUTION_BOUNDARY_ARN"] = "arn:aws:iam::123456789012:policy/runtime-boundary"
 	c, err := Build(tf, nil, opts)
@@ -304,7 +308,7 @@ func TestProjectRoleSettingsSurviveHostConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := loadsAs(t, c[ControlPlane])
-	if cfg.ProjectRolePrefix != tf["PROJECT_EXECUTION_ROLE_PREFIX"] || cfg.ProjectRoleBoundaryARN != tf["PROJECT_EXECUTION_BOUNDARY_ARN"] {
+	if c[ControlPlane]["AWS_EXECUTION_ROLE_ARN"] != "" || cfg.ProjectRolePrefix != tf["PROJECT_EXECUTION_ROLE_PREFIX"] || cfg.ProjectRoleBoundaryARN != tf["PROJECT_EXECUTION_BOUNDARY_ARN"] {
 		t.Fatal("project role settings lost")
 	}
 	if c[GitServer]["PROJECT_EXECUTION_BOUNDARY_ARN"] != "" {

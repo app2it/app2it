@@ -45,6 +45,8 @@ if any(not config.get(key) for key in required):
 region = config["region"]
 # --metadata-only checks only the control-plane metadata role initializer.
 metadata_only = sys.argv[1:] == ["--metadata-only"]
+if not metadata_only and not config.get("execution_role_arn"):
+    raise SystemExit("This test needs one shared role: set enable_project_execution_roles = false in a test environment and apply.")
 project_id = "prj_smoke" + secrets.token_hex(6)
 function_name = "app2it-aurora-smoke-" + secrets.token_hex(6)
 with tempfile.TemporaryDirectory(prefix="app2it-aurora-") as tmp:

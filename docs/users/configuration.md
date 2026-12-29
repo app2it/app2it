@@ -60,11 +60,17 @@ app2it tokens revoke <id>
 
 Give a token only what it needs. A **scoped** token works only with the
 projects you name, at most with the role you give it, and cannot manage tokens
-or anything outside those projects. It can also expire:
+or anything outside those projects:
 
 ```bash
 app2it tokens create ci --project my-app --role builder --expires 720h
 ```
+
+**A new token lasts 90 days** unless you choose with `--expires`: up to 8784 hours (366 days), or `never`. Your
+administrator can set a shorter limit, which also rules out `never`. `app2it tokens list` shows when each one expires.
+Replace a token used by CI before then, because its jobs start to fail when it stops working.
+
+If your installation has no single sign-on, an unscoped token is how you sign in, so it doesn't expire unless you ask.
 
 For a team's shared pipeline, ask an organization owner for a **service
 account** instead of using a personal token ([Organizations, teams and access](../operators/access.md#tokens-for-ci)).

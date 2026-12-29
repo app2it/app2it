@@ -152,7 +152,9 @@ for daemon in ('control-plane', 'git-server'):
         if values.get('APP_ENV') != 'production':
             raise SystemExit('Hosted git-server configuration has unsafe defaults')
     if daemon == 'control-plane':
-        required |= {'DATABASE_URL', 'SECRETS_KMS_KEY_ID', 'AWS_EXECUTION_ROLE_ARN', 'AWS_ARTIFACT_BUCKET', 'AURORA_MASTER_SECRET_ARN', 'TENANT_DB_HOST'}
+        required |= {'DATABASE_URL', 'SECRETS_KMS_KEY_ID', 'AWS_ARTIFACT_BUCKET', 'AURORA_MASTER_SECRET_ARN', 'TENANT_DB_HOST'}
+        # Each app gets its own role, unless they share one.
+        required |= {'AWS_EXECUTION_ROLE_ARN'} if values.get('AWS_EXECUTION_ROLE_ARN') else {'PROJECT_EXECUTION_ROLE_PREFIX', 'PROJECT_EXECUTION_BOUNDARY_ARN'}
         expected = {'APP_ENV': 'production', 'STORE_DRIVER': 'postgres', 'DEPLOYER': 'lambdaweb', 'ARTIFACT_STORE': 's3'}
         if values.get('BUILD_EXECUTOR') not in ('container', 'codebuild', 'ec2'):
             raise SystemExit('Hosted builds must use container, codebuild or ec2')

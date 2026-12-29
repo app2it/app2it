@@ -38,7 +38,7 @@ Being in the same organization grants nothing by itself. Without a role, a proje
 
 ## Tokens
 
-API tokens carry 260 bits of randomness, and only their SHA-256 hashes are stored. They can be scoped and can expire. Service accounts cover automation.
+API tokens carry 260 bits of randomness, and only their SHA-256 hashes are stored. They can be scoped. New ones last 90 days by default, and administrators can set a maximum, list everyone's tokens and revoke any of them. Without single sign-on, a person's own sign-in token doesn't expire unless they ask. Tokens created before v0.3.0 keep the expiry they had, which may be none. Service accounts cover automation.
 
 On a person's machine, the CLI keeps its token in the system's credential store: the macOS Keychain, or the Linux Secret Service where it's available. The token goes to the store on stdin, so it never appears in the process list. Where there's no store, such as on servers, the token is in `credentials.json`, readable only by that user account (mode `0600`). `app2it logout` revokes the token and removes it. Agents and CI pass the token in an environment variable instead, and nothing is saved.
 

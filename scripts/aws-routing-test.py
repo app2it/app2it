@@ -18,7 +18,7 @@ settings = {
     'APP2IT_TEST_ROUTING_DOMAIN': values['app_domain'],
 }
 if any(not value for value in settings.values()):
-    raise SystemExit('Routing outputs are incomplete; finish Terraform apply first.')
+    raise SystemExit('Routing outputs are incomplete. Finish Terraform apply first, in a test environment with enable_project_execution_roles = false.')
 environment = os.environ.copy()
 environment.update(settings)
 subprocess.run(['go', 'test', '-count=1', '-v', '-timeout', '20m', '-run', '^TestRealLambdaWebFunctions$', './pkg/deployer'], cwd=root, env=environment, check=True)

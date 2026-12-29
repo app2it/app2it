@@ -34,6 +34,8 @@ as soon as it may have leaked; it stops working immediately.`,
 		Short: "Create a token (shown once), e.g. for CI or another machine",
 		Long: `Create a token, shown once. Limit what it can do with --project (repeat for
 several), --role (viewer, builder or maintainer) and --expires (e.g. 720h).
+Without --expires, most tokens last 90 days, or less if your administrator set
+a shorter limit.
 A scoped token works only with those projects, at most with that role, and
 cannot manage tokens or anything outside projects.`,
 		Args: cobra.ExactArgs(1),
@@ -89,11 +91,16 @@ func tokensList() error {
 func addScopeFlags(cmd *cobra.Command, req *models.CreateTokenRequest) {
 	cmd.Flags().StringArrayVar(&req.Projects, "project", nil, "limit the token to this project (repeat for several)")
 	cmd.Flags().StringVar(&req.Role, "role", "", "most the token may do: viewer, builder or maintainer")
-	cmd.Flags().StringVar(&req.ExpiresIn, "expires", "", "lifetime, e.g. 720h (default: never)")
+	cmd.Flags().StringVar(&req.ExpiresIn, "expires", "", "lifetime, e.g. 720h, or never (default: the installation's, usually 90 days)")
 }
 
 func printNewToken(res *models.CreateTokenResponse) {
-	fmt.Fprintf(os.Stderr, "Created token %s (%s). It is shown only once:\n", res.APIToken.ID, res.APIToken.Name)
+	expires := "It never expires, so revoke it when it's no longer needed."
+	if at := res.APIToken.ExpiresAt; at != nil {
+		expires = "It expires on " + at.Local().Format("January 2, 2006 at 15:04") + "."
+	}
+	// The token comes last, on stdout, so scripts can read it.
+	fmt.Fprintf(os.Stderr, "Created token %s (%s). %s It is shown only once:\n", res.APIToken.ID, res.APIToken.Name, expires)
 	fmt.Println(res.Token)
 }
 

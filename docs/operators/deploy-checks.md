@@ -88,21 +88,7 @@ in `block`: known malicious packages, and critical vulnerabilities with a fixed 
 - **There's no setting of its own.** It runs when the packages check is `report` or `block`. `off` stops both.
 - A deploy may wait a few seconds for a daily check that is already running.
 
-**app2it sends no email or chat messages.** To be told, set an alarm on the exported [audit log](users.md). This
-example uses an SNS topic that you already have; replace the log group with your installation's:
-
-```bash
-aws logs put-metric-filter --log-group-name /app2it-prod/audit \
-  --filter-name app2it-vulnerable-apps \
-  --filter-pattern '{ $.action = "app.vulnerable" }' \
-  --metric-transformations metricName=VulnerableApps,metricNamespace=app2it,metricValue=1
-
-aws cloudwatch put-metric-alarm --alarm-name app2it-vulnerable-apps \
-  --namespace app2it --metric-name VulnerableApps --statistic Sum \
-  --period 300 --evaluation-periods 1 --threshold 1 \
-  --comparison-operator GreaterThanOrEqualToThreshold \
-  --treat-missing-data notBreaching --alarm-actions <SNS topic ARN>
-```
+**app2it sends no email or chat messages.** To be told, turn on the [security alarms](security.md#security-alarms).
 
 ## Limits
 

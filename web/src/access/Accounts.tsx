@@ -32,10 +32,15 @@ export function AccountPage({session}: {session: Session}) {
   </>;
 }
 
+function expiry(token: TokenRecord) {
+  return token.expires_at ? 'expires ' + new Date(token.expires_at).toLocaleDateString() : 'never expires';
+}
+
 function Tokens() {
   const listed = useResource<TokenRecord[]>('/api/tokens');
   const [name, setName] = useState('');
   const [secret, setSecret] = useState('');
+  const [expires, setExpires] = useState('');
   const [message, setMessage] = useState('');
   const lock = useLock();
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -45,6 +50,7 @@ function Tokens() {
     try {
       const created = await request<CreatedToken>('/api/tokens', {method: 'POST', body: {name: name.trim()}});
       setSecret(created.token);
+      setExpires(expiry(created.api_token));
       setName('');
       lock.end();
     } catch (error) {
@@ -54,14 +60,14 @@ function Tokens() {
   }
   return <section className="card card-body">
     <h2>Personal tokens</h2>
-    {secret ? <section aria-label="New token secret"><p>This token secret is shown once.</p><pre className="codebox">{secret}</pre></section> : null}
+    {secret ? <section aria-label="New token secret"><p>This token secret is shown once. It {expires}.</p><pre className="codebox">{secret}</pre></section> : null}
     <form aria-label="Create a personal token" className="form" onSubmit={event => { void submit(event); }}>
       {message ? <p role="alert">{message}</p> : null}
       <label htmlFor="token-name">Token name</label>
       <input id="token-name" value={name} autoComplete="off" required onChange={event => setName(event.target.value)}/>
       <div className="form-actions"><button type="submit" className="button primary" disabled={lock.pending}>{lock.pending ? 'Creating token…' : 'Create token'}</button></div>
     </form>
-    {listed.error ? <Problem error={listed.error}/> : !Array.isArray(listed.data) ? <Loading/> : listed.data.length === 0 ? <p>No personal tokens yet.</p> : <ul>{listed.data.map(token => <li key={token.id}>{token.name} <span>{token.prefix}</span></li>)}</ul>}
+    {listed.error ? <Problem error={listed.error}/> : !Array.isArray(listed.data) ? <Loading/> : listed.data.length === 0 ? <p>No personal tokens yet.</p> : <ul>{listed.data.map(token => <li key={token.id}>{token.name} <span>{token.prefix}</span> · {expiry(token)}</li>)}</ul>}
   </section>;
 }
 
@@ -149,6 +155,7 @@ function ServiceAccounts({slug, canManage}: {slug: string; canManage: boolean}) 
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
   const [secret, setSecret] = useState('');
+  const [expires, setExpires] = useState('');
   const lock = useLock();
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -168,6 +175,7 @@ function ServiceAccounts({slug, canManage}: {slug: string; canManage: boolean}) 
     try {
       const created = await request<CreatedToken>('/api/orgs/' + encodeURIComponent(slug) + '/service-accounts/' + encodeURIComponent(account) + '/tokens', {method: 'POST', body: {name: tokenName}});
       setSecret(created.token);
+      setExpires(expiry(created.api_token));
       lock.end();
     } catch (error) {
       setMessage(failure(error));
@@ -177,7 +185,7 @@ function ServiceAccounts({slug, canManage}: {slug: string; canManage: boolean}) 
   return <section className="card card-body">
     <h2>Service accounts</h2>
     {message ? <p role="alert">{message}</p> : null}
-    {secret ? <section aria-label="New token secret"><p>This token secret is shown once.</p><pre className="codebox">{secret}</pre></section> : null}
+    {secret ? <section aria-label="New token secret"><p>This token secret is shown once. It {expires}.</p><pre className="codebox">{secret}</pre></section> : null}
     {listed.error ? <Problem error={listed.error}/> : !Array.isArray(listed.data) ? <Loading/> : listed.data.length === 0 ? <p>No service accounts yet.</p> : listed.data.map(account => <ServiceToken key={account.id} account={account} pending={lock.pending} onIssue={issue}/>)}
     {canManage ? <form aria-label="Create a service account" className="form" onSubmit={event => { void create(event); }}>
       <label htmlFor="service-name">Service account name</label>

@@ -35,7 +35,7 @@ Select the diagram to open it full size.
 | Private subnets | The control-plane host and Aurora, with no public IP addresses |
 | Security groups | The load balancer reaches only the host's API and Git ports. Only the host and apps reach the database |
 | The edge | CloudFront answers for every app address, so a function can't be called directly |
-| Each project | Its own function, endpoints, database, database role, and optionally its own runtime role |
+| Each project | Its own function, endpoints, database, database role, and runtime role |
 
 ## The AWS services, and what each is for
 

@@ -334,6 +334,11 @@ can still **shorten** retention, which can expire evidence. IAM cannot
 constrain the value; customers needing immutable evidence should restrict that
 action separately or export to locked storage.
 
+**Security alarms.** The operations component can set and delete metric filters on `/<name>/audit`, and create,
+change, tag and delete alarms named `<name>-security-*`. It can read alarms in the Region, but not change others.
+Metric filters don't give access to events. These permissions are used only with
+[`security_alarm_topic_arn`](security.md#security-alarms).
+
 The reference installation's load balancer, WAF and audit log resources lack
 the ownership tag and need reviewed migration; no tags were changed.
 
@@ -762,12 +767,11 @@ Customers supply policy ARNs in their private environment tfvars:
 
 ```hcl
 platform_permissions_boundary_arn = "arn:aws:iam::123456789012:policy/CustomerApp2itPlatformBoundary"
-enable_project_execution_roles   = true
 project_execution_boundary_arn   = "arn:aws:iam::123456789012:policy/CustomerApp2itRuntimeBoundary"
 ```
 
 The platform boundary attaches to every IAM role Terraform creates (host,
-shared legacy runtime, network connector, database test runner and forwarder).
+network connector, database test runner and forwarder).
 It must permit the union of their necessary actions; each role's own policy
 is narrower. An existing role's effective permissions can be reduced when a
 boundary is attached, so review the upgrade plan and test first.
@@ -782,6 +786,12 @@ deleted bundles and repository snapshots stay recoverable until the buckets'
 noncurrent-version lifecycle (30 days) expires them. Without these actions a
 deleted project's tombstone stays pending and the control plane logs which
 step was refused.
+
+Each app gets its own role by default. If your account can't allow the
+controller to create roles, set `enable_project_execution_roles = false`.
+Terraform then creates one role that all apps share, and one app could write
+to another's logs. AWS allows 1,000 roles in an account by default, and raises
+that on request.
 
 The project boundary must enforce the template in
 `infra/aws/project-roles.tf`: only the three CloudWatch Logs write actions for

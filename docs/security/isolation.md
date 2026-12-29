@@ -24,9 +24,9 @@ app2it adds these separations on top:
 
 ## The runtime role
 
-By default, all functions in an install share one execution role, so one app could write to another app's log group.
+**Each app runs with its own AWS role,** which can only write that app's logs. The control plane creates it under a permissions boundary that it can't change, and removes it when the project is deleted. This has been tested on temporary AWS installs.
 
-**Per-project runtime roles close that gap** and limit each app to its own logs. They're opt-in, and they apply when a project is next deployed. They've been tested on temporary AWS installs. Our own development install doesn't use them.
+An administrator whose AWS account doesn't allow the control plane to create roles can turn this off. Then all apps share one role, and one app could write to another app's log group.
 
 ## Builds
 

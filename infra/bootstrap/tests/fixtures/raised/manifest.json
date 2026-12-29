@@ -22,8 +22,8 @@
     "storage",
     "waf-logs"
   ],
-  "original_statements": 186,
-  "packed_statements": 159,
+  "original_statements": 189,
+  "packed_statements": 161,
   "policies": {
     "managed-01": {
       "characters": 212,

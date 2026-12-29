@@ -203,7 +203,8 @@ app2it env unset KEY
 | `ARTIFACT_DIR` | `./data/artifacts` | control plane — local artifact store |
 | `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ARTIFACT_BUCKET` | `us-east-1`, *(AWS)*, `app2it-bundles` | control plane — S3 artifacts; set the endpoint to Floci locally |
 | `DEPLOYER` | `none` | control plane — `none` (builds end `BUILT`) or `lambdaweb`; production requires `lambdaweb` |
-| `AWS_EXECUTION_ROLE_ARN` | *(none)* | control plane — role assumed by every Web Function (required for `lambdaweb`) |
+| `AWS_EXECUTION_ROLE_ARN` | *(none)* | control plane — one role that all apps share. `lambdaweb` needs this or the two settings below |
+| `PROJECT_EXECUTION_ROLE_PREFIX`, `PROJECT_EXECUTION_BOUNDARY_ARN` | *(none)* | control plane — name prefix and permissions boundary of the role it creates for each app |
 | `DEPLOY_TIMEOUT` | `10m` | control plane — per release (revision activation plus endpoint switch) |
 | `LAMBDA_TIMEOUT_SECONDS`, `LAMBDA_MAX_CONCURRENCY` | `30`, `64` | control plane — per-request timeout (3–900; a longer job `timeout` raises it for that app) and requests per environment (1–128) |
 | `LAMBDA_NETWORK_CONNECTOR_ARN` | *(none)* | control plane — VPC access for Web Functions (Phase 5) |

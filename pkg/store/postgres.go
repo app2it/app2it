@@ -180,6 +180,14 @@ func (s *Postgres) ListAPITokensByUser(ctx context.Context, userID string) ([]*m
 	return collect(rows, scanToken)
 }
 
+func (s *Postgres) ListAPITokens(ctx context.Context) ([]*models.APIToken, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+tokenColumns+` FROM api_tokens ORDER BY created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, scanToken)
+}
+
 func (s *Postgres) TouchAPIToken(ctx context.Context, id string, usedAt time.Time) error {
 	return s.execOne(ctx, `UPDATE api_tokens SET last_used_at = $2 WHERE id = $1`, id, timestamp(usedAt))
 }

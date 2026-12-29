@@ -83,6 +83,9 @@ type Options struct {
 	// PreviewRuntimes is allow or refuse. Empty keeps the current setting, or
 	// refuse on a first install.
 	PreviewRuntimes string
+	// TokenMaxLifetime is the longest a new API token may last, such as 720h,
+	// or none to remove the maximum. Empty keeps the current setting.
+	TokenMaxLifetime string
 }
 
 // terraformKeys are the control_plane_env output entries the host accepts;
@@ -133,10 +136,13 @@ var emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
 // Terraform environment, and credentials from existing (a previous
 // configuration, possibly nil) or newly generated ones.
 func Build(tf map[string]string, existing Config, opts Options) (Config, error) {
-	for _, key := range []string{"AWS_ARTIFACT_BUCKET", "AWS_EXECUTION_ROLE_ARN", "SECRETS_KMS_KEY_ID", "TENANT_DB_HOST", "AURORA_MASTER_SECRET_ARN", "LAMBDA_NETWORK_CONNECTOR_ARN", "GIT_BACKUP_BUCKET"} {
+	for _, key := range []string{"AWS_ARTIFACT_BUCKET", "SECRETS_KMS_KEY_ID", "TENANT_DB_HOST", "AURORA_MASTER_SECRET_ARN", "LAMBDA_NETWORK_CONNECTOR_ARN", "GIT_BACKUP_BUCKET"} {
 		if tf[key] == "" {
 			return nil, fmt.Errorf("terraform environment lacks %s (enable databases, hosting and the operator policy)", key)
 		}
+	}
+	if tf["PROJECT_EXECUTION_ROLE_PREFIX"] == "" && tf["AWS_EXECUTION_ROLE_ARN"] == "" {
+		return nil, errors.New("terraform environment has no role for apps (enable hosting)")
 	}
 	public, err := url.Parse(opts.PublicURL)
 	if err != nil || public.Scheme != "https" || public.Host == "" || (public.Path != "" && public.Path != "/") {
@@ -254,6 +260,9 @@ func Build(tf map[string]string, existing Config, opts Options) (Config, error) 
 		return nil, err
 	}
 	if err := setPreviewRuntimes(cp, existing, opts); err != nil {
+		return nil, err
+	}
+	if err := setTokenLifetime(cp, existing, opts); err != nil {
 		return nil, err
 	}
 	if err := setChecks(cp, existing, opts); err != nil {
@@ -431,6 +440,24 @@ func setPreviewRuntimes(cp map[string]string, existing Config, opts Options) err
 		cp[key] = v
 	default:
 		return fmt.Errorf("preview runtimes %q: use allow or refuse", v)
+	}
+	return nil
+}
+
+// setTokenLifetime sets the longest a new API token may last.
+func setTokenLifetime(cp map[string]string, existing Config, opts Options) error {
+	const key = "APP2IT_TOKEN_MAX_LIFETIME"
+	switch v := opts.TokenMaxLifetime; v {
+	case "":
+		if have := existing[ControlPlane][key]; have != "" {
+			cp[key] = have
+		}
+	case "none":
+	default:
+		if d, err := time.ParseDuration(v); err != nil || d < 24*time.Hour || d > 366*24*time.Hour {
+			return fmt.Errorf("token maximum lifetime %q: use a duration from 24h to 8784h, or none", v)
+		}
+		cp[key] = v
 	}
 	return nil
 }
