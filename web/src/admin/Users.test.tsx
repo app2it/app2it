@@ -39,9 +39,11 @@ it('erases a deleted user only after their address is typed',async()=>{
 
 it('shows names in the audit log, and the ID where there is none',async()=>{
  serve([{seq:1,action:'user.disable',actor:'ada@example.test',names:{usr_2:'bob@example.test'},target_type:'user',target_id:'usr_2',time:'2026-12-01T00:00:00Z'},
-  {seq:2,action:'project.removed',actor:'app2it',target_type:'project',target_id:'prj_1',time:'2026-12-01T00:00:00Z'}]);
+  {seq:2,action:'project.removed',actor:'app2it',target_type:'project',target_id:'prj_1',time:'2026-12-01T00:00:00Z'},
+  {seq:3,action:'user.erase',actor:'ada@example.test',names:{usr_3:'erased user (usr_3)'},target_type:'user',target_id:'usr_3',time:'2026-12-01T00:00:00Z'}]);
  render(<AdminAudit/>);
  const rows=within(await screen.findByRole('table',{name:'Audit events'})).getAllByRole('row');
  expect(rows[1].textContent).toContain('ada@example.testuser bob@example.test');
  expect(rows[2].textContent).toContain('app2itproject prj_1');
+ expect(rows[3].textContent).toContain('ada@example.testerased user (usr_3)');
 });

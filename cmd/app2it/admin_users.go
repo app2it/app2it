@@ -78,7 +78,11 @@ func yesNo(b bool) string {
 }
 
 func printUser(u *models.UserSummary) {
-	fmt.Printf("%s (%s)\n", u.Email, u.ID)
+	if u.ErasedAt != nil {
+		fmt.Println(u.Email) // already has the ID
+	} else {
+		fmt.Printf("%s (%s)\n", u.Email, u.ID)
+	}
 	fmt.Printf("  Status:   %s\n", u.Status)
 	fmt.Printf("  Admin:    %s\n", yesNo(u.IsAdmin))
 	fmt.Printf("  Created:  %s\n", u.CreatedAt.Local().Format(time.RFC1123))
@@ -89,7 +93,11 @@ func printUser(u *models.UserSummary) {
 		fmt.Printf("  Erased:   %s\n", u.ErasedAt.Local().Format(time.RFC1123))
 	}
 	if u.DeletedAt != nil {
-		fmt.Printf("  Deleted:  %s by %s: %s\n", u.DeletedAt.Local().Format(time.RFC1123), u.DeletedBy, u.DeleteReason)
+		reason := ""
+		if u.DeleteReason != "" {
+			reason = ": " + u.DeleteReason
+		}
+		fmt.Printf("  Deleted:  %s by %s%s\n", u.DeletedAt.Local().Format(time.RFC1123), u.DeletedBy, reason)
 	}
 	projects := "none"
 	if len(u.Projects) > 0 {
@@ -533,8 +541,8 @@ func printAudit(ctx context.Context, api *client.Client, after int64, limit int,
 			for _, k := range sortedKeys(e.Detail) {
 				detail = append(detail, k+"="+nameOf(e, e.Detail[k]))
 			}
-			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s %s\t%s\t%s\n", e.Seq, e.Time.Local().Format("2006-01-02 15:04:05"),
-				e.Actor, e.Action, e.TargetType, nameOf(e, e.TargetID), e.Source, strings.Join(detail, " "))
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", e.Seq, e.Time.Local().Format("2006-01-02 15:04:05"),
+				e.Actor, e.Action, targetOf(e), e.Source, strings.Join(detail, " "))
 		}
 		shown += len(events)
 		if len(events) < page {
@@ -546,6 +554,16 @@ func printAudit(ctx context.Context, api *client.Client, after int64, limit int,
 		return nil
 	}
 	return tw.Flush()
+}
+
+// targetOf describes what an event was done to, such as "user ada@example.com"
+// or "erased user (usr_1)".
+func targetOf(e models.AuditEntry) string {
+	name := nameOf(e, e.TargetID)
+	if name == models.ErasedEmail(e.TargetID) {
+		return name
+	}
+	return e.TargetType + " " + name
 }
 
 // nameOf returns the email address of the user with that ID, or value itself.
