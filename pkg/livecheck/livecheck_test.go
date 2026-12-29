@@ -81,7 +81,8 @@ type fixture struct {
 }
 
 func setup(t *testing.T) *fixture {
-	f := &fixture{t: t, st: store.NewMemStore(), src: &source{fail: map[string]bool{}}, scan: &scanner{bad: map[string]string{}}, now: time.Now()}
+	// Stores keep microseconds; Linux clocks have nanoseconds.
+	f := &fixture{t: t, st: store.NewMemStore(), src: &source{fail: map[string]bool{}}, scan: &scanner{bad: map[string]string{}}, now: time.Now().Truncate(time.Microsecond)}
 	f.changed = f.now.Add(-time.Hour)
 	f.Watcher = &Watcher{Store: f.st, Checker: &checks.Checker{Packages: f.scan, Policy: checks.Policy{Dependencies: checks.Block}},
 		Source: f.src, WorkDir: t.TempDir(), Changed: func() (time.Time, error) { return f.changed, nil }, Now: func() time.Time { return f.now }}
@@ -118,7 +119,9 @@ func (f *fixture) sweep() {
 }
 
 // nextDay moves the clock on a day and brings new data.
-func (f *fixture) nextDay() { f.now, f.changed = f.now.Add(24*time.Hour), f.now.Add(24*time.Hour-time.Minute) }
+func (f *fixture) nextDay() {
+	f.now, f.changed = f.now.Add(24*time.Hour), f.now.Add(24*time.Hour-time.Minute)
+}
 
 func (f *fixture) check(project string) *models.LiveCheck {
 	f.t.Helper()
