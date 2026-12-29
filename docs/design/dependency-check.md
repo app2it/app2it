@@ -1,6 +1,6 @@
 # Dependency check at deploy
 
-**Status:** approved December 28, 2026, with all four recommendations. Built; not yet run on an installation.
+**Status:** approved December 28, 2026, with all four recommendations. Built, and tested on the demo the same day.
 
 ## Problem
 
@@ -72,8 +72,23 @@ osv-scanner 2.8.1 (Apache-2.0) on a Mac, December 28, 2026, with small sample ap
 | `flask>=1.0` in `requirements.txt` | Read as exactly 1.0, a false alarm. So only `==` versions will count |
 | No lockfile, or no database | An error, not a pass |
 
-**Still to check on an installation:** speed and memory on the control plane's own processor, beside a running build, and
-the daily download from inside AWS.
+## Demo test, December 28, 2026
+
+An upgraded installation, with a Node app, a Python app and one without a lockfile:
+
+| Test | Result |
+|---|---|
+| After the upgrade, with no setting | The check ran in `report`: the finding was recorded and the app went live |
+| First database download | Done by the time the upgrade had finished |
+| `block`: minimist 1.2.0 and PyYAML 5.3 | Stopped, naming the fixed versions. The previous release kept serving |
+| `block`: a lockfile entry for a known malicious package | Stopped |
+| `block`: no lockfile | A warning, and deployed |
+| An admin's override | Deployed, with the finding and the reason in the log |
+| The packages updated | Passed and deployed |
+| Time for a stopped deploy, all checks included | 9 seconds for the Node app, 3 for the Python app |
+
+**Not measured there:** the scanner's memory on the control plane's own server. The second day's download and a failed
+one are covered by unit tests only.
 
 ## Limits
 

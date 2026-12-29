@@ -47,7 +47,7 @@ func TestDependencies(t *testing.T) {
 		{"no packages", Packages{}, nil, models.CheckPassed, models.CheckPassed, nil},
 		{"malicious", lock, found(finding("evil", "malicious", "", false)), models.CheckFailed, models.CheckBlocked, []string{"evil 1.0.0 is a known malicious package (GHSA-evil): remove it"}},
 		{"malicious in development", lock, found(finding("evil", "malicious", "", true)), models.CheckFailed, models.CheckBlocked, nil},
-		{"critical with a fix", lock, found(finding("old", "critical", "1.2.0", false)), models.CheckFailed, models.CheckBlocked, []string{"old 1.0.0 has a critical vulnerability (GHSA-old): update to 1.2.0 or later", "push again"}},
+		{"critical with a fix", lock, found(finding("old", "critical", "1.2.0", false)), models.CheckFailed, models.CheckBlocked, []string{"old 1.0.0 has a critical vulnerability (GHSA-old): update to 1.2.0 or later", "Update package-lock.json, commit it and push again."}},
 		{"critical without a fix", lock, found(finding("old", "critical", "", false)), models.CheckPassed, models.CheckPassed, []string{"Known vulnerabilities that don't stop a deploy: 1 critical."}},
 		{"critical in development", lock, found(finding("old", "critical", "1.2.0", true)), models.CheckPassed, models.CheckPassed, nil},
 		{"high and low", lock, found(finding("a", "low", "2", false), finding("b", "high", "2", false), finding("c", "high", "2", false)), models.CheckPassed, models.CheckPassed, []string{"Known vulnerabilities that don't stop a deploy: 2 high, 1 low."}},
