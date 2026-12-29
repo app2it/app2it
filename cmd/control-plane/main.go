@@ -148,7 +148,7 @@ func main() {
 			log.Fatalf("[app2it-control-plane] CodeBuild builder: build agent: %v", err)
 		}
 		executor = &codebuild.Executor{API: awscodebuild.NewFromConfig(awsCfg), Logs: cloudwatchlogs.NewFromConfig(awsCfg), Config: cfg.BuildCodeBuild,
-			Transfer: &codebuild.S3Transfer{STS: sts.NewFromConfig(awsCfg), RoleARN: cfg.BuildCodeBuild.TransferRoleARN, Bucket: cfg.BuildCodeBuild.Bucket, Region: cfg.AWSRegion}}
+			Transfer: &codebuild.S3Transfer{STS: sts.NewFromConfig(awsCfg), RoleARN: cfg.BuildCodeBuild.TransferRoleARN, Bucket: cfg.BuildCodeBuild.Bucket, KeyARN: cfg.AppsKMSKeyARN, Region: cfg.AWSRegion}}
 		log.Printf("[app2it-control-plane] Builds run on CodeBuild (project %s)", cfg.BuildCodeBuild.Project)
 	case "container":
 		rt := container.Detect()
@@ -214,6 +214,7 @@ func main() {
 			ProjectRolePrefix:      cfg.ProjectRolePrefix,
 			ProjectRoleBoundaryARN: cfg.ProjectRoleBoundaryARN,
 			NetworkConnectorARN:    cfg.NetworkConnectorARN,
+			AppsKMSKeyARN:          cfg.AppsKMSKeyARN,
 			TimeoutSeconds:         int32(cfg.LambdaTimeoutSeconds),
 			MaxConcurrency:         int32(cfg.LambdaMaxConcurrency),
 			AppAuthIssuer:          strings.TrimSuffix(cfg.PublicURL, "/"),

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -130,6 +131,45 @@ func TestRunHosted(t *testing.T) {
 	}
 	if want := "m1 start\nno newline at the end\nm1 end {}\n"; logs.String() != want {
 		t.Errorf("log = %q, want %q", logs.String(), want)
+	}
+}
+
+// The controller deletes the job when it sees the start line, so the agent must
+// have all of it by then, even after a download that broke off.
+func TestRunHostedHasTheJobBeforeItStarts(t *testing.T) {
+	big := strings.Repeat("0123456789abcdef", 1<<16)
+	h := newHostedServer(t, big)
+	gets := 0
+	inner := h.Config.Handler
+	h.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			if gets++; gets == 1 {
+				w.Header().Set("Content-Length", fmt.Sprint(len(h.job)))
+				_, _ = io.WriteString(w, h.job[:len(h.job)/2])
+				return
+			}
+		}
+		inner.ServeHTTP(w, r)
+	})
+	dir := t.TempDir()
+	var logs strings.Builder
+	err := RunHosted(context.Background(), h.URL, dir, &logs, func(_ context.Context, in io.Reader, out, _ io.Writer) error {
+		if logs.String() != "m1 start\n" {
+			t.Errorf("log before the build = %q", logs.String())
+		}
+		h.job = "deleted"
+		files, _ := filepath.Glob(filepath.Join(dir, "job-*"))
+		if len(files) != 0 {
+			t.Errorf("the job has a name on disk: %v", files)
+		}
+		b, err := io.ReadAll(in)
+		if string(b) != big {
+			t.Errorf("read %d bytes of %d", len(b), len(big))
+		}
+		return err
+	})
+	if err != nil || gets != 2 {
+		t.Errorf("%v after %d downloads", err, gets)
 	}
 }
 

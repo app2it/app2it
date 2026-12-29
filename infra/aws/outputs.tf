@@ -33,6 +33,7 @@ output "control_plane_env" {
     "AWS_REGION=${var.region}",
     "AWS_ARTIFACT_BUCKET=${aws_s3_bucket.artifacts.bucket}",
     "SECRETS_KMS_KEY_ID=${aws_kms_key.secrets.arn}",
+    "AWS_APPS_KMS_KEY_ARN=${local.apps_kms_key_arn}",
     ], var.enable_databases ? [
     "TENANT_DB_HOST=${aws_rds_cluster.database[0].endpoint}",
     "AURORA_MASTER_SECRET_ARN=${aws_rds_cluster.database[0].master_user_secret[0].secret_arn}",

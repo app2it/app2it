@@ -175,7 +175,12 @@ func (e *Executor) Run(ctx context.Context, spec builder.BuildSpec, logs io.Writ
 	if err != nil {
 		return err
 	}
-	if err := e.follow(ctx, id, marker, logs); err != nil {
+	// The job holds the project's settings, and its address is in the build's
+	// record, so it goes once the agent has it.
+	fetched := func() {
+		cleanup("delete fetched job of "+spec.DeploymentID, func(ctx context.Context) error { return session.Delete(ctx, jobKey) })
+	}
+	if err := e.follow(ctx, id, marker, logs, fetched); err != nil {
 		cleanup("stop build "+id, func(ctx context.Context) error {
 			_, err := e.API.StopBuild(ctx, &codebuild.StopBuildInput{Id: &id})
 			return err
@@ -294,8 +299,8 @@ func (e *Executor) start(ctx context.Context, image, attempt string, deadline ti
 }
 
 // follow copies the build's output to logs until it ends, and returns why it
-// failed, if it did.
-func (e *Executor) follow(ctx context.Context, id, marker string, logs io.Writer) error {
+// failed, if it did. It calls fetched once, when the agent has the whole job.
+func (e *Executor) follow(ctx context.Context, id, marker string, logs io.Writer, fetched func()) error {
 	tail := &logTail{marker: marker, out: logs, remaining: maxLog}
 	var next *string
 	var failures int
@@ -315,6 +320,10 @@ func (e *Executor) follow(ctx context.Context, id, marker string, logs io.Writer
 			continue
 		}
 		failures = 0
+		if tail.started && fetched != nil {
+			fetched()
+			fetched = nil
+		}
 		// The agent's own report is complete once it is in the log, a few
 		// seconds before CodeBuild finishes the build.
 		if tail.outcome != nil {

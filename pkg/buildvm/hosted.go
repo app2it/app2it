@@ -37,7 +37,8 @@ type Outcome struct {
 	Error string `json:"error,omitempty"`
 }
 
-// StartLine and EndPrefix frame a hosted build's output in the VM's log.
+// StartLine and EndPrefix frame a hosted build's output in the VM's log. The
+// start also says that the job is no longer needed at its address.
 func StartLine(marker string) string { return marker + " start" }
 func EndPrefix(marker string) string { return marker + " end " }
 
@@ -50,7 +51,7 @@ type SandboxRun func(ctx context.Context, in io.Reader, out, logs io.Writer) err
 
 // RunHosted fetches the job at jobURL, runs it and uploads the compressed result.
 func RunHosted(ctx context.Context, jobURL, workDir string, logs io.Writer, run SandboxRun) error {
-	body, err := fetchJob(ctx, jobURL)
+	body, err := fetchJob(ctx, jobURL, workDir)
 	if err != nil {
 		return err
 	}
@@ -94,9 +95,18 @@ func runAndUpload(ctx context.Context, in io.Reader, workDir string, control Con
 	return retry(ctx, func() (bool, error) { return postResult(ctx, control, result) })
 }
 
-func fetchJob(ctx context.Context, url string) (io.ReadCloser, error) {
-	var body io.ReadCloser
-	err := retry(ctx, func() (bool, error) {
+// fetchJob downloads the whole job, so that the controller can delete it while
+// the build runs. The file has no name: only this process can read it.
+func fetchJob(ctx context.Context, url, workDir string) (io.ReadCloser, error) {
+	job, err := os.CreateTemp(workDir, "job-") // 0600
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(job.Name()); err != nil {
+		job.Close()
+		return nil, err
+	}
+	err = retry(ctx, func() (bool, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return false, errors.New("invalid job address")
@@ -105,14 +115,27 @@ func fetchJob(ctx context.Context, url string) (io.ReadCloser, error) {
 		if err != nil {
 			return true, fmt.Errorf("fetch job: %w", withoutURL(err))
 		}
+		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
 			return resp.StatusCode >= 500, fmt.Errorf("fetch job: HTTP %d", resp.StatusCode)
 		}
-		body = resp.Body
-		return false, nil
+		if _, err := job.Seek(0, io.SeekStart); err != nil {
+			return false, err
+		}
+		if err := job.Truncate(0); err != nil {
+			return false, err
+		}
+		if _, err := io.Copy(job, resp.Body); err != nil {
+			return true, fmt.Errorf("fetch job: %w", withoutURL(err))
+		}
+		_, err = job.Seek(0, io.SeekStart)
+		return false, err
 	})
-	return body, err
+	if err != nil {
+		job.Close()
+		return nil, err
+	}
+	return job, nil
 }
 
 func postResult(ctx context.Context, control Control, result *os.File) (again bool, err error) {

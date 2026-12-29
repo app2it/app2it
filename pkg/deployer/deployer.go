@@ -155,6 +155,7 @@ type Config struct {
 	ProjectRolePrefix      string
 	ProjectRoleBoundaryARN string
 	NetworkConnectorARN    string // optional VPC access (Phase 5)
+	AppsKMSKeyARN          string // encrypts each version's code and settings; AWS's own key if empty
 	Runtime                string // default DefaultRuntime
 	EndpointName           string // default DefaultEndpointName
 	TimeoutSeconds         int32  // per request; 0 = service default (30)
@@ -365,6 +366,7 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 				FunctionName: aws.String(name),
 				RevisionConfig: &types.RevisionConfig{
 					BuildConfig: revision.BuildConfig, ServiceConfig: revision.ServiceConfig, Description: revision.Description,
+					KmsKeyArn: revision.KmsKeyArn,
 				},
 				EndpointConfig: &types.EndpointConfig{
 					AuthType:           d.authType(),
@@ -561,7 +563,7 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 	if len(sha) > 7 {
 		sha = sha[:7]
 	}
-	return &lambdaweb.CreateWebFunctionRevisionInput{
+	in := &lambdaweb.CreateWebFunctionRevisionInput{
 		FunctionName: aws.String(FunctionName(req.ProjectID)),
 		BuildConfig: &types.BuildConfig{
 			CodeConfig: &types.CodeConfig{S3Object: &types.S3Object{
@@ -572,6 +574,10 @@ func (d *Deployer) revisionConfig(req Request, roleARN string) *lambdaweb.Create
 		ServiceConfig: svc,
 		Description:   aws.String(fmt.Sprintf("app2it %s (%s)", req.DeploymentID, sha)),
 	}
+	if d.Config.AppsKMSKeyARN != "" {
+		in.KmsKeyArn = aws.String(d.Config.AppsKMSKeyARN)
+	}
+	return in
 }
 
 func (d *Deployer) waitForRevision(ctx context.Context, name, id string) (*lambdaweb.GetWebFunctionRevisionOutput, error) {

@@ -55,7 +55,7 @@ func TestRunOnFloci(t *testing.T) {
 
 	tf, err := hostconfig.ParseEnv(strings.NewReader(strings.Join([]string{
 		"AWS_REGION=us-east-1", "AWS_ARTIFACT_BUCKET=b", "AWS_EXECUTION_ROLE_ARN=arn:aws:iam::1:role/r",
-		"SECRETS_KMS_KEY_ID=k", "TENANT_DB_HOST=db.example", "AURORA_MASTER_SECRET_ARN=arn:aws:secretsmanager:us-east-1:1:secret:m",
+		"SECRETS_KMS_KEY_ID=k", "AWS_APPS_KMS_KEY_ARN=a", "TENANT_DB_HOST=db.example", "AURORA_MASTER_SECRET_ARN=arn:aws:secretsmanager:us-east-1:1:secret:m",
 		"LAMBDA_NETWORK_CONNECTOR_ARN=arn:c", "LOG_OWNER_ACCOUNT=000000000000", "GIT_BACKUP_BUCKET=repos",
 	}, "\n")))
 	if err != nil {

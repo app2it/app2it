@@ -501,7 +501,8 @@ would not let the creator change it later, and the installer cannot change key
 policies, so the installer can create only keys with KMS's default policy
 (the secrets key). **Restricted installs must supply `data_kms_key_arn`**: a
 customer-created key whose policy includes the CloudWatch Logs statement in
-`infra/aws/kms.tf` (found in AWS testing). AWS requires the creation-time `TagResource`
+`infra/aws/kms.tf` (found in AWS testing). They must supply `apps_kms_key_arn` too, for the same reason; the
+bootstrap creates both. AWS requires the creation-time `TagResource`
 grant on `key/*` rather than a particular key, so it is limited by the
 request tag. Two denies confine the owner tag to creation: the installer can't
 add it to an existing key that lacks it, or change any tag on another

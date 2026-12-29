@@ -66,10 +66,13 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "codebuild" {
   count  = local.codebuild_on ? 1 : 0
   bucket = aws_s3_bucket.codebuild[0].id
   rule {
-    # SSE-S3: a build's upload would otherwise need its own access to the data key.
+    # A build's file holds the project's settings. The VM's download and upload
+    # are signed by the transfer role, which may use the key.
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = local.apps_kms_key_arn
     }
+    bucket_key_enabled = true
   }
 }
 resource "aws_s3_bucket_ownership_controls" "codebuild" {
@@ -168,6 +171,11 @@ resource "aws_iam_role_policy" "codebuild_transfer" {
       Effect   = "Allow"
       Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"]
       Resource = ["${aws_s3_bucket.codebuild[0].arn}/jobs/*", "${aws_s3_bucket.codebuild[0].arn}/agent/*"]
+      }, {
+      Effect    = "Allow"
+      Action    = ["kms:GenerateDataKey", "kms:Decrypt"]
+      Resource  = local.apps_kms_key_arn
+      Condition = { StringEquals = { "kms:ViaService" = "s3.${var.region}.amazonaws.com" } }
     }]
   })
 }

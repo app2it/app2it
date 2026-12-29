@@ -131,6 +131,15 @@ run "codebuild_builds" {
     error_message = "The transfer role must reach only the transfer bucket's job and agent objects."
   }
   assert {
+    condition = (
+      one(one(aws_s3_bucket_server_side_encryption_configuration.codebuild[0].rule).apply_server_side_encryption_by_default).kms_master_key_id == local.apps_kms_key_arn &&
+      aws_iam_role.codebuild_transfer[0].name == "app2it-dev-build-transfer" &&
+      jsondecode(aws_iam_role_policy.codebuild_transfer[0].policy).Statement[1].Resource == local.apps_kms_key_arn &&
+      startswith(aws_s3_bucket.codebuild[0].bucket_prefix, "app2it-dev-builds-")
+    )
+    error_message = "Build files hold apps' settings: they must use the apps key, which the transfer role may use for this bucket."
+  }
+  assert {
     condition = alltrue([for s in jsondecode(aws_iam_role_policy.control_plane_codebuild[0].policy).Statement :
       s.Effect == "Deny" ? s.Action == ["iam:PassRole"] : s.Resource != "*"
     ])

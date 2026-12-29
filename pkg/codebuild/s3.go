@@ -23,12 +23,13 @@ type S3Transfer struct {
 	STS      *sts.Client
 	RoleARN  string
 	Bucket   string
+	KeyARN   string // the bucket's KMS key, if it has one
 	Region   string
 	Endpoint string // an emulator's address; empty for AWS
 }
 
 func (t *S3Transfer) Open(ctx context.Context, name string, keys ...string) (Session, error) {
-	policy, err := sessionPolicy(t.RoleARN, t.Bucket, keys)
+	policy, err := sessionPolicy(t.RoleARN, t.Bucket, t.KeyARN, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +52,8 @@ func (t *S3Transfer) Open(ctx context.Context, name string, keys ...string) (Ses
 	return &s3Session{bucket: t.Bucket, client: client, presign: s3.NewPresignClient(client)}, nil
 }
 
-// sessionPolicy narrows the role to the objects named.
-func sessionPolicy(role, bucket string, keys []string) (string, error) {
+// sessionPolicy narrows the role to the objects named, and the bucket's key.
+func sessionPolicy(role, bucket, kmsKey string, keys []string) (string, error) {
 	partition := "aws"
 	if parts := strings.Split(role, ":"); len(parts) > 1 {
 		partition = parts[1]
@@ -67,8 +68,13 @@ func sessionPolicy(role, bucket string, keys []string) (string, error) {
 	if len(resources) == 0 {
 		return "", errors.New("a transfer session needs keys")
 	}
-	b, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow",
-		"Action": []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"}, "Resource": resources}}})
+	statements := []any{map[string]any{"Effect": "Allow",
+		"Action": []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"}, "Resource": resources}}
+	if kmsKey != "" {
+		statements = append(statements, map[string]any{"Effect": "Allow",
+			"Action": []string{"kms:Decrypt", "kms:GenerateDataKey"}, "Resource": kmsKey})
+	}
+	b, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
 	return string(b), err
 }
 

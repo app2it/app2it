@@ -356,6 +356,30 @@ func TestFirstDeployCreatesFunctionAndEndpoint(t *testing.T) {
 	}
 }
 
+// A version without the key would leave its settings readable to anyone who can
+// read the function in AWS.
+func TestEveryVersionUsesTheAppsKey(t *testing.T) {
+	d, api := newDeployer(t, ok)
+	d.Config.AppsKMSKeyARN = "arn:key"
+	for _, id := range []string{"dep_1", "dep_2"} {
+		req := request()
+		req.DeploymentID = id
+		if _, err := d.Deploy(context.Background(), req, &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if k := aws.ToString(api.createdFunction.RevisionConfig.KmsKeyArn); k != "arn:key" {
+		t.Errorf("first version's key = %q", k)
+	}
+	if k := aws.ToString(api.createdRevision.KmsKeyArn); k != "arn:key" {
+		t.Errorf("second version's key = %q", k)
+	}
+	d.Config.AppsKMSKeyARN = "" // development: AWS's own key, not an empty ARN
+	if in := d.revisionConfig(request(), "arn:role"); in.KmsKeyArn != nil {
+		t.Errorf("key = %q", *in.KmsKeyArn)
+	}
+}
+
 func TestLaterDeployCreatesRevisionAndSwitchesTraffic(t *testing.T) {
 	d, api := newDeployer(t, ok)
 	d.Config.NetworkConnectorARN = "arn:connector:1"

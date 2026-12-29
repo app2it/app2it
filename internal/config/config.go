@@ -44,6 +44,9 @@ type Config struct {
 	SecretsKMSKeyID string
 	SecretsKey      string // base64 32-byte key
 	SecretsKeyFile  string // created if missing and no other key is configured
+	// AppsKMSKeyARN encrypts apps' settings where AWS holds them: in Lambda, and
+	// in the build transfer bucket. See docs/design/app-secrets.md.
+	AppsKMSKeyARN string
 
 	// First admin, created on startup only when no users exist
 	BootstrapAdminEmail string
@@ -170,6 +173,7 @@ func Load() *Config {
 		GitPublicURL:          getEnv("GIT_PUBLIC_URL", "http://localhost:8080"),
 		GitServerURL:          getEnv("GIT_SERVER_URL", "http://localhost:8080"),
 		SecretsKMSKeyID:       getEnv("SECRETS_KMS_KEY_ID", ""),
+		AppsKMSKeyARN:         getEnv("AWS_APPS_KMS_KEY_ARN", ""),
 		SecretsKey:            getEnv("SECRETS_KEY", ""),
 		SecretsKeyFile:        getEnv("SECRETS_KEY_FILE", "./data/secrets.key"),
 		BootstrapAdminEmail:   getEnv("APP2IT_BOOTSTRAP_ADMIN_EMAIL", ""),
@@ -342,6 +346,9 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("unknown STORE_DRIVER %q (want memory or postgres)", c.StoreDriver)
 	}
 
+	if c.AppEnv == "production" && c.Deployer == "lambdaweb" && c.AppsKMSKeyARN == "" {
+		return errors.New("AWS_APPS_KMS_KEY_ARN is required when APP_ENV=production: without it, people who can read a function in AWS can read its app's secrets")
+	}
 	if c.AppEnv == "production" && c.SecretsKMSKeyID == "" {
 		return errors.New("SECRETS_KMS_KEY_ID is required when APP_ENV=production (local secret keys are for development)")
 	}

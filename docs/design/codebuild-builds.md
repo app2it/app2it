@@ -38,7 +38,8 @@ A CodeBuild failure fails the deployment with a clear message. app2it never fall
    hour, and signs the addresses with it. Addresses signed by the host's own role stop working when that
    role's credentials rotate, which could be mid-build.
 2. It uploads the job, which is the existing `buildvm.Job` header and source archive, to
-   `jobs/<deployment>/<random>/in`. Project settings travel only here.
+   `jobs/<deployment>/<random>/in`. Project settings travel only here, encrypted with the
+   [apps key](app-secrets.md).
 3. It calls `StartBuild` with an idempotency token, the image for the app's runtime, a time limit and the
    signed addresses of the agent and job as environment variables. They aren't in the build specification, which build code
    can read and CodeBuild prints to the log.
@@ -49,7 +50,8 @@ A CodeBuild failure fails the deployment with a clear message. app2it never fall
    above the size limit. That form travels in the job's first line, which only root reads.
 7. The controller downloads the result and reads it with `ReadArchive`, which bounds size and file count
    and rejects unsafe paths and links. It then replaces the workspace, as for EC2 builds.
-8. The controller deletes the job's objects on every outcome.
+8. The controller deletes the job as soon as the agent has all of it, which its start marker says, and
+   every object on every outcome.
 
 **Logs.** The controller polls the build's CloudWatch log stream about once a second. It forwards only
 lines between the agent's start and end markers, up to 1 MiB. The markers contain a random value for each

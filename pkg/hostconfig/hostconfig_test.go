@@ -21,6 +21,7 @@ AWS_REGION=us-east-1
 AWS_ARTIFACT_BUCKET=app2it-dev-artifacts
 AWS_EXECUTION_ROLE_ARN=arn:aws:iam::123456789012:role/app2it-dev-execution
 SECRETS_KMS_KEY_ID=arn:aws:kms:us-east-1:123456789012:key/abc
+AWS_APPS_KMS_KEY_ARN=arn:aws:kms:us-east-1:123456789012:key/apps
 TENANT_DB_HOST=app2it-dev-aurora.cluster-x.us-east-1.rds.amazonaws.com
 AURORA_MASTER_SECRET_ARN=arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!cluster-x
 TENANT_DB_SSLMODE=require

@@ -110,8 +110,8 @@ As the **admin**:
    `make installer-policies ENV=prod`, and plan and apply again.
 
 6. Copy the `next_steps` output into `infra/aws/prod.tfvars`, including
-   `data_kms_key_arn`. Without it, the main stack tries to create a second data
-   key. Wait five minutes for the new KMS alias to take effect.
+   `data_kms_key_arn` and `apps_kms_key_arn`. Without them, the main stack tries
+   to create those keys itself, which the installer may not do. Wait five minutes for the new KMS alias to take effect.
 
 As the **installer**, follow the steps of `scripts/install.sh` in order:
 
