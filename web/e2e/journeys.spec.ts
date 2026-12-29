@@ -399,7 +399,7 @@ test('platform admin reviews operations and transfers a project', async ({ page 
   test.setTimeout(90_000);
   await signIn(page, fixtures, 'admin');
   await page.goto('/console/admin/users');
-  await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'owner@app2it.test', exact: true })).toBeVisible();
   await expect(page.getByRole('row', { name: /owner@app2it\.test/ }).getByRole('cell').first()).toHaveText('Owner');
   await page.getByRole('button', { name: 'Erase former@app2it.test' }).click();
