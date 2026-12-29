@@ -80,8 +80,8 @@ class PolicyAssembly(unittest.TestCase):
         policies, manifest = module.assemble(EXAMPLE)
         sources = {source.split(":")[0] for p in manifest["policies"].values() for group in p["sources"] for source in group}
         self.assertEqual(sources, set(manifest["components"]))
-        self.assertEqual(len(manifest["components"]), 24)
-        self.assertEqual(len(module.assemble(CONTAINERS)[1]["components"]), 21)
+        self.assertEqual(len(manifest["components"]), 25)
+        self.assertEqual(len(module.assemble(CONTAINERS)[1]["components"]), 22)
         without_compute = {k: v for k, v in EXAMPLE.items() if k != "compute_profiles"}
         self.assertNotIn("compute-launch", module.assemble(without_compute)[1]["components"])
 

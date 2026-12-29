@@ -1,5 +1,6 @@
 {
   "components": [
+    "apps-firewall",
     "certificates-dns",
     "cloudfront",
     "compute-launch",
@@ -22,8 +23,8 @@
     "storage",
     "waf-logs"
   ],
-  "original_statements": 189,
-  "packed_statements": 161,
+  "original_statements": 194,
+  "packed_statements": 162,
   "policies": {
     "managed-01": {
       "characters": 212,

@@ -32,7 +32,7 @@ A problem is listed here only once it has a fix, or when it is a known limit tha
 
 | # | Severity | Finding | Plan |
 |---|---|---|---|
-| D9 | Low | **The web firewall covers the API, not the apps.** | Optional rules for apps. |
+| D9 | Low | **The web firewall covers the API, not the apps.** | A rate limit and two of Amazon's rule sets for apps. Built, not yet tested on AWS. See [app-firewall.md](app-firewall.md). |
 | D10 | Low | **Apps with a database can connect to any internet address.** | Optional allow-list. |
 
 ## Checked, with no problem found

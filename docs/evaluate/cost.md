@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-There are no per-user fees. app2it's software will be free under Apache-2.0, and you pay AWS directly for what runs in your account. The base platform costs as little as about **$6.70 a day, or about $204 a month**, before your apps and traffic.
+There are no per-user fees. app2it's software will be free under Apache-2.0, and you pay AWS directly for what runs in your account. The base platform costs as little as about **$7.00 a day, or about $213 a month**, before your apps and traffic.
 
 All prices on this page are AWS list prices in `us-east-1`, checked on November 7, 2026, mostly through the AWS Price List API. They're estimates, not a quote or a billing forecast. Your Region, discounts and usage will change them.
 
@@ -22,12 +22,15 @@ These run around the clock, whether or not anyone uses an app.
 | Interface VPC endpoint, three Availability Zones | Private access to Secrets Manager | $0.01 per zone an hour | $0.72 | $21.90 |
 | Application Load Balancer, one | The way in to the API, Git and console | $0.0225 an hour | $0.54 | $16.43 |
 | Public IPv4 addresses, three | Two for the load balancer, one for the NAT gateway | $0.005 per address an hour | $0.36 | $10.95 |
-| AWS WAF, one web ACL and two rules | Rate limits and IP reputation in front of the API | $7 a month | $0.23 | $7.00 |
-| KMS, two keys | Encrypting secrets and platform data | $1 per key a month | $0.07 | $2.00 |
+| AWS WAF for the API, two rules | Rate limits and IP reputation | $7 a month | $0.23 | $7.00 |
+| AWS WAF for apps, three rules | Rate limits, IP reputation and known exploits | $8 a month | $0.26 | $8.00 |
+| KMS, three keys | Encrypting secrets, apps' settings and platform data | $1 per key a month | $0.10 | $3.00 |
 | Secrets Manager, three secrets | Host settings, the log token and the database login | $0.40 per secret a month | $0.04 | $1.20 |
-| **Total** | | | **$6.70** | **about $204** |
+| **Total** | | | **$7.00** | **about $213** |
 
 Hourly prices use 730 hours a month. Monthly prices are converted at 30.4 days a month. The WAF, KMS and Secrets Manager rates come from AWS's published prices, because the Price List query didn't return them.
+
+AWS [changes WAF's prices](https://aws.amazon.com/waf/pricing/) on February 1, 2027 (checked December 29, 2026). Each of the two firewalls then costs about $7.30 a month, however many rules it has. A KMS key costs $1 more a month after each of its first two yearly rotations.
 
 ## What grows with use
 
@@ -39,6 +42,7 @@ Hourly prices use 730 hours a month. Monthly prices are converted at 30.4 days a
 | Aurora I/O | Database reads and writes | $0.20 per million requests |
 | Aurora backups | Backup storage beyond the free allowance | $0.021 per GB a month |
 | CloudFront requests | Visits to apps | $0.01 per 10,000 HTTPS requests in the US |
+| Firewall requests | Visits to apps, and API calls | $0.60 per million requests |
 | CloudFront data transfer | Data sent to visitors | See [CloudFront pricing](https://aws.amazon.com/cloudfront/pricing/) |
 | Load balancer capacity | API, Git and console traffic | $0.008 per capacity unit an hour |
 | NAT gateway data | Packages downloaded by builds, and other outbound traffic | $0.045 per GB |
@@ -65,7 +69,7 @@ Each example adds to the base platform, and states its assumptions.
 
 | Example | Assumptions | Added cost |
 |---|---|---|
-| No apps yet | The platform running, nobody using it | Nothing; $6.70 a day in total |
+| No apps yet | The platform running, nobody using it | Nothing; $7.00 a day in total |
 | One quiet test app | A small app with about 5,000 requests in 30 days, measured on our own development install | About $0.92 for those 30 days, in app2it's usage estimate |
 | Logs | Apps and builds write 1 GB of logs a day, kept for a month | About $0.50 a day to ingest, plus about $0.90 a month to store |
 | A growing database | 20 GB of app data | About $2 a month in storage |
@@ -93,6 +97,7 @@ App2it's usage estimate uses default compute prices that admins can override, so
 | Use a smaller host | `control_plane_instance_type`, such as `t4g.medium` (4 GiB), with `build_memory = "2G"` | Slower builds, and a build that needs more than 2 GiB fails. The host is burstable, so long busy periods slow down |
 | Use a NAT instance | `database_nat_instance_type = "t4g.nano"`, with a `nat` profile in the installer's `compute_profiles` | About $6 a month instead of about $37 for the NAT gateway and its address. One small instance carries all outbound traffic and doesn't recover by itself: if it stops, builds, sign-in and app calls to public services fail until it's started again |
 | Drop the Secrets Manager endpoint | `enable_secrets_endpoint = false` (needs NAT) | Saves about $22 a month. The host reaches Secrets Manager over its public endpoint through NAT, still over TLS and still checked by IAM |
+| Turn off the apps' firewall | `app_firewall = false` | Saves about $8 a month. Nothing then limits floods or blocks known exploits before they reach apps |
 | Run builds in containers | `enable_codebuild_builds = false` | Builds share the host. See [isolation](/docs/security/isolation/) |
 | Limit projects and builds | Organization and platform quotas | Builders may need to ask for more |
 | Shorten log retention | `app_log_retention_days` for app logs, 90 days by default; `audit_log_retention_days` for the audit export, 400 days by default | Less history for investigations. Keep the audit export as long as your policy requires |
@@ -131,7 +136,7 @@ them, each app having 10 to 100 users. Every app needs company sign-in and some 
 
 | Approach | How it's priced | The example, per month | What you get |
 |---|---|---|---|
-| **app2it** in your AWS account | AWS usage. No per-user or per-app fee | About **$225 to $260**: the $204 base, about $1 per quiet app, plus logs and database storage | Your account, your single sign-on, one inventory. Your team runs it |
+| **app2it** in your AWS account | AWS usage. No per-user or per-app fee | About **$235 to $270**: the $213 base, about $1 per quiet app, plus logs and database storage | Your account, your single sign-on, one inventory. Your team runs it |
 | **Per-seat app builders** (low-code tools for internal apps) | Per builder and per end user | **About $1,100 to $3,500** at [Retool](https://retool.com/pricing)'s Team and Business list prices of $10 and $50 per builder plus $5 and $15 per internal user, billed annually | A hosted visual builder. Apps are built in its editor rather than as code your agent writes |
 | **Per-seat hosting platforms** (frontend and serverless hosts) | Per deploying member, plus usage | **From about $200** at [Vercel](https://vercel.com/pricing) Pro's $20 per deploying seat; viewers are free | Hosted for you. Company sign-in for every app, databases and private networking may need add-ons or a higher plan |
 | **Per-app hosting** (a small always-on server per app) | Per service, plus a workspace plan | **From about $130** at [Render](https://render.com/pricing)'s $7 Starter instance for each of 15 apps plus a $25 workspace plan, before databases | Hosted for you. Each app's sign-in, database and access are set up separately |

@@ -44,6 +44,7 @@ Select the diagram to open it full size.
 | CloudFront | One wildcard distribution for every app address. A small edge function looks the project up in a KeyValueStore, checks sign-in for protected apps, and forwards a signed request to the project's function |
 | Route 53 and ACM | DNS for `*.<your domain>` and `api.<your domain>`, and their certificates |
 | Application Load Balancer and AWS WAF | The way in to the API, Git and console, with rate limits and an IP reputation list |
+| AWS WAF for apps | A rate limit, an IP reputation list and rules against known exploits, in front of every app. Can be turned off |
 | EC2 | One control-plane host, managed through Session Manager |
 | Lambda Web Functions | Each app's runtime, with a live endpoint, a private next endpoint and one endpoint per preview |
 | Aurora Serverless v2 PostgreSQL | Platform data, and one database per project that wants one |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the ACM, Route 53 and CloudFront components of the installer identity grant.
+"""Generate the ACM, Route 53, CloudFront and apps' firewall components of the installer identity grant.
 
 Generation is offline. --simulate uses only the read-only IAM policy simulator.
 DNS changes are limited to the platform's record names and types in the supplied
@@ -10,7 +10,7 @@ import json
 import re
 import subprocess
 
-COMPONENTS = ("certificates-dns", "cloudfront")
+COMPONENTS = ("certificates-dns", "cloudfront", "apps-firewall")
 OWNER = "app2it:installation"
 EDGE_REGION = "us-east-1"
 # ACM DNS-validation records are an underscore and 32 hexadecimal characters.
@@ -91,6 +91,21 @@ def generate(account, region, prefix, environment, component, domain, zone_id,
              "ForAllValues:StringEquals": dict(actions, **{"route53:ChangeResourceRecordSetsRecordTypes": ["CNAME"]})})
         add("ReadZone", ["route53:GetHostedZone", "route53:ListResourceRecordSets"], zone, {})
         add("ReadChanges", ["route53:GetChange"], ["arn:aws:route53:::change/*"], {})
+    elif component == "apps-firewall":
+        # CloudFront's firewalls are global resources in us-east-1. Attaching one is an
+        # UpdateDistribution, which the cloudfront component limits to owned ones.
+        edge = {"aws:RequestedRegion": EDGE_REGION}
+        waf = f"arn:aws:wafv2:{EDGE_REGION}:{account}:global/"
+        firewall = [waf + f"webacl/{name}-apps/*"]
+        add("CreateAppsFirewall", ["wafv2:CreateWebACL", "wafv2:TagResource"], firewall,
+            {"StringEquals": dict(edge, **request())})
+        add("UseManagedRulesForApps", ["wafv2:CreateWebACL", "wafv2:UpdateWebACL"], [waf + "managedruleset/*"],
+            {"StringEquals": edge})
+        # By exact name: WAFv2 supplies no aws:ResourceTag for these (see installer-ingress-policy.py).
+        add("ManageAppsFirewall",
+            ["wafv2:GetWebACL", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:ListTagsForResource",
+             "wafv2:TagResource", "wafv2:UntagResource"], firewall, {"StringEquals": edge})
+        guard_tags("AppsFirewall", "wafv2:TagResource", "wafv2:UntagResource", firewall)
     else:
         edge = {"aws:RequestedRegion": EDGE_REGION}
         base = f"arn:aws:cloudfront::{account}:"
@@ -202,6 +217,18 @@ def simulate(documents, account, region, prefix, environment, domain, zone_id, c
         ("reject-invalidation", "cloudfront:CreateInvalidation", cf + "distribution/E2EXAMPLE", dict(edge, **owned),
          "implicitDeny"),
     ]
+    firewall = f"arn:aws:wafv2:{EDGE_REGION}:{account}:global/webacl/{name}-apps/0123456789abcdef"
+    cases.extend([
+        ("create-apps-firewall", "wafv2:CreateWebACL", firewall, dict(edge, **tagged), "allowed"),
+        ("reject-untagged-apps-firewall", "wafv2:CreateWebACL", firewall, edge, "implicitDeny"),
+        ("use-managed-rules-for-apps", "wafv2:UpdateWebACL",
+         f"arn:aws:wafv2:{EDGE_REGION}:{account}:global/managedruleset/AWSManagedRulesKnownBadInputsRuleSet/abc", edge, "allowed"),
+        ("delete-apps-firewall", "wafv2:DeleteWebACL", firewall, edge, "allowed"),
+        ("reject-other-global-firewall", "wafv2:UpdateWebACL", firewall.replace(f"{name}-apps", "other"), edge, "implicitDeny"),
+        ("reject-apps-firewall-logging", "wafv2:PutLoggingConfiguration", firewall, edge, "implicitDeny"),
+        ("reject-apps-firewall-ownership-removal", "wafv2:UntagResource", firewall,
+         dict(edge, **{"aws:TagKeys": [OWNER]}), "explicitDeny"),
+    ])
     other_policy = cf + "cache-policy/11111111-1111-1111-1111-111111111111"
     cases.append(("reject-unlisted-cache-policy-update", "cloudfront:UpdateCachePolicy", other_policy, edge, "implicitDeny"))
     if cache_policy_id:

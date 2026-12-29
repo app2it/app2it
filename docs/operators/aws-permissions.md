@@ -128,8 +128,8 @@ their effect wherever they land, because all policies attach to the same role.
 
 Limits: each managed policy is at most 6,144 characters and the default role
 quota is **10 managed policies**. The example packs into 10 plus one
-inline policy of about 1.5 KB. With the longest allowed names, the inline policy
-is about 6 KB. Without CodeBuild builds, the example needs no inline policy.
+inline policy of about 2.6 KB. With the longest allowed names, the inline policy
+is about 6.4 KB. Without CodeBuild builds, the example needs no inline policy.
 Inline policies share a 10,240-character limit per role, including
 any the customer already has. Set `"use_inline_policy": false` to refuse that,
 or request a higher managed-policy quota and raise `max_managed_policies`
@@ -140,7 +140,7 @@ Add `--validate` (Access Analyzer) and `--simulate` (IAM simulator) for
 read-only checks of the packed policies. `--simulate` reruns **every**
 component's cases against all packed policies together, so a grant in one
 component that undoes another's restriction would fail. With the example file,
-all 292 cases pass and every policy has zero findings. These are still policy
+all 348 cases pass and every policy has zero findings. These are still policy
 simulations, not proof that Terraform succeeds under the restricted role.
 
 The components can still be generated individually for review, as below.
@@ -349,7 +349,8 @@ settings and tags in Terraform.
 
 ### Certificate, DNS and CloudFront components
 
-`scripts/installer-edge-policy.py` emits `certificates-dns` and `cloudfront`.
+`scripts/installer-edge-policy.py` emits `certificates-dns`, `cloudfront` and
+`apps-firewall`.
 Pass the same `app_domain` and `app_hosted_zone_id` as Terraform:
 
 ```sh
@@ -360,7 +361,8 @@ python3 scripts/installer-edge-policy.py \
   --component certificates-dns > installer-certificates-dns.json
 ```
 
-Repeat with `cloudfront`. Both are required.
+Repeat with `cloudfront` and `apps-firewall`. The first two are required; the third unless
+`app_firewall = false`.
 
 **Certificates.** Only public, DNS-validated ACM certificates for exactly
 `*.<domain>` (us-east-1, for CloudFront) and `api.<domain>` (home Region)
@@ -390,6 +392,11 @@ install, omit them; after the policies exist, regenerate with their IDs
 that modifies them fails with AccessDenied, by design. The origin access
 control is managed only through its CloudFormation stack.
 
+**Apps' firewall.** Only the global web ACL `<name>-apps` in us-east-1 can be
+created (tagged), read, changed and deleted, by exact name as for the API's.
+Attaching it is a change to the owned distribution. WAF logging, custom rule
+groups and IP sets are not granted.
+
 CloudFront may need additional caller permissions to attach the ACM
 certificate or associate the key-value store with the function; a
 restricted-role install has passed without needing more, but check this if
@@ -398,8 +405,8 @@ you change the stack.
 The reference installation's certificates and CloudFront resources lack the
 ownership tag and need reviewed migration; no tags were changed.
 
-Replace `--component certificates-dns` with `--simulate` for 33 read-only IAM
-checks (34 with a cache-policy ID). Offline checks compare pairs with
+Replace `--component certificates-dns` with `--simulate` for 39 read-only IAM
+checks (40 with a cache-policy ID). Offline checks compare pairs with
 `scripts/testdata/edge-authorization.json` and match names, record usage and
 tags in Terraform.
 

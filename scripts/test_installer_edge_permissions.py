@@ -36,7 +36,8 @@ class EdgePermissions(unittest.TestCase):
                         self.assertFalse(resources, action)
                         supported = set(snapshot["actionConditions"][action]) | GLOBAL_KEYS
                     else:
-                        kind = re.split(r"[:/]", arn.split(":", 5)[5])[0]
+                        parts = re.split(r"[:/]", arn.split(":", 5)[5])
+                        kind = parts[1] if ":wafv2:" in arn else parts[0]
                         self.assertIn(kind, resources, (action, arn))
                         supported = set(resources[kind] + snapshot["actionConditions"][action]) | GLOBAL_KEYS
                     for condition in statement.get("Condition", {}).values():
@@ -83,6 +84,20 @@ class EdgePermissions(unittest.TestCase):
                           "cloudfront:UpdateResponseHeadersPolicy"):
             self.assertNotIn(forbidden, actions)
         self.assertFalse([a for a in actions if "*" in a])
+
+    def test_apps_firewall_is_one_exact_global_firewall(self):
+        waf = {s["Sid"]: s for s in generate("apps-firewall")["Statement"]}
+        exact = ["arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-prod-apps/*"]
+        for sid, statement in waf.items():
+            if sid != "UseManagedRulesForApps":
+                self.assertEqual(statement["Resource"], exact, sid)
+            if statement["Effect"] == "Allow":
+                self.assertEqual(statement["Condition"]["StringEquals"]["aws:RequestedRegion"], "us-east-1", sid)
+        actions = {a for s in waf.values() for a in s["Action"]}
+        self.assertFalse(actions & {"wafv2:PutLoggingConfiguration", "wafv2:CreateRuleGroup", "wafv2:CreateIPSet"})
+        terraform = (ROOT / "infra/aws/apps-firewall.tf").read_text()
+        self.assertRegex(terraform, r'\n  name\s+= "\$\{local\.name\}-apps"\n')
+        self.assertRegex(terraform, r"\n  tags\s+= local\.installation_tags\n")
 
     def test_terraform_names_and_tags(self):
         terraform = "".join((ROOT / f"infra/aws/{f}").read_text() for f in ("routing.tf", "hosting-edge.tf"))

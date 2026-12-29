@@ -115,6 +115,41 @@
       }
     },
     {
+      "Effect": "Deny",
+      "Action": [
+        "wafv2:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-acc-apps/*",
+        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/app2it:installation": "false"
+        },
+        "StringNotEquals": {
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "wafv2:CreateWebACL",
+        "wafv2:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-acc-apps/*",
+        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
       "Effect": "Allow",
       "Action": [
         "rds:CreateDBCluster",
@@ -276,53 +311,16 @@
     {
       "Effect": "Allow",
       "Action": [
-        "lambda:UpdateFunctionConfiguration"
+        "elasticloadbalancing:DeleteRule",
+        "elasticloadbalancing:ModifyRule"
       ],
       "Resource": [
-        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder"
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
           "aws:ResourceTag/app2it:installation": "app2it-acc"
-        },
-        "Null": {
-          "lambda:VpcIds": "true",
-          "lambda:Layer": "true"
-        }
-      }
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
-        "iam:CreatePolicy",
-        "iam:CreatePolicyVersion",
-        "iam:DeletePolicy",
-        "iam:DeletePolicyVersion",
-        "iam:SetDefaultPolicyVersion",
-        "iam:TagPolicy",
-        "iam:UntagPolicy"
-      ],
-      "Resource": [
-        "arn:aws:iam::123456789012:policy/app2it-acc-platform-boundary",
-        "arn:aws:iam::123456789012:policy/app2it-acc-project-boundary"
-      ]
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "cloudwatch:DeleteAlarms",
-        "cloudwatch:ListTagsForResource",
-        "cloudwatch:PutMetricAlarm",
-        "cloudwatch:TagResource",
-        "cloudwatch:UntagResource"
-      ],
-      "Resource": [
-        "arn:aws:cloudwatch:us-east-1:123456789012:alarm:app2it-acc-security-*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
         }
       }
     }
