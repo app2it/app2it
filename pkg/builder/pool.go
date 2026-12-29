@@ -743,6 +743,29 @@ func sourcePackages(src, rootDir string) *checks.Packages {
 	return packages
 }
 
+// CommitPackages is what the app in a commit installs. It unpacks the source
+// into a temporary directory in workDir and runs nothing.
+func CommitPackages(ctx context.Context, source Source, workDir, slug, sha, rootDir string) (*checks.Packages, error) {
+	src, err := os.MkdirTemp(workDir, "app2it-packages-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(src)
+	archive, err := source.Archive(ctx, slug, sha)
+	if err != nil {
+		return nil, fmt.Errorf("fetch source: %w", err)
+	}
+	defer archive.Close()
+	if err := ExtractTar(archive, src); err != nil {
+		return nil, err
+	}
+	packages := sourcePackages(src, rootDir)
+	if packages == nil {
+		return nil, errors.New("the app's files can't be read as when it was deployed")
+	}
+	return packages, nil
+}
+
 // appDir is the directory inside the extracted source that a project builds
 // from (its RootDir). Every segment must be a real directory, never a
 // symlink, so a repository cannot point the build outside its source.

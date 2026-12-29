@@ -123,6 +123,13 @@ test('platform admin sees every project and can open another organization', asyn
   await expect(page.getByRole('combobox', { name: 'Organization' })).toBeVisible();
   await page.getByRole('link', { name: 'Dock' }).click();
   await expect(page.getByRole('heading', { name: 'Dock' })).toBeVisible();
+
+  // Its live app has a package that turned out to be vulnerable after the deploy.
+  const problems = page.getByRole('region', { name: 'The live app has packages with serious problems' });
+  await expect(problems).toContainText('minimist 1.2.0 has a critical vulnerability');
+  await expect(problems).toContainText('Update to 1.2.6 or later.');
+  await page.goto('/console/admin/apps');
+  await expect(page.getByRole('row', { name: /Dock/ })).toContainText('minimist 1.2.0 has a critical vulnerability');
 });
 
 test('an owner creates a project and sees its Git push instructions', async ({ page }) => {

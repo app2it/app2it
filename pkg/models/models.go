@@ -659,6 +659,7 @@ type AppInventoryItem struct {
 	People           *int               `json:"people"`
 	ChecksDeployment string             `json:"checks_deployment,omitempty"`
 	Checks           []CheckResult      `json:"checks,omitempty"`
+	Packages         *LiveCheckView     `json:"packages,omitempty"` // the daily check of the live app
 	Attention        []string           `json:"attention"`
 	CreatedAt        time.Time          `json:"created_at"`
 }

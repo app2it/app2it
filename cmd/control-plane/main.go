@@ -39,6 +39,7 @@ import (
 	"github.com/app2it/app2it/pkg/github"
 	"github.com/app2it/app2it/pkg/health"
 	"github.com/app2it/app2it/pkg/jobs"
+	"github.com/app2it/app2it/pkg/livecheck"
 	"github.com/app2it/app2it/pkg/logger"
 	"github.com/app2it/app2it/pkg/previews"
 	"github.com/app2it/app2it/pkg/router"
@@ -349,6 +350,14 @@ func main() {
 		checks = append(checks, health.Vulnerabilities{Data: vulnerabilities})
 		go vulnerabilities.Run(routeRunCtx)
 	}
+	liveChecksDone := make(chan struct{})
+	if vulnerabilities != nil {
+		apiOpts = append(apiOpts, api.WithLiveChecks())
+		watcher := &livecheck.Watcher{Store: st, Checker: checker, Source: gitServer, WorkDir: cfg.BuildWorkDir, Changed: vulnerabilities.Changed}
+		go func() { defer close(liveChecksDone); watcher.Run(routeRunCtx) }()
+	} else {
+		close(liveChecksDone)
+	}
 	monitor := health.NewMonitor(checks)
 	apiOpts = append(apiOpts, api.WithHealth(monitor))
 	healthDone := make(chan struct{})
@@ -486,6 +495,11 @@ func main() {
 	case <-healthDone:
 	case <-time.After(5 * time.Second):
 		log.Printf("[health] shutdown timed out")
+	}
+	select {
+	case <-liveChecksDone:
+	case <-time.After(5 * time.Second):
+		log.Printf("[livecheck] shutdown timed out")
 	}
 	select {
 	case <-pruneDone:

@@ -6,6 +6,8 @@ export interface Project {id:string;name:string;slug:string;org_id:string;defaul
 export interface Deployment {id:string;project_id:string;commit_sha:string;branch:string;trigger:string;status:string;target?:string;wait_reason?:string;created_at:string;started_at?:string;completed_at?:string;cold_response_ms?:number;warm_response_ms?:number;error_message?:string;deployed_url?:string;build_log?:string;revision_id?:string;source_deployment_id?:string;checks?:CheckResult[];checks_override?:string}
 export interface CheckFinding {file:string;line:number;rule:string;package?:string;version?:string;severity?:string;fixed?:string;dev?:boolean}
 export interface CheckResult {check:string;result:'passed'|'failed'|'blocked'|'not_run'|string;message?:string;findings?:CheckFinding[]}
+export interface LiveFinding extends CheckFinding {found_at:string}
+export interface LiveCheck {status:'off'|'not_live'|'waiting'|'passed'|'failed'|'not_run'|string;deployment_id?:string;commit_sha?:string;checked_at?:string;message?:string;findings?:LiveFinding[];overdue_since?:string}
 export interface Capabilities {databases:boolean;github:boolean;preview_links:boolean;jobs:boolean;runtime_history:boolean}
 export interface Preview {branch:string;commit_sha?:string;url?:string}
 export interface Job {name:string;schedule:string;path:string;timeout_seconds:number;next_run:string}

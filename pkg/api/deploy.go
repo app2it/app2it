@@ -52,6 +52,7 @@ type options struct {
 	github     *GitHubSettings
 	trees      TreeResolver
 	jobs       JobRunner
+	liveChecks bool
 	protection AppProtection
 	usage      *usage.Service
 	// signInRequired is the sign-in deploy check in block mode.

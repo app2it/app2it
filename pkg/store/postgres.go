@@ -336,7 +336,7 @@ func (s *Postgres) ListAllDeletedProjects(ctx context.Context) ([]*models.Projec
 // projectTables hold rows that belong to a project and go when it is purged.
 // database_resources isn't here: a project with a database can't be deleted.
 var projectTables = []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "project_grants", "app_visits",
-	"app_protection", "app_grants", "app_auth_requests"}
+	"app_protection", "app_grants", "app_auth_requests", "live_checks"}
 
 func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

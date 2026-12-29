@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -141,6 +142,33 @@ func (c *Checker) dependencies(ctx context.Context, p Packages) models.CheckResu
 	r := result(check, mode, failure, findings[:min(len(findings), maxFindings)])
 	r.Message = strings.TrimSpace(strings.Join(append([]string{r.Message}, notes...), " "))
 	return r
+}
+
+// LiveResult is the packages check of an app that is already live.
+type LiveResult struct {
+	Result  string // CheckPassed, CheckFailed or CheckNotRun
+	Message string
+	// Findings are only the ones that would stop a deploy in block mode.
+	Findings []models.CheckFinding
+}
+
+// Live checks the packages of an app that is already live, whatever the
+// policy's mode. CheckNotRun means that the app doesn't say which versions it
+// installs; an error, that the check couldn't finish.
+func (c *Checker) Live(ctx context.Context, p Packages) (LiveResult, error) {
+	report := *c
+	report.Policy.Dependencies = Report
+	r := report.dependencies(ctx, p)
+	if r.Result == models.CheckNotRun && p.Missing == "" && (len(p.Content) > 0 || len(p.Unpinned) == 0) {
+		return LiveResult{}, errors.New(r.Message)
+	}
+	out := LiveResult{Result: r.Result, Message: r.Message}
+	for _, f := range r.Findings {
+		if stops(f) {
+			out.Findings = append(out.Findings, f)
+		}
+	}
+	return out, nil
 }
 
 func (c *Checker) now() time.Time {

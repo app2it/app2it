@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/app2it/app2it/internal/ids"
@@ -177,6 +178,20 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 		if err := st.SetProjectGrant(ctx, grant.project, grant.team, grant.role, audit("access.grant")); err != nil {
 			return fixtureCatalog{}, nil, fmt.Errorf("grant %s on %s: %w", grant.team, grant.project, err)
 		}
+	}
+	// Dock is live, with a package that turned out to be vulnerable after its deploy.
+	sha := strings.Repeat("d", 40)
+	if err := st.CreateDeployment(ctx, &models.Deployment{ID: "dep_dock", ProjectID: "prj_dock", CommitSHA: sha, Branch: "main", Status: models.StatusBuilding}); err != nil {
+		return fixtureCatalog{}, nil, fmt.Errorf("deploy dock: %w", err)
+	}
+	if err := st.UpdateDeploymentSuccess(ctx, "dep_dock", "arn:fixture", "https://dock.example.test"); err != nil {
+		return fixtureCatalog{}, nil, fmt.Errorf("deploy dock: %w", err)
+	}
+	checked := time.Now().Add(-time.Hour)
+	if err := st.SaveLiveCheck(ctx, &models.LiveCheck{ProjectID: "prj_dock", TriedDeploymentID: "dep_dock", DeploymentID: "dep_dock", CommitSHA: sha,
+		CheckedAt: &checked, Result: models.CheckFailed, Findings: []models.LiveFinding{{FoundAt: checked, CheckFinding: models.CheckFinding{
+			File: "package-lock.json", Package: "minimist", Version: "1.2.0", Rule: "GHSA-xvch-5gv4-984h", Severity: "critical", Fixed: "1.2.6"}}}}, nil); err != nil {
+		return fixtureCatalog{}, nil, fmt.Errorf("check dock: %w", err)
 	}
 	if catalog.CLIToken == "" {
 		return fixtureCatalog{}, nil, fmt.Errorf("owner CLI token was not issued")

@@ -28,6 +28,8 @@ to the version when releasing.
 - **`app2it projects export` saves a project to a folder:** its code, database, settings and history. Values of
   environment variables are left out. See
   [Export or delete a project](https://github.com/app2it/app2it/blob/main/docs/users/export-delete.md).
+- **Live apps' packages are checked every day.** If a serious problem becomes known after your deploy, the project's page
+  and `app2it checks` name the package and the version to update to. Your app keeps running.
 - **A deleted project's name can be used again once cleanup has finished,** in about 10 minutes. It used to be free at
   once, and a new project that took it too early got the old project's repository and then lost it.
 
@@ -43,6 +45,11 @@ to the version when releasing.
   `report`**. Change it with `scripts/configure.sh --check-dependencies`. The control plane downloads about 265 MB a
   day from `osv-vulnerabilities.storage.googleapis.com`; use `off` to stop that. See
   [Deploy checks](https://github.com/app2it/app2it/blob/main/docs/operators/deploy-checks.md#packages).
+- **Live apps are checked every day too, and only reported.** Serious problems are in the app inventory, and the audit log
+  gets `app.vulnerable` and `app.vulnerable.cleared`. app2it sends no messages; the guide has a CloudWatch alarm to copy.
+  See [Live apps, every day](https://github.com/app2it/app2it/blob/main/docs/operators/deploy-checks.md#live-apps-every-day).
+- **The console's App inventory page opens again.** In v0.1.0 and v0.2.0 it showed "Unable to display this page" if any
+  app needed no attention. `app2it admin apps` was not affected.
 - **`app2it admin projects --deleted` lists deleted projects** and when their backup copies expire, and the audit log
   records when cleanup finished. `scripts/purge-project.py` removes the S3 copies sooner, with your own AWS access. See
   [Deleted projects](https://github.com/app2it/app2it/blob/main/docs/operators/deleted-projects.md).

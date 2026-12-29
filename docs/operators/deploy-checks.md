@@ -60,11 +60,49 @@ vulnerabilities and malicious packages.
 - **Development packages:** a vulnerability in one is only recorded. npm and pnpm lockfiles mark them; with yarn and uv
   every package counts as one the app ships.
 - **A new advisory can stop an app that deployed yesterday.** Update the package, or override that deployment.
-- **Only at deploy.** An app that isn't deployed again doesn't show a problem found later.
+- **Live apps are checked again every day.** See the next section.
 
 **The database** is copied to the control plane once a day from `osv-vulnerabilities.storage.googleapis.com`, about 265 MB.
 The host needs outbound HTTPS to that address. If a download fails, checks use the last copy. After 7 days, results and
 **Platform status** say it's old; that never stops a deploy by itself. With the check `off`, nothing is downloaded.
+
+## Live apps, every day
+
+Most problems become known after an app was deployed. So when the day's data arrives, app2it checks the packages of every
+live app again, and each new live version within about 10 minutes. It reads the lockfile from the live version's commit,
+and runs none of the app's code. Previews aren't checked.
+
+**It only reports.** It never stops or changes a running app, in any mode. It shows the findings that would stop a deploy
+in `block`: known malicious packages, and critical vulnerabilities with a fixed version.
+
+| Who | Where |
+|---|---|
+| People with a role on the project | A notice on the project's page, and `app2it checks` |
+| Platform admins | [App inventory](app-inventory.md), and `app2it admin apps --attention` |
+| Your monitoring | The audit log: `app.vulnerable` for each new problem, and `app.vulnerable.cleared` when it's gone |
+
+- **To fix one,** the app's builders update the lockfile and deploy again.
+- **If a check fails,** the last result stays, with its date, and app2it tries again the next day. After 3 days without a
+  result, the inventory says "packages not checked since" that day.
+- **An app with no lockfile** shows that it can't be checked, and how to add one.
+- **There's no setting of its own.** It runs when the packages check is `report` or `block`. `off` stops both.
+- A deploy may wait a few seconds for a daily check that is already running.
+
+**app2it sends no email or chat messages.** To be told, set an alarm on the exported [audit log](users.md). This
+example uses an SNS topic that you already have; replace the log group with your installation's:
+
+```bash
+aws logs put-metric-filter --log-group-name /app2it-prod/audit \
+  --filter-name app2it-vulnerable-apps \
+  --filter-pattern '{ $.action = "app.vulnerable" }' \
+  --metric-transformations metricName=VulnerableApps,metricNamespace=app2it,metricValue=1
+
+aws cloudwatch put-metric-alarm --alarm-name app2it-vulnerable-apps \
+  --namespace app2it --metric-name VulnerableApps --statistic Sum \
+  --period 300 --evaluation-periods 1 --threshold 1 \
+  --comparison-operator GreaterThanOrEqualToThreshold \
+  --treat-missing-data notBreaching --alarm-actions <SNS topic ARN>
+```
 
 ## Limits
 

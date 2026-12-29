@@ -118,6 +118,7 @@ func serve(addr string, ssoOn bool) error {
 		api.WithBrowserSessions(browser),
 		api.WithIdentity(identity),
 		api.WithLogHistory(fixtureHistory{}),
+		api.WithLiveChecks(),
 		api.WithUsage(&usage.Service{Metrics: fixtureMetrics{}, Store: st}),
 		api.WithOnQueued(func() { settleDeployments(st) }),
 	))

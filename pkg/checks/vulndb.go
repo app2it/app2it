@@ -67,6 +67,20 @@ func (d *VulnerabilityDatabase) Updated() (time.Time, error) {
 	return oldest, nil
 }
 
+// Changed is when any part of the copy was last downloaded.
+func (d *VulnerabilityDatabase) Changed() (time.Time, error) {
+	if _, err := d.Updated(); err != nil {
+		return time.Time{}, err
+	}
+	var newest time.Time
+	for _, e := range ecosystems {
+		if info, err := os.Stat(d.path(e)); err == nil && info.ModTime().After(newest) {
+			newest = info.ModTime()
+		}
+	}
+	return newest, nil
+}
+
 // wait holds a scan until there is a copy, or the first download has been
 // tried. Without it, deploys just after an install or upgrade would fail.
 func (d *VulnerabilityDatabase) wait(ctx context.Context) error {
