@@ -74,8 +74,10 @@ app2it sa delete payments ci          # its tokens stop working
 
 A token's scope only ever narrows: a service account can do no more than its
 teams allow, and a scoped token no more than its scope allows. Scoped tokens
-cannot create tokens, change access, or reach organization and admin
-endpoints.
+cannot create tokens, change who has access, change app sign-in, or reach
+organization and admin endpoints. Without `--role`, a scoped token has your own
+role in its projects: an owner's token can also delete or export them. Always
+set `--role` for CI.
 
 ## Teams from your identity provider
 

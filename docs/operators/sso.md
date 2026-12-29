@@ -124,7 +124,9 @@ that check is blocking, because the control plane can't start with it blocking a
 - **What counts as activity:** pointer, key and scroll activity on a visible console page can renew
   the idle deadline, at most once a minute. API reads and log streams never do.
 - **Signing out** revokes the browser session and leaves CLI tokens unchanged.
-- **The cookie** is `app2it_browser_session`: host-only, HttpOnly, SameSite=Lax, and Secure on HTTPS.
+- **The cookie** is `__Host-app2it_browser_session`: host-only, HttpOnly, SameSite=Lax and Secure. Apps on the
+  same domain can't set or replace it. (On a local HTTP address it has no `__Host-` prefix.)
+- **A sign-in finishes only in the browser that started it,** within 10 minutes.
 
 ## The web console
 

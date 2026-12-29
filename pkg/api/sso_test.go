@@ -156,7 +156,7 @@ func TestDeviceFlow(t *testing.T) {
 		t.Fatalf("approve: %d\n%s", rec.Code, rec.Body)
 	}
 	for _, c := range f.browser.cookies {
-		if c.Name == sessionCookie && (!c.HttpOnly || !c.Secure || c.Path != "/" || c.SameSite != http.SameSiteLaxMode) {
+		if c.Name == hostCookie(browserSessionCookie, true) && (!c.HttpOnly || !c.Secure || c.Path != "/" || c.SameSite != http.SameSiteLaxMode) {
 			t.Errorf("session cookie attributes: %+v", c)
 		}
 	}
@@ -306,11 +306,16 @@ func TestSignInRejectsReplayAndForeignRedirects(t *testing.T) {
 	f.h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/auth/login", nil))
 	state := mustState(t, rec)
 	cb := "/auth/callback?state=" + url.QueryEscape(state) + "&code=" + url.QueryEscape(state)
-	if rec := do(f.h, http.MethodGet, cb, ""); rec.Code != http.StatusFound {
-		t.Fatalf("callback: %d", rec.Code)
-	}
-	if rec := do(f.h, http.MethodGet, cb, ""); rec.Code != http.StatusBadRequest {
-		t.Fatalf("replayed callback: %d", rec.Code)
+	for _, want := range []int{http.StatusFound, http.StatusBadRequest} {
+		req := httptest.NewRequest(http.MethodGet, cb, nil)
+		for _, c := range rec.Result().Cookies() {
+			req.AddCookie(c)
+		}
+		out := httptest.NewRecorder()
+		f.h.ServeHTTP(out, req)
+		if out.Code != want {
+			t.Fatalf("callback: %d, want %d (it works once)", out.Code, want)
+		}
 	}
 }
 

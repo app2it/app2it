@@ -126,7 +126,7 @@ func TestBrowserLogStreamRevalidates(t *testing.T) {
 				}
 				var cookie *http.Cookie
 				for _, c := range issued.Result().Cookies() {
-					if c.Name == browserSessionCookie {
+					if c.Name == hostCookie(browserSessionCookie, true) {
 						cookie = c
 					}
 				}

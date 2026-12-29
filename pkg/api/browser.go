@@ -19,6 +19,18 @@ import (
 
 const browserSessionCookie = "app2it_browser_session"
 
+// hostCookie is the name of a console cookie. Hosted apps share the console's
+// parent domain and can set cookies for it, but browsers accept a __Host- name
+// only from the host itself. The prefix needs HTTPS.
+func hostCookie(name string, secure bool) string {
+	if secure {
+		return "__Host-" + name
+	}
+	return name
+}
+
+func (b *BrowserSessions) cookieName() string { return hostCookie(browserSessionCookie, b.secure) }
+
 // BrowserOptions configure SSO browser sessions independently of CLI tokens.
 type BrowserOptions struct {
 	Enabled     bool
@@ -91,13 +103,13 @@ func (b *BrowserSessions) issue(w http.ResponseWriter, r *http.Request, u *model
 		return fmt.Errorf("create browser session: %w", err)
 	}
 	http.SetCookie(w, &http.Cookie{Name: "app2it_session", Path: "/auth", Value: "", MaxAge: -1, HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode})
-	http.SetCookie(w, &http.Cookie{Name: browserSessionCookie, Path: "/", Value: secret, MaxAge: int(b.opts.MaxLifetime.Seconds()), HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: b.cookieName(), Path: "/", Value: secret, MaxAge: int(b.opts.MaxLifetime.Seconds()), HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode})
 	return nil
 }
 
-func hasBrowserCookie(r *http.Request) bool {
+func (b *BrowserSessions) hasCookie(r *http.Request) bool {
 	for _, c := range r.Cookies() {
-		if c.Name == browserSessionCookie {
+		if b != nil && c.Name == b.cookieName() {
 			return true
 		}
 	}
@@ -135,7 +147,7 @@ func (b *BrowserSessions) resolve(r *http.Request) (*models.User, *models.Sessio
 	var secret string
 	count := 0
 	for _, c := range r.Cookies() {
-		if c.Name == browserSessionCookie {
+		if c.Name == b.cookieName() {
 			secret = c.Value
 			count++
 		}

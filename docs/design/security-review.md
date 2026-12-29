@@ -1,5 +1,7 @@
 # Security review — October 14, 2026
 
+A later review covers what was added since: [December 28, 2026](security-review-2026-12.md).
+
 Scope: the whole V1 system as deployed. That covers the public API and the
 `/internal/*` endpoints, the Git server, the build pipeline (which runs
 untrusted tenant code), log forwarding and ingestion, secrets, the hosted EC2

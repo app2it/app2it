@@ -48,7 +48,7 @@ type SSOOptions struct {
 }
 
 const (
-	sessionCookie  = browserSessionCookie
+	loginCookie    = "app2it_login"
 	loginTTL       = 10 * time.Minute
 	deviceTTL      = 10 * time.Minute
 	devicePoll     = 5 // seconds between CLI polls
@@ -153,8 +153,35 @@ func safeReturn(p string) string {
 	return "/auth/done"
 }
 
+// The state ties a sign-in to the browser that started it, so nobody can
+// finish their own sign-in in another person's browser. It is a random part
+// and that part's hash with the browser's secret cookie; sign-ins started in
+// several tabs share the cookie.
+func browserState(random, browser string) string {
+	return random + "." + hashSecret("login:"+browser+":"+random)
+}
+
+func (h *ssoHandler) loginSecret(r *http.Request) string {
+	c, err := r.Cookie(hostCookie(loginCookie, h.secure))
+	if err != nil || len(c.Value) != len(randomToken()) {
+		return ""
+	}
+	return c.Value
+}
+
+func (h *ssoHandler) startedHere(r *http.Request, state string) bool {
+	browser := h.loginSecret(r)
+	random, _, ok := strings.Cut(state, ".")
+	return ok && browser != "" && subtle.ConstantTimeCompare([]byte(state), []byte(browserState(random, browser))) == 1
+}
+
 func (h *ssoHandler) login(w http.ResponseWriter, r *http.Request) {
-	state, nonce, verifier := randomToken(), randomToken(), oauth2.GenerateVerifier()
+	browser := h.loginSecret(r)
+	if browser == "" {
+		browser = randomToken()
+	}
+	http.SetCookie(w, &http.Cookie{Name: hostCookie(loginCookie, h.secure), Path: "/", Value: browser, MaxAge: int(loginTTL.Seconds()), HttpOnly: true, Secure: h.secure, SameSite: http.SameSiteLaxMode})
+	state, nonce, verifier := browserState(randomToken(), browser), randomToken(), oauth2.GenerateVerifier()
 	now := time.Now()
 	err := h.store.CreateLoginRequest(r.Context(), &models.LoginRequest{StateHash: hashSecret(state), Nonce: nonce,
 		CodeVerifier: verifier, ReturnTo: safeReturn(r.URL.Query().Get("return_to")), CreatedAt: now, ExpiresAt: now.Add(loginTTL)})
@@ -174,6 +201,13 @@ func (h *ssoHandler) login(w http.ResponseWriter, r *http.Request) {
 
 func (h *ssoHandler) callback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if !h.startedHere(r, q.Get("state")) {
+		if e := q.Get("error"); e != "" {
+			log.Printf("[sso] callback without a sign-in in this browser: %q", e)
+		}
+		page(w, http.StatusBadRequest, "Sign-in expired", "This sign-in expired or was started in another browser. Start again.", nil)
+		return
+	}
 	if e := q.Get("error"); e != "" {
 		page(w, http.StatusUnauthorized, "Sign-in failed", "The identity provider reported: "+e, nil)
 		return

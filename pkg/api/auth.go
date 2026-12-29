@@ -43,7 +43,7 @@ func RequireUser(st store.Store, next http.Handler) http.Handler {
 
 func requireUser(st store.Store, browser *BrowserSessions, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if hasBrowserCookie(r) {
+		if browser.hasCookie(r) {
 			w.Header().Set("Cache-Control", "no-store")
 			if len(r.Header.Values("Authorization")) > 0 {
 				writeJSON(w, http.StatusBadRequest, apiError{"present only one authentication credential"})
@@ -110,8 +110,9 @@ func scopedRouteAllowed(r *http.Request) bool {
 	case p == "/api/projects" && r.Method == http.MethodGet:
 		return true
 	case strings.HasPrefix(p, "/api/projects/"):
-		rest := strings.TrimPrefix(p, "/api/projects/")
-		return !strings.Contains(rest, "/access")
+		_, rest, _ := strings.Cut(strings.TrimPrefix(p, "/api/projects/"), "/")
+		section, _, _ := strings.Cut(rest, "/")
+		return section != "access" && (section != "app-auth" || r.Method == http.MethodGet)
 	}
 	return false
 }
