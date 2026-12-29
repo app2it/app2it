@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Verify Aurora tenant lifecycle inside its VPC, then WebFunction DB access.
-Requires terraform apply with enable_databases=true. Never prints DB passwords.
+Requires terraform apply with enable_databases=true and enable_database_test_role=true. Never prints DB passwords.
 """
 import json
 import os
@@ -41,7 +41,7 @@ outputs = json.loads(command(["scripts/tf.sh", os.environ.get("APP2IT_ENV", "dev
 config = {key: value["value"] for key, value in outputs.items()}
 required = ["tenant_db_host", "aurora_master_secret_arn", "network_connector_arn", "database_test_role_arn"]
 if any(not config.get(key) for key in required):
-    raise SystemExit("Enable databases and apply infra/aws before running this test.")
+    raise SystemExit("Set enable_databases and enable_database_test_role to true in a test environment and apply infra/aws before running this test.")
 region = config["region"]
 # --metadata-only checks only the control-plane metadata role initializer.
 metadata_only = sys.argv[1:] == ["--metadata-only"]

@@ -275,20 +275,30 @@ resource "aws_kms_alias" "secrets" {
   target_key_id = aws_kms_key.secrets.key_id
 }
 
-# Test runners have admin-secret access; tenant execution roles do not.
+# scripts/aws-db-test.py runs a function with this role, which can read the
+# database administrator's secret. Nothing else uses it, so a normal
+# installation doesn't have it.
+variable "enable_database_test_role" {
+  type        = bool
+  default     = false
+  description = "Create the role that scripts/aws-db-test.py needs. It can read the database administrator's secret, so use it only in a test environment."
+}
+locals {
+  database_test_role = var.enable_databases && var.enable_database_test_role
+}
 resource "aws_iam_role" "database_test" {
   permissions_boundary = var.platform_permissions_boundary_arn != "" ? var.platform_permissions_boundary_arn : null
-  count                = var.enable_databases ? 1 : 0
+  count                = local.database_test_role ? 1 : 0
   name                 = "${local.name}-aurora-test"
   assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
 }
 resource "aws_iam_role_policy_attachment" "database_test" {
-  count      = var.enable_databases ? 1 : 0
+  count      = local.database_test_role ? 1 : 0
   role       = aws_iam_role.database_test[0].name
   policy_arn = "arn:${local.partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }
 resource "aws_iam_role_policy" "database_test" {
-  count  = var.enable_databases ? 1 : 0
+  count  = local.database_test_role ? 1 : 0
   role   = aws_iam_role.database_test[0].id
   policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = aws_rds_cluster.database[0].master_user_secret[0].secret_arn }] })
 }

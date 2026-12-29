@@ -67,7 +67,7 @@ output "aurora_master_secret_arn" { value = var.enable_databases ? aws_rds_clust
 output "network_connector_arn" { value = var.enable_databases ? aws_cloudformation_stack.connector[0].outputs["VersionArn"] : null }
 output "private_subnet_ids" { value = aws_subnet.private[*].id }
 output "control_plane_security_group_id" { value = var.enable_databases ? aws_security_group.control_plane[0].id : null }
-output "database_test_role_arn" { value = var.enable_databases ? aws_iam_role.database_test[0].arn : null }
+output "database_test_role_arn" { value = one(aws_iam_role.database_test[*].arn) }
 
 output "cloudfront_distribution_arn" { value = var.enable_routing ? aws_cloudfront_distribution.apps[0].arn : null }
 output "cloudfront_distribution_id" { value = var.enable_routing ? aws_cloudfront_distribution.apps[0].id : null }

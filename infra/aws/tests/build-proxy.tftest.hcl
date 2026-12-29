@@ -144,6 +144,7 @@ run "customer_boundaries_and_scoped_runtime_management" {
   variables {
     platform_permissions_boundary_arn = "arn:aws:iam::123456789012:policy/CustomerPlatformBoundary"
     project_execution_boundary_arn    = "arn:aws:iam::123456789012:policy/CustomerRuntimeBoundary"
+    enable_database_test_role         = true
   }
   assert {
     condition = alltrue([

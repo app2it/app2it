@@ -83,6 +83,13 @@ run "defaults" {
     error_message = "The sign-in paths keep the control plane's own headers."
   }
 }
+run "no_test_role" {
+  command = plan
+  assert {
+    condition     = length(aws_iam_role.database_test) + length(aws_iam_role_policy.database_test) + length(aws_iam_role_policy_attachment.database_test) == 0 && output.database_test_role_arn == null
+    error_message = "A normal installation must not have the role that can read the database administrator's secret for tests."
+  }
+}
 run "alarms_and_no_headers" {
   command = plan
   variables {
