@@ -100,9 +100,9 @@ if hashlib.sha256(Path(artifact).read_bytes()).hexdigest() != expected:
     raise SystemExit('Release checksum mismatch')
 with tarfile.open(artifact, 'r:gz') as archive:
     members = archive.getmembers()
-    # Releases before the scanner, and before the build agent, stay installable for rollback.
+    # Releases from before each addition stay installable for rollback.
     base = {'control-plane', 'git-server', 'SHA256SUMS'}
-    if {member.name for member in members} not in (base, base | {'gitleaks'}, base | {'gitleaks', 'build-agent'}) or len(members) != len({member.name for member in members}):
+    if {member.name for member in members} not in (base, base | {'gitleaks'}, base | {'gitleaks', 'build-agent'}, base | {'gitleaks', 'build-agent', 'osv-scanner'}) or len(members) != len({member.name for member in members}):
         raise SystemExit('Unexpected release members')
     if any(not member.isfile() or member.size > 128 * 1024 * 1024 for member in members):
         raise SystemExit('Unsafe release member')
@@ -118,7 +118,7 @@ with tarfile.open(artifact, 'r:gz') as archive:
         os.replace(staged, target)
     for line in (root / 'SHA256SUMS').read_text().splitlines():
         checksum, name = line.split('  ', 1)
-        if name not in {'control-plane', 'git-server', 'build-agent', 'gitleaks'} or hashlib.sha256((root / name).read_bytes()).hexdigest() != checksum:
+        if name not in {'control-plane', 'git-server', 'build-agent', 'gitleaks', 'osv-scanner'} or hashlib.sha256((root / name).read_bytes()).hexdigest() != checksum:
             raise SystemExit('Binary checksum mismatch')
 PY
 # The config secret is written by cmd/host-config. The control plane's

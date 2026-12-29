@@ -49,9 +49,10 @@ type BuildResult struct {
 
 // Deploy check names and results.
 const (
-	CheckSecrets = "secrets"
-	CheckSignIn  = "sign-in"
-	CheckOwner   = "owner"
+	CheckSecrets      = "secrets"
+	CheckDependencies = "dependencies"
+	CheckSignIn       = "sign-in"
+	CheckOwner        = "owner"
 
 	CheckPassed  = "passed"
 	CheckFailed  = "failed"
@@ -75,7 +76,15 @@ type ProjectPublicRequest struct {
 type CheckFinding struct {
 	File string `json:"file"`
 	Line int    `json:"line"`
-	Rule string `json:"rule"`
+	Rule string `json:"rule"` // the scanner's rule, or an advisory such as GHSA-…
+
+	// Set for a package. Severity is malicious, critical, high, moderate, low
+	// or unknown; Fixed is the version to update to, when there is one.
+	Package  string `json:"package,omitempty"`
+	Version  string `json:"version,omitempty"`
+	Severity string `json:"severity,omitempty"`
+	Fixed    string `json:"fixed,omitempty"`
+	Dev      bool   `json:"dev,omitempty"` // used only in development
 }
 
 // CheckResult is one check's outcome on one deployment. Result is CheckBlocked

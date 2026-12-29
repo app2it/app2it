@@ -76,9 +76,10 @@ type Options struct {
 	DisableGitHub       bool
 	// Deploy check modes: off, report or block. Empty keeps the current mode,
 	// or the default on a first install.
-	CheckSecrets string
-	CheckSignIn  string
-	CheckOwner   string
+	CheckSecrets      string
+	CheckDependencies string
+	CheckSignIn       string
+	CheckOwner        string
 	// PreviewRuntimes is allow or refuse. Empty keeps the current setting, or
 	// refuse on a first install.
 	PreviewRuntimes string
@@ -440,7 +441,7 @@ func setPreviewRuntimes(cp map[string]string, existing Config, opts Options) err
 // a mode explicitly. Sign-in can only block with single sign-on, because the
 // control plane refuses to start otherwise.
 func setChecks(cp map[string]string, existing Config, opts Options) error {
-	keys := []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"}
+	keys := []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_DEPENDENCIES", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"}
 	if existing != nil {
 		for _, k := range keys {
 			if v := existing[ControlPlane][k]; v != "" {
@@ -449,6 +450,7 @@ func setChecks(cp map[string]string, existing Config, opts Options) error {
 		}
 	} else {
 		cp["APP2IT_CHECK_SECRETS"] = "block"
+		cp["APP2IT_CHECK_DEPENDENCIES"] = "block"
 		cp["APP2IT_CHECK_OWNER"] = "block"
 		if cp["OIDC_ISSUER_URL"] != "" { // sign-in protection depends on single sign-on
 			cp["APP2IT_CHECK_SIGNIN"] = "block"
@@ -456,7 +458,7 @@ func setChecks(cp map[string]string, existing Config, opts Options) error {
 			cp["APP2IT_CHECK_SIGNIN"] = "report"
 		}
 	}
-	for key, mode := range map[string]string{"APP2IT_CHECK_SECRETS": opts.CheckSecrets, "APP2IT_CHECK_SIGNIN": opts.CheckSignIn, "APP2IT_CHECK_OWNER": opts.CheckOwner} {
+	for key, mode := range map[string]string{"APP2IT_CHECK_SECRETS": opts.CheckSecrets, "APP2IT_CHECK_DEPENDENCIES": opts.CheckDependencies, "APP2IT_CHECK_SIGNIN": opts.CheckSignIn, "APP2IT_CHECK_OWNER": opts.CheckOwner} {
 		if mode == "" {
 			continue
 		}

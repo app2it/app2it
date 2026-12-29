@@ -389,8 +389,8 @@ func TestDeployCheckSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	cp := first[ControlPlane]
-	if cp["APP2IT_CHECK_SECRETS"] != "block" || cp["APP2IT_CHECK_OWNER"] != "block" {
-		t.Errorf("first install = %v, %v", cp["APP2IT_CHECK_SECRETS"], cp["APP2IT_CHECK_OWNER"])
+	if cp["APP2IT_CHECK_SECRETS"] != "block" || cp["APP2IT_CHECK_DEPENDENCIES"] != "block" || cp["APP2IT_CHECK_OWNER"] != "block" {
+		t.Errorf("first install = %v, %v, %v", cp["APP2IT_CHECK_SECRETS"], cp["APP2IT_CHECK_DEPENDENCIES"], cp["APP2IT_CHECK_OWNER"])
 	}
 	if cp["APP2IT_CHECK_SIGNIN"] != "report" {
 		t.Errorf("sign-in without SSO = %q, want report", cp["APP2IT_CHECK_SIGNIN"])
@@ -407,14 +407,14 @@ func TestDeployCheckSettings(t *testing.T) {
 	}
 
 	// An existing installation with no setting stays in report mode.
-	for _, k := range []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"} {
+	for _, k := range []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_DEPENDENCIES", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"} {
 		delete(first[ControlPlane], k)
 	}
 	upgraded, err := Build(parse(t), first, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"} {
+	for _, k := range []string{"APP2IT_CHECK_SECRETS", "APP2IT_CHECK_DEPENDENCIES", "APP2IT_CHECK_SIGNIN", "APP2IT_CHECK_OWNER"} {
 		if v, ok := upgraded[ControlPlane][k]; ok {
 			t.Errorf("upgrade set %s = %q", k, v)
 		}

@@ -620,7 +620,8 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	// Before anything from the repository is read for the build or run: a
 	// failure costs seconds, and no app code has executed.
 	if p.Checks != nil {
-		if err := p.applyChecks(ctx, dep, p.Checks.Run(ctx, project, dep, src), logw, results); err != nil {
+		packages := sourcePackages(src, project.RootDir)
+		if err := p.applyChecks(ctx, dep, p.Checks.Run(ctx, project, dep, src, packages), logw, results); err != nil {
 			return nil, err
 		}
 	}
@@ -723,6 +724,23 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		return nil, fmt.Errorf("upload artifact: %w", err)
 	}
 	return &Artifact{Key: key, Version: version, Plan: plan, Env: vals}, nil
+}
+
+// sourcePackages is what the app in src installs, or nil when the source has a
+// problem that Detect reports, with a better message, right after the checks.
+func sourcePackages(src, rootDir string) *checks.Packages {
+	app, err := appDir(src, rootDir)
+	if err != nil {
+		return nil
+	}
+	packages, err := Packages(app)
+	if err != nil {
+		return nil
+	}
+	if packages.File != "" {
+		packages.File = path.Join(rootDir, packages.File)
+	}
+	return packages
 }
 
 // appDir is the directory inside the extracted source that a project builds

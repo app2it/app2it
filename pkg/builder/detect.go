@@ -201,10 +201,9 @@ type packageManager struct {
 
 var yarnNodeModulesLinker = regexp.MustCompile(`(?m)^\s*nodeLinker:\s*["']?node-modules["']?\s*$`)
 
-// detectPackageManager picks npm, pnpm, or yarn from the packageManager
-// field, falling back to whichever lockfile is present.
-func detectPackageManager(dir string, pkg packageJSON, node string) (*packageManager, error) {
-	viaCorepack := func(args ...string) []string { return append(corepack(node), args...) }
+// packageManagerName is the packageManager field, or the manager of whichever
+// lockfile is present.
+func packageManagerName(dir string, pkg packageJSON) string {
 	name := strings.SplitN(pkg.PackageManager, "@", 2)[0]
 	if name == "" {
 		switch {
@@ -220,7 +219,14 @@ func detectPackageManager(dir string, pkg packageJSON, node string) (*packageMan
 			name = "npm"
 		}
 	}
+	return name
+}
 
+// detectPackageManager picks npm, pnpm, or yarn from the packageManager
+// field, falling back to whichever lockfile is present.
+func detectPackageManager(dir string, pkg packageJSON, node string) (*packageManager, error) {
+	viaCorepack := func(args ...string) []string { return append(corepack(node), args...) }
+	name := packageManagerName(dir, pkg)
 	switch name {
 	case "npm":
 		pm := &packageManager{name: "npm", runBuild: []string{"npm", "run", "build"}, prune: []string{"npm", "prune", "--omit=dev"}}

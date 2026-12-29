@@ -1,12 +1,12 @@
 ---
 title: Deploy checks
-description: The secrets, sign-in and owner checks, their modes, limits and overrides.
+description: The secrets, packages, sign-in and owner checks, their modes, limits and overrides.
 sidebar:
   order: 7
 ---
 
 Deploy checks stop common mistakes before an app goes live. They
-run before any of the app's code, inside your own account, with no external service.
+run before any of the app's code, inside your own account, and send nothing about your apps anywhere.
 
 These are basic checks. A pass means these specific mistakes weren't found. It doesn't
 mean an app is secure or compliant.
@@ -14,6 +14,7 @@ mean an app is secure or compliant.
 | Check | Passes when | Runs on | Setting |
 |---|---|---|---|
 | Secrets | gitleaks finds nothing in the commit's files | Every build, previews included | `APP2IT_CHECK_SECRETS` |
+| Packages | The app's lockfile lists no known malicious package, and no critical vulnerability that has a fix | Every build, previews included | `APP2IT_CHECK_DEPENDENCIES` |
 | Sign-in | The app uses app2it sign-in, or an admin exempted it | Live deploys and promotions | `APP2IT_CHECK_SIGNIN` |
 | Owner | The project has an active owning user or organization | Every build and promotion | `APP2IT_CHECK_OWNER` |
 
@@ -24,11 +25,11 @@ Each setting is `off`, `report` or `block`, for the whole installation.
 - `report` records the result and lets the deploy continue.
 - `block` stops the deploy with the status `CHECKS_FAILED`.
 
-**New installs** start with secrets and owner in `block`. Sign-in starts in `block` if single sign-on
+**New installs** start with secrets, packages and owner in `block`. Sign-in starts in `block` if single sign-on
 is set up at install, and in `report` otherwise; connecting single sign-on later leaves it in `report`.
 
-**Changing a mode:** run `scripts/configure.sh` with `--check-secrets`, `--check-signin` or
-`--check-owner`, each `off`, `report` or `block`. It applies the change and restarts the control plane:
+**Changing a mode:** run `scripts/configure.sh` with `--check-secrets`, `--check-dependencies`,
+`--check-signin` or `--check-owner`, each `off`, `report` or `block`. It applies the change and restarts the control plane:
 
 ```bash
 APP2IT_ENV=prod scripts/configure.sh --check-signin block
@@ -41,18 +42,44 @@ starts blocking deploys. Look at what `report` finds before switching to `block`
 
 `APP2IT_CHECK_SIGNIN=block` without single sign-on stops the control plane at startup.
 
+## Packages
+
+app2it compares the exact versions in the app's lockfile with [OSV](https://osv.dev), a public database of known
+vulnerabilities and malicious packages.
+
+| Finding | In `block` |
+|---|---|
+| Known malicious package, even one used only in development | Stops the deploy |
+| Critical vulnerability with a fixed version | Stops the deploy |
+| Any other known vulnerability | Recorded only |
+| No lockfile, or a version that isn't exact | Reported as not checked; the deploy continues |
+
+- **Files it reads:** `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `uv.lock`, and
+  `requirements.txt` with the files it includes. In `requirements.txt` only `==` versions count, and packages that those
+  bring in aren't checked unless they're listed too.
+- **Development packages:** a vulnerability in one is only recorded. npm and pnpm lockfiles mark them; with yarn and uv
+  every package counts as one the app ships.
+- **A new advisory can stop an app that deployed yesterday.** Update the package, or override that deployment.
+- **Only at deploy.** An app that isn't deployed again doesn't show a problem found later.
+
+**The database** is copied to the control plane once a day from `osv-vulnerabilities.storage.googleapis.com`, about 265 MB.
+The host needs outbound HTTPS to that address. If a download fails, checks use the last copy. After 7 days, results and
+**Platform status** say it's old; that never stops a deploy by itself. With the check `off`, nothing is downloaded.
+
 ## Limits
 
 - **Current files only.** The scan covers the commit being deployed, not Git history. An old
   secret that was removed from the code isn't detected, and it should still be rotated.
 - **Common secret patterns only.** gitleaks finds known formats and likely keys. It misses some
   secrets and sometimes flags things that aren't secrets.
+- **Known problems only.** The packages check doesn't tell whether an app uses the vulnerable part of a package, and
+  doesn't look at binaries or at packages copied into the repository.
 - **Rollbacks skip every check,** so a rollback always works during an incident. The audit log
   still records it.
 - **A failed scanner:** in `block` it stops the deploy; in `report` it records "not run" and
   continues.
-- **The repository can't turn it off.** The scan ignores any `.gitleaks.toml`, `.gitleaksignore`
-  and `gitleaks:allow` comment in the source.
+- **The repository can't turn them off.** The scans ignore any `.gitleaks.toml`, `.gitleaksignore`,
+  `osv-scanner.toml` and `gitleaks:allow` comment in the source.
 
 ## When a check is wrong
 
@@ -81,7 +108,9 @@ Overrides, exemptions and failed checks are all in the audit log (`app2it admin 
 `deploy.checks_failed`. Secret values are never stored or logged: results hold only the file, line
 and rule.
 
-## The scanner
+## The scanners
 
-Releases include gitleaks 8.30.1, pinned by checksum, next to the control plane.
-`APP2IT_GITLEAKS_PATH` overrides it; without either, the control plane uses `gitleaks` from `PATH`.
+Releases include [gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 (MIT) and
+[osv-scanner](https://github.com/google/osv-scanner) 2.8.1 (Apache-2.0), pinned by checksum, next to the control plane.
+`APP2IT_GITLEAKS_PATH` and `APP2IT_OSV_SCANNER_PATH` override them; without either, the control plane uses `gitleaks` and
+`osv-scanner` from `PATH`. `APP2IT_VULNERABILITY_DIR` changes where the vulnerability data is kept.

@@ -26,7 +26,7 @@ These pages are for people who deploy applications. They assume someone else run
 
 ## If a deploy check stops your deploy
 
-Your platform team can require checks before an app goes live. If one fails, the deployment shows `CHECKS_FAILED`, and its log says what to fix. For example, a key in your code should move to `app2it env set --secret`, and it should be replaced if it was ever shared. Push again once it's fixed. If you think the check is wrong, ask a platform admin.
+Your platform team can require checks before an app goes live. If one fails, the deployment shows `CHECKS_FAILED`, and its log says what to fix. For example, a key in your code should move to `app2it env set --secret`, and it should be replaced if it was ever shared. For a vulnerable package, update it, for example with `npm update <package>` or `uv lock --upgrade-package <package>`, and commit the lockfile. Push again once it's fixed. If you think the check is wrong, ask a platform admin.
 
 ## What a deploy does
 

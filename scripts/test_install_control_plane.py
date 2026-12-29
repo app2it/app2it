@@ -21,7 +21,7 @@ def release(path, files, sums=None):
     """Write a release tarball of files, with a matching SHA256SUMS by default."""
     if sums is None:
         sums = "".join(f"{hashlib.sha256(body).hexdigest()}  {name}\n" for name, body in files
-                       if name in ("control-plane", "git-server", "gitleaks", "build-agent"))
+                       if name in ("control-plane", "git-server", "gitleaks", "build-agent", "osv-scanner"))
     with tarfile.open(path, "w:gz") as archive:
         for name, body in files + [("SHA256SUMS", sums.encode())]:
             info = tarfile.TarInfo(name)
@@ -33,6 +33,7 @@ def release(path, files, sums=None):
 BASE = [("control-plane", b"cp"), ("git-server", b"git")]
 WITH_SCANNER = BASE + [("gitleaks", b"scanner")]
 WITH_AGENT = WITH_SCANNER + [("build-agent", b"agent")]
+WITH_OSV = WITH_AGENT + [("osv-scanner", b"osv")]
 
 
 class UnpackRelease(unittest.TestCase):
@@ -58,6 +59,16 @@ class UnpackRelease(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.dest / "build-agent").read_bytes(), b"agent")
         self.assertTrue((self.dest / "build-agent").stat().st_mode & 0o055 == 0o055)
+
+    def test_release_with_dependency_scanner(self):
+        result = self.unpack(release(self.artifact, WITH_OSV))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.dest / "osv-scanner").read_bytes(), b"osv")
+        self.assertTrue((self.dest / "osv-scanner").stat().st_mode & 0o055 == 0o055)
+
+    def test_rejects_tampered_dependency_scanner(self):
+        sums = "".join(f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in WITH_AGENT) + "0" * 64 + "  osv-scanner\n"
+        self.assertIn("Binary checksum mismatch", self.unpack(release(self.artifact, WITH_OSV, sums)).stderr)
 
     def test_rejects_tampered_build_agent(self):
         sums = "".join(f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in WITH_SCANNER) + "0" * 64 + "  build-agent\n"

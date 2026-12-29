@@ -1,5 +1,5 @@
 // Package checks runs the deploy checks: a secrets scan of
-// the source, required sign-in and an active owner. They run before any of the
+// the source, known problems in its packages, required sign-in and an active owner. They run before any of the
 // app's own code, and each is off, report or block for the whole installation.
 package checks
 
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
@@ -36,9 +37,10 @@ func ParseMode(s string) (Mode, error) {
 
 // Policy is the installation's setting for each check.
 type Policy struct {
-	Secrets Mode
-	SignIn  Mode
-	Owner   Mode
+	Secrets      Mode
+	Dependencies Mode
+	SignIn       Mode
+	Owner        Mode
 }
 
 // Scanner looks for secrets in a directory. Findings hold no secret values.
@@ -55,9 +57,12 @@ type Store interface {
 
 // Checker runs the checks.
 type Checker struct {
-	Policy  Policy
-	Scanner Scanner
-	Store   Store
+	Policy   Policy
+	Scanner  Scanner
+	Packages PackageScanner
+	Store    Store
+	// Now overrides the clock, for tests.
+	Now func() time.Time
 }
 
 // Outcome is a set of results.
@@ -92,7 +97,11 @@ func (o Outcome) Lines() []string {
 	for _, r := range o.Results {
 		switch r.Result {
 		case models.CheckPassed:
-			lines = append(lines, fmt.Sprintf("# check passed: %s", r.Check))
+			line := "# check passed: " + r.Check
+			if r.Message != "" {
+				line += ": " + r.Message
+			}
+			lines = append(lines, line)
 		case models.CheckBlocked:
 			lines = append(lines, fmt.Sprintf("# check failed: %s: %s", r.Check, r.Message))
 		case models.CheckFailed:
@@ -104,12 +113,17 @@ func (o Outcome) Lines() []string {
 	return lines
 }
 
-// Run runs every check for a build, with dir holding the commit's files.
+// Run runs every check for a build, with dir holding the commit's files and
+// packages what the app installs. Nil packages skips that check, for a source
+// the build is about to refuse anyway.
 // Each one reports, so that one failure does not hide another.
-func (c *Checker) Run(ctx context.Context, p *models.Project, d *models.Deployment, dir string) Outcome {
+func (c *Checker) Run(ctx context.Context, p *models.Project, d *models.Deployment, dir string, packages *Packages) Outcome {
 	var o Outcome
 	if c.Policy.Secrets != Off {
 		o.Results = append(o.Results, c.secrets(ctx, dir))
+	}
+	if c.Policy.Dependencies != Off && packages != nil {
+		o.Results = append(o.Results, c.dependencies(ctx, *packages))
 	}
 	return c.metadata(ctx, p, d, o)
 }

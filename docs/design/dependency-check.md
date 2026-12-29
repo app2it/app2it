@@ -1,6 +1,6 @@
 # Dependency check at deploy
 
-**Status:** proposed December 28, 2026. Not approved, nothing built.
+**Status:** approved December 28, 2026, with all four recommendations. Built; not yet run on an installation.
 
 ## Problem
 
@@ -38,7 +38,7 @@ same modes, override, audit log entries and console panel as the other checks.
 
 - **Why so narrow:** most older apps have some high or moderate finding. A check that stops everything gets turned off.
 - **Development packages:** a vulnerability in one is recorded but doesn't stop a deploy; a malicious one does, because it
-  runs during the build. Only npm and pnpm lockfiles mark development packages. With bun, yarn and uv, every
+  runs during the build. Only npm and pnpm lockfiles mark development packages. With yarn and uv, every
   package counts as a production one.
 - **Default:** `block` on new installs and `report` after an upgrade, as for the secrets check. The setting is
   `APP2IT_CHECK_DEPENDENCIES`, or `configure.sh --check-dependencies`.
@@ -63,15 +63,17 @@ osv-scanner 2.8.1 (Apache-2.0) on a Mac, December 28, 2026, with small sample ap
 | Test | Result |
 |---|---|
 | Offline scan of a 52-package npm app | 5.5 seconds, 180 MB of memory, 9 vulnerable packages |
+| The same scan by the Linux arm64 program, in a container with one processor and 1 GB | 6.3 seconds, 167 MB of memory |
 | Database size | 263 MB: 234,932 npm entries (226,467 of them malicious packages) and 27,487 PyPI entries |
-| npm, pnpm, yarn, bun and uv lockfiles, `requirements.txt` | All read |
+| npm, pnpm, yarn, bun and uv lockfiles, `requirements.txt` | All read (app2it doesn't build bun apps) |
 | A known malicious package | Found |
 | An `osv-scanner.toml` in the repository | **Hid every finding** by default. With our own settings passed, it had no effect |
 | A lockfile listed in `.gitignore` | **Skipped** by default. Scanned when named directly |
 | `flask>=1.0` in `requirements.txt` | Read as exactly 1.0, a false alarm. So only `==` versions will count |
 | No lockfile, or no database | An error, not a pass |
 
-**To check while building:** speed and memory on the control plane's own processor, beside a running build.
+**Still to check on an installation:** speed and memory on the control plane's own processor, beside a running build, and
+the daily download from inside AWS.
 
 ## Limits
 
@@ -92,7 +94,7 @@ single finding.
 No new AWS resources and no Terraform change. The download is about 8 GB a month: under $0.40 through a NAT gateway. An
 upgrade adds the program to the release; the first download starts when the control plane does.
 
-## Decisions needed
+## Decisions, approved December 28, 2026
 
 1. Option A, with a local copy of the database.
 2. `block` stops only malicious packages and critical vulnerabilities that have a fix.

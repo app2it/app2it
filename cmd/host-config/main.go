@@ -70,6 +70,7 @@ func main() {
 	flag.StringVar(&o.GitHubWebURL, "github-web-url", "", "GitHub Enterprise Server only: https://<host>")
 	flag.BoolVar(&o.DisableGitHub, "disable-github", false, "remove the GitHub App settings")
 	flag.StringVar(&o.CheckSecrets, "check-secrets", "", "deploy check mode for secrets: off, report or block (kept when omitted)")
+	flag.StringVar(&o.CheckDependencies, "check-dependencies", "", "deploy check mode for vulnerable and malicious packages: off, report or block (kept when omitted)")
 	flag.StringVar(&o.CheckSignIn, "check-signin", "", "deploy check mode for app sign-in: off, report or block; block needs single sign-on (kept when omitted)")
 	flag.StringVar(&o.CheckOwner, "check-owner", "", "deploy check mode for project owners: off, report or block (kept when omitted)")
 	flag.StringVar(&o.PreviewRuntimes, "preview-runtimes", "", "apps on Lambda runtimes AWS still calls a preview, such as Python: allow or refuse (kept when omitted)")

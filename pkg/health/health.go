@@ -39,6 +39,13 @@ type Check interface {
 	Run(ctx context.Context) (map[string]string, error)
 }
 
+// Advisory is a Check that can need attention without the platform being any
+// less ready to serve, so it doesn't count in Ready.
+type Advisory interface {
+	Check
+	Advisory()
+}
+
 const maxReason = 120
 
 type Monitor struct {
@@ -219,15 +226,15 @@ func (m *Monitor) Snapshot() []Observation {
 	return out
 }
 
-// Ready reports whether every component is healthy and fresh. A monitor
+// Ready reports whether every component but the advisory ones is healthy and fresh. A monitor
 // with no checks is never ready.
 func (m *Monitor) Ready() bool {
 	obs := m.Snapshot()
 	if len(obs) == 0 {
 		return false
 	}
-	for _, o := range obs {
-		if o.State != Healthy {
+	for i, o := range obs {
+		if _, advisory := m.checks[i].(Advisory); !advisory && o.State != Healthy {
 			return false
 		}
 	}

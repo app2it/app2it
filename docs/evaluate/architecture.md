@@ -24,7 +24,7 @@ Select the diagram to open it full size.
 | 6 | Load balancer | Control plane | Only allow-listed paths. Internal paths answer 404 |
 | 7 | Control plane | AWS services | Deploys, bundles, settings, keys and logs, through AWS APIs |
 | 8 | Lambda Web Functions | Aurora | App queries, through a network connector into the private subnets, over TLS |
-| 9 | NAT gateway | The internet | Outbound only: package registries for builds, GitHub, and calls to your identity provider |
+| 9 | NAT gateway | The internet | Outbound only: package registries for builds, GitHub, public vulnerability data, and calls to your identity provider |
 
 ## Boundaries
 
@@ -59,7 +59,7 @@ Select the diagram to open it full size.
 | API, console and CLI endpoints | Everything builders and admins do, with a bearer token or a sign-in session |
 | Sign-in, access rules and audit | Single sign-on, SCIM, roles, app grants, and the append-only audit log |
 | Git server | Receives pushes over HTTPS, as a separate unprivileged user, and backs repositories up to S3 |
-| Deploy checks and builds | Runs the three checks, then builds in a CodeBuild MicroVM. Builds can use a restricted container on the host or a disposable EC2 instance instead |
+| Deploy checks and builds | Runs the four checks, then builds in a CodeBuild MicroVM. Builds can use a restricted container on the host or a disposable EC2 instance instead |
 | Jobs, health and logs | Calls apps on their schedules, checks the platform's own health, and streams logs to the CLI and console |
 
 ## What happens on a deploy

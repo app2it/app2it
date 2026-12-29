@@ -182,6 +182,7 @@ app2it env unset KEY
 | `APP2IT_INTERNAL_TOKEN` | *(empty: unauthenticated)* | both — shared secret for internal calls |
 | `SECRETS_KMS_KEY_ID` | *(none)* | control plane — KMS key wrapping secret data keys; required in production |
 | `SECRETS_KEY`, `SECRETS_KEY_FILE` | *(none)*, `./data/secrets.key` | control plane — development key (base64, 32 bytes); the file is created if neither is set. **Back it up**: losing it makes stored secrets unreadable |
+| `APP2IT_CHECK_DEPENDENCIES`, `APP2IT_OSV_SCANNER_PATH`, `APP2IT_VULNERABILITY_DIR` | `report`, `osv-scanner` from `PATH`, the user's cache directory | control plane — the [packages check](operators/deploy-checks.md#packages). Without `osv-scanner` nothing is downloaded and the check reports "not run"; its tests need it on `PATH` |
 | `APP2IT_BOOTSTRAP_ADMIN_EMAIL`, `APP2IT_BOOTSTRAP_ADMIN_TOKEN` | *(unset)* | control plane — first admin, only when no users exist; set both or neither |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | *(unset: SSO off)* | control plane — single sign-on ([operators/sso.md](operators/sso.md)) |
 | `APP2IT_PUBLIC_URL` | `GIT_PUBLIC_URL` | control plane — public origin for sign-in callbacks and device links |

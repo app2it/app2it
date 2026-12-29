@@ -250,7 +250,7 @@ After an upgrade, record the new digests in `<env>.tfvars`. See [Releases](relea
 
 ## Deploy checks
 
-New installs stop deploys that contain secrets or have no active owner. The sign-in check starts in
+New installs stop deploys that contain secrets, use a malicious or critically vulnerable package, or have no active owner. The sign-in check starts in
 `block` if you pass the single sign-on options to the installer, and in `report` otherwise. See
 [Deploy checks](deploy-checks.md).
 

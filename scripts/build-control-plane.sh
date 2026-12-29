@@ -21,16 +21,26 @@ if [ ! -f "$gitleaks_tar" ] || ! echo "$gitleaks_sha256  $gitleaks_tar" | shasum
 fi
 tar -xzf "$gitleaks_tar" -C dist/control-plane gitleaks
 chmod 755 dist/control-plane/gitleaks
+# The scanner for the dependency check, pinned and verified the same way.
+osv_version=2.8.1
+osv_sha256=883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc
+osv_bin="dist/osv-scanner_${osv_version}_linux_arm64"
+if [ ! -f "$osv_bin" ] || ! echo "$osv_sha256  $osv_bin" | shasum -a 256 -c --quiet 2>/dev/null; then
+  curl -fsSL -o "$osv_bin" "https://github.com/google/osv-scanner/releases/download/v${osv_version}/osv-scanner_linux_arm64"
+  echo "$osv_sha256  $osv_bin" | shasum -a 256 -c --quiet
+fi
+cp "$osv_bin" dist/control-plane/osv-scanner
+chmod 755 dist/control-plane/osv-scanner
 python3 - <<'PY'
 import hashlib
 import tarfile
 from pathlib import Path
 root = Path('dist/control-plane')
 with (root / 'SHA256SUMS').open('w') as checksums:
-    for name in ('control-plane', 'git-server', 'build-agent', 'gitleaks'):
+    for name in ('control-plane', 'git-server', 'build-agent', 'gitleaks', 'osv-scanner'):
         checksums.write(f'{hashlib.sha256((root / name).read_bytes()).hexdigest()}  {name}\n')
 with tarfile.open('dist/control-plane-linux-arm64.tar.gz', 'w:gz') as archive:
-    for name in ('control-plane', 'git-server', 'build-agent', 'gitleaks', 'SHA256SUMS'):
+    for name in ('control-plane', 'git-server', 'build-agent', 'gitleaks', 'osv-scanner', 'SHA256SUMS'):
         archive.add(root / name, arcname=name)
 artifact = Path('dist/control-plane-linux-arm64.tar.gz')
 Path(str(artifact) + '.sha256').write_text(f'{hashlib.sha256(artifact.read_bytes()).hexdigest()}  {artifact.name}\n')

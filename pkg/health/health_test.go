@@ -289,3 +289,42 @@ func TestOlderObservationDoesNotOverwriteNewer(t *testing.T) {
 		t.Fatalf("older result overwrote newer: %+v", got)
 	}
 }
+
+type advisoryCheck struct{ *fakeCheck }
+
+func (advisoryCheck) Advisory() {}
+
+func TestAdvisoryChecksDoNotAffectReady(t *testing.T) {
+	bad := &fakeCheck{id: "data", name: "Data", err: errors.New("old")}
+	m := NewMonitor([]Check{&fakeCheck{id: "api", name: "API"}, advisoryCheck{bad}})
+	m.round(context.Background())
+	if got := m.Snapshot()[1]; got.State != Degraded || !m.Ready() {
+		t.Errorf("advisory component = %+v, ready %v", got, m.Ready())
+	}
+	if NewMonitor([]Check{&fakeCheck{id: "api", name: "API", err: errors.New("x")}, advisoryCheck{bad}}).Ready() {
+		t.Error("ready without a healthy component")
+	}
+}
+
+type vulnerabilityData struct {
+	at  time.Time
+	err error
+}
+
+func (v vulnerabilityData) Updated() (time.Time, error) { return v.at, v.err }
+
+func TestVulnerabilitiesCheck(t *testing.T) {
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	run := func(d vulnerabilityData) (map[string]string, error) {
+		return Vulnerabilities{Data: d, Now: func() time.Time { return now }}.Run(context.Background())
+	}
+	if detail, err := run(vulnerabilityData{at: now.Add(-3 * time.Hour)}); err != nil || detail["updated"] != "3h ago" {
+		t.Errorf("fresh = %v, %v", detail, err)
+	}
+	if detail, err := run(vulnerabilityData{at: now.Add(-8 * 24 * time.Hour)}); err == nil || detail["updated"] != "8d ago" {
+		t.Errorf("old = %v, %v", detail, err)
+	}
+	if _, err := run(vulnerabilityData{err: errors.New("no copy")}); err == nil {
+		t.Error("a missing copy was healthy")
+	}
+}

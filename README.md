@@ -19,8 +19,8 @@ already use, where IT can see and govern them. There are no per-user fees.
   by us.
 - **Behind your sign-in.** Single sign-on with OpenID Connect (Okta and others) and SCIM provisioning.
   Apps can require app2it sign-in and see who the user is and their role.
-- **Governed.** Organizations, teams and project roles; deploy checks for secrets, sign-in and
-  ownership; quotas; an audit log; and an inventory of every app.
+- **Governed.** Organizations, teams and project roles; deploy checks for secrets, vulnerable
+  packages, sign-in and ownership; quotas; an audit log; and an inventory of every app.
 - **Observable.** Live build and app logs, platform health and usage.
 
 ## Documentation

@@ -16,7 +16,7 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 
 - **No independent audit.** No third party has done a penetration test or audit.
 - **Not certified.** ISO 27001 certifies organizations, and our [control mapping](/docs/security/iso-27001/) hasn't been reviewed by an auditor.
-- **Deploy checks are basic.** They catch [three mistakes](/docs/security/checks/). They don't find vulnerable dependencies or insecure code.
+- **Deploy checks are basic.** They catch [four mistakes](/docs/security/checks/). They don't find insecure code, and look for vulnerable packages only when an app is deployed.
 
 ## Platform
 
