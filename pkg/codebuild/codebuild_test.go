@@ -400,13 +400,54 @@ func TestValidation(t *testing.T) {
 	}
 }
 
+// The job file holds the project's settings, so it must not outlast its download.
+func TestDeletesTheJobOnceFetched(t *testing.T) {
+	f := &fakeAWS{}
+	e, spec := setup(t, f)
+	marker := make(chan string, 1)
+	f.vm = func(f *fakeAWS, _ buildvm.Job, c buildvm.Control) {
+		f.events = []string{"[Container] Running command curl\n"}
+		marker <- c.Marker
+	}
+	jobs := func() int { f.mu.Lock(); defer f.mu.Unlock(); return len(leftovers(f)) }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- e.Run(ctx, spec, io.Discard) }()
+	m := <-marker
+	time.Sleep(50 * time.Millisecond) // many polls
+	if jobs() != 1 {
+		t.Fatal("the job was deleted before the agent had it")
+	}
+	f.mu.Lock()
+	f.events = append(f.events, buildvm.StartLine(m)+"\n")
+	f.mu.Unlock()
+	for start := time.Now(); jobs() != 0; time.Sleep(time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the job is still there while the build runs")
+		}
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("the build ended: %v", err)
+	default:
+	}
+	cancel()
+	<-done
+}
+
 func TestSessionPolicy(t *testing.T) {
-	p, err := sessionPolicy("arn:aws-us-gov:iam::1:role/x", "b", []string{"jobs/a/in"})
-	if err != nil || !strings.Contains(p, `"Resource":["arn:aws-us-gov:s3:::b/jobs/a/in"]`) {
+	p, err := sessionPolicy("arn:aws-us-gov:iam::1:role/x", "b", "", []string{"jobs/a/in"})
+	if err != nil || !strings.Contains(p, `"Resource":["arn:aws-us-gov:s3:::b/jobs/a/in"]`) || strings.Contains(p, "kms:") {
+		t.Errorf("policy = %s, %v", p, err)
+	}
+	// A session gets only what both the role and this policy allow.
+	p, err = sessionPolicy("arn:aws:iam::1:role/x", "b", "arn:key", []string{"jobs/a/in"})
+	if err != nil || !strings.Contains(p, `{"Action":["kms:Decrypt","kms:GenerateDataKey"],"Effect":"Allow","Resource":"arn:key"}`) {
 		t.Errorf("policy = %s, %v", p, err)
 	}
 	for _, keys := range [][]string{nil, {""}, {"jobs/*"}, {"jobs/${x}"}} {
-		if _, err := sessionPolicy("arn:aws:iam::1:role/x", "b", keys); err == nil {
+		if _, err := sessionPolicy("arn:aws:iam::1:role/x", "b", "", keys); err == nil {
 			t.Errorf("accepted %v", keys)
 		}
 	}

@@ -253,6 +253,30 @@ resource "aws_kms_alias" "data" {
   target_key_id = aws_kms_key.data[0].key_id
 }
 
+# Encrypts apps' settings (infra/aws/kms.tf). Its policy lets only the control
+# plane and Lambda use it, and the installer can't create a key with a policy.
+resource "aws_kms_key" "apps" {
+  count                              = var.create_apps_key ? 1 : 0
+  description                        = "app2it apps' settings (${local.name}). Apps can't start without it"
+  key_usage                          = "ENCRYPT_DECRYPT"
+  customer_master_key_spec           = "SYMMETRIC_DEFAULT"
+  multi_region                       = false
+  enable_key_rotation                = true
+  deletion_window_in_days            = 30
+  bypass_policy_lockout_safety_check = false
+  policy = templatefile("${path.module}/../aws/templates/apps-key-policy.json.tftpl", {
+    partition = local.partition, account_id = local.account_id, region = var.region, name = local.name
+  })
+  # Never app2it:installation, as for the data key.
+  tags = var.tags
+}
+
+resource "aws_kms_alias" "apps" {
+  count         = var.create_apps_key ? 1 : 0
+  name          = "alias/${local.name}-apps"
+  target_key_id = aws_kms_key.apps[0].key_id
+}
+
 # The delegated zone for the platform domain.
 resource "aws_route53_zone" "delegated" {
   count   = var.create_zone ? 1 : 0

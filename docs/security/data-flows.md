@@ -51,6 +51,7 @@ Your identity provider and any registries or services you connect are outside th
 |---|---|
 | Settings and database URLs | Customer-managed KMS key, envelope encryption, rotation on |
 | Repository backups and the exported audit log | Customer-managed KMS key, yours or one the install creates, rotation on |
+| Apps' settings in Lambda, and builds' files | Customer-managed KMS key that only app2it and Lambda may use, rotation on |
 | Aurora | Encrypted; you can set your own key on new installs |
 | Build bundles | SSE-S3, because Lambda reads them directly |
 | Host disk | Encrypted EBS |
@@ -62,7 +63,7 @@ TLS 1.2 or later at the load balancer and CloudFront, TLS to Aurora with verific
 
 ## Things reviewers should know
 
-- **Secrets reach the running app as Lambda environment variables.** Anyone in the AWS account with permission to read a function's configuration can read them, so limit that access.
+- **Secrets reach the running app as Lambda environment variables.** They're encrypted with a key that only app2it and Lambda may use, so permission to read a function doesn't show them. An AWS administrator could change that key's policy, which CloudTrail records.
 - **Previews use production data.** A preview shares its project's database and settings.
 - **Audit events and logs hold no secret values, tokens or database URLs.** Settings changes record key names only.
 - **Deleted projects stay in backups for a while:** 30 days for code and release bundles, and 7 days for databases. An administrator can remove the first two sooner. See [Deleted projects](../operators/deleted-projects.md).

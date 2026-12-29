@@ -83,6 +83,56 @@ run "defaults" {
     error_message = "The sign-in paths keep the control plane's own headers."
   }
 }
+run "apps_key" {
+  command = plan
+  assert {
+    condition     = [for s in jsondecode(aws_kms_key.apps[0].policy).Statement : s.Sid] == ["AccountManagesButCannotUse", "LambdaStartsApps", "ControlPlaneDeploysApps", "BuildTransfer"]
+    error_message = "Nobody else may be named in the key's policy."
+  }
+  assert {
+    condition = (
+      jsondecode(aws_kms_key.apps[0].policy).Statement[0].NotAction == ["kms:Encrypt", "kms:Decrypt", "kms:ReEncrypt*", "kms:GenerateDataKey*", "kms:CreateGrant"] &&
+      !can(jsondecode(aws_kms_key.apps[0].policy).Statement[0].Action)
+    )
+    error_message = "The account must be able to manage the key, and not to use it or grant its use."
+  }
+  assert {
+    condition = (
+      jsondecode(aws_kms_key.apps[0].policy).Statement[1].Principal == { Service = "lambda.amazonaws.com" } &&
+      jsondecode(aws_kms_key.apps[0].policy).Statement[1].Action == "kms:Decrypt" &&
+      jsondecode(aws_kms_key.apps[0].policy).Statement[1].Condition.StringLike["aws:SourceArn"] == "arn:aws:lambda:us-east-1:123456789012:web-function/*prj-*/revision/*"
+    )
+    error_message = "Lambda may only decrypt, for this account's apps."
+  }
+  assert {
+    condition = [for s in slice(jsondecode(aws_kms_key.apps[0].policy).Statement, 2, 4) : [s.Condition.ArnEquals["aws:PrincipalArn"], s.Condition.StringEquals["kms:ViaService"]]] == [
+      ["arn:aws:iam::123456789012:role/app2it-dev-control-plane-host", "lambda.us-east-1.amazonaws.com"],
+      ["arn:aws:iam::123456789012:role/app2it-dev-build-transfer", "s3.us-east-1.amazonaws.com"],
+    ]
+    error_message = "Only the control plane, through Lambda, and the build transfer role, through S3, may use the key."
+  }
+  assert {
+    condition     = aws_kms_key.apps[0].enable_key_rotation && aws_kms_key.apps[0].deletion_window_in_days == 30 && aws_kms_alias.apps[0].name == "alias/app2it-dev-apps"
+    error_message = "The key must rotate, and wait 30 days before it can be deleted: apps can't start without it."
+  }
+  assert {
+    condition     = aws_iam_role.control_plane_host[0].name == "app2it-dev-control-plane-host" && jsondecode(aws_iam_role_policy.control_plane_apps_key[0].policy).Statement[0].Resource == local.apps_kms_key_arn
+    error_message = "The role that the key's policy names must exist, and may use only this key."
+  }
+}
+run "apps_key_from_the_bootstrap" {
+  command = plan
+  variables { apps_kms_key_arn = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222" }
+  assert {
+    condition     = length(aws_kms_key.apps) + length(aws_kms_alias.apps) == 0 && local.apps_kms_key_arn == var.apps_kms_key_arn
+    error_message = "A supplied key must be used, with none created."
+  }
+}
+run "apps_key_must_be_exact" {
+  command = plan
+  variables { apps_kms_key_arn = "alias/app2it-dev-apps" }
+  expect_failures = [var.apps_kms_key_arn]
+}
 run "no_test_role" {
   command = plan
   assert {

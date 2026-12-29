@@ -32,7 +32,7 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 ## Isolation
 
 - **Builds differ from running apps.** In new installations each runs in its own CodeBuild MicroVM. Installations from v0.1.0 use containers on the control-plane host until you change that.
-- **Secrets are visible to AWS principals** who can read a function's configuration.
+- **An AWS administrator can still get at apps' secrets,** by changing a [key's policy](../operators/security.md#the-key-for-apps-settings), which CloudTrail records, or through the control plane's server. Read access alone isn't enough.
 - **Previews use production data.** A preview link grants the same data access as the live app.
 
 ## Access

@@ -28,6 +28,7 @@ func TestValidateStoreDriver(t *testing.T) {
 			c.AppEnv, c.StoreDriver, c.DatabaseURL, c.ArtifactStore, c.BuildExecutor = "production", "postgres", "postgres://x", "s3", "local"
 		}), true},
 		{"unknown executor", with(dev(), func(c *Config) { c.BuildExecutor = "vm" }), true},
+		{"production without the apps key", with(prod(), func(c *Config) { c.AppsKMSKeyARN = "" }), true},
 		{"no deployer in production", with(prod(), func(c *Config) { c.Deployer = "none" }), true},
 		{"sso configured", with(prod(), func(c *Config) {
 			c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.PublicURL, c.SSOCLITokenTTL = "https://idp.example/oauth2", "app2it", "s", "https://api.example", 12*time.Hour
@@ -80,7 +81,7 @@ func prod() Config {
 	return with(dev(), func(c *Config) {
 		c.AppEnv, c.StoreDriver, c.DatabaseURL, c.ArtifactStore = "production", "postgres", "postgres://x", "s3"
 		c.Deployer, c.AWSExecutionRoleARN, c.LambdaTimeoutSeconds, c.LambdaMaxConcurrency = "lambdaweb", "arn:aws:iam::1:role/r", 30, 64
-		c.SecretsKMSKeyID = "alias/app2it-secrets"
+		c.SecretsKMSKeyID, c.AppsKMSKeyARN = "alias/app2it-secrets", "arn:aws:kms:us-east-1:1:key/apps"
 		c.InternalAPIToken = strings.Repeat("t", 32)
 	})
 }

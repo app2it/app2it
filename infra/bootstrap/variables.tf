@@ -106,6 +106,12 @@ variable "create_data_key" {
   description = "Create the customer data key and alias/<name_prefix>-<environment>-data."
 }
 
+variable "create_apps_key" {
+  type        = bool
+  default     = true
+  description = "Create the key that encrypts apps' settings, and alias/<name_prefix>-<environment>-apps."
+}
+
 variable "data_key_deletion_window_days" {
   type        = number
   default     = 30

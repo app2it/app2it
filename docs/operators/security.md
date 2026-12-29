@@ -13,10 +13,24 @@ This page covers the security settings you choose when installing and running ap
 |---|---|---|
 | Settings and database URLs | Customer-managed KMS key `alias/<prefix>-<env>-secrets`, envelope encryption, rotation on | Created by the installer |
 | Repository backups and the exported audit log | Your key, or `alias/<prefix>-<env>-data`, rotation on | `data_kms_key_arn` |
+| Apps' settings in Lambda, and builds' files | `alias/<prefix>-<env>-apps`, rotation on. Only app2it and Lambda may use it | `apps_kms_key_arn` |
 | Aurora | Encrypted; a customer key for new installations | `database_kms_key_arn` |
 | Terraform state | SSE-S3, or your key | `bootstrap-state.sh --kms-key-arn` |
 
 The prefix is `app2it` by default. A key you bring for `data_kms_key_arn` must let CloudWatch Logs use it for the audit group, so copy the `AuditLogGroup` statement from `infra/aws/kms.tf` into its key policy.
+
+### The key for apps' settings
+
+Each app gets its settings, secrets included, as Lambda environment variables. This key hides them from people who can
+read functions in your AWS account, administrators included. The [bootstrap](install.md) creates it.
+
+**Never disable or delete this key. Apps stop starting without it.** AWS waits 30 days before it deletes the key.
+
+- To read a secret in AWS, an administrator must first change the key's policy, or get into the control plane's server.
+  CloudTrail records a policy change as `PutKeyPolicy`, so consider an alert on it.
+- An app deployed with one key keeps using it. If you replace the key, deploy every app again before you retire the old
+  one.
+- With your own key, copy the policy from `infra/aws/templates/apps-key-policy.json.tftpl`.
 
 ## Preview links
 
@@ -77,7 +91,7 @@ app2it adds no Content Security Policy, because a safe one depends on each app.
 - Reviewing the [audit log](users.md#audit-log), and recording its hash outside app2it.
 - Applying [releases](releases.md).
 - Backups beyond the defaults, and restore drills.
-- Limiting who can read Lambda function configuration, which includes apps' secret settings.
+- Limiting who can change KMS key policies, or get into the control plane's server. Either gives access to apps' secrets.
 
 ## AWS permissions
 

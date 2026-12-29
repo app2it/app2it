@@ -1,0 +1,51 @@
+${jsonencode({
+  Version = "2012-10-17"
+  Statement = [
+    {
+      # Everything except using the key. Reading an app's secrets therefore
+      # takes a change to this policy, which CloudTrail records.
+      Sid       = "AccountManagesButCannotUse"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:${partition}:iam::${account_id}:root" }
+      NotAction = ["kms:Encrypt", "kms:Decrypt", "kms:ReEncrypt*", "kms:GenerateDataKey*", "kms:CreateGrant"]
+      Resource  = "*"
+    },
+    {
+      Sid       = "LambdaStartsApps"
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = "kms:Decrypt"
+      Resource  = "*"
+      Condition = { StringLike = {
+        "kms:EncryptionContext:aws:lambda:WebFunctionRevisionArn" = "arn:${partition}:lambda:${region}:${account_id}:web-function/*prj-*/revision/*"
+        "aws:SourceArn"                                           = "arn:${partition}:lambda:${region}:${account_id}:web-function/*prj-*/revision/*"
+      } }
+    },
+    {
+      # Roles are matched by name in a condition: KMS refuses a policy that
+      # names a role before it exists.
+      Sid       = "ControlPlaneDeploysApps"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:${partition}:iam::${account_id}:root" }
+      Action    = ["kms:GenerateDataKey", "kms:Decrypt"]
+      Resource  = "*"
+      Condition = {
+        ArnEquals    = { "aws:PrincipalArn" = "arn:${partition}:iam::${account_id}:role/${name}-control-plane-host" }
+        StringEquals = { "kms:ViaService" = "lambda.${region}.amazonaws.com" }
+        StringLike   = { "kms:EncryptionContext:aws:lambda:WebFunctionRevisionArn" = "arn:${partition}:lambda:${region}:${account_id}:web-function/*prj-*/revision/*" }
+      }
+    },
+    {
+      Sid       = "BuildTransfer"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:${partition}:iam::${account_id}:root" }
+      Action    = ["kms:GenerateDataKey", "kms:Decrypt"]
+      Resource  = "*"
+      Condition = {
+        ArnEquals    = { "aws:PrincipalArn" = "arn:${partition}:iam::${account_id}:role/${name}-build-transfer" }
+        StringEquals = { "kms:ViaService" = "s3.${region}.amazonaws.com" }
+        StringLike   = { "kms:EncryptionContext:aws:s3:arn" = "arn:${partition}:s3:::${name}-builds-*" }
+      }
+    },
+  ]
+})}

@@ -70,7 +70,8 @@ the installer any change to its own role or to either boundary.
    review the plan, then apply it.
 5. Copy the `next_steps` output into `infra/aws/<env>.tfvars`. In particular,
    set `data_kms_key_arn` to this key: without it, the main stack creates a
-   second data key and fails on the duplicate `alias/<name>-data`.
+   second data key and fails on the duplicate `alias/<name>-data`. Set
+   `apps_kms_key_arn` too: the installer can't create a key with its own policy.
 6. Assume the installer role and run the main stack (`scripts/tf.sh <env> …`):
    the base stack, then the release upload, then the host. The first host apply
    stops at the launch with `ec2:DescribeImages` denied. That's expected.

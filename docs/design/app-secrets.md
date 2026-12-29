@@ -1,6 +1,7 @@
 # Keep app secrets from people with AWS account access
 
-**Status:** proposed December 29, 2026. Not approved, nothing built.
+**Status:** approved December 29, 2026 (options 1A and 2B) and built. The first AWS test passed; see
+[Test results](#test-results). The finished feature hasn't been tested on an installation yet.
 
 ## Problem
 
@@ -55,8 +56,8 @@ step that leaves a record, instead of a click.
 
   | Who | May | Only |
   |---|---|---|
-  | Lambda | Decrypt | for this installation's functions |
-  | The control plane's role | Create data keys, decrypt, describe | through Lambda, for this installation's functions; or through S3, for the transfer bucket |
+  | Lambda | Decrypt | for app2it functions in this account |
+  | The control plane's role | Create data keys, decrypt, describe | through Lambda, for app2it functions |
   | The build transfer role | Create data keys, decrypt | through S3, for the transfer bucket |
   | The account's administrators | Manage the key | not decrypt with it, or grant others that without changing the policy |
 
@@ -65,8 +66,8 @@ step that leaves a record, instead of a click.
   address in a new setting, `apps_kms_key_arn`. An unrestricted installation creates its own.
 - **Always on.** There's no setting to turn it off, and an installation without the key can't deploy. A silent fallback
   would hide the problem that this solves.
-- **Builds.** The transfer bucket uses the same key. The control plane also deletes the settings file as soon as the
-  build has fetched it, instead of at the end. That leaves one gap: until then, usually well under a minute, the signed link in the
+- **Builds.** The transfer bucket uses the same key. The build now downloads the whole file
+  before it starts, and the control plane deletes it then, instead of at the end. That leaves one gap: until then, usually well under a minute, the signed link in the
   build's record still works.
 
 ## What it doesn't do
@@ -104,7 +105,22 @@ its apps need deploying again. Their old versions stay readable until they're de
 Medium, not large as first estimated: the key and its policy in Terraform, one setting, one field when a version is
 created, the earlier deletion, and the guides.
 
-## Decisions needed
+## Decisions
 
 1. **How:** A, a KMS key for the function.
 2. **Who may use it:** B, only app2it and Lambda.
+
+## Test results
+
+**December 29, 2026, on AWS, before building.** Temporary functions, roles and a key with the proposed policy.
+
+| Check | Result |
+|---|---|
+| A read-only role reads a version without the key, as today | It sees the secret |
+| The same role reads a version encrypted with the key | A normal reply with no environment variables, and one error entry |
+| A user with `AdministratorAccess` reads it | The same: no variables. IAM alone would have allowed the decrypt, so the key's policy is what stops it |
+| That user calls KMS with the key directly | Refused |
+| The role that deploys reads it | It sees the variables, so the control plane keeps working |
+| The app starts and has its secret | Yes, and its execution role needs no KMS permission |
+| Changing the key's policy | Recorded in CloudTrail |
+| 10 first requests, median | 279 ms with the key, 387 ms without. Both ranged from 82 to about 700 ms, so there's no clear difference |
