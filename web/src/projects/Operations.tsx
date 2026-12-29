@@ -314,12 +314,14 @@ export function GitHubPanel({project, enabled}: {project: Project; enabled: bool
   const [confirming, setConfirming] = useState(false);
   const lock = useLock();
   const canManage = roleAtLeast(project.role, 'maintainer');
+  const unconfirmed = Boolean(project.github_repo) && !project.github_confirmed;
+  const file = (project.root_dir ? project.root_dir + '/' : '') + 'app2it.toml';
   async function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!lock.begin()) return;
     setMessage('');
     try {
-      await request('/api/projects/' + encodeURIComponent(project.slug) + '/github', {method: 'PUT', body: {repo: repo.trim()}});
+      await request('/api/projects/' + encodeURIComponent(project.slug) + '/github', {method: 'PUT', body: {repo: project.github_repo || repo.trim()}});
       reloadPage();
     } catch (error) {
       setMessage(failure(error));
@@ -342,10 +344,13 @@ export function GitHubPanel({project, enabled}: {project: Project; enabled: bool
     <h2>GitHub</h2>
     {message ? <p role="alert">{message}</p> : null}
     {project.github_repo ? <p>Connected repository: {project.github_repo}</p> : <p>This project has no GitHub repository connected.</p>}
-    {canManage && !project.github_repo ? <form aria-label="Connect GitHub" className="form" onSubmit={event => { void connect(event); }}>
-      <label htmlFor="github-repo">Repository</label>
-      <input id="github-repo" value={repo} autoComplete="off" required placeholder="owner/name" onChange={event => setRepo(event.target.value)}/>
-      <div className="form-actions"><button type="submit" disabled={lock.pending}>{lock.pending ? 'Connecting…' : 'Connect GitHub'}</button></div>
+    {unconfirmed ? <p>This repository hasn't named this project. It still deploys, but confirm the connection or disconnect it.</p> : null}
+    {canManage && (!project.github_repo || unconfirmed) ? <form aria-label="Connect GitHub" className="form" onSubmit={event => { void connect(event); }}>
+      <p>First add this to <code>{file}</code> on the repository's default branch. It shows that someone who can change the repository agrees.</p>
+      <pre className="codebox">{'[github]\nprojects = ["' + project.id + '"]'}</pre>
+      {unconfirmed ? null : <><label htmlFor="github-repo">Repository</label>
+      <input id="github-repo" value={repo} autoComplete="off" required placeholder="owner/name" onChange={event => setRepo(event.target.value)}/></>}
+      <div className="form-actions"><button type="submit" disabled={lock.pending}>{lock.pending ? 'Checking…' : unconfirmed ? 'Confirm connection' : 'Connect GitHub'}</button></div>
     </form> : null}
     {canManage && project.github_repo ? <button type="button" onClick={() => setConfirming(true)}>Disconnect GitHub</button> : null}
     {confirming ? <ConfirmDialog title={'Disconnect ' + project.github_repo + ' from ' + project.slug} confirmLabel="Disconnect GitHub" pending={lock.pending} message={message} onConfirm={() => { void disconnect(); }} onCancel={() => { if (!lock.pending) setConfirming(false); }}>

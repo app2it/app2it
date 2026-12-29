@@ -97,8 +97,17 @@ app2it github                  # show the connection
 app2it github disconnect       # back to git push app2it
 ```
 
-Connecting checks that the App is installed on the repository and records
-`github.connect` in the audit log. Pushes delivered by GitHub appear in the
+Connecting checks that the App is installed on the repository, and that the
+repository's `app2it.toml` names the project on its default branch
+([the lines to add](../users/github.md)). The App sees every repository it is
+installed on, so this is what shows that the person may use this one. It is
+recorded as `github.connect` in the audit log.
+
+**Review older connections.** Before v0.3.0, connecting checked only that the
+App was installed. Those connections keep working. List them with
+`app2it admin apps --attention`, or in the console's app inventory: "GitHub
+repository … hasn't named this project". For each one, ask a maintainer to add
+the lines and connect again, or disconnect it. Pushes delivered by GitHub appear in the
 audit log as `git.push` with source `github` and actor `github:<login>`.
 
 ## Checking the App without app2it
@@ -117,3 +126,5 @@ token for that).
   `[github] delivery <id>: <project> <branch>: ...`.
 - `401 invalid signature`: the webhook secret on GitHub and in app2it differ.
 - `not installed` when connecting: install the App on that repository.
+- `has to name this project first`: add the lines in the message to the file it
+  names, on the repository's default branch.

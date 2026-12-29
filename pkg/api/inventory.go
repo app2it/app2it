@@ -62,7 +62,7 @@ func (h *handler) adminApps(w http.ResponseWriter, r *http.Request) {
 	out := models.AppInventory{PeopleDays: inventoryPeopleDays, Apps: make([]models.AppInventoryItem, 0, len(projects))}
 	for _, p := range projects {
 		item := models.AppInventoryItem{Slug: p.Slug, Name: p.Name, OrgID: p.OrgID, Protected: protected[p.ID],
-			PublicAllowed: p.PublicAllowed, CreatedAt: p.CreatedAt}
+			PublicAllowed: p.PublicAllowed, GitHubRepo: p.GitHubRepo, GitHubConfirmed: p.GitHubConfirmed, CreatedAt: p.CreatedAt}
 		if o := orgByID[p.OrgID]; o != nil {
 			item.OrgSlug, item.OrgName = o.Slug, o.Name
 		}
@@ -122,6 +122,9 @@ func inventoryAttention(item models.AppInventoryItem) []string {
 	}
 	if item.LiveURL != "" && !item.Protected && !item.PublicAllowed {
 		out = append(out, "live without sign-in")
+	}
+	if item.GitHubRepo != "" && !item.GitHubConfirmed {
+		out = append(out, "GitHub repository "+item.GitHubRepo+" hasn't named this project")
 	}
 	if item.Packages != nil {
 		out = append(out, liveCheckAttention(*item.Packages)...)

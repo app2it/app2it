@@ -17,6 +17,7 @@ import (
 
 type fakeApp struct {
 	installed map[string]int64
+	files     map[string]string // "owner/repo:path"
 	comments  []string
 }
 
@@ -27,6 +28,12 @@ func (f *fakeApp) Installation(_ context.Context, repo string) (int64, error) {
 	return 0, github.ErrNotInstalled
 }
 func (f *fakeApp) Token(context.Context, int64) (string, error) { return "ghs_token", nil }
+func (f *fakeApp) File(_ context.Context, _ int64, repo, path string) ([]byte, error) {
+	if s, ok := f.files[repo+":"+path]; ok {
+		return []byte(s), nil
+	}
+	return nil, github.ErrNoFile
+}
 func (f *fakeApp) OpenPullRequests(context.Context, int64, string, string) ([]int, error) {
 	return []int{7}, nil
 }
@@ -60,7 +67,7 @@ func deliver(h http.Handler, event, body string) *httptest.ResponseRecorder {
 
 func TestGitHubConnectAndWebhooks(t *testing.T) {
 	ctx := context.Background()
-	app := &fakeApp{installed: map[string]int64{"acme/shop": 42}}
+	app := &fakeApp{installed: map[string]int64{"acme/shop": 42}, files: map[string]string{"acme/shop:app2it.toml": "[github]\nprojects = [\"prj_1\"]\n"}}
 	mirror := &fakeMirror{}
 	settings := GitHubSettings{App: app, Mirror: mirror, WebhookSecret: []byte(webhookSecret), WebURL: "https://github.com"}
 	f := newFixture(t, &fakeResolver{})
@@ -185,5 +192,65 @@ func TestPushesToGitHubProjectsAreRefused(t *testing.T) {
 		if rec.Code != want || (want == http.StatusForbidden && !strings.Contains(rec.Body.String(), "push there instead")) {
 			t.Errorf("%s: %d %s", action, rec.Code, rec.Body)
 		}
+	}
+}
+
+// The App can see every repository it is installed on; the person connecting
+// one may not. Only the repository itself can let a project in.
+func TestConnectNeedsTheRepositoryToNameTheProject(t *testing.T) {
+	ctx := context.Background()
+	app := &fakeApp{installed: map[string]int64{"acme/payroll": 42}, files: map[string]string{}}
+	f := newFixture(t, &fakeResolver{})
+	h := withToken(NewHandler(f.st, &fakeResolver{}, "http://git.test", WithGitHub(GitHubSettings{App: app, WebURL: "https://github.com"})), f.owner)
+	connect := func() *httptest.ResponseRecorder {
+		return do(h, http.MethodPut, "/api/projects/demo/github", `{"repo":"acme/payroll"}`)
+	}
+	for name, file := range map[string]string{
+		"other project": "[github]\nprojects = [\"prj_other\"]\n",
+		"the slug":      "[github]\nprojects = [\"demo\"]\n",
+		"no section":    "[run]\nnode = \"26\"\n",
+		"not TOML":      "[github\n",
+		"no file":       "",
+	} {
+		app.files = map[string]string{"acme/payroll:app2it.toml": file}
+		if name == "no file" {
+			app.files = nil
+		}
+		rec := connect()
+		if p, _ := f.st.GetProjectByID(ctx, "prj_1"); rec.Code != http.StatusConflict || p.GitHubRepo != "" {
+			t.Errorf("%s: %d %s, connected to %q", name, rec.Code, rec.Body, p.GitHubRepo)
+		}
+	}
+	if body := connect().Body.String(); !strings.Contains(body, "app2it.toml") || !strings.Contains(body, "prj_1") {
+		t.Errorf("the refusal doesn't say what to add: %s", body)
+	}
+
+	// A project in a subdirectory uses the file there.
+	app.files = map[string]string{"acme/payroll:app2it.toml": "[github]\nprojects = [\"prj_1\"]\n"}
+	p, _ := f.st.GetProjectByID(ctx, "prj_1")
+	p.RootDir = "apps/web"
+	if err := f.st.UpdateProject(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if rec := connect(); rec.Code != http.StatusConflict {
+		t.Fatalf("file in another directory: %d", rec.Code)
+	}
+	app.files["acme/payroll:apps/web/app2it.toml"] = "[run]\nnode = \"26\"\n[github]\nprojects = [\"prj_other\", \"prj_1\"]\n"
+	if rec := connect(); rec.Code != http.StatusOK {
+		t.Fatalf("connect: %d %s", rec.Code, rec.Body)
+	}
+	if p, _ := f.st.GetProjectByID(ctx, "prj_1"); p.GitHubRepo != "acme/payroll" || !p.GitHubConfirmed {
+		t.Fatalf("project = %+v", p)
+	}
+}
+
+func TestInventoryListsUnconfirmedGitHubConnections(t *testing.T) {
+	item := models.AppInventoryItem{GitHubRepo: "acme/shop"}
+	if got := inventoryAttention(item); len(got) != 1 || !strings.Contains(got[0], "acme/shop") {
+		t.Errorf("unconfirmed: %q", got)
+	}
+	item.GitHubConfirmed = true
+	if got := inventoryAttention(item); len(got) != 0 {
+		t.Errorf("confirmed: %q", got)
 	}
 }

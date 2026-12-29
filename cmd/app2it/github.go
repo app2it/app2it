@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"path"
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/app2it/app2it/pkg/models"
 )
 
 func newGitHubCmd() *cobra.Command {
@@ -17,7 +20,11 @@ func newGitHubCmd() *cobra.Command {
 branch goes live (or waits for "app2it promote" with verify-first) and other
 branches get private previews. app2it reports a commit status for each deploy
 and comments the preview host on pull requests. "git push app2it" is refused
-while connected. The app2it GitHub App must be installed on the repository.`,
+while connected.
+
+The app2it GitHub App must be installed on the repository, and the repository
+must name the project in app2it.toml on its default branch. "app2it github"
+prints the lines to add.`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error { return githubStatus(project) },
 	}
@@ -57,11 +64,21 @@ func githubStatus(project string) error {
 		return err
 	}
 	if info.GitHubRepo == "" {
-		fmt.Printf("%s is not connected to GitHub; it deploys from `git push app2it`.\n", slug)
+		fmt.Printf("%s is not connected to GitHub; it deploys from `git push app2it`.\n\n", slug)
+		fmt.Printf("To connect a repository, add this to %s on its default branch:\n\n%s\nThen run: app2it github connect owner/repo\n", githubFile(info), githubLines(info))
+	} else if !info.GitHubConfirmed {
+		fmt.Printf("%s deploys from GitHub repository %s, which hasn't named this project.\n\n", slug, info.GitHubRepo)
+		fmt.Printf("To confirm the connection, add this to %s on its default branch:\n\n%s\nThen run: app2it github connect %s\n", githubFile(info), githubLines(info), info.GitHubRepo)
 	} else {
 		fmt.Printf("%s deploys from GitHub repository %s.\n", slug, info.GitHubRepo)
 	}
 	return nil
+}
+
+func githubFile(p *models.ProjectInfo) string { return path.Join(p.RootDir, "app2it.toml") }
+
+func githubLines(p *models.ProjectInfo) string {
+	return fmt.Sprintf("  [github]\n  projects = [%q]\n", p.ID)
 }
 
 func githubConnect(project, repo string) error {

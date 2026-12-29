@@ -177,6 +177,9 @@ type Project struct {
 	// webhooks deploy it and `git push app2it` is refused.
 	GitHubRepo           string `json:"github_repo,omitempty" db:"github_repo"`
 	GitHubInstallationID int64  `json:"github_installation_id,omitempty" db:"github_installation_id"`
+	// GitHubConfirmed is true when the repository named this project in its
+	// app2it.toml. Connections from before that was required are false.
+	GitHubConfirmed bool `json:"github_confirmed,omitempty" db:"github_confirmed"`
 	// RootDir is the repository subdirectory the project builds from
 	// ("" = the root), so several projects can share one repository.
 	RootDir string `json:"root_dir,omitempty" db:"root_dir"`
@@ -528,6 +531,11 @@ type App2itManifest struct {
 	Database struct {
 		Enabled bool `toml:"enabled"` // Phase 5
 	} `toml:"database"`
+	GitHub struct {
+		// Projects are the IDs of the projects that may deploy from this
+		// repository. Only someone who can change the repository can add one.
+		Projects []string `toml:"projects"`
+	} `toml:"github"`
 	// Jobs are scheduled HTTP calls to the live app ([[jobs]]).
 	Jobs []JobSpec `toml:"jobs"`
 }
@@ -653,6 +661,8 @@ type AppInventoryItem struct {
 	NeedsOwner       bool               `json:"needs_owner"`
 	Protected        bool               `json:"protected"`
 	PublicAllowed    bool               `json:"public_allowed"`
+	GitHubRepo       string             `json:"github_repo,omitempty"`
+	GitHubConfirmed  bool               `json:"github_confirmed,omitempty"`
 	LiveURL          string             `json:"live_url,omitempty"`
 	LiveSince        *time.Time         `json:"live_since,omitempty"`
 	Latest           *DeploymentSummary `json:"latest,omitempty"`

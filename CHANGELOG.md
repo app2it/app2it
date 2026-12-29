@@ -28,6 +28,9 @@ to the version when releasing.
 - **`app2it projects export` saves a project to a folder:** its code, database, settings and history. Values of
   environment variables are left out. See
   [Export or delete a project](https://github.com/app2it/app2it/blob/main/docs/users/export-delete.md).
+- **Connecting a GitHub repository takes one more step:** the repository's `app2it.toml` must name the project.
+  `app2it github` prints the lines to add. Existing connections keep working. See
+  [Deploying from GitHub](https://github.com/app2it/app2it/blob/main/docs/users/github.md).
 - **Live apps' packages are checked every day.** If a serious problem becomes known after your deploy, the project's page
   and `app2it checks` name the package and the version to update to. Your app keeps running.
 - **A deleted project's name can be used again once cleanup has finished,** in about 10 minutes. It used to be free at
@@ -54,6 +57,10 @@ to the version when releasing.
   records when cleanup finished. `scripts/purge-project.py` removes the S3 copies sooner, with your own AWS access. See
   [Deleted projects](https://github.com/app2it/app2it/blob/main/docs/operators/deleted-projects.md).
 - The upgrade installs Amazon Linux's `postgresql18` package on the server, for database exports.
+- **Security: a GitHub repository must name the project that connects to it.** Until now, connecting checked only that the
+  GitHub App was installed on the repository, not that the person could use it. Older connections keep working. **If you use
+  the GitHub App, review them** with `app2it admin apps --attention`. See
+  [GitHub integration](https://github.com/app2it/app2it/blob/main/docs/operators/github.md#connect-a-project).
 - **Security: console sign-in.** An app on the platform's domain can no longer set the console's session cookie, and a
   sign-in finishes only in the browser that started it. **Everyone signs in to the console once more after the upgrade.**
 - **Security: scoped tokens can't change app sign-in,** as the guide always said. They could turn it off or grant access
