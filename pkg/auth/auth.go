@@ -122,6 +122,12 @@ func NormalizeEmail(email string) (string, error) {
 // CreateUser creates a user and issues their first token. It returns
 // store.ErrAlreadyExists when the email is taken.
 func CreateUser(ctx context.Context, st store.Store, email, name string, admin bool) (*models.User, string, error) {
+	return CreateUserUntil(ctx, st, email, name, admin, nil)
+}
+
+// CreateUserUntil is CreateUser with a first token that stops working at
+// expires, or never when nil.
+func CreateUserUntil(ctx context.Context, st store.Store, email, name string, admin bool, expires *time.Time) (*models.User, string, error) {
 	email, err := NormalizeEmail(email)
 	if err != nil {
 		return nil, "", err
@@ -130,9 +136,10 @@ func CreateUser(ctx context.Context, st store.Store, email, name string, admin b
 	if err := st.CreateUser(ctx, u); err != nil {
 		return nil, "", err
 	}
-	token, _, err := IssueToken(ctx, st, u.ID, "initial")
-	if err != nil {
-		return nil, "", err
+	token, tok := NewTokenRecord(u.ID, "initial")
+	tok.ExpiresAt = expires
+	if err := st.CreateAPIToken(ctx, tok); err != nil {
+		return nil, "", fmt.Errorf("save token: %w", err)
 	}
 	return u, token, nil
 }

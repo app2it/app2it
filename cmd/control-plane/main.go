@@ -427,7 +427,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("[app2it-control-plane] Browser session configuration: %v", err)
 	}
-	apiOpts = append(apiOpts, api.WithBrowserSessions(browserSessions))
+	apiOpts = append(apiOpts, api.WithBrowserSessions(browserSessions),
+		api.WithTokenPolicy(api.TokenPolicy{Max: cfg.TokenMaxLifetime, SSO: provider != nil}))
 	mux.Handle("/api/", api.NewHandler(st, gitServer, cfg.GitPublicURL, apiOpts...))
 	mux.Handle("/scim/v2/", api.NewSCIMHandler(st, cfg.PublicURL))
 	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: cfg.PublicURL, CLITokenTTL: cfg.SSOCLITokenTTL, Browser: browserSessions}))

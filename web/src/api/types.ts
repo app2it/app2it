@@ -18,7 +18,7 @@ export interface TeamInfo {id:string;slug:string;name:string;scim_group_id?:stri
 export interface SCIMGroupSummary {id:string;display_name:string}
 export interface OrgMember {user_id:string;email?:string;role:string}
 export interface OrgDetail {id:string;name:string;slug:string;role?:string;members?:OrgMember[];teams?:TeamInfo[]}
-export interface TokenRecord {id:string;name:string;prefix:string;created_at:string}
+export interface TokenRecord {id:string;name:string;prefix:string;created_at:string;last_used_at?:string;expires_at?:string}
 export interface CreatedToken {token:string;api_token:TokenRecord}
 export interface ServiceAccount {id:string;name:string;email:string;created_at:string}
 export interface AdminProject extends Project {owner_email?:string;owner_status?:string;needs_owner?:boolean}

@@ -202,6 +202,20 @@ func (c *Client) ListTokens(ctx context.Context) ([]models.APIToken, error) {
 	return tokens, nil
 }
 
+// ListAllTokens returns every working token with its owner (admin only).
+func (c *Client) ListAllTokens(ctx context.Context) ([]models.AdminToken, error) {
+	var tokens []models.AdminToken
+	if err := c.do(ctx, http.MethodGet, "/api/admin/tokens", nil, &tokens); err != nil {
+		return nil, err
+	}
+	return tokens, nil
+}
+
+// RevokeAnyToken revokes one token of any user (admin only).
+func (c *Client) RevokeAnyToken(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/api/admin/tokens/"+url.PathEscape(id), nil, nil)
+}
+
 // CreateToken issues a new API token for the caller; its plaintext is
 // returned only once.
 func (c *Client) CreateToken(ctx context.Context, name string) (*models.CreateTokenResponse, error) {

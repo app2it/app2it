@@ -65,6 +65,16 @@ class InstallerServicePermissions(unittest.TestCase):
         self.assertTrue(all(s["Condition"]["StringEquals"]["aws:RequestedRegion"] == "us-east-1"
                             for s in policy["Statement"]))
 
+    def test_alarm_grant_is_limited_to_security_alarms_on_the_audit_log(self):
+        statements = {s["Sid"]: s for s in generate(component="operations", controller_instance="i-0123456789abcdef0")["Statement"]}
+        group = "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-prod/audit"
+        self.assertEqual(statements["ManageAuditMetricFilters"]["Resource"], [group, group + ":*"])
+        alarms = statements["ManageSecurityAlarms"]
+        self.assertEqual(alarms["Resource"], ["arn:aws:cloudwatch:us-east-1:123456789012:alarm:app2it-prod-security-*"])
+        self.assertNotIn("cloudwatch:DisableAlarmActions", alarms["Action"])
+        terraform = (ROOT / "infra/aws/security-alarms.tf").read_text()
+        self.assertEqual(terraform.count('= "${local.name}-security-${each.key}"'), 2)
+
     def test_unsafe_inputs_fail(self):
         for case in [dict(account="*"), dict(region="cn-north-1"), dict(region="us-gov-west-1"), dict(region="us-iso-east-1"),
                      dict(environment="prod*"), dict(prefix="app2it/other"), dict(artifact_bucket="app2it-prod-bundles-*"),

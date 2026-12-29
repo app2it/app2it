@@ -334,6 +334,11 @@ can still **shorten** retention, which can expire evidence. IAM cannot
 constrain the value; customers needing immutable evidence should restrict that
 action separately or export to locked storage.
 
+**Security alarms.** The operations component can set and delete metric filters on `/<name>/audit`, and create,
+change, tag and delete alarms named `<name>-security-*`. It can read alarms in the Region, but not change others.
+Metric filters don't give access to events. These permissions are used only with
+[`security_alarm_topic_arn`](security.md#security-alarms).
+
 The reference installation's load balancer, WAF and audit log resources lack
 the ownership tag and need reviewed migration; no tags were changed.
 

@@ -55,6 +55,23 @@ The entry is chosen in this order:
 
 The entry has to be a file inside the project. The check happens after the build, so `dist/server.js` is valid when your build creates it. Put the text `process.env.PORT` in a source file that you commit. The warning scan runs before the build and only sees `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, and `.cts` files outside `node_modules`.
 
+## Security headers
+
+app2it adds browser security headers to your app's responses, unless your administrator turned them off:
+`Strict-Transport-Security`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `X-XSS-Protection` and
+`X-Content-Type-Options: nosniff`. If your app sends one of these itself, yours is used, except for the last.
+
+- **To show your app inside a page on another site,** send a header that names the site:
+
+  ```js
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self' https://intranet.example.com");
+  ```
+
+  Browsers then ignore `X-Frame-Options`.
+- **Send the right `Content-Type`,** for example `text/javascript` for scripts. With `nosniff`, browsers refuse scripts and
+  styles sent as another type.
+- **Consider your own Content Security Policy.** app2it doesn't add one, because it depends on what your app loads.
+
 ## Node version
 
 Apps run on Node 24 unless the project asks for Node 26. Either:

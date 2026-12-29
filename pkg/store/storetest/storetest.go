@@ -545,6 +545,10 @@ func testAPITokens(t *testing.T, s store.Store) {
 	}
 
 	// Users can only delete their own tokens.
+	all, err := s.ListAPITokens(ctx)
+	if err != nil || len(all) != 5 || all[0].ID != "tok_1" && all[0].ID != "tok_exp" {
+		t.Fatalf("all tokens, oldest first: %v %+v", err, all)
+	}
 	wantErr(t, s.DeleteAPIToken(ctx, "usr_2", "tok_1"), store.ErrNotFound, "delete another user's token")
 	if err := s.DeleteAPIToken(ctx, "usr_1", "tok_1"); err != nil {
 		t.Fatalf("delete: %v", err)

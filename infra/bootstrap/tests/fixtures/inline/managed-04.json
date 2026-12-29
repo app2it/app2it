@@ -2,6 +2,27 @@
   "Version": "2012-10-17",
   "Statement": [
     {
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:UpdateStack"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-network/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-oac/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
+        },
+        "Null": {
+          "cloudformation:RoleArn": "true",
+          "cloudformation:TemplateUrl": "true",
+          "cloudformation:StackPolicyUrl": "true"
+        }
+      }
+    },
+    {
       "Effect": "Deny",
       "Action": [
         "ec2:CreateTags"
@@ -288,41 +309,19 @@
       }
     },
     {
-      "Effect": "Allow",
+      "Effect": "Deny",
       "Action": [
-        "ec2:AssociateRouteTable",
-        "ec2:CreateRoute",
-        "ec2:CreateVpcEndpoint",
-        "ec2:DeleteRoute",
-        "ec2:DeleteRouteTable",
-        "ec2:DisassociateRouteTable",
-        "ec2:ModifyVpcEndpoint",
-        "ec2:ReplaceRoute",
-        "ec2:ReplaceRouteTableAssociation"
+        "lambda:UntagResource"
       ],
       "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:route-table/*"
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder",
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder:*"
       ],
       "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "ec2:ResourceTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "elasticloadbalancing:CreateRule"
-      ],
-      "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/app2it:installation": "app2it-acc",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
         }
       }
     }

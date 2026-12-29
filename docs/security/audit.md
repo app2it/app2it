@@ -33,7 +33,7 @@ app2it admin audit --json --limit 0   # every event, one JSON object per line
 app2it admin audit --verify           # check the hash chain
 ```
 
-Point your SIEM at the CloudWatch Logs group, or subscribe it to S3 with Object Lock for write-once archives. The database copy is never deleted, and retention applies only to the export.
+Administrators can turn on [alarms](../operators/security.md#security-alarms) for vulnerable apps, new administrators, overridden checks and refused sign-ins. Point your SIEM at the CloudWatch Logs group, or subscribe it to S3 with Object Lock for write-once archives. The database copy is never deleted, and retention applies only to the export.
 
 ## What isn't logged yet
 

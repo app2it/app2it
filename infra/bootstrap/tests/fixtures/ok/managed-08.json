@@ -2,6 +2,40 @@
   "Version": "2012-10-17",
   "Statement": [
     {
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:DeleteRule",
+        "elasticloadbalancing:ModifyRule"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "acm:AddTagsToCertificate",
+        "acm:DeleteCertificate",
+        "acm:DescribeCertificate",
+        "acm:ListTagsForCertificate",
+        "acm:RemoveTagsFromCertificate"
+      ],
+      "Resource": [
+        "arn:aws:acm:us-east-1:123456789012:certificate/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
       "Effect": "Deny",
       "Action": [
         "cloudfront:UntagResource"
@@ -119,23 +153,6 @@
           "aws:RequestedRegion": "us-east-1",
           "aws:RequestTag/app2it:installation": "app2it-acc",
           "ec2:VpceServiceName": "com.amazonaws.us-east-1.secretsmanager"
-        }
-      }
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
-        "lambda:UntagResource"
-      ],
-      "Resource": [
-        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder",
-        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder:*"
-      ],
-      "Condition": {
-        "ForAnyValue:StringEquals": {
-          "aws:TagKeys": [
-            "app2it:installation"
-          ]
         }
       }
     },
@@ -329,38 +346,13 @@
     {
       "Effect": "Allow",
       "Action": [
-        "cloudfront:CreateOriginAccessControl",
-        "cloudfront:ListOriginAccessControls",
-        "lambda:ListNetworkConnectors"
+        "s3:DeleteObject",
+        "s3:GetObject",
+        "s3:PutObject"
       ],
       "Resource": [
-        "*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:CalledViaFirst": "cloudformation.amazonaws.com"
-        }
-      }
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
-        "kms:UntagResource"
-      ],
-      "Resource": [
-        "arn:aws:kms:us-east-1:123456789012:key/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        },
-        "ForAnyValue:StringEquals": {
-          "aws:TagKeys": [
-            "app2it:installation"
-          ]
-        }
-      }
+        "arn:aws:s3:::example-app2it-tfstate/app2it/acc/terraform.tfstate.tflock"
+      ]
     }
   ]
 }

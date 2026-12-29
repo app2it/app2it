@@ -4,7 +4,17 @@ provider "aws" {
   allowed_account_ids = [var.account_id]
 }
 
+variable "app_security_headers" {
+  type        = bool
+  default     = true
+  description = "Add browser security headers to apps' responses. An app's own headers win, except X-Content-Type-Options."
+}
+
 locals {
+  # AWS's managed SecurityHeadersPolicy; its ID is the same in every account.
+  # It adds Strict-Transport-Security, X-Frame-Options, Referrer-Policy and
+  # X-XSS-Protection where the app sends none, and always nosniff.
+  security_headers_policy_id = "67f7725c-6f97-4210-82d7-5512b31e9d03"
   # App2it-managed authentication: the sign-in paths reach the control
   # plane through their own behaviors; the route function signs them.
   app_auth_routing = var.enable_routing && var.enable_control_plane_host
@@ -145,7 +155,9 @@ resource "aws_cloudfront_distribution" "apps" {
     viewer_protocol_policy   = "redirect-to-https"
     cache_policy_id          = aws_cloudfront_cache_policy.apps[0].id
     origin_request_policy_id = aws_cloudfront_origin_request_policy.apps[0].id
-    compress                 = true
+    # Not on the sign-in paths: the control plane sends its own.
+    response_headers_policy_id = var.app_security_headers ? local.security_headers_policy_id : null
+    compress                   = true
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.route[0].arn

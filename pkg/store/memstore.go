@@ -151,12 +151,21 @@ func (s *MemStore) GetAPITokenByHash(_ context.Context, hash string) (*models.AP
 
 // ListAPITokensByUser returns the user's tokens oldest first.
 func (s *MemStore) ListAPITokensByUser(_ context.Context, userID string) ([]*models.APIToken, error) {
+	return s.listTokens(func(t *models.APIToken) bool { return t.UserID == userID })
+}
+
+// ListAPITokens returns everyone's tokens oldest first.
+func (s *MemStore) ListAPITokens(context.Context) ([]*models.APIToken, error) {
+	return s.listTokens(func(*models.APIToken) bool { return true })
+}
+
+func (s *MemStore) listTokens(match func(*models.APIToken) bool) ([]*models.APIToken, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	var list []*models.APIToken
 	for _, t := range s.tokens {
-		if t.UserID == userID {
+		if match(t) {
 			tCopy := *t
 			list = append(list, &tCopy)
 		}

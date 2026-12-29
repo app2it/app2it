@@ -212,6 +212,7 @@ type Store interface {
 	CreateAPIToken(ctx context.Context, t *models.APIToken) error // ErrNotFound if the user does not exist or is deleted
 	GetAPITokenByHash(ctx context.Context, hash string) (*models.APIToken, error)
 	ListAPITokensByUser(ctx context.Context, userID string) ([]*models.APIToken, error) // oldest first
+	ListAPITokens(ctx context.Context) ([]*models.APIToken, error)                      // everyone's, oldest first
 	TouchAPIToken(ctx context.Context, id string, usedAt time.Time) error
 	DeleteAPIToken(ctx context.Context, userID, id string) error // ErrNotFound unless the token belongs to userID
 

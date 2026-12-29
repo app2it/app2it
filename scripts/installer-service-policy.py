@@ -79,6 +79,17 @@ def generate(account, region, prefix, environment, component, artifact_bucket=No
         add("UpgradeController", ["ssm:SendCommand"],
             [f"arn:aws:ec2:{region}:{account}:instance/{controller_instance}",
              f"arn:aws:ssm:{region}::document/AWS-RunShellScript"], regional)
+        # Security alarms on the exported audit log (infra/aws/security-alarms.tf).
+        # The exact log group and alarm names scope them. The grant can't read
+        # events, and it can't silence other alarms.
+        group = f"arn:aws:logs:{region}:{account}:log-group:/{name}/audit"
+        add("ManageAuditMetricFilters", ["logs:PutMetricFilter", "logs:DeleteMetricFilter", "logs:DescribeMetricFilters"],
+            [group, group + ":*"], regional)
+        add("ManageSecurityAlarms",
+            ["cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms", "cloudwatch:ListTagsForResource",
+             "cloudwatch:TagResource", "cloudwatch:UntagResource"],
+            [f"arn:aws:cloudwatch:{region}:{account}:alarm:{name}-security-*"], regional)
+        add("DescribeAlarms", ["cloudwatch:DescribeAlarms"], [f"arn:aws:cloudwatch:{region}:{account}:alarm:*"], regional)
         # GetCommandInvocation has no resource-level authorization. It can
         # expose other command outputs in this account/region; disclose this.
         add("ReadCommandResults", ["ssm:GetCommandInvocation"], ["*"], regional)
@@ -128,6 +139,8 @@ def simulation_cases(account, region, prefix, environment, component,
     instance = f"arn:aws:ec2:{region}:{account}:instance/{controller_instance}"
     other_instance = "i-fffffffffffffffff" if controller_instance != "i-fffffffffffffffff" else "i-eeeeeeeeeeeeeeeee"
     document = f"arn:aws:ssm:{region}::document/AWS-RunShellScript"
+    audit = f"arn:aws:logs:{region}:{account}:log-group:/{name}/audit"
+    alarm = f"arn:aws:cloudwatch:{region}:{account}:alarm:{name}-security-new-administrator"
     return [
         ("write-host-config", "secretsmanager:PutSecretValue", secret, context, "allowed"),
         ("read-log-ingest", "secretsmanager:GetSecretValue", secret.replace("host-config", "log-ingest"), context, "allowed"),
@@ -139,6 +152,12 @@ def simulation_cases(account, region, prefix, environment, component,
         ("use-other-document", "ssm:SendCommand", document.replace("AWS-RunShellScript", "AWS-RunPowerShellScript"), context, "implicitDeny"),
         ("command-other-region", "ssm:SendCommand", instance, {"aws:RequestedRegion": wrong_region}, "implicitDeny"),
         ("read-command-result", "ssm:GetCommandInvocation", "*", context, "allowed"),
+        ("set-audit-metric-filter", "logs:PutMetricFilter", audit, context, "allowed"),
+        ("filter-other-log-group", "logs:PutMetricFilter", audit.replace("/audit", "/other"), context, "implicitDeny"),
+        ("read-audit-events", "logs:GetLogEvents", audit + ":log-stream:x", context, "implicitDeny"),
+        ("set-security-alarm", "cloudwatch:PutMetricAlarm", alarm, context, "allowed"),
+        ("change-other-alarm", "cloudwatch:PutMetricAlarm", alarm.replace(f"{name}-security", "other"), context, "implicitDeny"),
+        ("read-alarms", "cloudwatch:DescribeAlarms", alarm, context, "allowed"),
         ("start-interactive-session", "ssm:StartSession", instance, context, "implicitDeny"),
     ]
 

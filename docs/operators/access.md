@@ -79,6 +79,33 @@ organization and admin endpoints. Without `--role`, a scoped token has your own
 role in its projects: an owner's token can also delete or export them. Always
 set `--role` for CI.
 
+## How long tokens last
+
+| Token | Without `--expires` |
+|---|---|
+| Scoped tokens and service accounts | 90 days |
+| A person's unscoped token, with single sign-on | 90 days |
+| A person's unscoped token, without single sign-on | Never expires, because it's how they sign in |
+| `app2it login` through single sign-on | 12 hours |
+
+People can ask for up to 366 days, or `never`. To set a maximum, which also rules out `never`:
+
+```bash
+APP2IT_ENV=prod scripts/configure.sh --token-max-lifetime 720h   # from 24h to 8784h; none removes it
+```
+
+- **It applies to new tokens.** Tokens that already exist keep the date they have, so review them:
+
+  ```bash
+  app2it admin tokens --attention        # never expire, or not used for 90 days
+  app2it admin tokens revoke <id>
+  ```
+
+- **Without single sign-on, the maximum doesn't cover a person's unscoped token.** If the last administrator's token
+  expired, nobody could issue a new one.
+- **With single sign-on, keep one administrator token that still works if your identity provider doesn't.** The installer
+  creates the first administrator's token without an expiry when no maximum is set. Store it like a root password.
+
 ## Teams from your identity provider
 
 With [SCIM provisioning](scim.md), link a team to a

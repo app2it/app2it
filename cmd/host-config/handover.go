@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 
 	"github.com/app2it/app2it/pkg/auth"
+	"github.com/app2it/app2it/pkg/client"
 	"github.com/app2it/app2it/pkg/hostconfig"
 	"github.com/app2it/app2it/pkg/models"
 )
@@ -22,7 +24,7 @@ import (
 // (*client.Client).
 type adminAPI interface {
 	Me(ctx context.Context) (*models.User, error)
-	CreateToken(ctx context.Context, name string) (*models.CreateTokenResponse, error)
+	CreateScopedToken(ctx context.Context, req models.CreateTokenRequest) (*models.CreateTokenResponse, error)
 	ListTokens(ctx context.Context) ([]models.APIToken, error)
 	RevokeToken(ctx context.Context, id string) error
 }
@@ -112,7 +114,13 @@ func adminToken(ctx context.Context, newAPI func(string) adminAPI, bootstrap str
 	if err := requireAdmin(ctx, api); err != nil {
 		return "", fmt.Errorf("bootstrap token: %w (has the control plane started and created the first admin?)", err)
 	}
-	created, err := api.CreateToken(ctx, o.TokenName)
+	// It never expires, so it still works if single sign-on breaks. An
+	// installation with a maximum lifetime refuses that and gets its default.
+	created, err := api.CreateScopedToken(ctx, models.CreateTokenRequest{Name: o.TokenName, ExpiresIn: "never"})
+	var refused *client.HTTPError
+	if errors.As(err, &refused) && refused.Status == http.StatusBadRequest {
+		created, err = api.CreateScopedToken(ctx, models.CreateTokenRequest{Name: o.TokenName})
+	}
 	if err != nil {
 		return "", fmt.Errorf("create the admin's token: %w", err)
 	}

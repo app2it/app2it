@@ -4,6 +4,29 @@
     {
       "Effect": "Allow",
       "Action": [
+        "ec2:AssociateRouteTable",
+        "ec2:CreateRoute",
+        "ec2:CreateVpcEndpoint",
+        "ec2:DeleteRoute",
+        "ec2:DeleteRouteTable",
+        "ec2:DisassociateRouteTable",
+        "ec2:ModifyVpcEndpoint",
+        "ec2:ReplaceRoute",
+        "ec2:ReplaceRouteTableAssociation"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:route-table/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "ec2:ResourceTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "iam:AttachRolePolicy",
         "iam:DetachRolePolicy"
       ],
@@ -178,26 +201,6 @@
     {
       "Effect": "Allow",
       "Action": [
-        "logs:AssociateKmsKey",
-        "logs:DeleteRetentionPolicy",
-        "logs:ListTagsForResource",
-        "logs:PutRetentionPolicy",
-        "logs:TagResource",
-        "logs:UntagResource"
-      ],
-      "Resource": [
-        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit",
-        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit:*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
         "cloudformation:TagResource"
       ],
       "Resource": [
@@ -314,13 +317,12 @@
       }
     },
     {
-      "Effect": "Allow",
+      "Effect": "Deny",
       "Action": [
-        "s3:GetObject",
-        "s3:PutObject"
+        "iam:*"
       ],
       "Resource": [
-        "arn:aws:s3:::example-app2it-tfstate/app2it/acc/terraform.tfstate"
+        "arn:aws:iam::123456789012:role/app2it-acc-installer"
       ]
     }
   ]

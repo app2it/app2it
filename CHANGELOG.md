@@ -31,6 +31,13 @@ to the version when releasing.
 - **Connecting a GitHub repository takes one more step:** the repository's `app2it.toml` must name the project.
   `app2it github` prints the lines to add. Existing connections keep working. See
   [Deploying from GitHub](https://github.com/app2it/app2it/blob/main/docs/users/github.md).
+- **New API tokens last 90 days** unless you ask for something else with `--expires`, and `app2it tokens create` prints
+  the date. **If CI uses a token, plan to replace it.** Tokens you already have don't change. Where there's no single
+  sign-on, your own sign-in token still doesn't expire. See
+  [Tokens](https://github.com/app2it/app2it/blob/main/docs/users/configuration.md#tokens).
+- **Apps send browser security headers** once your administrator has applied the upgrade. Your app's own headers win,
+  with one exception. **An app shown inside a page on another site needs a header to allow it.** See
+  [Security headers](https://github.com/app2it/app2it/blob/main/docs/users/your-app.md#security-headers).
 - **Live apps' packages are checked every day.** If a serious problem becomes known after your deploy, the project's page
   and `app2it checks` name the package and the version to update to. Your app keeps running.
 - **A deleted project's name can be used again once cleanup has finished,** in about 10 minutes. It used to be free at
@@ -57,6 +64,15 @@ to the version when releasing.
   records when cleanup finished. `scripts/purge-project.py` removes the S3 copies sooner, with your own AWS access. See
   [Deleted projects](https://github.com/app2it/app2it/blob/main/docs/operators/deleted-projects.md).
 - The upgrade installs Amazon Linux's `postgresql18` package on the server, for database exports.
+- **Security: a maximum lifetime for API tokens,** with `scripts/configure.sh --token-max-lifetime 720h`, and
+  `app2it admin tokens` to list everyone's tokens, find those that never expire or go unused, and revoke one. See
+  [How long tokens last](https://github.com/app2it/app2it/blob/main/docs/operators/access.md#how-long-tokens-last).
+- **Security: ready-made alarms** for a vulnerable live app, a new administrator, overridden checks and repeated refused
+  sign-ins. Set `security_alarm_topic_arn` to an SNS topic you have. A restricted installer role needs its policies
+  regenerated first. See [Security alarms](https://github.com/app2it/app2it/blob/main/docs/operators/security.md#security-alarms).
+- **Security: apps get browser security headers at the next Terraform apply.** To keep them off, set
+  `app_security_headers = false`. See
+  [Browser security headers](https://github.com/app2it/app2it/blob/main/docs/operators/security.md#browser-security-headers).
 - **Security: a GitHub repository must name the project that connects to it.** Until now, connecting checked only that the
   GitHub App was installed on the repository, not that the person could use it. Older connections keep working. **If you use
   the GitHub App, review them** with `app2it admin apps --attention`. See
