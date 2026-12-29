@@ -1,6 +1,6 @@
 # A web firewall for apps
 
-**Status:** approved December 29, 2026 (options 1B and 2A) and built. Not yet tested on AWS.
+**Status:** approved December 29, 2026 (options 1B and 2A) and built. Tested on AWS the same day; see [Results](#results-december-29-2026).
 
 ## Problem
 
@@ -94,6 +94,25 @@ which start with the $200 Business plan, and the edge data store that finds each
   A burst over a temporary low limit gets a 429 on one app while another still answers. A harmless request that
   matches a known exploit gets a 403. A sign-in app answers both cases too. A deployment passes its first-request check. The
   restricted installer can create the firewall and remove it.
+
+## Results, December 29, 2026
+
+On the demo, as the restricted installer, with a temporary app opened through its preview address:
+
+| Check | Without the firewall | With it |
+|---|---|---|
+| Page, query and JSON request | 200 | 200 |
+| 27 KB form, 5 MB upload and 5 MB multipart upload | 200, all bytes arrived | 200, all bytes arrived |
+| Three known exploit patterns, in a header, a query and a path | 200, reached the app | 403, didn't reach the app |
+| An app that needs sign-in: a page, then an exploit pattern | Redirect to sign-in; not tried | Redirect to sign-in; 403 |
+| Over the limit, set to 100 for the test | Not tried | 429 with the message, 34 seconds after the requests began. Two other apps still answered |
+
+- **It took effect within about 20 seconds** of starting the Terraform apply, and the whole apply took a minute.
+- **It runs before app2it's sign-in check** at the edge: the exploit pattern got a 403, not the redirect.
+- **Turning it off failed at first.** Terraform tried to delete the firewall while it was still attached, which AWS
+  refuses. It now detaches it first, and turning it off through the setting worked.
+- **Not tested:** a live stream, a deployment made while the firewall is on, the IP reputation list with a listed address,
+  and the default limit of 10,000.
 
 ## Size
 

@@ -72,6 +72,13 @@ func (p *ProjectRoles) Delete(ctx context.Context, projectID string) error {
 	}
 	name := aws.String(p.Settings.Prefix + FunctionName(projectID))
 	var missing *iamtypes.NoSuchEntityException
+	// The permission to delete depends on the role's tags, so for a role that is
+	// already gone AWS answers AccessDenied, not NoSuchEntity. Look first.
+	if _, err := p.API.GetRole(ctx, &iam.GetRoleInput{RoleName: name}); errors.As(err, &missing) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("read execution role: %w", err)
+	}
 	if _, err := p.API.DeleteRolePolicy(ctx, &iam.DeleteRolePolicyInput{RoleName: name, PolicyName: aws.String(executionPolicyName)}); err != nil && !errors.As(err, &missing) {
 		return fmt.Errorf("delete execution role policy: %w", err)
 	}
