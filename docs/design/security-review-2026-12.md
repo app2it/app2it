@@ -25,6 +25,7 @@ A problem is listed here only once it has a fix, or when it is a known limit tha
 | D6 | Low–Medium | **Apps shared one runtime role by default** (S5), so an app could write to another's log group. | Each app has its own role, limited to its own logs. An administrator can still choose one shared role. See [app-roles.md](app-roles.md). |
 | D7 | Low | **Nobody was told about security events.** They were only in the audit log. | Optional CloudWatch alarms that notify the customer's SNS topic. |
 | D8 | Low | **app2it added no browser security headers to apps.** | AWS's managed set, which an app can override except for `nosniff`. No Content Security Policy, because it depends on the app. |
+| D12 | Low | **Terraform always created a test role that could read the database's administrator secret.** No app and no app2it service could use it. | Created only when `enable_database_test_role` is on, for our own tests. |
 
 ## Open
 
@@ -33,7 +34,6 @@ A problem is listed here only once it has a fix, or when it is a known limit tha
 | D9 | Low | **The web firewall covers the API, not the apps.** | Optional rules for apps. |
 | D10 | Low | **Apps with a database can connect to any internet address.** | Optional allow-list. |
 | D11 | Low | **App secrets are readable by people with access to the AWS account** (S8). | Undecided. |
-| D12 | Low | **Terraform always creates a test role that can read the database's administrator secret.** No app and no app2it service can use it. | Create it only for tests. |
 
 ## Checked, with no problem found
 

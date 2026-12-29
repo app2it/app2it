@@ -771,7 +771,8 @@ project_execution_boundary_arn   = "arn:aws:iam::123456789012:policy/CustomerApp
 ```
 
 The platform boundary attaches to every IAM role Terraform creates (host,
-network connector, database test runner and forwarder).
+network connector, forwarder, and the database test
+runner if `enable_database_test_role` is on, which is only for our own tests).
 It must permit the union of their necessary actions; each role's own policy
 is narrower. An existing role's effective permissions can be reduced when a
 boundary is attached, so review the upgrade plan and test first.

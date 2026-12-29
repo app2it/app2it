@@ -24,7 +24,7 @@ app2it adds these separations on top:
 
 ## The runtime role
 
-**Each app runs with its own AWS role,** which can only write that app's logs. The control plane creates it under a permissions boundary that it can't change, and removes it when the project is deleted. This has been tested on temporary AWS installs.
+**Each app runs with its own AWS role,** which can only write that app's logs. The control plane creates it under a permissions boundary that it can't change, and removes it when the project is deleted. This has been tested on AWS: an app that tried to write to another app's logs was refused.
 
 An administrator whose AWS account doesn't allow the control plane to create roles can turn this off. Then all apps share one role, and one app could write to another app's log group.
 
