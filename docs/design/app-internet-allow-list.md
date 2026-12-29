@@ -1,6 +1,7 @@
 # An internet allow-list for apps
 
-**Status:** proposed December 29, 2026. Not approved, nothing built.
+**Status:** the three recommendations were approved on December 29, 2026, and a test on AWS the same day showed that the
+filter works. The build isn't approved, and nothing is built.
 
 ## Problem
 
@@ -93,18 +94,38 @@ exempt app ─── today's connector ─┬─ database
 
 Traffic pays the same NAT charge as today. The filter stops with the installation if `scripts/idle.sh` is taught to.
 
-## To prove first
+## Test on AWS, December 29, 2026
 
-AWS's documentation doesn't settle these, and the design depends on them. A test with temporary resources, about an hour
-and well under a dollar, comes before any building:
+A temporary network held two connectors, a NAT server, a trial filter that allowed one name (`checkip.amazonaws.com`),
+and two Node functions. The same checks ran on both:
 
-1. One function's traffic really leaves only through its connector, also with IPv6 and with direct IP addresses.
-2. Two connectors with different subnets and rules work side by side in one network.
-3. A connector's traffic follows its subnet's route to a filtering server.
-4. Whether functions use the network's own DNS resolver.
-5. How many connectors an account may have. This needs two.
+| The app tries | Today's kind of connector | Limited connector |
+|---|---|---|
+| The allowed name over HTTPS | Works | Works, through the filter |
+| Another name over HTTPS | Works | Refused: `ECONNRESET` |
+| An IP address over TLS, without a name | Works | Refused: `ECONNRESET` |
+| An IP address over TLS, claiming the allowed name | Reaches that address | Reaches the real allowed site instead |
+| Plain HTTP, port 853, or another DNS server | Works | Times out |
+| The database's port in the private network | Works | Works |
+| Another port in the private network | Works | Times out |
+| IPv6 | No IPv6 address | No IPv6 address |
+| A DNS lookup of any name | Works | Works |
 
-If the first or third fails, option A doesn't work, and the choice is between B and C.
+The limited checks gave the same results in five runs. This settles the open questions:
+
+1. **All the outside traffic we tried goes through the connector,** including direct IP addresses. There was no other way out.
+2. **Two connectors with different subnets and rules work side by side** in one network. They took about five minutes to create.
+3. **Traffic follows the subnet's route to the filter.**
+4. **Functions use the private network's DNS resolver:** a name that exists only there was found. So data hidden in DNS
+   lookups does get past the filter.
+5. **The number of connectors allowed** isn't documented on the pages read. Two worked.
+
+- **It fails closed.** With the filter stopped, nothing got out and the database still worked.
+- **The filter can't tell apps apart.** Two functions on one connector showed the same source address, so the list can't
+  be per app and the log can't name the app.
+- **A `t4g.nano` needs swap before it installs anything,** as our NAT server already does. Without it the trial filter
+  didn't start.
+- **Not tested:** Python, speed under load, and several availability zones.
 
 ## Testing
 
@@ -116,16 +137,16 @@ If the first or third fails, option A doesn't work, and the choice is between B 
 
 ## Size
 
-Large, in three pull requests: the AWS test's results and the filter; the network, installer permissions and server image;
+Large, in three pull requests: the filter; the network, installer permissions and server image;
 then exemptions in the API, CLI and console, report-only mode and the guides.
 
 ## Is it worth it?
 
 It's the last item from the security review, rated low. It matters most to installations whose apps hold customer data.
-Nobody else runs app2it yet, so waiting costs little. The AWS test is cheap and settles whether the recommended way works,
-so I suggest doing that next and deciding about the build afterwards.
+Nobody else runs app2it yet, so waiting costs little. The test removed the main technical doubt. What's left is the size of
+the work, so I suggest building it when someone plans to keep customer data in their apps.
 
-## Decisions needed
+## Decisions
 
 1. **Filter:** A, app2it's own transparent filter.
 2. **Apps:** A, every app, with exemptions by an administrator.
