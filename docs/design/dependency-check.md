@@ -87,8 +87,8 @@ An upgraded installation, with a Node app, a Python app and one without a lockfi
 | The packages updated | Passed and deployed |
 | Time for a stopped deploy, all checks included | 9 seconds for the Node app, 3 for the Python app |
 
-**Not measured there:** the scanner's memory on the control plane's own server. The second day's download and a failed
-one are covered by unit tests only.
+**Not tested there:** the second day's download and a failed one, which unit tests cover. The scanner's memory on the
+server was measured in the [daily checks' demo test](live-dependency-checks.md#demo-test-december-28-2026): about 173 MB.
 
 ## Limits
 
