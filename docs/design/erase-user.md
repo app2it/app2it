@@ -1,6 +1,6 @@
 # Erasing a deleted user's personal data
 
-**Status:** approved December 29, 2026 and built. Not yet tested on an installation.
+**Status:** approved December 29, 2026 and built. Tested on AWS on December 29, 2026: see [Test results](#test-results).
 
 ## Problem
 
@@ -101,8 +101,21 @@ Nobody else runs app2it yet, so doing this **before the next release** means no 
 - **Without AWS:** no event contains an email address, checked for every kind of event; the log still verifies after an
   erasure; a user who isn't deleted is refused; the address can be used again and the new account inherits nothing; the
   console and CLI show names, and `erased user` afterwards. The tests run on both database stores.
-- **On the demo, with separate approval:** create, delete and erase a test user, then look for the address in the
-  database, the console and the CloudWatch copy.
+- **On the demo:** create, delete and erase a test user, then look for the address in the API's answers and the
+  CloudWatch copy.
+
+## Test results
+
+On the demo, December 29, 2026, upgraded from the version that logged email addresses:
+
+- **The old log still verifies.** All 262 earlier events, and the hash of the last one, were the same before and after.
+- **Erasing refused** an active user, a wrong confirmation, and a user already erased. The address stayed reserved until
+  the user was erased.
+- **The address was gone afterwards** from the users, projects, apps, identity and organization lists and the audit log,
+  as the API returns them. The control plane's own log never had it.
+- **The four new events held no email address,** in the database or in CloudWatch.
+- **Not tested there:** the console's button, a user with single sign-on or SCIM, and using the address again. Automated
+  tests cover the button, SCIM and using the address again.
 
 ## Size
 

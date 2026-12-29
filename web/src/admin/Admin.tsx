@@ -55,13 +55,19 @@ function EraseDialog({user, onClose}: {user: UserSummary; onClose: () => void}) 
   </ConfirmDialog>;
 }
 
+// An erased user's name already says "erased user".
+function auditTarget(event: AuditEvent) {
+  const name = event.names?.[event.target_id];
+  return name?.startsWith('erased user ') ? name : event.target_type + ' ' + (name ?? event.target_id);
+}
+
 export function AdminAudit() {
   const result = useResource<AuditEvent[]>('/api/admin/audit');
   if (result.error) return <Problem error={result.error}/>;
   if (!Array.isArray(result.data)) return <Loading/>;
   return <>
     <div className="pagehead"><div><div className="eyebrow">Platform administration</div><h1>Audit log</h1><p>Append-only record of who changed what, newest last.</p></div></div>
-    {result.data.length === 0 ? <p>No audit events.</p> : <section className="card"><div className="table-wrap"><table><caption className="sr-only">Audit events</caption><thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Target</th></tr></thead><tbody>{result.data.map(event => <tr key={event.seq}><td><time dateTime={event.time}>{createdLabel(event.time)}</time></td><td>{event.action}</td><td>{event.actor}</td><td>{event.target_type} {event.names?.[event.target_id] ?? event.target_id}</td></tr>)}</tbody></table></div></section>}
+    {result.data.length === 0 ? <p>No audit events.</p> : <section className="card"><div className="table-wrap"><table><caption className="sr-only">Audit events</caption><thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Target</th></tr></thead><tbody>{result.data.map(event => <tr key={event.seq}><td><time dateTime={event.time}>{createdLabel(event.time)}</time></td><td>{event.action}</td><td>{event.actor}</td><td>{auditTarget(event)}</td></tr>)}</tbody></table></div></section>}
   </>;
 }
 
