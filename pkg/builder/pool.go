@@ -580,7 +580,7 @@ func (p *Pool) auditChecks(ctx context.Context, dep *models.Deployment, action s
 			failed = append(failed, r.Check)
 		}
 	}
-	ev := &models.AuditEvent{ID: ids.New("aud"), ActorEmail: "app2it", Action: action, TargetType: "project", TargetID: dep.ProjectID,
+	ev := &models.AuditEvent{ID: ids.New("aud"), ActorID: "app2it", Action: action, TargetType: "project", TargetID: dep.ProjectID,
 		Detail: map[string]string{"deployment": dep.ID, "commit": dep.CommitSHA, "checks": strings.Join(failed, ",")}}
 	if err := p.Store.AppendAuditEvent(ctx, ev); err != nil {
 		log.Printf("[builder] ERROR: audit %s of %s: %v", action, dep.ID, err)

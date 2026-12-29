@@ -179,6 +179,14 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 			return fixtureCatalog{}, nil, fmt.Errorf("grant %s on %s: %w", grant.team, grant.project, err)
 		}
 	}
+	// Someone who left: deleted, not yet erased.
+	former := &models.User{ID: "usr_former", Email: "former@app2it.test", Name: "Former"}
+	if err := st.CreateUser(ctx, former); err != nil {
+		return fixtureCatalog{}, nil, fmt.Errorf("create former user: %w", err)
+	}
+	if err := st.SoftDeleteUser(ctx, former.ID, "left", audit("user.delete")); err != nil {
+		return fixtureCatalog{}, nil, fmt.Errorf("delete former user: %w", err)
+	}
 	// Dock is live, with a package that turned out to be vulnerable after its deploy.
 	sha := strings.Repeat("d", 40)
 	if err := st.CreateDeployment(ctx, &models.Deployment{ID: "dep_dock", ProjectID: "prj_dock", CommitSHA: sha, Branch: "main", Status: models.StatusBuilding}); err != nil {
@@ -200,5 +208,5 @@ func seed(ctx context.Context, st *store.MemStore) (fixtureCatalog, []testutil.K
 }
 
 func audit(action string) *models.AuditEvent {
-	return &models.AuditEvent{ID: ids.New("aud"), Action: action, ActorEmail: "fixture", Source: "console-test-server"}
+	return &models.AuditEvent{ID: ids.New("aud"), Action: action, ActorID: "fixture", Source: "console-test-server"}
 }

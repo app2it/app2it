@@ -49,7 +49,7 @@ func (h *handler) createDatabase(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
-		log.Printf("[api] %s created database %s for %s", CurrentUser(r.Context()).Email, db.DBName, p.Slug)
+		log.Printf("[api] %s created database %s for %s", CurrentUser(r.Context()).ID, db.DBName, p.Slug)
 		h.record(r, models.AuditDatabaseCreate, "project", p.ID, map[string]string{"slug": p.Slug, "database": db.DBName})
 	}
 	writeJSON(w, status, dbInfo(db, false))
@@ -116,7 +116,7 @@ func (h *handler) deleteDatabase(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to delete the database"})
 		return
 	}
-	log.Printf("[api] %s deleted the database of %s", CurrentUser(r.Context()).Email, p.Slug)
+	log.Printf("[api] %s deleted the database of %s", CurrentUser(r.Context()).ID, p.Slug)
 	h.record(r, models.AuditDatabaseDelete, "project", p.ID, map[string]string{"slug": p.Slug})
 	w.WriteHeader(http.StatusNoContent)
 }

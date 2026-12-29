@@ -167,7 +167,7 @@ func event(action string, r *models.LiveRelease, f models.LiveFinding) *models.A
 	if f.Fixed != "" {
 		detail["fixed"] = f.Fixed
 	}
-	return &models.AuditEvent{ID: ids.New("aud"), ActorEmail: "app2it", Action: action, TargetType: "project", TargetID: r.ProjectID, Detail: detail}
+	return &models.AuditEvent{ID: ids.New("aud"), ActorID: "app2it", Action: action, TargetType: "project", TargetID: r.ProjectID, Detail: detail}
 }
 
 func (w *Watcher) now() time.Time {

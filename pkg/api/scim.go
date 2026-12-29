@@ -107,8 +107,20 @@ func scimInternal(w http.ResponseWriter, what string, err error) {
 }
 
 func scimEvent(r *http.Request, action, targetType, targetID string, detail map[string]string) *models.AuditEvent {
-	return &models.AuditEvent{ID: ids.New("aud"), ActorID: scimActor, ActorEmail: scimActor, Source: clientIP(r),
+	return &models.AuditEvent{ID: ids.New("aud"), ActorID: scimActor, Source: clientIP(r),
 		Action: action, TargetType: targetType, TargetID: targetID, Detail: detail}
+}
+
+// identityChange says which parts of a user's identity changed, not the values.
+func identityChange(u *models.User, email, name string) map[string]string {
+	var changed []string
+	if email != u.Email {
+		changed = append(changed, "email")
+	}
+	if name != u.Name {
+		changed = append(changed, "name")
+	}
+	return map[string]string{"changed": strings.Join(changed, ",")}
 }
 
 // ---- Users ----
@@ -231,7 +243,7 @@ func (h *scimHandler) apply(r *http.Request, u *models.User, have, want desiredU
 	}
 	name := want.app2itName()
 	if email != u.Email || name != u.Name {
-		ev := scimEvent(r, models.AuditUserUpdate, "user", u.ID, map[string]string{"email": email, "previous_email": u.Email})
+		ev := scimEvent(r, models.AuditUserUpdate, "user", u.ID, identityChange(u, email, name))
 		err := h.store.UpdateUserIdentity(ctx, u.ID, email, name, ev)
 		if errors.Is(err, store.ErrAlreadyExists) {
 			return http.StatusConflict, "another user has the email address " + email
@@ -257,7 +269,7 @@ func (h *scimHandler) apply(r *http.Request, u *models.User, have, want desiredU
 		if !want.active {
 			action = models.AuditUserDisable
 		}
-		if err := h.store.SetUserDisabled(ctx, u.ID, !want.active, scimEvent(r, action, "user", u.ID, map[string]string{"email": email})); err != nil {
+		if err := h.store.SetUserDisabled(ctx, u.ID, !want.active, scimEvent(r, action, "user", u.ID, nil)); err != nil {
 			log.Printf("[scim] set active of %s: %v", u.ID, err)
 			return http.StatusInternalServerError, "internal error"
 		}
@@ -315,7 +327,7 @@ func (h *scimHandler) createUser(w http.ResponseWriter, r *http.Request) {
 			scimInternal(w, "create user", err)
 			return
 		}
-		recordAction(h.store, scimEvent(r, models.AuditUserCreate, "user", u.ID, map[string]string{"email": email, "admin": "false"}))
+		recordAction(h.store, scimEvent(r, models.AuditUserCreate, "user", u.ID, map[string]string{"admin": "false"}))
 		if u, err = h.store.GetUserByID(ctx, u.ID); err != nil {
 			scimInternal(w, "reload user", err)
 			return
@@ -519,7 +531,7 @@ func (h *scimHandler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		scimInternal(w, "get user", err)
 		return
 	}
-	ev := scimEvent(r, models.AuditUserDelete, "user", u.ID, map[string]string{"email": u.Email, "reason": scimDeleteNote})
+	ev := scimEvent(r, models.AuditUserDelete, "user", u.ID, map[string]string{"reason": scimDeleteNote})
 	if err := h.store.SoftDeleteUser(r.Context(), u.ID, scimDeleteNote, ev); err != nil && !errors.Is(err, store.ErrNotFound) {
 		scimInternal(w, "delete user", err)
 		return

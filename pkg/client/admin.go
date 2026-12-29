@@ -69,6 +69,15 @@ func (c *Client) DeleteUser(ctx context.Context, user, reason string) (*models.U
 	return &u, nil
 }
 
+// EraseUser clears a deleted user's personal data. confirm is their email address.
+func (c *Client) EraseUser(ctx context.Context, user, confirm string) (*models.UserSummary, error) {
+	var u models.UserSummary
+	if err := c.post(ctx, userPath(user)+"/erase", models.EraseUserRequest{Confirm: confirm}, &u); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
 // LinkUserSSO links a user to their identity provider's user ID.
 func (c *Client) LinkUserSSO(ctx context.Context, user string, req models.LinkSSORequest) (*models.UserSummary, error) {
 	var res models.UserSummary
@@ -129,8 +138,8 @@ func (c *Client) TransferProject(ctx context.Context, slug, owner string) (*mode
 }
 
 // ListAuditEvents returns up to limit events after sequence number after.
-func (c *Client) ListAuditEvents(ctx context.Context, after int64, limit int) ([]*models.AuditEvent, error) {
-	var events []*models.AuditEvent
+func (c *Client) ListAuditEvents(ctx context.Context, after int64, limit int) ([]models.AuditEntry, error) {
+	var events []models.AuditEntry
 	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/admin/audit?after=%d&limit=%d", after, limit), nil, &events); err != nil {
 		return nil, err
 	}

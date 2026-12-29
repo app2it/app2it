@@ -67,5 +67,5 @@ TLS 1.2 or later at the load balancer and CloudFront, TLS to Aurora with verific
 - **Previews use production data.** A preview shares its project's database and settings.
 - **Audit events and logs hold no secret values, tokens or database URLs.** Settings changes record key names only.
 - **Deleted projects stay in backups for a while:** 30 days for code and release bundles, and 7 days for databases. An administrator can remove the first two sooner. See [Deleted projects](../operators/deleted-projects.md).
-- **Deleted users keep their name and email address,** so the audit log still makes sense.
+- **Deleted users keep their name and email address until an administrator [erases them](../operators/users.md#erasing-personal-data).** The audit log names people by ID, so it stays complete.
 - **An export leaves your AWS account.** A project's owner can download its code and database. Each export is in the audit log.

@@ -194,7 +194,7 @@ func newTestAPI(st *store.MemStore, fixtures fixtureCatalog) http.Handler {
 		if !ok {
 			return
 		}
-		ev := &models.AuditEvent{ID: ids.New("aud"), Action: "user.disable", ActorEmail: "fixture", Source: "console-test-server"}
+		ev := &models.AuditEvent{ID: ids.New("aud"), Action: "user.disable", ActorID: "fixture", Source: "console-test-server"}
 		if err := st.SetUserDisabled(r.Context(), action.user.ID, true, ev); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return

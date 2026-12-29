@@ -43,22 +43,22 @@ func TestBuilderActionsAreAudited(t *testing.T) {
 	// requests are not actions.
 	do(owner, http.MethodDelete, "/api/projects/demo/env/NOPE", "")
 
-	events := decode[[]*models.AuditEvent](t, do(admin, http.MethodGet, "/api/admin/audit", ""), http.StatusOK)
-	if _, err := models.VerifyAuditChain(events, 0, ""); err != nil {
+	events := auditLogOf(t, admin)
+	if _, err := models.VerifyAuditChain(storedEvents(events), 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
 	for _, e := range events {
 		got = append(got, e.Action+":"+e.TargetType)
-		raw := e.ActorEmail + e.Source
+		raw := e.Actor + e.ActorID + e.TargetID + e.Source
 		for k, v := range e.Detail {
 			raw += k + "=" + v
 		}
 		if strings.Contains(raw, secret) || strings.Contains(raw, created.Token) {
 			t.Fatalf("event %d leaks a secret: %+v", e.Seq, e)
 		}
-		if e.ActorEmail != "owner@example.com" {
-			t.Errorf("event %s by %q, want the owner", e.Action, e.ActorEmail)
+		if e.Actor != "owner@example.com" || e.ActorEmail != "" {
+			t.Errorf("event %s by %q (stored %q), want the owner, by ID only", e.Action, e.Actor, e.ActorEmail)
 		}
 	}
 	want := []string{"project.create:project", "project.update:project", "deploy.request:project",

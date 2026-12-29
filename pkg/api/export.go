@@ -161,7 +161,7 @@ func (h *handler) exportDatabase(w http.ResponseWriter, r *http.Request) {
 	}, func() error { out.extend(); return controller.Flush() })
 	switch {
 	case err == nil:
-		log.Printf("[api] %s exported the database of %s", CurrentUser(r.Context()).Email, p.Slug)
+		log.Printf("[api] %s exported the database of %s", CurrentUser(r.Context()).ID, p.Slug)
 	case started:
 		log.Printf("[api] export database of %s: %v", p.Slug, err)
 		panic(http.ErrAbortHandler) // close the connection without a proper end

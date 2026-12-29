@@ -54,7 +54,7 @@ func clientIP(r *http.Request) string {
 // auditEvent describes an action by the caller, for the store to seal.
 func auditEvent(r *http.Request, action, targetType, targetID string, detail map[string]string) *models.AuditEvent {
 	u := CurrentUser(r.Context())
-	return &models.AuditEvent{ID: ids.New("aud"), ActorID: u.ID, ActorEmail: u.Email, Source: clientIP(r),
+	return &models.AuditEvent{ID: ids.New("aud"), ActorID: u.ID, Source: clientIP(r),
 		Action: action, TargetType: targetType, TargetID: targetID, Detail: detail}
 }
 
@@ -65,7 +65,7 @@ func auditEvent(r *http.Request, action, targetType, targetID string, detail map
 func recordAction(st store.Store, ev *models.AuditEvent) {
 	if err := st.AppendAuditEvent(context.Background(), ev); err != nil {
 		log.Printf("[api] ERROR: %s by %s on %s %s succeeded but its audit event was not written: %v",
-			ev.Action, ev.ActorEmail, ev.TargetType, ev.TargetID, err)
+			ev.Action, ev.ActorID, ev.TargetType, ev.TargetID, err)
 	}
 }
 
@@ -198,7 +198,7 @@ func (h *handler) setDisabled(disabled bool) http.HandlerFunc {
 		if u == nil || !notSelf(w, r, u, verb) {
 			return
 		}
-		ev := auditEvent(r, action, "user", u.ID, map[string]string{"email": u.Email})
+		ev := auditEvent(r, action, "user", u.ID, nil)
 		err := h.store.SetUserDisabled(r.Context(), u.ID, disabled, ev)
 		if errors.Is(err, store.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("user %q is deleted", u.Email)})
@@ -208,7 +208,7 @@ func (h *handler) setDisabled(disabled bool) http.HandlerFunc {
 			internalError(w, verb+" user", err)
 			return
 		}
-		log.Printf("[api] %s %sd user %s", ev.ActorEmail, verb, u.Email)
+		log.Printf("[api] %s %sd user %s", ev.ActorID, verb, u.ID)
 		h.writeUser(w, r, u.ID)
 	}
 }
@@ -230,7 +230,7 @@ func (h *handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("a reason (up to %d characters) is required", maxDeleteReason)})
 		return
 	}
-	ev := auditEvent(r, models.AuditUserDelete, "user", u.ID, map[string]string{"email": u.Email, "reason": reason})
+	ev := auditEvent(r, models.AuditUserDelete, "user", u.ID, map[string]string{"reason": reason})
 	err := h.store.SoftDeleteUser(r.Context(), u.ID, reason, ev)
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("user %q is already deleted", u.Email)})
@@ -240,7 +240,44 @@ func (h *handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "delete user", err)
 		return
 	}
-	log.Printf("[api] %s deleted user %s", ev.ActorEmail, u.Email)
+	log.Printf("[api] %s deleted user %s", ev.ActorID, u.ID)
+	h.writeUser(w, r, u.ID)
+}
+
+// eraseUser handles POST /api/admin/users/{user}/erase: it clears a deleted
+// user's personal data for good. No log is changed.
+func (h *handler) eraseUser(w http.ResponseWriter, r *http.Request) {
+	if requireAdmin(w, r) == nil {
+		return
+	}
+	var req models.EraseUserRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	u := h.targetUser(w, r)
+	if u == nil {
+		return
+	}
+	switch {
+	case u.DeletedAt == nil:
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s isn't deleted; delete the user first", u.Email)})
+		return
+	case u.ErasedAt != nil:
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("user %s is already erased", u.ID)})
+		return
+	case !strings.EqualFold(strings.TrimSpace(req.Confirm), u.Email):
+		writeJSON(w, http.StatusBadRequest, apiError{"to confirm, give the user's email address; erasing can't be undone"})
+		return
+	}
+	ev := auditEvent(r, models.AuditUserErase, "user", u.ID, nil)
+	if err := h.store.EraseUser(r.Context(), u.ID, ev); errors.Is(err, store.ErrNotFound) {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("user %s is already erased", u.ID)})
+		return
+	} else if err != nil {
+		internalError(w, "erase user", err)
+		return
+	}
+	log.Printf("[api] %s erased user %s", ev.ActorID, u.ID)
 	h.writeUser(w, r, u.ID)
 }
 
@@ -258,7 +295,7 @@ func (h *handler) resetTokens(w http.ResponseWriter, r *http.Request) {
 	}
 	var plaintext string
 	var replacement *models.APIToken
-	detail := map[string]string{"email": u.Email}
+	detail := map[string]string{}
 	if req.Issue {
 		name := strings.TrimSpace(req.Name)
 		if name == "" {
@@ -283,7 +320,7 @@ func (h *handler) resetTokens(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "reset tokens", err)
 		return
 	}
-	log.Printf("[api] %s reset %d token(s) of %s (replacement issued: %t)", ev.ActorEmail, revoked, u.Email, req.Issue)
+	log.Printf("[api] %s reset %d token(s) of %s (replacement issued: %t)", ev.ActorID, revoked, u.ID, req.Issue)
 	writeJSON(w, http.StatusOK, models.ResetTokensResponse{Revoked: revoked, Token: plaintext, APIToken: replacement})
 }
 
@@ -318,9 +355,9 @@ func (h *handler) linkSSO(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s is already linked to another sign-in; pass replace to change it", u.Email)})
 		return
 	}
-	detail := map[string]string{"email": u.Email, "subject": subject}
+	detail := map[string]string{"subject": subjectForAudit(subject)}
 	if u.SSOSubject != "" {
-		detail["previous"] = u.SSOSubject
+		detail["previous"] = subjectForAudit(u.SSOSubject)
 	}
 	ev := auditEvent(r, models.AuditUserSSOLink, "user", u.ID, detail)
 	err := h.store.LinkUserSSOSubject(r.Context(), u.ID, subject, ev)
@@ -335,7 +372,7 @@ func (h *handler) linkSSO(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "link sign-in", err)
 		return
 	}
-	log.Printf("[api] %s linked %s to sign-in subject %s", ev.ActorEmail, u.Email, subject)
+	log.Printf("[api] %s linked %s to sign-in subject %s", ev.ActorID, u.ID, subject)
 	h.writeUser(w, r, u.ID)
 }
 
@@ -418,7 +455,7 @@ func (h *handler) transferProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ev := auditEvent(r, models.AuditProjectTransfer, "project", p.ID,
-		map[string]string{"slug": p.Slug, "from": p.OwnerID, "to": owner.ID, "to_email": owner.Email})
+		map[string]string{"slug": p.Slug, "from": p.OwnerID, "to": owner.ID})
 	err = h.store.TransferProject(r.Context(), p.ID, owner.ID, ev)
 	if writeQuotaError(w, err) {
 		return
@@ -431,7 +468,7 @@ func (h *handler) transferProject(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "transfer project", err)
 		return
 	}
-	log.Printf("[api] %s transferred project %s to %s", ev.ActorEmail, p.Slug, owner.Email)
+	log.Printf("[api] %s transferred project %s to %s", ev.ActorID, p.Slug, owner.ID)
 	p, err = h.store.GetProjectByID(r.Context(), p.ID)
 	if err != nil {
 		internalError(w, "reload project", err)
@@ -469,8 +506,10 @@ func (h *handler) listAudit(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "list audit events", err)
 		return
 	}
-	if events == nil {
-		events = []*models.AuditEvent{}
+	entries, err := auditEntries(r.Context(), h.store, events)
+	if err != nil {
+		internalError(w, "name the people in audit events", err)
+		return
 	}
-	writeJSON(w, http.StatusOK, events)
+	writeJSON(w, http.StatusOK, entries)
 }

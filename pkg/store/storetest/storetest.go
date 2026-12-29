@@ -34,6 +34,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"APITokens", testAPITokens},
 		{"ProjectOwnership", testProjectOwnership},
 		{"UserLifecycle", testUserLifecycle},
+		{"EraseUser", testEraseUser},
 		{"ReplaceUserTokens", testReplaceUserTokens},
 		{"TransferProject", testTransferProject},
 		{"AuditLog", testAuditLog},

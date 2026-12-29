@@ -58,6 +58,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("POST /api/admin/users/{user}/disable", h.setDisabled(true))
 	mux.HandleFunc("POST /api/admin/users/{user}/enable", h.setDisabled(false))
 	mux.HandleFunc("POST /api/admin/users/{user}/delete", h.deleteUser)
+	mux.HandleFunc("POST /api/admin/users/{user}/erase", h.eraseUser)
 	mux.HandleFunc("POST /api/admin/users/{user}/tokens/reset", h.resetTokens)
 	mux.HandleFunc("POST /api/admin/users/{user}/sso-subject", h.linkSSO)
 	mux.HandleFunc("GET /api/admin/tokens", h.listAllTokens)
@@ -248,7 +249,7 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
 		return
 	}
-	log.Printf("[api] %s created project %s", CurrentUser(r.Context()).Email, slug)
+	log.Printf("[api] %s created project %s", CurrentUser(r.Context()).ID, slug)
 	h.record(r, models.AuditProjectCreate, "project", p.ID, map[string]string{"slug": slug, "name": name, "org": org.Slug, "root_dir": rootDir})
 	writeJSON(w, http.StatusCreated, h.info(created, models.RoleOwner))
 }

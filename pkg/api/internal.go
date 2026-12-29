@@ -182,7 +182,7 @@ func queuePreview(ctx context.Context, st store.Store, o options, project *model
 // authenticated pusher's email; the push's client address stays with the
 // git server, so the source is recorded as "git-server".
 func recordPush(ctx context.Context, st store.Store, p *models.Project, ev models.PushEvent, outcome, deploymentID string) {
-	actorID := ""
+	actorID := "git-server" // pushes without a user, when sign-in is off
 	if u, err := st.GetUserByEmail(ctx, ev.PushedBy); err == nil {
 		actorID = u.ID
 	}
@@ -192,9 +192,9 @@ func recordPush(ctx context.Context, st store.Store, p *models.Project, ev model
 	}
 	source := "git-server"
 	if strings.HasPrefix(ev.PushedBy, "github:") {
-		source = "github"
+		source, actorID = "github", ev.PushedBy
 	}
-	recordAction(st, &models.AuditEvent{ID: ids.New("aud"), ActorID: actorID, ActorEmail: ev.PushedBy,
+	recordAction(st, &models.AuditEvent{ID: ids.New("aud"), ActorID: actorID,
 		Source: source, Action: models.AuditGitPush, TargetType: "project", TargetID: p.ID, Detail: detail})
 }
 

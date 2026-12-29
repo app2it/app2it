@@ -35,7 +35,7 @@ audit log as `user.sso.link`.
 
 ## Removing access
 
-Nothing is ever erased. Choose by whether the person might come back.
+These keep the person's record, and every log. Choose by whether they might come back.
 
 | Command | Effect | Reversible |
 |---|---|---|
@@ -47,9 +47,41 @@ Nothing is ever erased. Choose by whether the person might come back.
   authorizations that long. API access stops on the next request.
 - You cannot disable, delete or reset your own account, so there is always an
   admin left. Ask another admin.
-- A deleted user's email address stays reserved: it cannot be reused for a new
-  account.
+- A deleted user's email address stays reserved, until you
+  [erase their personal data](#erasing-personal-data).
 - Apps keep running whatever happens to their owner.
+
+## Erasing personal data
+
+If someone asks for their personal data to be erased, delete their account first, then erase it:
+
+```bash
+app2it admin delete dana@example.com --reason "left the company"
+app2it admin erase dana@example.com --confirm dana@example.com
+```
+
+Or open **Administration → Users** in the console and choose **Erase** under **Deleted users**. **This can't be undone.**
+
+| Erased | Kept |
+|---|---|
+| Name and email address | The user ID, such as `usr_1a2b3c` |
+| The link to their single sign-on, and their SCIM record | When the account was deleted, and by whom |
+| The reason for the deletion, in the account's record | **Every log,** complete and unchanged |
+| Their project limit and access to apps | Their projects, until you transfer them |
+
+- **The audit log names people by ID only,** so nothing in it needs to change. The console and CLI look up the email
+  address when they show the log. After erasing, they show `erased user (usr_1a2b3c)`.
+- **The email address can be used again.** A new account gets a new ID and inherits nothing.
+- **Remove the person from your identity provider first.** If it still lists them, SCIM can create a new account.
+- **Keep names out of free text.** A deletion reason or a token's name stays in the audit log as it was typed.
+
+**What erasing doesn't cover:**
+- IP addresses in the audit log, and the provider's own ID for the person when a sign-in was refused or linked by hand.
+- Aurora's backups, for 7 days, and the server's own log until it rotates. That log has the email address of anyone
+  whose sign-in was refused.
+- What your apps stored. Apps with app2it sign-in receive the person's name and email address.
+- Git commits, which carry their author's name and email address.
+- Your identity provider, and exports or reports people saved.
 
 ## Projects whose owner left
 
@@ -67,12 +99,13 @@ The new owner must be an active user. Teams can share projects too; see
 
 app2it keeps an append-only audit log. Each event records who did it, what
 they did and to which user, project or token, the address it came from, and
-details such as a deletion reason. Secret values, database URLs and tokens
+details such as a deletion reason. **Events name people by user ID,** never by
+name or email address; the CLI and console add the address when they show them. Secret values, database URLs and tokens
 are never logged; environment changes record key names only.
 
 | Recorded | Actions |
 |---|---|
-| In the same transaction as the change | `user.disable`, `user.enable`, `user.delete`, `user.tokens.reset`, `user.sso.link`, `project.transfer`, `project.delete` (detail: original slug and reason), `deploy.rollback` (its detail records whether it paused auto-deploy) |
+| In the same transaction as the change | `user.disable`, `user.enable`, `user.delete`, `user.erase`, `user.tokens.reset`, `user.sso.link`, `project.transfer`, `project.delete` (detail: original slug and reason), `deploy.rollback` (its detail records whether it paused auto-deploy) |
 | Right after the action succeeds | `user.create`, `project.create`, `project.update`, `deploy.request`, `deploy.promote`, `preview.link`, `preview.remove`, `github.connect`, `github.disconnect`, `job.run`, `git.push` (including ignored pushes), `env.set`, `env.unset`, `database.create`, `database.delete`, `database.credentials.read`, `token.create`, `token.revoke` |
 | When the export starts, even if it then fails | `project.export`, `database.export` |
 | By app2it itself | `project.removed`, when cleanup after a deletion has finished |
@@ -87,6 +120,7 @@ app2it admin audit                    # the first 100 events, oldest first
 app2it admin audit --after 2400       # events after sequence number 2400
 app2it admin audit --limit 0          # everything
 app2it admin audit --json --limit 0   # one JSON event per line, for a SIEM or archive
+app2it admin users --all --json       # whose ID is whose
 app2it admin audit --verify           # check the hash chain from the first event
 ```
 
@@ -107,7 +141,8 @@ app2it admin audit --verify           # check the hash chain from the first even
   write-once archives. The export resumes where it stopped after any outage.
 
 Single sign-on adds `user.signin`, `user.signin.refused` (a person your provider signed in but
-app2it refused, with the email the provider sent and the reason), `device.approve` and `device.deny`
+app2it refused, with the provider's ID for them and the reason; the email address the provider sent is in the
+control plane's own log), `device.approve` and `device.deny`
 ([Single sign-on](sso.md)), and SCIM adds events with the actor `scim` ([SCIM provisioning](scim.md)).
 
 **Not yet logged:** sign-ins with personal tokens (they are not sign-ins:

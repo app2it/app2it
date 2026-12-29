@@ -53,6 +53,6 @@ func (h *handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "delete project", err)
 		return
 	}
-	log.Printf("[api] %s deleted project %s (%s)", CurrentUser(r.Context()).Email, p.Slug, p.ID)
+	log.Printf("[api] %s deleted project %s (%s)", CurrentUser(r.Context()).ID, p.Slug, p.ID)
 	writeJSON(w, http.StatusAccepted, tomb)
 }

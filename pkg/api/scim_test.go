@@ -34,6 +34,7 @@ func newSCIMFixture(t *testing.T) *scimFixture {
 	t.Helper()
 	ctx := context.Background()
 	st := store.NewMemStore()
+	noEmailsLogged(t, st)
 	_, adminTok, _ := auth.CreateUser(ctx, st, "admin@example.com", "Admin", true)
 	legacy, _, _ := auth.CreateUser(ctx, st, "legacy@example.com", "Legacy", false)
 	if err := st.CreateProject(ctx, &models.Project{ID: "prj_l", OwnerID: legacy.ID, Slug: "legacy-app"}); err != nil {

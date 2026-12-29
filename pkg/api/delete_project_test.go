@@ -61,7 +61,7 @@ func TestDeleteProject(t *testing.T) {
 			del = e
 		}
 	}
-	if del == nil || del.Detail["slug"] != "demo" || del.Detail["reason"] != "retired" || del.ActorEmail != "owner@example.com" {
+	if del == nil || del.Detail["slug"] != "demo" || del.Detail["reason"] != "retired" || del.ActorID != f.userID("owner@example.com") {
 		t.Fatalf("audit = %+v", del)
 	}
 }

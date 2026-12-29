@@ -221,7 +221,7 @@ func (h *handler) setOrgMember(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	ev := auditEvent(r, models.AuditOrgMemberSet, "org", org.ID, map[string]string{"org": org.Slug, "email": u.Email, "role": req.Role})
+	ev := auditEvent(r, models.AuditOrgMemberSet, "org", org.ID, map[string]string{"org": org.Slug, "user": u.ID, "role": req.Role})
 	if err := h.store.SetOrgMember(r.Context(), org.ID, u.ID, req.Role, ev); errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("user %q is deleted", u.Email)})
 		return
@@ -241,7 +241,7 @@ func (h *handler) removeOrgMember(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	ev := auditEvent(r, models.AuditOrgMemberRemove, "org", org.ID, map[string]string{"org": org.Slug, "email": u.Email})
+	ev := auditEvent(r, models.AuditOrgMemberRemove, "org", org.ID, map[string]string{"org": org.Slug, "user": u.ID})
 	if err := h.store.RemoveOrgMember(r.Context(), org.ID, u.ID, ev); errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("%s is not a member of %s", u.Email, org.Slug)})
 		return
@@ -367,7 +367,7 @@ func (h *handler) setTeamMember(member bool) http.HandlerFunc {
 		if member {
 			action = models.AuditTeamMemberAdd
 		}
-		ev := auditEvent(r, action, "team", t.ID, map[string]string{"org": org.Slug, "team": t.Slug, "email": u.Email})
+		ev := auditEvent(r, action, "team", t.ID, map[string]string{"org": org.Slug, "team": t.Slug, "user": u.ID})
 		err := h.store.SetTeamMember(r.Context(), t.ID, u.ID, member, ev)
 		if errors.Is(err, store.ErrNotFound) {
 			msg := fmt.Sprintf("%s is not a member of the organization %s", u.Email, org.Slug)

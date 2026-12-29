@@ -36,7 +36,7 @@ append-only audit log (app2it admin audit).`,
 	createUser.Flags().BoolVar(&isAdmin, "admin", false, "grant admin access")
 	_ = createUser.MarkFlagRequired("email")
 	admin.AddCommand(createUser, newAdminUsersCmd(), newAdminUserCmd(), newAdminQuotaCmd(),
-		newAdminSetDisabledCmd(true), newAdminSetDisabledCmd(false), newAdminDeleteCmd(),
+		newAdminSetDisabledCmd(true), newAdminSetDisabledCmd(false), newAdminDeleteCmd(), newAdminEraseCmd(),
 		newAdminResetTokensCmd(), newAdminTokensCmd(), newAdminLinkSSOCmd(), newAdminAppsCmd(), newAdminProjectsCmd(), newAdminTransferCmd(), newAdminAllowPublicCmd(), newAdminAuditCmd(), newAdminSCIMTokenCmd(), newAdminUsagePricesCmd())
 	return admin
 }

@@ -245,7 +245,7 @@ function RecentActivity({slug}: {slug: string}) {
   return <section className="card" aria-labelledby="activity-title"><div className="card-head"><h2 id="activity-title">Recent activity</h2></div><div className="card-body">
     {error ? <Problem error={error}/> : !Array.isArray(data) ? <Loading/> : data.length === 0 ? <p>No activity yet.</p> : <ol className="activity-list">{data.map((item, i) => {
       const subject = activitySubject(item.detail);
-      return <li key={i} className="activity"><span className="activity-mark" aria-hidden="true"><Icon name="check"/></span><div><strong>{activityTitle(item.action)}</strong><p>{subject ? subject + ' · ' : ''}{item.actor_email} · <time dateTime={item.time} title={createdLabel(item.time)}>{ago(item.time)}</time></p></div></li>;
+      return <li key={i} className="activity"><span className="activity-mark" aria-hidden="true"><Icon name="check"/></span><div><strong>{activityTitle(item.action)}</strong><p>{subject ? subject + ' · ' : ''}{item.actor} · <time dateTime={item.time} title={createdLabel(item.time)}>{ago(item.time)}</time></p></div></li>;
     })}</ol>}
   </div></section>;
 }

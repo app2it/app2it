@@ -24,7 +24,7 @@ func TestProjectActivity(t *testing.T) {
 		{Action: models.AuditPreviewLink, Detail: map[string]string{"slug": "demo", "host": "secret-host", "expires": "soon"}},
 	} {
 		ev.ID = "aud_act_" + string(rune('a'+i))
-		ev.ActorID, ev.ActorEmail, ev.Source, ev.TargetType, ev.TargetID = "usr_owner", "owner@example.com", "192.0.2.9", "project", "prj_1"
+		ev.ActorID, ev.Source, ev.TargetType, ev.TargetID = f.userID("owner@example.com"), "192.0.2.9", "project", "prj_1"
 		if err := f.st.AppendAuditEvent(ctx, ev); err != nil {
 			t.Fatal(err)
 		}
@@ -45,6 +45,9 @@ func TestProjectActivity(t *testing.T) {
 		t.Fatalf("deploy detail: %v", d)
 	}
 	for _, item := range got {
+		if item["actor"] != "owner@example.com" {
+			t.Fatalf("activity doesn't name the owner: %v", item)
+		}
 		if item["source"] != nil || item["actor_id"] != nil || item["hash"] != nil {
 			t.Fatalf("activity exposes audit internals: %v", item)
 		}

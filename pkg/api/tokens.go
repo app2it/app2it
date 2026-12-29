@@ -127,10 +127,7 @@ func (h *handler) revokeAnyToken(w http.ResponseWriter, r *http.Request) {
 			internalError(w, "revoke token", err)
 			return
 		}
-		detail := map[string]string{"name": t.Name, "prefix": t.Prefix}
-		if u, err := h.store.GetUserByID(r.Context(), t.UserID); err == nil {
-			detail["user"] = u.Email
-		}
+		detail := map[string]string{"name": t.Name, "prefix": t.Prefix, "user": t.UserID}
 		h.record(r, models.AuditTokenRevoke, "token", t.ID, detail)
 		w.WriteHeader(http.StatusNoContent)
 		return

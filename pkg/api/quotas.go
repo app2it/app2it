@@ -287,7 +287,7 @@ func (h *handler) setMemberQuota(clear bool) http.HandlerFunc {
 			}
 			projects = req.Projects
 		}
-		detail := map[string]string{"org": org.Slug, "email": u.Email, "projects": "inherit"}
+		detail := map[string]string{"org": org.Slug, "projects": "inherit"}
 		if projects != nil {
 			detail["projects"] = strconv.Itoa(*projects)
 		}

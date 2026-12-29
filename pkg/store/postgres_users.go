@@ -81,6 +81,22 @@ func (s *Postgres) SoftDeleteUser(ctx context.Context, id, reason string, ev *mo
 	})
 }
 
+func (s *Postgres) EraseUser(ctx context.Context, id string, ev *models.AuditEvent) error {
+	return s.audited(ctx, ev, func(tx pgx.Tx) error {
+		if err := execOneTx(ctx, tx, `UPDATE users SET email = $2, name = '', sso_subject = NULL, delete_reason = '', erased_at = $3
+			WHERE id = $1 AND deleted_at IS NOT NULL AND erased_at IS NULL`, id, models.ErasedEmail(id), now()); err != nil {
+			return err
+		}
+		for _, table := range []string{"scim_profiles", "quota_members", "sessions", "device_authorizations"} {
+			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE user_id = $1`, id); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM app_grants WHERE subject_type = 'user' AND subject_id = $1`, id)
+		return err
+	})
+}
+
 func (s *Postgres) ReplaceUserTokens(ctx context.Context, userID string, replacement *models.APIToken, ev *models.AuditEvent) (int, error) {
 	var revoked int
 	err := s.audited(ctx, ev, func(tx pgx.Tx) error {

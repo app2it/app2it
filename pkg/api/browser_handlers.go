@@ -128,6 +128,6 @@ func (b *BrowserSessions) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: b.cookieName(), Path: "/", Value: "", MaxAge: -1, HttpOnly: true, Secure: b.secure, SameSite: http.SameSiteLaxMode})
-	recordAction(b.store, &models.AuditEvent{ID: s.ID + "_logout", ActorID: u.ID, ActorEmail: u.Email, Source: clientIP(r), Action: "user.signout", TargetType: "session", TargetID: s.ID})
+	recordAction(b.store, &models.AuditEvent{ID: s.ID + "_logout", ActorID: u.ID, Source: clientIP(r), Action: "user.signout", TargetType: "session", TargetID: s.ID})
 	w.WriteHeader(http.StatusNoContent)
 }

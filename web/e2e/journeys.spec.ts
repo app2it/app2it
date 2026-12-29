@@ -402,6 +402,13 @@ test('platform admin reviews operations and transfers a project', async ({ page 
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'owner@app2it.test', exact: true })).toBeVisible();
   await expect(page.getByRole('row', { name: /owner@app2it\.test/ }).getByRole('cell').first()).toHaveText('Owner');
+  await page.getByRole('button', { name: 'Erase former@app2it.test' }).click();
+  const erase = page.getByRole('dialog', { name: 'Erase former@app2it.test' });
+  await expect(erase.getByRole('button', { name: 'Erase for good' })).toBeDisabled();
+  await erase.getByLabel(/to confirm/).fill('former@app2it.test');
+  await erase.getByRole('button', { name: 'Erase for good' }).click();
+  await expect(page.getByRole('row', { name: /erased user \(usr_former\)/ })).toBeVisible();
+  await expect(page.getByText('former@app2it.test')).toHaveCount(0);
   await page.goto('/console/admin/projects');
   await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Lantern' })).toBeVisible();

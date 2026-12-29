@@ -67,6 +67,7 @@ func newFixture(t *testing.T, resolver CommitResolver) *apiFixture {
 	if err := st.CreateProject(ctx, &models.Project{ID: "prj_1", OwnerID: owner.ID, Slug: "demo", DefaultBranch: "main", ManualDeploy: true}); err != nil {
 		t.Fatal(err)
 	}
+	noEmailsLogged(t, st)
 	return &apiFixture{h: NewHandler(st, resolver, "http://git.test"), st: st, owner: ownerTok, other: otherTok, adminToken: adminTok}
 }
 

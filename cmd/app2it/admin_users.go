@@ -29,7 +29,7 @@ func adminCall(fn func(ctx context.Context, api *client.Client) error) error {
 }
 
 func newAdminUsersCmd() *cobra.Command {
-	var all bool
+	var all, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "users",
 		Short: "List users (--all includes deleted ones)",
@@ -39,6 +39,9 @@ func newAdminUsersCmd() *cobra.Command {
 				users, err := api.ListUsers(ctx, all)
 				if err != nil {
 					return err
+				}
+				if asJSON {
+					return printJSON(users)
 				}
 				tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 				fmt.Fprintln(tw, "EMAIL\tSTATUS\tADMIN\tPROJECTS\tCREATED\tLAST TOKEN USE")
@@ -53,7 +56,8 @@ func newAdminUsersCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "include soft-deleted users")
+	cmd.Flags().BoolVar(&all, "all", false, "include deleted and erased users")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON, with user IDs")
 	return cmd
 }
 
@@ -80,6 +84,9 @@ func printUser(u *models.UserSummary) {
 	fmt.Printf("  Created:  %s\n", u.CreatedAt.Local().Format(time.RFC1123))
 	if u.DisabledAt != nil && u.DeletedAt == nil {
 		fmt.Printf("  Disabled: %s\n", u.DisabledAt.Local().Format(time.RFC1123))
+	}
+	if u.ErasedAt != nil {
+		fmt.Printf("  Erased:   %s\n", u.ErasedAt.Local().Format(time.RFC1123))
 	}
 	if u.DeletedAt != nil {
 		fmt.Printf("  Deleted:  %s by %s: %s\n", u.DeletedAt.Local().Format(time.RFC1123), u.DeletedBy, u.DeleteReason)
@@ -160,6 +167,36 @@ until transferred. A deleted user cannot be restored.`,
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "why the user is deleted (required; kept in the record and audit log)")
 	_ = cmd.MarkFlagRequired("reason")
+	return cmd
+}
+
+func newAdminEraseCmd() *cobra.Command {
+	var confirm string
+	cmd := &cobra.Command{
+		Use:   "erase <email|id> --confirm <email>",
+		Short: "Erase a deleted user's name and email address for good",
+		Long: `Erase the personal data of a user who is already deleted: their name, email
+address, sign-in, deletion reason and provisioning record. Their ID stays, and
+no log is changed: the audit log names people by ID, and from then on shows
+"erased user (<id>)". The email address can be used for a new account, which
+inherits nothing. This can't be undone.
+
+It doesn't cover IP addresses in the audit log, database backups (7 days),
+what the apps stored themselves, or names in Git commits.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return adminCall(func(ctx context.Context, api *client.Client) error {
+				u, err := api.EraseUser(ctx, args[0], confirm)
+				if err != nil {
+					return err
+				}
+				fmt.Printf("Erased. app2it now shows this account as %q.\n", u.Email)
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringVar(&confirm, "confirm", "", "the user's email address, to confirm (required)")
+	_ = cmd.MarkFlagRequired("confirm")
 	return cmd
 }
 
@@ -450,7 +487,8 @@ project, and from which address.
 
 --verify reads the whole log and recomputes its hash chain, which detects any
 event that was changed, removed or reordered. --json prints one event per line
-(for a SIEM or archive).`,
+(for a SIEM or archive), as stored: people are named by ID only, and
+"app2it admin users --all --json" says whose they are.`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			return adminCall(func(ctx context.Context, api *client.Client) error {
@@ -486,17 +524,17 @@ func printAudit(ctx context.Context, api *client.Client, after int64, limit int,
 		}
 		for _, e := range events {
 			if asJSON {
-				if err := enc.Encode(e); err != nil {
+				if err := enc.Encode(e.AuditEvent); err != nil {
 					return err
 				}
 				continue
 			}
 			var detail []string
 			for _, k := range sortedKeys(e.Detail) {
-				detail = append(detail, k+"="+e.Detail[k])
+				detail = append(detail, k+"="+nameOf(e, e.Detail[k]))
 			}
 			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s %s\t%s\t%s\n", e.Seq, e.Time.Local().Format("2006-01-02 15:04:05"),
-				e.ActorEmail, e.Action, e.TargetType, e.TargetID, e.Source, strings.Join(detail, " "))
+				e.Actor, e.Action, e.TargetType, nameOf(e, e.TargetID), e.Source, strings.Join(detail, " "))
 		}
 		shown += len(events)
 		if len(events) < page {
@@ -510,6 +548,14 @@ func printAudit(ctx context.Context, api *client.Client, after int64, limit int,
 	return tw.Flush()
 }
 
+// nameOf returns the email address of the user with that ID, or value itself.
+func nameOf(e models.AuditEntry, value string) string {
+	if email := e.Names[value]; email != "" {
+		return email
+	}
+	return value
+}
+
 func verifyAudit(ctx context.Context, api *client.Client) error {
 	var after int64
 	hash := ""
@@ -518,7 +564,11 @@ func verifyAudit(ctx context.Context, api *client.Client) error {
 		if err != nil {
 			return err
 		}
-		if hash, err = models.VerifyAuditChain(events, after, hash); err != nil {
+		stored := make([]*models.AuditEvent, len(events))
+		for i := range events {
+			stored[i] = &events[i].AuditEvent
+		}
+		if hash, err = models.VerifyAuditChain(stored, after, hash); err != nil {
 			return fmt.Errorf("audit log is NOT intact: %w", err)
 		}
 		if len(events) > 0 {
