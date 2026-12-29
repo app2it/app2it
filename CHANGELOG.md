@@ -25,6 +25,8 @@ to the version when releasing.
 - `app2it jobs runs` prints why a run failed once, on one line.
 - **Deploys are checked for known malicious and vulnerable packages.** The log names the package and the version to
   update to. Commit a lockfile so that yours can be checked.
+- **A deleted project's name can be used again once cleanup has finished,** in about 10 minutes. It used to be free at
+  once, and a new project that took it too early got the old project's repository and then lost it.
 
 ### For administrators
 - **Python is off until you allow it,** with `scripts/configure.sh --preview-runtimes allow`, because AWS still calls
@@ -38,6 +40,8 @@ to the version when releasing.
   `report`**. Change it with `scripts/configure.sh --check-dependencies`. The control plane downloads about 265 MB a
   day from `osv-vulnerabilities.storage.googleapis.com`; use `off` to stop that. See
   [Deploy checks](https://github.com/app2it/app2it/blob/main/docs/operators/deploy-checks.md#packages).
+- Deleting a project now also removes its sign-in setting and the list of who could use its app. The upgrade removes
+  them for projects deleted earlier.
 
 ## v0.2.0 — 2026-12-28
 

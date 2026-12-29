@@ -221,12 +221,24 @@ func (s *Postgres) CreateProject(ctx context.Context, p *models.Project) error {
 		if err := admitProject(ctx, tx, orgID, slug, p.OwnerID, "", true); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO projects (id, owner_id, slug, name, git_repo_path,
+		if _, err = tx.Exec(ctx, `INSERT INTO projects (id, owner_id, slug, name, git_repo_path,
 			default_branch, database_enabled, manual_deploy, created_at, updated_at, org_id, verify_first, github_repo, github_installation_id, root_dir)
 			VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13, $14)`,
 			p.ID, p.OwnerID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, created, orgID, p.VerifyFirst,
-			p.GitHubRepo, p.GitHubInstallationID, p.RootDir)
-		return mapErr(err)
+			p.GitHubRepo, p.GitHubInstallationID, p.RootDir); err != nil {
+			return mapErr(err)
+		}
+		// After the insert, which waits for a deletion of the same slug that is
+		// still committing: before it, this wouldn't see that deletion.
+		var held bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects
+			WHERE deleted_slug = $1 AND deleted_at IS NOT NULL AND cleaned_at IS NULL)`, p.Slug).Scan(&held); err != nil {
+			return err
+		}
+		if held {
+			return ErrNameInCleanup
+		}
+		return nil
 	})
 }
 
@@ -312,6 +324,11 @@ func (s *Postgres) ListDeletedProjects(ctx context.Context) ([]*models.Project, 
 	return collect(rows, scanProject)
 }
 
+// projectTables hold rows that belong to a project and go when it is purged.
+// database_resources isn't here: a project with a database can't be deleted.
+var projectTables = []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "project_grants", "app_visits",
+	"app_protection", "app_grants", "app_auth_requests"}
+
 func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var deleted bool
@@ -321,7 +338,7 @@ func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
 		if !deleted {
 			return errors.New("refusing to purge a project that is not deleted")
 		}
-		for _, table := range []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "project_grants", "app_visits"} {
+		for _, table := range projectTables {
 			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE project_id = $1`, id); err != nil {
 				return fmt.Errorf("purge %s: %w", table, err)
 			}

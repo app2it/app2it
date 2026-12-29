@@ -44,7 +44,13 @@ func TestDeleteProject(t *testing.T) {
 	if rec := do(owner, http.MethodDelete, "/api/projects/demo?confirm=demo", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("second delete: %d", rec.Code)
 	}
-	// The slug can be used again.
+	// The name can be used again once cleanup has finished.
+	if rec := do(owner, http.MethodPost, "/api/projects", `{"name":"Demo","slug":"demo"}`); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "still being cleaned up") {
+		t.Fatalf("reuse slug during cleanup: %d %s", rec.Code, rec.Body)
+	}
+	if err := f.st.PurgeProjectData(ctx, tomb.ID); err != nil {
+		t.Fatal(err)
+	}
 	if rec := do(owner, http.MethodPost, "/api/projects", `{"name":"Demo","slug":"demo"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("reuse slug: %d %s", rec.Code, rec.Body)
 	}

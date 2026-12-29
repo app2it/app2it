@@ -1126,6 +1126,12 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if err := s.RecordAppVisit(ctx, "proj_1", "usr_visitor", base); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetAppProtection(ctx, "proj_1", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAppGrant(ctx, &models.AppGrant{ProjectID: "proj_1", SubjectType: models.AppGrantUser, SubjectID: "usr_visitor", Role: "viewer"}, true, nil); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.TouchPreview(ctx, "proj_1", "shop", "feature", base); err != nil {
 		t.Fatal(err)
 	}
@@ -1158,8 +1164,11 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if list, _ := s.ListProjects(ctx); len(list) != 1 || list[0].ID != "proj_2" {
 		t.Fatalf("listed projects = %+v", list)
 	}
-	// The slug is free again.
-	mustCreateProject(t, s, "proj_3", "shop")
+	// The name is held until cleanup ends: the repository is stored under it.
+	wantErr(t, s.CreateProject(ctx, &models.Project{ID: "proj_3", Slug: "shop", Name: "shop"}), store.ErrNameInCleanup, "reuse a name during cleanup")
+	if _, err := s.GetProjectByID(ctx, "proj_3"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the refused project was saved: %v", err)
+	}
 	if st := status(t, s, "waiting").Status; st != models.StatusFailed {
 		t.Fatalf("queued deployment = %s, want FAILED", st)
 	}
@@ -1196,6 +1205,10 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if _, d, err := s.AppVisitCounts(ctx, "proj_1", base.AddDate(0, 0, -1), base.AddDate(0, 0, 2)); err != nil || d != 0 {
 		t.Fatalf("app visits survived the purge: %d, %v", d, err)
 	}
+	if policy, err := s.GetAppAuthPolicy(ctx, "proj_1"); err == nil && (policy.Protected || len(policy.Grants) != 0) {
+		t.Fatalf("app access survived the purge: %+v", policy)
+	}
+	mustCreateProject(t, s, "proj_3", "shop") // the name is free again
 	if deleted, _ := s.ListDeletedProjects(ctx); len(deleted) != 0 {
 		t.Fatalf("cleaned tombstone still pending: %+v", deleted)
 	}

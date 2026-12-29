@@ -210,6 +210,11 @@ func (s *MemStore) CreateProject(_ context.Context, p *models.Project) error {
 	if _, exists := s.projects[p.ID]; exists {
 		return ErrAlreadyExists
 	}
+	for _, old := range s.projects {
+		if old.DeletedAt != nil && old.CleanedAt == nil && old.DeletedSlug == p.Slug {
+			return ErrNameInCleanup
+		}
+	}
 
 	pCopy := *p
 	pCopy.OrgID = projectOrg(p)
@@ -1000,6 +1005,14 @@ func (s *MemStore) PurgeProjectData(_ context.Context, id string) error {
 	s.jobRuns = kept
 	if s.orgData != nil {
 		delete(s.orgData.grants, id)
+	}
+	auth := s.appAuth()
+	delete(auth.protected, id)
+	delete(auth.grants, id)
+	for reqID, r := range auth.requests {
+		if r.ProjectID == id {
+			delete(auth.requests, reqID)
+		}
 	}
 	t := now()
 	p.CleanedAt = &t

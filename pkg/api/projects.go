@@ -227,6 +227,10 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("slug %q is already taken; choose another with --slug", slug)})
 		return
 	}
+	if errors.Is(err, store.ErrNameInCleanup) {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("a deleted project named %q is still being cleaned up, usually for about 10 minutes; try again later or choose another with --slug. If it stays like this, ask an administrator", slug)})
+		return
+	}
 	if err != nil {
 		log.Printf("[api] create project %q: %v", slug, err)
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to create project"})
