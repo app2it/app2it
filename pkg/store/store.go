@@ -13,6 +13,10 @@ var (
 	ErrAlreadyExists = errors.New("record already exists")
 	// ErrHasDatabase refuses to delete a project that still has a database.
 	ErrHasDatabase = errors.New("the project still has a database")
+	// ErrNameInCleanup refuses a slug whose deleted project isn't cleaned up
+	// yet: its repository and routes are stored by slug, so a new project would
+	// inherit them and then lose them.
+	ErrNameInCleanup = errors.New("the name belongs to a deleted project that is still being cleaned up")
 )
 
 // Store defines the persistent storage operations required by the app2it control plane.
@@ -213,7 +217,8 @@ type Store interface {
 
 	// Projects
 	// CreateProject returns a *models.QuotaError when the organization or the
-	// owner is at its project limit.
+	// owner is at its project limit, and ErrNameInCleanup while a deleted
+	// project with the slug is being cleaned up.
 	CreateProject(ctx context.Context, p *models.Project) error
 	GetProjectByID(ctx context.Context, id string) (*models.Project, error)
 	GetProjectBySlug(ctx context.Context, slug string) (*models.Project, error)
@@ -232,7 +237,8 @@ type Store interface {
 	// cleaned up, oldest deletion first.
 	ListDeletedProjects(ctx context.Context) ([]*models.Project, error)
 	// PurgeProjectData removes a tombstone's remaining rows (deployments,
-	// environment variables, previews, jobs, runs, grants) and sets CleanedAt.
+	// environment variables, previews, jobs, runs, access) and sets CleanedAt,
+	// which frees its slug.
 	PurgeProjectData(ctx context.Context, id string) error
 
 	// Deployments

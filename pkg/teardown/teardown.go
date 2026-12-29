@@ -146,7 +146,18 @@ func (c *Cleaner) clean(ctx context.Context, p *models.Project) (bool, error) {
 
 func (c *Cleaner) remove(ctx context.Context, p *models.Project) error {
 	slug := p.DeletedSlug
-	if c.Routes != nil {
+	// Routes and the repository are found by slug. A store refuses to reuse one
+	// before cleanup ends, but older versions didn't: never take them from a
+	// live project.
+	_, err := c.Store.GetProjectBySlug(ctx, slug)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("look up %s: %w", slug, err)
+	}
+	reused := err == nil
+	if reused {
+		log.Printf("[teardown] another project now uses the name %s; keeping its routes and repository", slug)
+	}
+	if c.Routes != nil && !reused {
 		labels := []string{slug, models.NextLabel(slug)}
 		previews, err := c.Store.ListPreviews(ctx, p.ID)
 		if err != nil {
@@ -169,7 +180,7 @@ func (c *Cleaner) remove(ctx context.Context, p *models.Project) error {
 		{"web function", func() error { return c.Functions.DeleteProject(ctx, p.ID) }, c.Functions != nil},
 		{"log groups", func() error { return c.LogGroups.Delete(ctx, deployer.FunctionName(p.ID)) }, c.LogGroups != nil},
 		{"bundles", func() error { return c.Bundles.DeleteProject(ctx, p.ID) }, c.Bundles != nil},
-		{"repository", func() error { return c.Repos.DeleteRepo(ctx, slug) }, c.Repos != nil},
+		{"repository", func() error { return c.Repos.DeleteRepo(ctx, slug) }, c.Repos != nil && !reused},
 	}
 	for _, s := range steps {
 		if !s.set {

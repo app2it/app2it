@@ -135,3 +135,30 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 		t.Fatal("local project not cleaned")
 	}
 }
+
+// reusedName is a store where a live project already has the deleted one's
+// slug, which versions up to 0.2.0 allowed.
+type reusedName struct{ store.Store }
+
+func (reusedName) GetProjectBySlug(context.Context, string) (*models.Project, error) {
+	return &models.Project{ID: "prj_new", Slug: "shop"}, nil
+}
+
+func TestSweepSparesAProjectThatReusedTheName(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemStore()
+	if err := st.CreateProject(ctx, &models.Project{ID: "prj_1", Slug: "shop"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	rec := &recorder{}
+	c := &Cleaner{Store: reusedName{st}, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, MinAge: time.Nanosecond}
+	if err := c.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(rec.calls, ", "); got != "delete prj_1, bundles prj_1" {
+		t.Fatalf("calls = %s", got)
+	}
+}

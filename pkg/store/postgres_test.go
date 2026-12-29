@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -172,5 +175,107 @@ func TestPostgresBuilderRoleMigration(t *testing.T) {
 	}
 	if role, ok := models.ParseGrantRole(grant); !ok || role != models.RoleBuilder {
 		t.Errorf("stored role doesn't parse: %v, %v", role, ok)
+	}
+}
+
+// TestPostgresPurgeCoversEveryProjectTable: a new table with a project's rows
+// must be purged with the project, or listed here with a reason.
+func TestPostgresPurgeCoversEveryProjectTable(t *testing.T) {
+	s, dbURL := newPostgresURL(t)
+	defer s.Close()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	rows, err := conn.Query(ctx, `SELECT table_name FROM information_schema.columns
+		WHERE table_schema = current_schema() AND column_name = 'project_id' ORDER BY table_name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(tables) == 0 {
+		t.Fatalf("tables = %v, %v", tables, err)
+	}
+	for _, table := range store.ProjectTables {
+		if !slices.Contains(tables, table) {
+			t.Errorf("PurgeProjectData names %s, which has no project rows", table)
+		}
+	}
+	for _, table := range tables {
+		// A project with a database can't be deleted.
+		if table != "database_resources" && !slices.Contains(store.ProjectTables, table) {
+			t.Errorf("PurgeProjectData leaves rows in %s", table)
+		}
+	}
+}
+
+// TestPostgresNameHeldDuringDeletion: a project created while a deletion of the
+// same name is still committing is refused too.
+func TestPostgresNameHeldDuringDeletion(t *testing.T) {
+	s, dbURL := newPostgresURL(t)
+	defer s.Close()
+	ctx := context.Background()
+	if err := s.CreateProject(ctx, &models.Project{ID: "prj_a", Slug: "shop", Name: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE projects SET slug = 'shop--deleted-a', deleted_slug = 'shop', deleted_at = now() WHERE id = 'prj_a'`); err != nil {
+		t.Fatal(err)
+	}
+	created := make(chan error, 1)
+	go func() { created <- s.CreateProject(ctx, &models.Project{ID: "prj_b", Slug: "shop", Name: "B"}) }()
+	select {
+	case err := <-created:
+		t.Fatalf("created before the deletion committed: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-created; !errors.Is(err, store.ErrNameInCleanup) {
+		t.Fatalf("err = %v, want ErrNameInCleanup", err)
+	}
+}
+
+// TestPostgresAccessPurgeMigration: migration 027 removes what earlier versions
+// left of cleaned-up projects, and nothing else.
+func TestPostgresAccessPurgeMigration(t *testing.T) {
+	s, dbURL := newPostgresURL(t)
+	defer s.Close()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	for _, id := range []string{"prj_live", "prj_pending", "prj_gone"} {
+		if err := s.CreateProject(ctx, &models.Project{ID: id, Slug: strings.ReplaceAll(id, "_", "-"), Name: id}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetAppProtection(ctx, id, true, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migration, err := os.ReadFile("migrations/027_purge_app_access.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE projects SET deleted_at = now() WHERE id <> 'prj_live';
+		UPDATE projects SET cleaned_at = now() WHERE id = 'prj_gone';`+string(migration)); err != nil {
+		t.Fatal(err)
+	}
+	var left string
+	if err := conn.QueryRow(ctx, `SELECT string_agg(project_id, ',' ORDER BY project_id) FROM app_protection`).Scan(&left); err != nil || left != "prj_live,prj_pending" {
+		t.Fatalf("left = %q, %v", left, err)
 	}
 }

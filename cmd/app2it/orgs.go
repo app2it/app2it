@@ -41,9 +41,9 @@ func newProjectsCmd() *cobra.Command {
 	del := &cobra.Command{
 		Use:   "delete <slug> --confirm <slug>",
 		Short: "Delete a project: its app, previews, jobs, environment and code",
-		Long: `Deletes a project. The slug is free again at once; its app, previews, jobs,
-environment variables, release bundles and git repository are removed in the
-background within a few minutes. Only the project's owner (or an admin) can
+		Long: `Deletes a project. Its app, previews, jobs, environment variables,
+release bundles and git repository are removed in the background, usually
+within 10 minutes. The name can be used again after that. Only the project's owner (or an admin) can
 delete it. A project with a database must have it removed first with
 "app2it db destroy". Deletion is recorded in the audit log with the reason.`,
 		Args: cobra.ExactArgs(1),
@@ -56,7 +56,7 @@ delete it. A project with a database must have it removed first with
 				if _, err := api.DeleteProject(ctx, slug, confirm, reason); err != nil {
 					return err
 				}
-				fmt.Printf("Deleted %s. Its app, previews and code are being removed; the name %s is free again.\n", slug, slug)
+				fmt.Printf("Deleted %s. Its app, previews and code are being removed. The name can be used again in about 10 minutes.\n", slug)
 				return nil
 			})
 		},
