@@ -1,7 +1,8 @@
 # Keep app secrets from people with AWS account access
 
-**Status:** approved December 29, 2026 (options 1A and 2B) and built. The first AWS test passed; see
-[Test results](#test-results). The finished feature hasn't been tested on an installation yet.
+**Status:** approved December 29, 2026 (options 1A and 2B) and built.
+Tested on an AWS installation the same day; see [Test results](#test-results). A new installation from scratch hasn't been
+tried.
 
 ## Problem
 
@@ -124,3 +125,15 @@ created, the earlier deletion, and the guides.
 | The app starts and has its secret | Yes, and its execution role needs no KMS permission |
 | Changing the key's policy | Recorded in CloudTrail |
 | 10 first requests, median | 279 ms with the key, 387 ms without. Both ranged from 82 to about 700 ms, so there's no clear difference |
+
+**The same day, on an existing installation, with the restricted installer role.**
+
+| Check | Result |
+|---|---|
+| Bootstrap, main Terraform, setting and upgrade, in that order | Applied without errors. A later plan had no changes |
+| A read-only role and an administrator read every new version of 3 apps | No settings shown |
+| Both try to read a running build's file | Refused: no `kms:Decrypt` |
+| When the build's file was deleted | 13 seconds after it appeared, with the build still running. The link in the build's record then gave a 403 |
+| The build and the app have their secret | Yes, both |
+| A second release, a preview, a rollback, a scheduled job and the app's log | All worked |
+| Versions made before the key | Still readable, until 10 newer ones replace them |

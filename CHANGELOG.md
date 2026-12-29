@@ -46,8 +46,10 @@ to the version when releasing.
 ### For administrators
 - **People who can read functions in your AWS account no longer see apps' secrets.** Apps' settings are encrypted with a
   new KMS key that only app2it and Lambda may use, and so are builds' files. The key costs $1 to $3 a month. **When
-  upgrading:** apply the bootstrap first, which creates the key, set its `apps_kms_key_arn` output in your `.tfvars`,
-  apply Terraform, and deploy every app again. **Never disable or delete the key: apps stop starting without it.** See
+  upgrading:** apply the bootstrap first, which creates the key. Put its `apps_key_arn` output in your `.tfvars` as
+  `apps_kms_key_arn`, apply Terraform, and run `scripts/configure.sh --no-restart`. Then upgrade, because the new release
+  won't start without that setting, and deploy every app again. Versions from before stay readable in AWS until 10 newer
+  ones replace them. **Never disable or delete the key: apps stop starting without it.** See
   [Security settings](https://github.com/app2it/app2it/blob/main/docs/operators/security.md#the-key-for-apps-settings).
 - **Python is off until you allow it,** with `scripts/configure.sh --preview-runtimes allow`, because AWS still calls
   its Python runtime a preview. It isn't available with EC2 builds. See
