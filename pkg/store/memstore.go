@@ -977,6 +977,12 @@ func (s *MemStore) ListDeletedProjects(_ context.Context) ([]*models.Project, er
 	return list, nil
 }
 
+func (s *MemStore) ListAllDeletedProjects(_ context.Context) ([]*models.Project, error) {
+	list := s.listProjects(func(p *models.Project) bool { return p.DeletedAt != nil })
+	sort.SliceStable(list, func(i, j int) bool { return list[i].DeletedAt.After(*list[j].DeletedAt) })
+	return list, nil
+}
+
 func (s *MemStore) PurgeProjectData(_ context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

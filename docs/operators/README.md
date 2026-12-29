@@ -24,6 +24,7 @@ These guides are for the platform team that installs and runs app2it in its AWS 
 | See every app, its owner, sign-in and checks | [App inventory](app-inventory.md) |
 | See usage and cost | [Usage analytics](usage-analytics.md) |
 | Verify, apply and roll back releases | [Releases](releases.md) |
+| See deleted projects, and remove their backups | [Deleted projects](deleted-projects.md) |
 | Choose encryption keys, and manage preview links | [Security settings](security.md) |
 
 For people who deploy apps, see [the user guides](../users/README.md). For how it all fits together, see [Architecture](../evaluate/architecture.md).

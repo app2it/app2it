@@ -221,16 +221,22 @@ provisions over SCIM are linked automatically.`,
 }
 
 func newAdminProjectsCmd() *cobra.Command {
-	var needsOwner bool
+	var needsOwner, deleted, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "projects",
-		Short: "List every project and its owner (--needs-owner: only orphaned ones)",
+		Short: "List every project and its owner (--needs-owner: only orphaned ones; --deleted: deleted ones)",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
+			if deleted {
+				return listDeletedProjects(asJSON)
+			}
 			return adminCall(func(ctx context.Context, api *client.Client) error {
 				projects, err := api.ListAdminProjects(ctx, needsOwner)
 				if err != nil {
 					return err
+				}
+				if asJSON {
+					return printJSON(projects)
 				}
 				tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 				fmt.Fprintln(tw, "PROJECT\tOWNER\tOWNER STATUS\tNEEDS OWNER\tCREATED")
@@ -246,7 +252,48 @@ func newAdminProjectsCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&needsOwner, "needs-owner", false, "only projects without an owner or whose owner is deleted")
+	cmd.Flags().BoolVar(&deleted, "deleted", false, "deleted projects: who deleted them and why, whether cleanup is done, and when backups expire")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	cmd.MarkFlagsMutuallyExclusive("needs-owner", "deleted")
 	return cmd
+}
+
+func printJSON(v any) error {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func listDeletedProjects(asJSON bool) error {
+	return adminCall(func(ctx context.Context, api *client.Client) error {
+		projects, err := api.ListDeletedProjects(ctx)
+		if err != nil {
+			return err
+		}
+		if asJSON {
+			return printJSON(projects)
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "PROJECT\tID\tDELETED\tBY\tCLEANUP\tBACKUPS GONE BY\tREASON")
+		for _, p := range projects {
+			cleanup, expire := "running", "-"
+			if p.CleanedAt != nil {
+				cleanup = "done"
+			}
+			if p.BackupsExpireAt != nil {
+				expire = p.BackupsExpireAt.UTC().Format(time.DateOnly)
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", p.Slug, p.ID, p.DeletedAt.UTC().Format(time.DateOnly), orDash(p.DeletedBy), cleanup, expire, orDash(p.Reason))
+		}
+		return tw.Flush()
+	})
 }
 
 func newAdminAppsCmd() *cobra.Command {

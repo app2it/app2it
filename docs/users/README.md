@@ -22,6 +22,7 @@ These pages are for people who deploy applications. They assume someone else run
 | [GitHub](github.md) | Deploying from a connected GitHub repository, commit statuses and pull request comments |
 | [Replit](replit.md) | Building in Replit and publishing to app2it through GitHub |
 | [Usage](usage.md) | Requests, errors, people, deployments and estimated cost for a deployed app |
+| [Export or delete a project](export-delete.md) | Taking a copy of the code, database and settings, and what deleting removes |
 | [App sign-in](app-sign-in.md) | Requiring single sign-on in front of an app, granting access, and reading the signed-in user with the SDK |
 
 ## If a deploy check stops your deploy

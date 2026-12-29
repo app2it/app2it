@@ -161,4 +161,8 @@ func TestSweepSparesAProjectThatReusedTheName(t *testing.T) {
 	if got := strings.Join(rec.calls, ", "); got != "delete prj_1, bundles prj_1" {
 		t.Fatalf("calls = %s", got)
 	}
+	events, err := st.ListAuditEvents(ctx, 0, 10)
+	if err != nil || len(events) != 1 || events[0].Action != models.AuditProjectRemoved || events[0].Detail["slug"] != "shop" {
+		t.Fatalf("audit = %+v, %v", events, err)
+	}
 }

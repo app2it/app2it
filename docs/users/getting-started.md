@@ -175,8 +175,6 @@ app2it db destroy --project my-app --confirm my-app   # first, if it has a datab
 app2it projects delete my-app --confirm my-app --reason "replaced by my-app-v2"
 ```
 
-Only the project's owner (or an admin) can delete it. Within about ten
-minutes app2it removes the app, its previews, scheduled
-jobs, environment variables, release bundles and git repository. After that the name can be used again. The deletion,
-with its reason, stays in the audit log. Bundles and the repository's backup
-remain recoverable by your platform team for 30 days.
+Only the project's owner (or an admin) can delete it. Cleanup takes about ten
+minutes, and then the name can be used again. To keep a copy first, and to see
+what stays in backups, read [Export or delete a project](export-delete.md).

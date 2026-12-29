@@ -25,6 +25,9 @@ to the version when releasing.
 - `app2it jobs runs` prints why a run failed once, on one line.
 - **Deploys are checked for known malicious and vulnerable packages.** The log names the package and the version to
   update to. Commit a lockfile so that yours can be checked.
+- **`app2it projects export` saves a project to a folder:** its code, database, settings and history. Values of
+  environment variables are left out. See
+  [Export or delete a project](https://github.com/app2it/app2it/blob/main/docs/users/export-delete.md).
 - **A deleted project's name can be used again once cleanup has finished,** in about 10 minutes. It used to be free at
   once, and a new project that took it too early got the old project's repository and then lost it.
 
@@ -40,6 +43,10 @@ to the version when releasing.
   `report`**. Change it with `scripts/configure.sh --check-dependencies`. The control plane downloads about 265 MB a
   day from `osv-vulnerabilities.storage.googleapis.com`; use `off` to stop that. See
   [Deploy checks](https://github.com/app2it/app2it/blob/main/docs/operators/deploy-checks.md#packages).
+- **`app2it admin projects --deleted` lists deleted projects** and when their backup copies expire, and the audit log
+  records when cleanup finished. `scripts/purge-project.py` removes the S3 copies sooner, with your own AWS access. See
+  [Deleted projects](https://github.com/app2it/app2it/blob/main/docs/operators/deleted-projects.md).
+- The upgrade installs Amazon Linux's `postgresql18` package on the server, for database exports.
 - Deleting a project now also removes its sign-in setting and the list of who could use its app. The upgrade removes
   them for projects deleted earlier.
 

@@ -49,6 +49,14 @@ jobs:
           echo "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  /tmp/osv-scanner" | sha256sum -c
           sudo install -m 755 /tmp/osv-scanner /usr/local/bin/osv-scanner
           echo "OSV_SCANNER_REQUIRED=1" >> "$GITHUB_ENV"
+      # pg_dump must be at least as new as the Postgres it exports.
+      - name: Install the PostgreSQL 18 client
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+          echo "PG_DUMP_REQUIRED=1" >> "$GITHUB_ENV"
       # Builds use linux/arm64 images (the Web Functions architecture); the
       # runner is amd64, so register QEMU to run them.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0

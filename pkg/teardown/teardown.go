@@ -11,6 +11,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/app2it/app2it/internal/ids"
 	"github.com/app2it/app2it/pkg/deployer"
 	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
@@ -141,6 +142,11 @@ func (c *Cleaner) clean(ctx context.Context, p *models.Project) (bool, error) {
 		return false, err
 	}
 	delete(c.removed, p.ID)
+	ev := &models.AuditEvent{ID: ids.New("aud"), ActorEmail: "app2it", Action: models.AuditProjectRemoved, TargetType: "project", TargetID: p.ID,
+		Detail: map[string]string{"slug": p.DeletedSlug}}
+	if err := c.Store.AppendAuditEvent(ctx, ev); err != nil {
+		log.Printf("[teardown] ERROR: audit removal of %s: %v", p.ID, err)
+	}
 	return true, nil
 }
 

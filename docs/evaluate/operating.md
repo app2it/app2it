@@ -40,7 +40,7 @@ app2it runs in your account, so your team owns it. It's meant to be a small job,
 
 - One control-plane host, with no high availability.
 - Installations from v0.1.0 build on that host until you turn on CodeBuild or disposable EC2 builds.
-- There's no logged hard delete or project export yet.
+- A deleted project stays in backups for a time: 30 days for code and bundles, 7 days for databases. Deleted users keep their name and email address.
 - Support is limited. This is a small project, with no promised response times.
 
 The [known limits](/docs/security/limits/) page has the full list.

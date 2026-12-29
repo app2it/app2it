@@ -21,6 +21,8 @@ const (
 	AuditProjectCreate       = "project.create"
 	AuditProjectUpdate       = "project.update"
 	AuditProjectDelete       = "project.delete"
+	AuditProjectRemoved      = "project.removed" // cleanup after a deletion has finished
+	AuditProjectExport       = "project.export"
 	AuditDeployRequest       = "deploy.request"
 	AuditDeployRollback      = "deploy.rollback"
 	AuditDeployPromote       = "deploy.promote"
@@ -34,6 +36,7 @@ const (
 	AuditEnvUnset            = "env.unset"
 	AuditDatabaseCreate      = "database.create"
 	AuditDatabaseDelete      = "database.delete"
+	AuditDatabaseExport      = "database.export"
 	AuditDatabaseCredentials = "database.credentials.read"
 	AuditTokenCreate         = "token.create"
 	AuditTokenRevoke         = "token.revoke"
