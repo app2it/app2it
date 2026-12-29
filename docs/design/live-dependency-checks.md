@@ -1,6 +1,6 @@
 # Daily dependency checks of live apps
 
-**Status:** approved December 28, 2026, with all four recommendations. Built; not yet run on an installation.
+**Status:** approved December 28, 2026, with all four recommendations. Built, and tested on the demo the same day.
 
 ## Problem
 
@@ -50,7 +50,7 @@ The guide will include a CloudWatch alarm to copy. Sending messages is a larger 
    No app code runs.
 3. It keeps one result for each project: the commit, the time, the findings, and when each was first seen. The row goes when
    the project is deleted.
-4. **Deploys come first.** Only one scan runs at a time, so a deploy waits for at most the scan in progress, about 6 seconds.
+4. **Deploys come first.** Only one scan runs at a time, so a deploy waits for at most the scan in progress, about 8 seconds.
 5. A new live version, a rollback included, is checked within about 10 minutes, so a fixed app doesn't wait for the next day.
 6. A restart continues where it left off. If a check fails, the last result stays, with its date, and it is tried again the
    next day. After 3 days without a result, the app shows as "not checked".
@@ -58,7 +58,7 @@ The guide will include a CloudWatch alarm to copy. Sending messages is a larger 
    findings aren't counted as gone.
 8. At most 50 findings are kept for one app. The folder an app builds from is the project's current setting.
 
-**Time:** about 6 seconds an app in the earlier container test, so 100 apps take about 10 minutes a day in the background.
+**Time:** about 8 seconds an app on the demo's server, so 100 apps take about 14 minutes a day in the background.
 
 **Settings:** none. It runs when the dependency check is `report` or `block`, and `off` turns off both. An upgrade turns it
 on for installations that use the check, because it only reports.
@@ -81,5 +81,20 @@ on for installations that use the check, because it only reports.
 - A rollback to an older version with a bad package; a force-pushed branch; an app in a subfolder; a deleted project.
 - A deploy during the daily run, a restart in the middle, a scan that fails, and out-of-date data.
 - Who can see the results: people without a role on the project can't.
-- **On the demo, with your approval:** two apps, one deployed with an old package in `report` mode. Measure the time and the
-  scanner's memory on the server, which the last demo test didn't.
+
+## Demo test, December 28, 2026
+
+An upgraded installation, with the packages check in `report`, and two new Node apps: one with minimist 1.2.0, one clean:
+
+| Test | Result |
+|---|---|
+| Apps that were live before the upgrade | Checked right after it |
+| The two new apps | Checked at the next round, 10 minutes later: one critical problem with the version to update to, and one pass |
+| Where it showed | `app2it checks`, `app2it admin apps --attention`, and one `app.vulnerable` audit entry |
+| minimist updated and deployed | The problem was gone at the next round, with one `app.vulnerable.cleared` entry |
+| The scanner on the server | About 173 MB of memory and 8 seconds an app, with 3.4 GB of 3.8 GB still available |
+
+At 8 seconds each, 100 apps take about 14 minutes a day.
+
+**Not tested there:** new data that names a package of an app deployed earlier, a second day's round, the console notice,
+and the CloudWatch alarm. Local tests cover the first three, and the alarm's filter pattern was tried in CloudWatch.
