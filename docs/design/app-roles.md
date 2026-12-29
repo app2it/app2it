@@ -1,6 +1,6 @@
 # A separate AWS role for each app
 
-**Status:** built December 29, 2026, for v0.3.0. Not yet tried on AWS as the default.
+**Status:** built and tested on AWS December 29, 2026, for v0.3.0. A new installation from scratch hasn't been tried.
 
 ## Problem
 
@@ -48,3 +48,18 @@ Nothing moves apps automatically. When an installation with a shared role gets t
 
 - AWS allows 1,000 roles in an account by default, and raises that on request.
 - A new role isn't usable for a few seconds. The deployer retries for 30 seconds.
+
+## AWS test, December 29, 2026
+
+On an existing installation, with the restricted installer role and customer-style permissions boundaries:
+
+- An administrator deleted the old shared role. The installer then applied the rest without errors.
+- Four apps were deployed, each with its own role under the project boundary. Two of them had used the shared role before.
+- Two test apps tried to write logs with their own credentials. Each could write to its own log group. Writing to the
+  other's, and creating a new one, gave `AccessDeniedException`.
+- A new deployment and a rollback kept the app's role.
+- Deleting the two test projects removed their roles and log groups.
+- Security headers were on every app response checked, including app2it's own answer to a visitor who isn't signed in.
+- An overridden deploy check set off its alarm, which notified the topic, within 2 minutes of the deployment. The other
+  three alarms were created but not set off.
+- A new token expired after 90 days by default, and an administrator could list and revoke it.
