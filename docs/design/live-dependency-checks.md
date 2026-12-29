@@ -1,6 +1,6 @@
 # Daily dependency checks of live apps
 
-**Status:** proposed December 28, 2026. Not built.
+**Status:** approved December 28, 2026, with all four recommendations. Built; not yet run on an installation.
 
 ## Problem
 
@@ -44,16 +44,19 @@ The guide will include a CloudWatch alarm to copy. Sending messages is a larger 
 
 ## How it works
 
-1. When the daily data arrives, the control plane lists the live apps and checks them one at a time. Previews and stopped
-   apps are skipped.
+1. When the daily data arrives, the control plane lists the live apps and checks them one at a time. Previews are
+   skipped.
 2. For each, it unpacks the live commit into a temporary folder, reads the lockfile as data, scans it and deletes the folder.
    No app code runs.
 3. It keeps one result for each project: the commit, the time, the findings, and when each was first seen. The row goes when
    the project is deleted.
 4. **Deploys come first.** Only one scan runs at a time, so a deploy waits for at most the scan in progress, about 6 seconds.
-5. A restart continues where it left off. If a check fails, the last result stays, with its date, and it is tried again the
+5. A new live version, a rollback included, is checked within about 10 minutes, so a fixed app doesn't wait for the next day.
+6. A restart continues where it left off. If a check fails, the last result stays, with its date, and it is tried again the
    next day. After 3 days without a result, the app shows as "not checked".
-6. An app with no lockfile shows "not checked" with the command that fixes it, but isn't listed as needing attention for that.
+7. An app with no lockfile shows "not checked" with the command that fixes it, but isn't listed as needing attention for that. Earlier
+   findings aren't counted as gone.
+8. At most 50 findings are kept for one app. The folder an app builds from is the project's current setting.
 
 **Time:** about 6 seconds an app in the earlier container test, so 100 apps take about 10 minutes a day in the background.
 
@@ -62,7 +65,7 @@ on for installations that use the check, because it only reports.
 
 **Cost:** no new AWS resources, permissions or downloads.
 
-## Recommendations to approve
+## Decisions, approved December 28, 2026
 
 1. Option A: read the lockfile from the live commit.
 2. Report only, never stopping a running app, not even for a malicious package.

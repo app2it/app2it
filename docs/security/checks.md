@@ -32,7 +32,7 @@ New installs start with secrets, packages and owner in `block`. Sign-in starts i
 - Insecure code in the app itself.
 - Less severe vulnerabilities, or ones with no fix yet: the packages check records them but doesn't stop the deploy.
 - Packages without an exact version. An app with no lockfile gets a warning and still deploys.
-- Problems found after the last deploy. Packages are checked only when an app is deployed.
+- Problems found after the last deploy don't stop an app. The packages of live apps are checked again every day, and serious problems are shown to the project's people and administrators, but app2it sends no message.
 - Secrets only in Git history, because the scan covers the commit being deployed.
 - Secrets in formats gitleaks doesn't recognize. It also flags some things that aren't secrets.
 - Whether an app handles its data properly.

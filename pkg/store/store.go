@@ -320,6 +320,13 @@ type Store interface {
 	InterruptJobRuns(ctx context.Context, at time.Time, errMsg string) (int, error)
 	ListJobRuns(ctx context.Context, projectID, job string, limit int) ([]*models.JobRun, error) // newest first; job "" = all
 
+	// Daily dependency checks of live apps. ListLiveReleases names each
+	// project's live release. SaveLiveCheck replaces a project's check, except
+	// its CreatedAt, and appends evs with it; ErrNotFound for a deleted project.
+	ListLiveReleases(ctx context.Context) ([]*models.LiveRelease, error)
+	ListLiveChecks(ctx context.Context) ([]*models.LiveCheck, error)
+	SaveLiveCheck(ctx context.Context, c *models.LiveCheck, evs []*models.AuditEvent) error
+
 	// Environment Variables
 	SetEnvVar(ctx context.Context, ev *models.EnvVar) error
 	GetEnvVarsByProject(ctx context.Context, projectID string) ([]*models.EnvVar, error)

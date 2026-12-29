@@ -95,9 +95,8 @@ one are covered by unit tests only.
 - It finds known problems only, and doesn't tell whether the app uses the vulnerable part.
 - It doesn't check binaries, or packages copied into the repository.
 - `requirements.txt` often lists only direct packages. The ones they bring in aren't checked unless they're listed too.
-- **It looks only when an app is deployed.** An app that isn't deployed again won't show a problem found later. Checking
-  live apps daily against the new database is the natural next step; it needs a stored package list and somewhere to
-  show the results, so it isn't in this version.
+- **It looks only when an app is deployed.** [Daily checks of live apps](live-dependency-checks.md) find what becomes
+  known later.
 
 ## Not included
 

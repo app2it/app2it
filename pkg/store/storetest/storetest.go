@@ -50,6 +50,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"ClaimAcrossProjects", testClaimAcrossProjects},
 		{"FinishBuild", testFinishBuild},
 		{"DeployChecks", testDeployChecks},
+		{"LiveChecks", testLiveChecks},
 		{"FailStaleBuilds", testFailStaleBuilds},
 		{"ConcurrentClaims", testConcurrentClaims},
 		{"FinishDeploy", testFinishDeploy},
@@ -1204,6 +1205,9 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	}
 	if _, d, err := s.AppVisitCounts(ctx, "proj_1", base.AddDate(0, 0, -1), base.AddDate(0, 0, 2)); err != nil || d != 0 {
 		t.Fatalf("app visits survived the purge: %d, %v", d, err)
+	}
+	if list, err := s.ListLiveChecks(ctx); err != nil || len(list) != 0 {
+		t.Fatalf("live checks survived the purge: %+v, %v", list, err)
 	}
 	if policy, err := s.GetAppAuthPolicy(ctx, "proj_1"); err == nil && (policy.Protected || len(policy.Grants) != 0) {
 		t.Fatalf("app access survived the purge: %+v", policy)

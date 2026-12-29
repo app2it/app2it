@@ -29,6 +29,18 @@ These pages are for people who deploy applications. They assume someone else run
 
 Your platform team can require checks before an app goes live. If one fails, the deployment shows `CHECKS_FAILED`, and its log says what to fix. For example, a key in your code should move to `app2it env set --secret`, and it should be replaced if it was ever shared. For a vulnerable package, update it, for example with `npm update <package>` or `uv lock --upgrade-package <package>`, and commit the lockfile. Push again once it's fixed. If you think the check is wrong, ask a platform admin.
 
+## If your live app has a vulnerable package
+
+app2it also checks the packages of live apps every day, because most problems become known after a deploy. It never stops
+your app. If it finds a known malicious package, or a critical vulnerability that has a fix, the project's page shows it, and so does:
+
+```bash
+app2it checks
+```
+
+Update the package as above, commit the lockfile and deploy. The notice goes within about 10 minutes of the deploy.
+app2it doesn't send you a message, so look now and then.
+
 ## What a deploy does
 
 You push a git commit. app2it installs dependencies, runs your build, and publishes one Node process. That process is an ordinary HTTP server. It listens on the port in `PORT`, which the platform sets to `3000`.

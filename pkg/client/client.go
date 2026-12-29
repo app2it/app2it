@@ -115,6 +115,15 @@ func (c *Client) Jobs(ctx context.Context, slug, job string) (*models.JobsInfo, 
 	return &out, nil
 }
 
+// LiveCheck returns the newest daily check of the live app's packages.
+func (c *Client) LiveCheck(ctx context.Context, slug string) (*models.LiveCheckView, error) {
+	var out models.LiveCheckView
+	if err := c.do(ctx, http.MethodGet, "/api/projects/"+url.PathEscape(slug)+"/checks", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // RunJob starts a job now.
 func (c *Client) RunJob(ctx context.Context, slug, name string) (*models.JobRun, error) {
 	var run models.JobRun

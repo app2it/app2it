@@ -13,7 +13,7 @@ const maxProjectActivity = 10
 // activityDetail lists the audit detail keys a project viewer may see. The
 // rest (client addresses, user IDs, hashes, preview hosts) stays in the
 // administrators' audit log.
-var activityDetail = []string{"commit", "deployment", "branch", "ref", "job", "repo", "keys", "team", "role"}
+var activityDetail = []string{"commit", "deployment", "branch", "ref", "job", "repo", "keys", "team", "role", "package"}
 
 // ProjectActivity is one entry of a project's recent activity.
 type ProjectActivity struct {

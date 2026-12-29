@@ -12,6 +12,7 @@ import {AccessGrants, DatabasePanel, DeployForm, EnvironmentSection, GitHubPanel
 import {JobsPanel} from './Jobs';
 import {RoutedUsage} from './Usage';
 import {DeploymentChecks} from './Checks';
+import {LiveCheckNotice, LiveCheckSummary, useLiveCheck} from './LiveCheck';
 import {useSession} from '../auth/session';
 import {projectHref, projectTabs, type ProjectTab} from './tabs';
 
@@ -216,7 +217,9 @@ function Overview({project, deployments, error}: {project: Project; deployments?
   const latest = deployments?.[0];
   const built = deployments?.find(d => d.started_at && d.completed_at && d.status !== 'FAILED');
   const timed = deployments?.find(d => d.cold_response_ms);
+  const live = useLiveCheck(project.slug);
   return <>
+    <LiveCheckNotice check={live.data}/>
     <div className="stats">
       <Stat label="Latest deployment" value={latest ? shortCommit(latest.commit_sha) : '—'} note={latest ? (latest.branch || 'manual') + ' · ' + ago(latest.created_at) : 'Nothing deployed yet'}/>
       <Stat label="Build duration" value={duration(built?.started_at, built?.completed_at) || '—'} note="Latest successful deployment"/>
@@ -228,6 +231,7 @@ function Overview({project, deployments, error}: {project: Project; deployments?
       <div><dt>Source</dt><dd>{project.github_repo ? project.github_repo + ' · ' : ''}{project.default_branch}</dd></div>
       <div><dt>Deployment mode</dt><dd>{project.manual_deploy ? 'Automatic deploys are paused.' : 'Automatic'}{project.verify_first ? ' · Verify first' : ''}</dd></div>
       <div><dt>Database</dt><dd>{project.database_enabled ? 'Enabled' : 'Not enabled'}</dd></div>
+      {project.live_url && live.data?.status !== 'off' ? <div><dt>Packages</dt><dd><LiveCheckSummary check={live.data} error={live.error}/></dd></div> : null}
     </dl></section><RecentActivity slug={project.slug}/></div>
     <Deployments slug={project.slug} data={deployments} error={error} limit={5}/>
     <section className="card card-body"><h2>Deploy with Git</h2><p>From your local application, authenticate with the CLI and push your default branch.</p><pre className="codebox">app2it login<br/>git remote add app2it {project.git_url}<br/>git push app2it {project.default_branch}</pre></section>

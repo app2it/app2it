@@ -51,6 +51,12 @@ func (h *handler) adminApps(w http.ResponseWriter, r *http.Request) {
 		protected[id] = true
 	}
 
+	live, err := h.liveChecks(ctx)
+	if err != nil {
+		internalError(w, "list live checks", err)
+		return
+	}
+
 	to := time.Now().UTC()
 	from := to.AddDate(0, 0, -inventoryPeopleDays)
 	out := models.AppInventory{PeopleDays: inventoryPeopleDays, Apps: make([]models.AppInventoryItem, 0, len(projects))}
@@ -67,6 +73,9 @@ func (h *handler) adminApps(w http.ResponseWriter, r *http.Request) {
 			log.Printf("[api] inventory: count people for %s: %v", p.Slug, err)
 		} else {
 			item.People = &n
+		}
+		if v, ok := live[p.ID]; ok {
+			item.Packages = &v
 		}
 		item.Attention = inventoryAttention(item)
 		out.Apps = append(out.Apps, item)
@@ -107,14 +116,22 @@ func (h *handler) inventoryDeployments(ctx context.Context, projectID string, it
 
 // inventoryAttention lists what an admin should look at, in plain words.
 func inventoryAttention(item models.AppInventoryItem) []string {
-	var out []string
+	out := []string{} // never null in JSON: the console counts it
 	if item.NeedsOwner {
 		out = append(out, "needs an owner")
 	}
 	if item.LiveURL != "" && !item.Protected && !item.PublicAllowed {
 		out = append(out, "live without sign-in")
 	}
+	if item.Packages != nil {
+		out = append(out, liveCheckAttention(*item.Packages)...)
+	}
 	for _, c := range item.Checks {
+		// The daily check says more, and is newer, about the same release.
+		if v := item.Packages; c.Check == models.CheckDependencies && v != nil && v.DeploymentID == item.ChecksDeployment &&
+			(v.Status == models.CheckPassed || v.Status == models.CheckFailed) {
+			continue
+		}
 		switch c.Result {
 		case models.CheckFailed, models.CheckBlocked:
 			out = append(out, "failed check: "+c.Check)

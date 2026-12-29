@@ -86,6 +86,8 @@ const activityTitles: Record<string, string> = {
   'job.run': 'Job run started',
   'env.set': 'Environment changed',
   'env.unset': 'Environment variable removed',
+  'app.vulnerable': 'Serious problem found in a package',
+  'app.vulnerable.cleared': 'Package problem gone',
   'database.create': 'Database created',
   'database.delete': 'Database deleted',
   'database.credentials.read': 'Database credentials accessed',
@@ -103,6 +105,7 @@ export function activityTitle(action: string) {
 // a commit, branch, job, repository, team or variable names.
 export function activitySubject(detail?: Record<string, string>) {
   if (!detail) return '';
+  if (detail.package) return detail.package;
   if (detail.commit) return shortCommit(detail.commit) + (detail.branch ? ' · ' + detail.branch : '');
   if (detail.team) return detail.team + (detail.role ? ' · ' + detail.role : '');
   return detail.branch || detail.job || detail.repo || detail.keys?.split(',').join(', ') || detail.ref || '';

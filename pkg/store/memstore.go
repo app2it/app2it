@@ -35,6 +35,7 @@ type MemStore struct {
 	jobs        map[string]map[string]models.Job      // projectID -> name -> Job
 	jobRuns     []*models.JobRun
 	appVisits   map[visitKey]struct{}
+	liveChecks  map[string]*models.LiveCheck // projectID -> LiveCheck
 }
 
 // NewMemStore returns a new initialized MemStore.
@@ -52,6 +53,7 @@ func NewMemStore() *MemStore {
 		auditIDs:    make(map[string]bool),
 		previews:    make(map[string]map[string]*models.Preview),
 		jobs:        make(map[string]map[string]models.Job),
+		liveChecks:  make(map[string]*models.LiveCheck),
 	}
 }
 
@@ -331,6 +333,7 @@ func (s *MemStore) DeleteProject(_ context.Context, id string) error {
 	delete(s.databases, id)
 	delete(s.previews, id)
 	delete(s.jobs, id)
+	delete(s.liveChecks, id)
 	s.deleteAppVisits(id)
 	kept := s.jobRuns[:0]
 	for _, r := range s.jobRuns {
@@ -1001,6 +1004,7 @@ func (s *MemStore) PurgeProjectData(_ context.Context, id string) error {
 	delete(s.envVars, id)
 	delete(s.previews, id)
 	delete(s.jobs, id)
+	delete(s.liveChecks, id)
 	s.deleteAppVisits(id)
 	kept := s.jobRuns[:0]
 	for _, r := range s.jobRuns {
