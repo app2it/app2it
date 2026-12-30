@@ -218,6 +218,11 @@ func TestDeviceApprovalNeedsSessionAndCSRF(t *testing.T) {
 	if rec.Header().Get("X-Frame-Options") != "DENY" || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 		t.Errorf("framing headers: %v", rec.Header())
 	}
+	// With no-referrer, browsers post the approval form with "Origin: null",
+	// and the approval is refused.
+	if got := rec.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Errorf("Referrer-Policy = %q", got)
+	}
 }
 
 func TestSignInMatching(t *testing.T) {

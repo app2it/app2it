@@ -23,6 +23,7 @@ to the version when releasing.
 - `app2it jobs` shows a job's last run even when another job runs much more often.
 - The console's top bar wraps when text is enlarged, instead of making the page scroll sideways.
 - `app2it jobs runs` prints why a run failed once, on one line.
+- **Approving `app2it login` in the browser works.** The approval page always said "This form expired".
 - **Deploys are checked for known malicious and vulnerable packages.** The log names the package and the version to
   update to. Commit a lockfile so that yours can be checked.
 - **`app2it projects export` saves a project to a folder:** its code, database, settings and history. Values of
