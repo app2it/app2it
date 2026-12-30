@@ -7,6 +7,7 @@ import {Icon} from '../shared/Icon';
 import {AppSignIn} from './AppSignIn';
 import {ProtectionBadge} from './ProtectionBadge';
 import {TransferDialog} from '../admin/Admin';
+import {localTimes, runtimeLine} from '../shared/logtime';
 import {activitySubject, activityTitle, ago, createdLabel, deploymentTarget, duration, loadedCapabilities, roleAtLeast, shortCommit, statusLabel, statusTone} from './format';
 import {AccessGrants, DatabasePanel, DeployForm, EnvironmentSection, GitHubPanel, Previews, ReleaseActions, SettingsForm} from './Operations';
 import {JobsPanel} from './Jobs';
@@ -133,12 +134,16 @@ export function Deployments({slug, data, error, limit}: {slug: string; data?: De
   if (!data) return <Loading/>;
   if (data.length === 0) return <section className="card empty"><h2>No deployments yet</h2><p>A push to the default branch, or a deployment from this page, appears here.</p></section>;
   const rows = limit ? data.slice(0, limit) : data;
-  return <section className="card"><div className="card-head"><h2>{limit ? 'Recent deployments' : 'Deployments'}</h2>{limit && data.length > limit ? <a href={projectHref(slug, 'deployments')}>View all <Icon name="arrow"/></a> : null}</div><div className="table-wrap"><table><caption className="sr-only">Deployments</caption><thead><tr><th scope="col">Status</th><th scope="col">Commit</th><th scope="col">Branch</th><th scope="col">Trigger</th><th scope="col">Traffic</th><th scope="col">Created</th></tr></thead><tbody>{rows.map(deployment => <tr key={deployment.id}><td><span className={deployment.status === 'READY' ? 'badge good' : 'badge'}>{deployment.status}</span>{deployment.error_message ? <small>{deployment.error_message}</small> : null}{deployment.wait_reason ? <small>{deployment.wait_reason}</small> : null}</td><td><a className="table-link" href={'/console/projects/' + encodeURIComponent(slug) + '/deployments/' + encodeURIComponent(deployment.id)}>{shortCommit(deployment.commit_sha)}</a></td><td>{deployment.branch || '—'}</td><td>{deployment.trigger}</td><td>{deploymentTarget(deployment.target)}</td><td><time dateTime={deployment.created_at}>{createdLabel(deployment.created_at)}</time></td></tr>)}</tbody></table></div></section>;
+  return <section className="card"><div className="card-head"><h2>{limit ? 'Recent deployments' : 'Deployments'}</h2>{limit && data.length > limit ? <a href={projectHref(slug, 'deployments')}>View all <Icon name="arrow"/></a> : null}</div><div className="table-wrap"><table><caption className="sr-only">Deployments</caption><thead><tr><th scope="col">Status</th><th scope="col">Commit</th><th scope="col">Branch</th><th scope="col">Trigger</th><th scope="col">Traffic</th><th scope="col">Created</th></tr></thead><tbody>{rows.map(deployment => <tr key={deployment.id}><td><span className={deployment.status === 'READY' ? 'badge good' : 'badge'}>{deployment.status}</span>{deployment.error_message ? <small>{deployment.error_message}</small> : null}{deployment.wait_reason ? <small>{deployment.wait_reason}</small> : null}</td><td><a className="table-link" href={'/console/projects/' + encodeURIComponent(slug) + '/deployments/' + encodeURIComponent(deployment.id)}>{shortCommit(deployment.commit_sha)}</a></td><td>{deployment.branch || '—'}</td><td>{deployment.trigger}{startedBy(deployment) ? <small>{startedBy(deployment)}</small> : null}</td><td>{deploymentTarget(deployment.target)}</td><td><time dateTime={deployment.created_at}>{createdLabel(deployment.created_at)}</time></td></tr>)}</tbody></table></div></section>;
 }
+
+// startedBy names who started a deployment: their email address, or the ID for
+// a push from GitHub.
+function startedBy(d: Deployment): string { return d.triggered_by_email || d.triggered_by || ''; }
 
 function RuntimeLogs({path}: {path: string}) {
   const {data, error} = useResource<LogHistory>(path);
-  return <section className="card"><div className="card-head"><h2>Runtime logs</h2></div><div className="card-body">{error ? <Problem error={error}/> : !data ? <Loading/> : data.events.length === 0 ? <p>No runtime log lines.</p> : <pre className="codebox">{data.events.map(event => event.message).join('\n')}</pre>}{data?.next_token ? <p>More lines are available on the next page.</p> : null}</div></section>;
+  return <section className="card"><div className="card-head"><h2>Runtime logs</h2></div><div className="card-body">{error ? <Problem error={error}/> : !data ? <Loading/> : data.events.length === 0 ? <p>No runtime log lines.</p> : <pre className="codebox">{data.events.map(event => runtimeLine(event.time, event.message)).join('\n')}</pre>}{data?.next_token ? <p>More lines are available on the next page.</p> : null}</div></section>;
 }
 
 // ProjectHeader is the shared head of every project page: name, live state,
@@ -266,7 +271,7 @@ function LogsFor({slug, id}: {slug: string; id: string}) {
   const item = deployment.data;
   return <>
     <p>Latest deployment <a href={base.replace('/api/', '/console/')}>{shortCommit(item.commit_sha)}</a> · <StatusBadge status={item.status}/></p>
-    <section className="card"><div className="card-head"><h2>Build log</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{item.build_log}</pre> : <p>This deployment has no build log.</p>}</div></section>
+    <section className="card"><div className="card-head"><h2>Build log</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{localTimes(item.build_log)}</pre> : <p>This deployment has no build log.</p>}</div></section>
     <RuntimeLogs path={base + '/logs/history'}/>
   </>;
 }
@@ -285,10 +290,10 @@ export function DeploymentDetail({slug, id, organization}: {slug: string; id: st
   if (organization && current.org_id !== organization) return <OtherOrganization what="deployment"/>;
   return <>
     <ProjectHeader project={current} tab="deployments"/>
-    <div className="pagehead"><div><h2>Deployment {shortCommit(item.commit_sha)}</h2><p><span className={item.status === 'READY' ? 'badge good' : 'badge'}>{item.status}</span> {item.trigger} · {deploymentTarget(item.target)}{item.wait_reason ? ' · ' + item.wait_reason : ''}</p></div></div>
+    <div className="pagehead"><div><h2>Deployment {shortCommit(item.commit_sha)}</h2><p><span className={item.status === 'READY' ? 'badge good' : 'badge'}>{item.status}</span> {item.trigger}{startedBy(item) ? ' by ' + startedBy(item) : ''} · {deploymentTarget(item.target)}{item.wait_reason ? ' · ' + item.wait_reason : ''}</p></div></div>
     {item.error_message ? <section className="card card-body" role="alert"><h2>Failure</h2><p>{item.error_message}</p></section> : null}
     <DeploymentChecks slug={slug} deployment={item} isAdmin={isAdmin}/>
-    <section className="card"><div className="card-head"><h2>Build log</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{item.build_log}</pre> : <p>This deployment has no build log.</p>}</div></section>
+    <section className="card"><div className="card-head"><h2>Build log</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{localTimes(item.build_log)}</pre> : <p>This deployment has no build log.</p>}</div></section>
     <RuntimeLogs path={base + '/deployments/' + encodeURIComponent(id) + '/logs/history'}/>
   </>;
 }

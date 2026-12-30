@@ -147,7 +147,7 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 	}
 
 	out = alice.run(repo, "git", "push", "app2it", "main")
-	if !strings.Contains(out, "remote: app2it: deployment dep_") {
+	if !strings.Contains(out, "remote: app2it: deployment dep_") || !strings.Contains(out, "app2it deployments --watch") {
 		t.Fatalf("expected a queued deployment in push output:\n%s", out)
 	}
 	project, err := st.GetProjectBySlug(ctx, "my-app")
@@ -166,12 +166,13 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 
 	// Deployment status and logs are visible from the CLI.
 	out = alice.run(repo, "app2it", "deployments")
-	if strings.Count(out, "QUEUED") != 2 || !strings.Contains(out, "push") || !strings.Contains(out, "manual") || !strings.Contains(out, "main@"+head[:7]) {
+	if strings.Count(out, "QUEUED") != 2 || !strings.Contains(out, "push") || !strings.Contains(out, "manual") || !strings.Contains(out, "main@"+head[:7]) ||
+		strings.Count(out, "alice@example.com") != 2 {
 		t.Fatalf("unexpected deployments output:\n%s", out)
 	}
 	deps, _ := st.ListDeploymentsByProject(ctx, project.ID)
 	out = alice.run(repo, "app2it", "logs", deps[0].ID)
-	if !strings.Contains(out, "Deployment "+deps[0].ID) || !strings.Contains(out, "QUEUED") || !strings.Contains(out, "no build output yet") {
+	if !strings.Contains(out, "Deployment "+deps[0].ID) || !strings.Contains(out, "QUEUED") || !strings.Contains(out, "Started by: alice@example.com") || !strings.Contains(out, "no build output yet") {
 		t.Fatalf("unexpected logs output:\n%s", out)
 	}
 	// Tokens can be created, listed and revoked from the CLI; a revoked

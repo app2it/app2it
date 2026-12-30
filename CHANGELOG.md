@@ -30,6 +30,11 @@ to the version when releasing.
   public when an administrator approves, or at once if you are one.
 - **Platform admins and organization owners can't open other people's private apps by default.** They can still manage
   them, and give themselves access, which is recorded.
+- **`app2it deployments --watch` follows the newest deploy until it's live,** and exits non-zero if it fails. `git push`
+  prints it as the next step.
+- **Log lines start with their time,** in your time zone, in the CLI and the console.
+- **Deployments say who started them,** in `app2it deployments`, the build log and the console.
+- `app2it protect on` and `off` say that a change can take about a minute to reach every visitor.
 - **Approving `app2it login` in the browser works.** The approval page always said "This form expired".
 - **Deploys are checked for known malicious and vulnerable packages.** The log names the package and the version to
   update to. Commit a lockfile so that yours can be checked.

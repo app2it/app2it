@@ -107,7 +107,7 @@ func handlePush(ctx context.Context, st store.Store, o options, project *models.
 	if project.VerifyFirst {
 		target = models.TargetNext
 	}
-	dep, err := queueDeployment(ctx, st, o, project, ev.CommitSHA, ev.Branch, models.TriggerPush, target)
+	dep, err := queueDeployment(ctx, st, o, project, ev.CommitSHA, ev.Branch, models.TriggerPush, pusherID(ctx, st, ev), target)
 	if err != nil {
 		log.Printf("[api] %s: %v", project.Slug, err)
 		return http.StatusInternalServerError, models.PushResult{Status: models.PushError, Message: "failed to queue deployment"}
@@ -117,6 +117,7 @@ func handlePush(ctx context.Context, st store.Store, o options, project *models.
 	if target == models.TargetNext {
 		msg += fmt.Sprintf("; verify-first is on: it will wait at %s for `app2it promote`", o.hostURL(models.NextLabel(project.Slug)))
 	}
+	msg += "\nfollow it with: app2it deployments --watch"
 	return http.StatusAccepted, models.PushResult{Status: models.PushQueued, DeploymentID: dep.ID, Message: msg}
 }
 
@@ -167,7 +168,7 @@ func queuePreview(ctx context.Context, st store.Store, o options, project *model
 	preview, err := st.TouchPreview(ctx, project.ID, project.Slug, ev.Branch, time.Now())
 	if err == nil {
 		var dep *models.Deployment
-		if dep, err = queueDeployment(ctx, st, o, project, ev.CommitSHA, ev.Branch, models.TriggerPush, models.TargetPreview); err == nil {
+		if dep, err = queueDeployment(ctx, st, o, project, ev.CommitSHA, ev.Branch, models.TriggerPush, pusherID(ctx, st, ev), models.TargetPreview); err == nil {
 			recordPush(ctx, st, project, ev, models.PushQueued, dep.ID)
 			return http.StatusAccepted, models.PushResult{Status: models.PushQueued, DeploymentID: dep.ID,
 				Message: fmt.Sprintf("preview %s queued for %s@%s at %s (private: get a link with `app2it preview url %s`)",
@@ -178,13 +179,25 @@ func queuePreview(ctx context.Context, st store.Store, o options, project *model
 	return http.StatusInternalServerError, models.PushResult{Status: models.PushError, Message: "failed to queue the preview"}
 }
 
+// pusherID is the user ID of who pushed, "github:<login>" for a push to
+// GitHub, or "" for a push without a user, when sign-in is off.
+func pusherID(ctx context.Context, st store.Store, ev models.PushEvent) string {
+	if strings.HasPrefix(ev.PushedBy, "github:") {
+		return ev.PushedBy
+	}
+	if u, err := st.GetUserByEmail(ctx, ev.PushedBy); err == nil {
+		return u.ID
+	}
+	return ""
+}
+
 // recordPush audits a push to the project. The git server reports the
 // authenticated pusher's email; the push's client address stays with the
 // git server, so the source is recorded as "git-server".
 func recordPush(ctx context.Context, st store.Store, p *models.Project, ev models.PushEvent, outcome, deploymentID string) {
-	actorID := "git-server" // pushes without a user, when sign-in is off
-	if u, err := st.GetUserByEmail(ctx, ev.PushedBy); err == nil {
-		actorID = u.ID
+	actorID := pusherID(ctx, st, ev)
+	if actorID == "" {
+		actorID = "git-server"
 	}
 	detail := map[string]string{"slug": p.Slug, "branch": ev.Branch, "commit": ev.CommitSHA, "outcome": outcome}
 	if deploymentID != "" {
@@ -192,7 +205,7 @@ func recordPush(ctx context.Context, st store.Store, p *models.Project, ev model
 	}
 	source := "git-server"
 	if strings.HasPrefix(ev.PushedBy, "github:") {
-		source, actorID = "github", ev.PushedBy
+		source = "github"
 	}
 	recordAction(st, &models.AuditEvent{ID: ids.New("aud"), ActorID: actorID,
 		Source: source, Action: models.AuditGitPush, TargetType: "project", TargetID: p.ID, Detail: detail})

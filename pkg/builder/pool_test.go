@@ -280,6 +280,22 @@ func TestTailBuffer(t *testing.T) {
 	}
 }
 
+func TestLogLinesStartWithTheirTime(t *testing.T) {
+	now := time.Date(2026, 12, 30, 5, 34, 7, 0, time.UTC)
+	var live strings.Builder
+	b := &tailBuffer{max: 1000, clock: func() time.Time { return now }, output: func(p []byte) { live.Write(p) }}
+	for _, chunk := range []string{"# one\n\n$ npm", " install\ntwo\n"} {
+		if n, err := io.WriteString(b, chunk); n != len(chunk) || err != nil {
+			t.Fatalf("wrote %d of %d, %v", n, len(chunk), err)
+		}
+		now = now.Add(time.Second)
+	}
+	want := "2026-12-30T05:34:07Z # one\n\n2026-12-30T05:34:07Z $ npm install\n2026-12-30T05:34:08Z two\n"
+	if b.String() != want || live.String() != want {
+		t.Errorf("saved %q\nlive %q\nwant %q", b.String(), live.String(), want)
+	}
+}
+
 func TestPoolFailsWhenEntryIsMissingAfterBuild(t *testing.T) {
 	f := newPool(t, map[string]string{
 		"package.json":      `{"scripts":{"build":"x","start":"node dist/server.js"}}`,

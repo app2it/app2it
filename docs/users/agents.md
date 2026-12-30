@@ -88,8 +88,8 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
 1. If the repository has no `app2it` remote, create the project:
    `app2it init --name "<Name>" --slug <slug>`. If the project exists, `app2it init` links it.
 2. Commit, then `git push app2it main`. The push queues a deployment.
-3. Run `app2it deployments` every 15 seconds or so until the newest deployment is `READY`,
-   `FAILED` or `CHECKS_FAILED`. A build and release usually take one to two minutes. Read the build log with `app2it logs <deployment-id>`.
+3. Run `app2it deployments --watch`. It follows the newest deployment until it's `READY`, and exits
+   non-zero if it ends `FAILED` or `CHECKS_FAILED`. A build and release usually take one to two minutes. Read the build log with `app2it logs <deployment-id>`.
 4. When it is `READY`, the URL is in `app2it deployments`. Request it once and confirm it answers.
 
 ### When a deployment fails

@@ -61,6 +61,7 @@ App sign-in is separate from project roles. It controls who can *use* a deployed
 |---|---|
 | Disabling or deleting a user | At once for the console, API and CLI |
 | Removing a grant, disabling a user, or an expired session, for a protected app | Within 15 minutes |
+| Turning sign-in on for an app that was public | About a minute |
 | Signing out of app2it | Every app within 15 minutes |
 | Deactivating in your provider, with SCIM | When your provider sends the change, then as above |
 

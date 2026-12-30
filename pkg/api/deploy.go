@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/app2it/app2it/internal/ids"
@@ -125,15 +126,16 @@ func buildOptions(opts []Option) options {
 
 // queueDeployment records a QUEUED deployment for a commit. Every trigger,
 // push or manual, goes through here so deployments are created consistently.
-func queueDeployment(ctx context.Context, st store.Store, o options, p *models.Project, sha, branch string, trigger models.DeploymentTrigger, target string) (*models.Deployment, error) {
+func queueDeployment(ctx context.Context, st store.Store, o options, p *models.Project, sha, branch string, trigger models.DeploymentTrigger, by, target string) (*models.Deployment, error) {
 	dep := &models.Deployment{
-		ID:        ids.New("dep"),
-		ProjectID: p.ID,
-		CommitSHA: sha,
-		Branch:    branch,
-		Trigger:   trigger,
-		Status:    models.StatusQueued,
-		Target:    target,
+		ID:          ids.New("dep"),
+		ProjectID:   p.ID,
+		CommitSHA:   sha,
+		Branch:      branch,
+		Trigger:     trigger,
+		TriggeredBy: by,
+		Status:      models.StatusQueued,
+		Target:      target,
 	}
 	if err := st.CreateDeployment(ctx, dep); err != nil {
 		return nil, fmt.Errorf("create deployment: %w", err)
@@ -143,6 +145,26 @@ func queueDeployment(ctx context.Context, st store.Store, o options, p *models.P
 		o.onQueued()
 	}
 	return dep, nil
+}
+
+// fillTriggeredBy adds the email address of who started each deployment. The
+// stored record and the build log keep only the user ID.
+func (h *handler) fillTriggeredBy(ctx context.Context, deps ...*models.Deployment) {
+	emails := map[string]string{}
+	for _, d := range deps {
+		id := d.TriggeredBy
+		if id == "" || strings.HasPrefix(id, "github:") {
+			continue
+		}
+		email, ok := emails[id]
+		if !ok {
+			if u, err := h.store.GetUserByID(ctx, id); err == nil {
+				email = u.Email
+			}
+			emails[id] = email
+		}
+		d.TriggeredByEmail = email
+	}
 }
 
 func defaultBranch(p *models.Project) string {
