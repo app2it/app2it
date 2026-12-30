@@ -7,6 +7,11 @@ to the version when releasing.
 
 ## Unreleased
 
+## v0.3.1 — 2026-12-30
+
+Fixes signing in again from the CLI, and adds `app2it info`. Only the CLI changed: it works with a v0.3.0 installation,
+and administrators don't need to upgrade anything. With Homebrew, run `brew update && brew upgrade app2it`.
+
 ### For builders
 - `app2it login` with no domain signs in through the browser when the instance you used before has single sign-on. It used
   to ask for an API token.
