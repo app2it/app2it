@@ -617,7 +617,7 @@ func TestSubscriptionFailurePreventsRelease(t *testing.T) {
 }
 
 func TestProbeWaitsForRoutePropagation(t *testing.T) {
-	calls := 0
+	calls, lastMiss := 0, 4 // one server has the route, then another doesn't
 	d, _ := newDeployer(t, ok)
 	d.Routes = &testRoutes{}
 	var output bytes.Buffer
@@ -625,7 +625,7 @@ func TestProbeWaitsForRoutePropagation(t *testing.T) {
 	// supplied by the fake API's endpoint.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if calls == 1 {
+		if calls == 1 || calls == lastMiss {
 			w.Header().Set("X-App2it-Route", "missing")
 			w.WriteHeader(404)
 			return
@@ -634,7 +634,7 @@ func TestProbeWaitsForRoutePropagation(t *testing.T) {
 	}))
 	defer server.Close()
 	d.Config.ProbeClient = server.Client()
-	if elapsed, status := d.probe(context.Background(), server.URL, "", &output); elapsed == 0 || status != 200 || calls != 2 || strings.Contains(output.String(), "HTTP 404") {
+	if elapsed, status := d.probe(context.Background(), server.URL, "", &output); elapsed == 0 || status != 200 || calls != lastMiss+settledAnswers || strings.Contains(output.String(), "HTTP 404") {
 		t.Fatalf("calls=%d log=%s", calls, output.String())
 	}
 }

@@ -132,7 +132,7 @@ func serve(addr string, edgePort int, lifetime time.Duration) error {
 	mux.Handle("GET /.well-known/app2it/jwks.json", appAuth)
 	mux.Handle("/console", console)
 	mux.Handle("/console/", console)
-	mux.Handle("/api/", api.NewHandler(st, noCommits{}, publicURL, api.WithBrowserSessions(browser), api.WithIdentity(identity), api.WithAppProtection(routesFromStore{})))
+	mux.Handle("/api/", api.NewHandler(st, noCommits{}, publicURL, api.WithBrowserSessions(browser), api.WithIdentity(identity), api.WithAppProtection(routesFromStore{}), api.WithSignInRequired(true)))
 	mux.Handle("/auth/", api.NewSSOHandler(st, provider, api.SSOOptions{PublicURL: publicURL, Browser: browser}))
 	mux.Handle("/_test/", testAPI(st, users, seals))
 
@@ -155,13 +155,14 @@ func serve(addr string, edgePort int, lifetime time.Duration) error {
 }
 
 // seed creates alice (admin on shop, user on kite), bob (no access) and
-// carol (user on shop, disabled by a test). shop and kite are protected,
-// demo is public, and gate is public and owned by alice, for the console test.
+// carol (user on shop, disabled by a test), and dana, a platform admin. shop
+// and kite are protected and demo is public. alice owns gate, which an admin
+// has allowed to be public, and mine, which is private and shared with nobody.
 func seed(ctx context.Context, st *store.MemStore) (map[string]*models.User, []testutil.KeycloakUser, error) {
 	users := map[string]*models.User{}
 	var kc []testutil.KeycloakUser
-	for _, name := range []string{"alice", "bob", "carol"} {
-		u, _, err := auth.CreateUser(ctx, st, name+"@app2it.test", name, false)
+	for _, name := range []string{"alice", "bob", "carol", "dana"} {
+		u, _, err := auth.CreateUser(ctx, st, name+"@app2it.test", name, name == "dana")
 		if err != nil {
 			return nil, nil, fmt.Errorf("create %s: %w", name, err)
 		}
@@ -182,8 +183,15 @@ func seed(ctx context.Context, st *store.MemStore) (map[string]*models.User, []t
 		}
 	}
 	if err := st.CreateProject(ctx, &models.Project{ID: "prj_gate", Slug: "gate", Name: "gate", DefaultBranch: "main",
-		OrgID: models.DefaultOrgID, OwnerID: users["alice"].ID}); err != nil {
+		OrgID: models.DefaultOrgID, OwnerID: users["alice"].ID, PublicAllowed: true, PublicReason: "test"}); err != nil {
 		return nil, nil, fmt.Errorf("create gate: %w", err)
+	}
+	if err := st.CreateProject(ctx, &models.Project{ID: "prj_mine", Slug: "mine", Name: "mine", DefaultBranch: "main",
+		OrgID: models.DefaultOrgID, OwnerID: users["alice"].ID}); err != nil {
+		return nil, nil, fmt.Errorf("create mine: %w", err)
+	}
+	if err := st.SetAppProtection(ctx, "prj_mine", true, nil); err != nil {
+		return nil, nil, err
 	}
 	for _, g := range []struct{ project, user, role string }{{"prj_shop", "alice", "admin"}, {"prj_kite", "alice", "user"}, {"prj_shop", "carol", "user"}} {
 		grant := &models.AppGrant{ProjectID: g.project, SubjectType: models.AppGrantUser, SubjectID: users[g.user].ID, Role: g.role}
@@ -209,7 +217,7 @@ func testAPI(st *store.MemStore, users map[string]*models.User, seals appauth.Se
 			on[id] = true
 		}
 		routes := map[string]string{"_authkey": seals.Current}
-		for _, p := range []struct{ id, slug string }{{"prj_shop", "shop"}, {"prj_kite", "kite"}, {"prj_demo", "demo"}, {"prj_gate", "gate"}} {
+		for _, p := range []struct{ id, slug string }{{"prj_shop", "shop"}, {"prj_kite", "kite"}, {"prj_demo", "demo"}, {"prj_gate", "gate"}, {"prj_mine", "mine"}} {
 			v := p.slug + originSuffix
 			if on[p.id] {
 				v = "a:" + p.id + ":" + v

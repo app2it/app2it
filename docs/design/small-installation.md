@@ -180,6 +180,19 @@ Done December 29, 2026, with an administrator's access. The demo was offline for
 
 No app on the demo had its own database. One that did would need its data copied and a new deploy.
 
+## Installing it from scratch
+
+Tested December 30, 2026 with v0.3.1, twice, in an account that already had the AWS service roles. Each took about half
+an hour, and both were removed afterwards.
+
+- **As an administrator:** `scripts/install.sh` was interrupted and run again, and carried on. A static app went live in
+  54 seconds and a Node app with a database in under a minute and a half. A push of 105 MB kept the Git server under
+  201 MB of memory. After a restart of the server, the API was back in 24 seconds and apps never failed.
+- **With the restricted installer:** AWS refused it once, at the NAT instance's launch, which happens in an earlier step
+  than the guide described. It installed, connected Okta and upgraded the server. The guide is corrected.
+- **A new address takes time.** For up to a minute or more, some CloudFront servers know a new app and others don't. The
+  first deploy now waits for ten good answers in a row.
+
 ## Building it
 
 1. ~~Run the tests above with temporary resources, and record the results here.~~ Done.

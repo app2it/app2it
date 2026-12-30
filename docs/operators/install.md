@@ -65,8 +65,8 @@ Keep `enable_codebuild_builds = true`: the server is too small to run builds its
 | `database_nat_instance_type` | Outbound traffic that recovers by itself. See [the cost page](https://app2it.com/docs/evaluate/cost/) |
 | `app_firewall` | The rate limit and exploit rules in front of apps |
 
-**Status:** an existing installation moved to these settings on December 29, 2026, with administrator access. Installing
-from scratch and with the restricted installer haven't been tested.
+**Status:** tested from scratch on December 30, 2026 with v0.3.1, as an administrator and with the restricted
+installer. Each took about half an hour.
 
 ## Bootstrap with Terraform (restricted installer)
 
@@ -75,8 +75,8 @@ administrator access. Your security team applies a small separate module once.
 It creates a restricted installer role, its reviewed grant and the permissions
 boundaries, and the installer can't change any of them. The module's reference is `infra/bootstrap/README.md` in the repository.
 
-> **Status:** passed a live test on November 6, 2026, in an account that already
-> had the service-linked roles. CodeBuild and EC2 builds were off.
+> **Status:** passed a live test on December 30, 2026, for a small installation with CodeBuild builds, in an account
+> that already had the service-linked roles.
 
 As the **admin**:
 
@@ -94,6 +94,9 @@ As the **admin**:
      main stack creates the host (step 8).
    - `hosted_zone_id`, with `create_zone`: use a placeholder such as
      `ZPLACEHOLDER` until the first apply creates the zone.
+
+   **Remove the example's `compute_profiles` and `database_kms_key_arn`.** Their IDs are made up. You add
+   `compute_profiles` in step 9, and `database_kms_key_arn` is only for a database key of your own.
 
    The example allows [CodeBuild builds](builds-codebuild.md), like the example Terraform settings. If you
    turn them off, set `"codebuild_builds": false` here too. For [a small installation](#a-small-installation), add
@@ -145,8 +148,17 @@ As the **admin**:
 
 As the **installer**, follow the steps of `scripts/install.sh` in order:
 
-7. Assume the installer role and apply the base stack, with databases, routing
-   and the log forwarder on and the host off:
+7. Assume the installer role. Turn on databases, routing and the log forwarder in `infra/aws/prod.tfvars`, and leave
+   the host off:
+
+   ```hcl
+   enable_databases     = true
+   enable_routing       = true
+   enable_log_forwarder = true
+   log_ingest_url       = "https://api.<domain>/internal/logs"
+   ```
+
+   Then apply the base stack:
 
    ```bash
    scripts/build-log-forwarder.sh
@@ -158,9 +170,20 @@ As the **installer**, follow the steps of `scripts/install.sh` in order:
    again and rerun it. This happened once in testing, with no permission
    error.
 
+   **With `database_nat_instance_type`** (a small installation), this step creates a server too:
+   - Set `control_plane_ami_id` before you plan. The installer may not look up Amazon's current image. As the admin:
+
+     ```bash
+     aws ssm get-parameter --query Parameter.Value --output text \
+       --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+     ```
+
+   - **Expect the apply to stop at `aws_instance.nat`.** Do step 9 now, with both profiles, then plan and apply this
+     step again. The host in step 8 then launches without stopping.
+
 8. Upload the release (`APP2IT_ENV=prod scripts/upload-control-plane-release.sh`).
    Set its digests, `enable_control_plane_host = true` and
-   `control_plane_ami_id` in `infra/aws/prod.tfvars`, then apply. **Expect this
+   `control_plane_ami_id` in `infra/aws/prod.tfvars`, then apply. Unless you already did step 9, **expect this
    to stop at the host launch** with `ec2:DescribeImages` denied. The grant can't
    name the host's subnet and security group until they exist.
 
@@ -171,6 +194,19 @@ As the **admin**:
    (`aws_security_group.control_plane[0]`), rerun
    `make installer-policies ENV=prod`, and plan and apply the bootstrap again.
    Only the grant changes.
+
+   The instance type and `disk_gib` must match the Terraform settings: `t4g.small` and 30 for a small installation,
+   not the example's `m7g.large` and 100. A small installation also needs a second profile, for its network server:
+
+   ```json
+   "nat": {
+     "ami_id": "<the same AMI>",
+     "instance_type": "t4g.nano",
+     "subnet_id": "<aws_subnet.public[0]>",
+     "security_group_ids": ["<aws_security_group.nat[0]>"],
+     "disk_gib": 8
+   }
+   ```
 
 As the **installer**:
 
@@ -185,8 +221,16 @@ As the **admin**:
 
 As the **installer**:
 
-12. Configure the host and retire the bootstrap admin, using the `host-config`
-    commands in steps 5 and 6 of `scripts/install.sh`.
+12. Finish with the install script. It finds the earlier steps done, then configures the host and gives the first admin
+    their token:
+
+    ```bash
+    APP2IT_STATE_BUCKET=<state bucket> scripts/install.sh prod --admin-email you@example.com
+    ```
+
+    `APP2IT_STATE_BUCKET` is needed because the installer may not change the state bucket's settings. Add the `--oidc-…`
+    options to connect single sign-on now. If you installed a published release, set `APP2IT_RELEASE_DIR` and
+    `APP2IT_RELEASE_VERSION` again.
 
 **Teardown:** run all of it as the **admin**. The installer deliberately can't
 delete data. Follow [Uninstall](#uninstall), then run
@@ -237,6 +281,10 @@ to generate the grant and create the same resources with your own tooling.
    Disabling, removing and auditing accounts is covered in
    [Managing users](users.md); organizations, teams and project roles in
    [Organizations, teams and access](access.md).
+
+**Until you connect [single sign-on](sso.md), every app is public:** anyone with the link can open it. app2it needs your
+identity provider to ask visitors to sign in. Connect it before builders deploy anything private, or during the install
+with the `--oidc-…` options.
 
 ### What the installer does
 

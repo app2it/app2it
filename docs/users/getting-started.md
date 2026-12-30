@@ -112,6 +112,13 @@ A slug is the subdomain. It is lowercase letters, digits, and hyphens, from 1 to
 
 The project's default branch is `main`.
 
+To work on an existing project from another computer, clone it with your app2it sign-in. Git remembers it for that clone:
+
+```bash
+git clone -o app2it -c credential.helper= -c 'credential.helper=!app2it git-credential' \
+  https://api.<domain>/git/<slug>.git
+```
+
 **Only you can open a new app** until you share it, on installations with single sign-on:
 
 ```bash
@@ -147,7 +154,7 @@ app2it logs -f --source all     # follow the latest deploy; Ctrl-C stops followi
 
 A finished deploy is `READY`, and the deployments list includes its URL. `FAILED` leaves the current release in place. That includes a release that builds but doesn't start: if its first request fails (for example, it doesn't listen within about nine seconds), app2it puts the previous release back and the deploy ends `FAILED` with the reason. If the project has never gone live, nothing is served yet. `SKIPPED` means a newer push was already waiting, so this push was not built.
 
-The first deploy of a new project can answer `Application not found` for about a minute after `READY`. The new subdomain is still reaching every CloudFront edge (the deploy log warns about this). Later deploys of the same project switch over without that gap.
+The first deploy of a new project waits until its new address answers reliably, for up to two minutes. Visitors elsewhere can still see `Application not found` for a short time after `READY`, while the address reaches the rest of CloudFront. Later deploys of the same project switch over without that gap.
 
 ## Deploy a specific commit
 

@@ -705,7 +705,8 @@ func (d *Deployer) probe(ctx context.Context, url, cookie string, log io.Writer)
 	if cookie != "" {
 		req.Header.Set("Cookie", cookie)
 	}
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute)
+	missed := false
 	var elapsed time.Duration
 	var resp *http.Response
 	for {
@@ -720,6 +721,7 @@ func (d *Deployer) probe(ctx context.Context, url, cookie string, log io.Writer)
 		if d.Routes == nil || resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-App2it-Route") != "missing" {
 			break
 		}
+		missed = true
 		if time.Now().After(deadline) {
 			fmt.Fprintln(log, "# warning: project route has not propagated to this edge yet")
 			return 0, 0
@@ -729,10 +731,41 @@ func (d *Deployer) probe(ctx context.Context, url, cookie string, log io.Writer)
 		}
 	}
 	fmt.Fprintf(log, "# first request (cold start): HTTP %d in %s\n", resp.StatusCode, elapsed.Round(time.Millisecond))
+	if missed && !d.routeSettled(ctx, client, req, deadline) {
+		fmt.Fprintln(log, "# warning: the address is still reaching every CloudFront server; it may answer \"Application not found\" for another minute")
+	}
 	if resp.StatusCode >= 500 && !unhealthy(resp.StatusCode) {
 		fmt.Fprintf(log, "# warning: the app answered %d; check that it listens on process.env.PORT and that %s starts it\n", resp.StatusCode, "the entry file")
 	}
 	return elapsed, resp.StatusCode
+}
+
+// settledAnswers is how many answers in a row show that a new route has
+// arrived. CloudFront's servers learn it one by one, so for a while some
+// requests find the app and others don't.
+const settledAnswers = 10
+
+// routeSettled repeats req until a new route answers every time, or until
+// deadline. It opens a new connection each time, to reach other servers.
+func (d *Deployer) routeSettled(ctx context.Context, client *http.Client, req *http.Request, deadline time.Time) bool {
+	again := req.Clone(ctx)
+	again.Close = true
+	for found := 0; found < settledAnswers; {
+		if time.Now().After(deadline) || sleep(ctx, d.poll()/2) != nil {
+			return false
+		}
+		resp, err := client.Do(again)
+		if err != nil {
+			return false
+		}
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound && resp.Header.Get("X-App2it-Route") == "missing" {
+			found = 0
+			continue
+		}
+		found++
+	}
+	return true
 }
 
 func isNotFound(err error) bool {

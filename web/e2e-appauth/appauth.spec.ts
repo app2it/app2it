@@ -273,3 +273,54 @@ test('an owner protects an app in the console and makes it public again', async 
   expect((await result(visitor)).status).toBe('anonymous');
   await visitor.close();
 });
+
+test('an unshared app is private until its owner asks and an admin approves', async ({ browser }) => {
+  const as = async () => (await browser.newContext()).newPage();
+  const [owner, admin, visitor] = [await as(), await as(), await as()];
+  const reason = 'Anyone should see the menu';
+
+  await open(owner, 'mine', 'alice');
+  expect((await result(owner)).user.email).toBe(fixtures.users.alice.email);
+  await open(admin, 'mine', 'dana'); // a platform admin has no way in either
+  await expect(admin.getByRole('heading', { name: /no access/i })).toBeVisible();
+
+  await consoleOpen(owner, '/console/projects/mine/access');
+  const asked = owner.getByRole('region', { name: 'App sign-in' });
+  await asked.getByRole('button', { name: 'Make public' }).click();
+  const dialog = owner.getByRole('dialog', { name: 'Make mine public?' });
+  await expect(dialog.getByRole('button', { name: 'Yes, make public' })).toBeDisabled(); // needs a reason
+  await dialog.getByRole('textbox').fill(reason);
+  await dialog.getByRole('button', { name: 'Yes, make public' }).click();
+  await expect(asked.getByText('Waiting for a platform admin')).toBeVisible();
+  await expect(asked.getByText('Protected', { exact: true })).toBeVisible();
+  await visitor.goto(app('mine'));
+  await expect(visitor.getByRole('textbox', { name: /username/i })).toBeVisible(); // still private
+
+  await consoleOpen(admin, '/console/admin/apps');
+  await expect(admin.getByRole('row', { name: /mine/ }).getByText(`asks to be public: ${reason}`)).toBeVisible();
+  await admin.goto(`${api}/console/projects/mine/access`);
+  const card = admin.getByRole('region', { name: 'App sign-in' });
+  await expect(card.getByText(reason)).toBeVisible();
+  await card.getByRole('button', { name: 'Make public' }).click();
+  await admin.getByRole('dialog', { name: 'Make mine public?' }).getByRole('button', { name: 'Yes, make public' }).click();
+  await expect(card.getByText('Public', { exact: true })).toBeVisible();
+
+  await visitor.context().clearCookies();
+  await visitor.goto(app('mine'));
+  expect((await result(visitor)).status).toBe('anonymous');
+  for (const page of [owner, admin, visitor]) await page.context().close();
+});
+
+// consoleOpen opens a console page for someone who has already signed in to an
+// app, so the provider doesn't ask for a password again.
+async function consoleOpen(page: Page, path: string) {
+  await page.goto(`${api}${path}`);
+  const signIn = page.getByRole('link', { name: 'Sign in with SSO' });
+  const signedIn = page.getByRole('button', { name: 'Sign out' });
+  await expect(signIn.or(signedIn)).toBeVisible();
+  if (await signIn.isVisible()) {
+    await signIn.click();
+    await expect(signedIn).toBeVisible();
+    await page.goto(`${api}${path}`);
+  }
+}

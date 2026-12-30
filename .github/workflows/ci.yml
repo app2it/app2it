@@ -96,6 +96,28 @@ jobs:
           APP2IT_CONTAINER_RUNTIME: docker
         run: scripts/v4-test-browser.sh
 
+  # App sign-in and sharing: the real edge function and handlers, and a Keycloak container.
+  app-sign-in:
+    if: github.event_name == 'push' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: mise.toml
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: App sign-in tests
+        env:
+          APP2IT_CONTAINER_RUNTIME: docker
+        run: scripts/ma3b-e2e.sh
+
   vulnerabilities:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
