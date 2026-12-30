@@ -11,6 +11,7 @@ import re
 import subprocess
 
 COMPONENTS = ("load-balancer-create", "load-balancer-manage", "waf-logs")
+ENTRIES = ("load-balancer", "cloudfront")  # Terraform api_entry
 OWNER = "app2it:installation"
 TARGET_GROUPS = ("api", "git")
 TLS_POLICY = "ELBSecurityPolicy-TLS13-1-2-2021-06"
@@ -52,8 +53,11 @@ def resources(account, region, name):
     }
 
 
-def generate(account, region, prefix, environment, component, data_kms_key_arn="", data_kms_key_alias=""):
+def generate(account, region, prefix, environment, component, data_kms_key_arn="", data_kms_key_alias="",
+             api_entry="load-balancer"):
     validate(account, region, prefix, environment, data_kms_key_arn, data_kms_key_alias)
+    if api_entry not in ENTRIES:
+        raise ValueError("api_entry must be one of " + ", ".join(ENTRIES))
     if component not in COMPONENTS:
         raise ValueError("component must be one of " + ", ".join(COMPONENTS))
     name = f"{prefix}-{environment}"
@@ -74,7 +78,9 @@ def generate(account, region, prefix, environment, component, data_kms_key_arn="
             {"ForAnyValue:StringEquals": {"aws:TagKeys": [OWNER]}}, "Deny")
 
     everything = [arn["loadbalancer"], *arn["targetgroups"], arn["listener"], arn["rule"]]
-    if component == "load-balancer-create":
+    if component != "waf-logs" and api_entry == "cloudfront":
+        pass  # no load balancer to manage
+    elif component == "load-balancer-create":
         add("CreateLoadBalancer", ["elasticloadbalancing:CreateLoadBalancer"], [arn["loadbalancer"]],
             # Terraform omits Scheme for the internet-facing default (AWS acceptance).
             {"StringEquals": request, "StringEqualsIfExists": {"elasticloadbalancing:Scheme": "internet-facing"}})
@@ -116,25 +122,26 @@ def generate(account, region, prefix, environment, component, data_kms_key_arn="
         add("ReadLoadBalancing", ["elasticloadbalancing:" + a for a in ELB_READS], ["*"], {"StringEquals": regional})
         guard_tags("LoadBalancer", "elasticloadbalancing:AddTags", "elasticloadbalancing:RemoveTags", everything)
     else:
-        add("CreateWebAcl", ["wafv2:CreateWebACL", "wafv2:TagResource"], [arn["webacl"]], {"StringEquals": request})
-        # AWS managed rule groups are referenced, not owned or tagged.
-        add("UseManagedRuleGroups", ["wafv2:CreateWebACL", "wafv2:UpdateWebACL"], [arn["managed"]],
-            {"StringEquals": regional})
-        # WAFv2 does not supply aws:ResourceTag for these calls on a tagged ACL (AWS
-        # acceptance); the exact installation ACL name scopes them instead.
-        add("ManageWebAcl",
-            ["wafv2:GetWebACL", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:ListTagsForResource",
-             "wafv2:TagResource", "wafv2:UntagResource", "wafv2:AssociateWebACL", "wafv2:GetWebACLForResource"],
-            [arn["webacl"]], {"StringEquals": regional})
-        add("AssociateApiLoadBalancer",
-            ["wafv2:AssociateWebACL", "wafv2:DisassociateWebACL", "wafv2:GetWebACLForResource"],
-            [arn["loadbalancer"]], {"StringEquals": regional})
-        # The association refresh is authorized against an unspecified ACL as well (AWS acceptance).
-        add("ReadLoadBalancerWebAcl", ["wafv2:GetWebACLForResource"],
-            [f"arn:aws:wafv2:{region}:{account}:regional/webacl/*/*"], {"StringEquals": regional})
-        add("SetLoadBalancerWebAcl", ["elasticloadbalancing:SetWebAcl", "wafv2:ListWebACLs"], ["*"],
-            {"StringEquals": regional})
-        guard_tags("WebAcl", "wafv2:TagResource", "wafv2:UntagResource", [arn["webacl"]])
+        if api_entry == "load-balancer":
+            add("CreateWebAcl", ["wafv2:CreateWebACL", "wafv2:TagResource"], [arn["webacl"]], {"StringEquals": request})
+            # AWS managed rule groups are referenced, not owned or tagged.
+            add("UseManagedRuleGroups", ["wafv2:CreateWebACL", "wafv2:UpdateWebACL"], [arn["managed"]],
+                {"StringEquals": regional})
+            # WAFv2 does not supply aws:ResourceTag for these calls on a tagged ACL (AWS
+            # acceptance); the exact installation ACL name scopes them instead.
+            add("ManageWebAcl",
+                ["wafv2:GetWebACL", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:ListTagsForResource",
+                 "wafv2:TagResource", "wafv2:UntagResource", "wafv2:AssociateWebACL", "wafv2:GetWebACLForResource"],
+                [arn["webacl"]], {"StringEquals": regional})
+            add("AssociateApiLoadBalancer",
+                ["wafv2:AssociateWebACL", "wafv2:DisassociateWebACL", "wafv2:GetWebACLForResource"],
+                [arn["loadbalancer"]], {"StringEquals": regional})
+            # The association refresh is authorized against an unspecified ACL as well (AWS acceptance).
+            add("ReadLoadBalancerWebAcl", ["wafv2:GetWebACLForResource"],
+                [f"arn:aws:wafv2:{region}:{account}:regional/webacl/*/*"], {"StringEquals": regional})
+            add("SetLoadBalancerWebAcl", ["elasticloadbalancing:SetWebAcl", "wafv2:ListWebACLs"], ["*"],
+                {"StringEquals": regional})
+            guard_tags("WebAcl", "wafv2:TagResource", "wafv2:UntagResource", [arn["webacl"]])
         groups = [arn["loggroup"], arn["loggroup"] + ":*"]
         add("CreateAuditLogGroup", ["logs:CreateLogGroup", "logs:TagResource"], groups, {"StringEquals": request})
         if data_kms_key_arn or data_kms_key_alias:
@@ -160,7 +167,8 @@ def generate(account, region, prefix, environment, component, data_kms_key_arn="
     return document
 
 
-def simulate(documents, account, region, prefix, environment, data_kms_key_arn="", data_kms_key_alias=""):
+def simulate(documents, account, region, prefix, environment, data_kms_key_arn="", data_kms_key_alias="",
+             api_entry="load-balancer"):
     name = f"{prefix}-{environment}"
     arn = {k: v if isinstance(v, str) else v[0] for k, v in resources(account, region, name).items()}
     concrete = {k: v.replace("/*", "/0123456789abcdef") for k, v in arn.items()}
@@ -225,6 +233,10 @@ def simulate(documents, account, region, prefix, environment, data_kms_key_arn="
         ("reject-log-ownership-change", "logs:TagResource", arn["loggroup"],
          dict(owned, **{f"aws:RequestTag/{OWNER}": "other"}), "explicitDeny"),
     ]
+    if api_entry == "cloudfront":
+        # The same requests must all fail, but for the audit log's.
+        cases = [(label, action, resource, context, expected if action.startswith("logs:") else "implicitDeny")
+                 for label, action, resource, context, expected in cases]
     if data_kms_key_arn:
         via = dict(regional, **{"kms:ViaService": f"logs.{region}.amazonaws.com"})
         cases.extend([
@@ -274,6 +286,7 @@ if __name__ == "__main__":
     parser.add_argument("--environment", required=True)
     parser.add_argument("--data-kms-key-arn", default="", help="customer data key (Terraform data_kms_key_arn), if set")
     parser.add_argument("--data-kms-key-alias", default="", help="customer data key alias (Terraform bootstrap), if set")
+    parser.add_argument("--api-entry", choices=ENTRIES, default="load-balancer", help="Terraform api_entry")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--component", choices=COMPONENTS)
     mode.add_argument("--simulate", action="store_true")
@@ -281,8 +294,9 @@ if __name__ == "__main__":
     values = (args.account_id, args.region, args.name_prefix, args.environment)
     try:
         key, alias = args.data_kms_key_arn, args.data_kms_key_alias
-        document = (simulate([generate(*values, c, key, alias) for c in COMPONENTS], *values, key, alias)
-                    if args.simulate else generate(*values, args.component, key, alias))
+        extra = (key, alias, args.api_entry)
+        document = (simulate([generate(*values, c, *extra) for c in COMPONENTS], *values, *extra)
+                    if args.simulate else generate(*values, args.component, *extra))
         print(json.dumps(document, indent=2))
     except ValueError as error:
         parser.error(str(error))

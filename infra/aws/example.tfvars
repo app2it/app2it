@@ -22,6 +22,13 @@ enable_codebuild_builds = true
 # about $46. Choose before the first apply. See docs/operators/install.md.
 # database_engine = "postgres"
 
+# CloudFront straight to the private server instead of a load balancer, which
+# saves about $24 a month. The API's firewall is then off unless you turn it on,
+# for about $7. Choose before the first apply. See docs/operators/install.md.
+# api_entry              = "cloudfront"
+# api_firewall           = true
+# control_plane_disk_gib = 30 # 100 by default; it can grow but never shrink
+
 # A web firewall in front of apps: a rate limit and two of Amazon's rule sets.
 # About $7.30 a month. See docs/operators/security.md.
 # app_firewall            = false

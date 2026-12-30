@@ -83,6 +83,13 @@ class IngressPermissions(unittest.TestCase):
                          ["arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/app2it-prod-api/*"])
         self.assertEqual(waf["CreateAuditLogGroup"]["Resource"][0], "arn:aws:logs:eu-west-1:123456789012:log-group:/app2it-prod/audit")
 
+    def test_no_load_balancer_grant_behind_cloudfront(self):
+        granted = statements(api_entry="cloudfront")
+        self.assertEqual({a.split(":")[0] for s in granted for a in s["Action"]}, {"logs"})
+        self.assertIn("CreateAuditLogGroup", {s["Sid"] for s in granted})
+        with self.assertRaises(ValueError):
+            generate("waf-logs", api_entry="both")
+
     def test_terraform_names_and_tags(self):
         terraform = "".join((ROOT / f"infra/aws/{f}").read_text() for f in ("hosting-edge.tf", "audit.tf"))
         self.assertIn('name               = "${local.name}-api"', terraform)

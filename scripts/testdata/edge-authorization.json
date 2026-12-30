@@ -39,11 +39,16 @@
       "aws:TagKeys"
     ],
     "cloudfront:CreateOriginRequestPolicy": [],
+    "cloudfront:CreateVpcOrigin": [
+      "aws:RequestTag/${TagKey}",
+      "aws:TagKeys"
+    ],
     "cloudfront:DeleteCachePolicy": [],
     "cloudfront:DeleteDistribution": [],
     "cloudfront:DeleteFunction": [],
     "cloudfront:DeleteKeyValueStore": [],
     "cloudfront:DeleteOriginRequestPolicy": [],
+    "cloudfront:DeleteVpcOrigin": [],
     "cloudfront:DescribeFunction": [],
     "cloudfront:DescribeKeyValueStore": [],
     "cloudfront:GetCachePolicy": [],
@@ -51,6 +56,7 @@
     "cloudfront:GetDistributionConfig": [],
     "cloudfront:GetFunction": [],
     "cloudfront:GetOriginRequestPolicy": [],
+    "cloudfront:GetVpcOrigin": [],
     "cloudfront:ListTagsForResource": [],
     "cloudfront:PublishFunction": [],
     "cloudfront:TagResource": [
@@ -65,6 +71,7 @@
     "cloudfront:UpdateFunction": [],
     "cloudfront:UpdateKeyValueStore": [],
     "cloudfront:UpdateOriginRequestPolicy": [],
+    "cloudfront:UpdateVpcOrigin": [],
     "route53:ChangeResourceRecordSets": [
       "route53:ChangeResourceRecordSetsActions",
       "route53:ChangeResourceRecordSetsNormalizedRecordNames",
@@ -128,6 +135,7 @@
     "cloudfront:CreateFunction": {},
     "cloudfront:CreateKeyValueStore": {},
     "cloudfront:CreateOriginRequestPolicy": {},
+    "cloudfront:CreateVpcOrigin": {},
     "cloudfront:DeleteCachePolicy": {
       "cache-policy": []
     },
@@ -148,6 +156,11 @@
     },
     "cloudfront:DeleteOriginRequestPolicy": {
       "origin-request-policy": []
+    },
+    "cloudfront:DeleteVpcOrigin": {
+      "vpcorigin": [
+        "aws:ResourceTag/${TagKey}"
+      ]
     },
     "cloudfront:DescribeFunction": {
       "function": [
@@ -179,6 +192,11 @@
     },
     "cloudfront:GetOriginRequestPolicy": {
       "origin-request-policy": []
+    },
+    "cloudfront:GetVpcOrigin": {
+      "vpcorigin": [
+        "aws:ResourceTag/${TagKey}"
+      ]
     },
     "cloudfront:ListTagsForResource": {
       "anycast-ip-list": [
@@ -299,6 +317,11 @@
     "cloudfront:UpdateOriginRequestPolicy": {
       "origin-request-policy": []
     },
+    "cloudfront:UpdateVpcOrigin": {
+      "vpcorigin": [
+        "aws:ResourceTag/${TagKey}"
+      ]
+    },
     "route53:ChangeResourceRecordSets": {
       "hostedzone": []
     },
@@ -394,7 +417,7 @@
       ]
     }
   },
-  "reviewed": "2026-10-17",
+  "reviewed": "2026-12-29",
   "scope": "Only actions granted or denied by installer-edge-policy.py; resource types and condition keys copied from the AWS programmatic service reference.",
   "source": "https://servicereference.us-east-1.amazonaws.com/v1/{acm,route53,cloudfront,wafv2}/<service>.json"
 }

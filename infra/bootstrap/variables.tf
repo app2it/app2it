@@ -143,10 +143,10 @@ variable "parent_zone_id" {
 variable "service_linked_roles" {
   type        = set(string)
   default     = []
-  description = "Service-linked roles to create, from elasticloadbalancing, rds, lambda and cloudfront-logger. Name only those missing from the account (aws iam list-roles --path-prefix /aws-service-role/); they are account-wide."
+  description = "Service-linked roles to create, from elasticloadbalancing, rds, lambda, cloudfront-logger and cloudfront-vpc. Name only those missing from the account (aws iam list-roles --path-prefix /aws-service-role/); they are account-wide."
   validation {
-    condition     = alltrue([for r in var.service_linked_roles : contains(["elasticloadbalancing", "rds", "lambda", "cloudfront-logger"], r)])
-    error_message = "service_linked_roles may contain only elasticloadbalancing, rds, lambda and cloudfront-logger."
+    condition     = alltrue([for r in var.service_linked_roles : contains(["elasticloadbalancing", "rds", "lambda", "cloudfront-logger", "cloudfront-vpc"], r)])
+    error_message = "service_linked_roles may contain only elasticloadbalancing, rds, lambda, cloudfront-logger and cloudfront-vpc."
   }
 }
 

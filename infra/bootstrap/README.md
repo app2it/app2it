@@ -14,7 +14,7 @@ It creates:
 | `<name>-installer-managed-NN` policies, optional `<name>-installer-inline-01` | The generated installer grant, attached to the installer role. |
 | KMS key and `alias/<name>-data` (`create_data_key`, default on) | The customer data key for the main stack's audit log and backups. |
 | Delegated hosted zone and NS record (`create_zone`) | For the platform domain. |
-| Service-linked roles (`service_linked_roles`) | Any of `elasticloadbalancing`, `rds`, `lambda` (for the Network Connector) and `cloudfront-logger` (for function logging). Account-wide, so none by default. |
+| Service-linked roles (`service_linked_roles`) | Any of `elasticloadbalancing`, `rds`, `lambda` (for the Network Connector), `cloudfront-logger` (for function logging) and `cloudfront-vpc` (for `api_entry = "cloudfront"`). Account-wide, so none by default. |
 
 The service-linked role names follow AWS's documented names and the main
 stack's needs. Their necessity in a completely fresh account has **not** been

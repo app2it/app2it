@@ -327,6 +327,7 @@ locals {
     rds                  = "rds.amazonaws.com"
     lambda               = "lambda.amazonaws.com"
     cloudfront-logger    = "logger.cloudfront.amazonaws.com"
+    cloudfront-vpc       = "vpcorigin.cloudfront.amazonaws.com" # for api_entry = "cloudfront"
   }
 }
 

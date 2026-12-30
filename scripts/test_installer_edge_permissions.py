@@ -28,7 +28,7 @@ def statements(**overrides):
 class EdgePermissions(unittest.TestCase):
     def test_supported_resource_condition_pairs(self):
         snapshot = json.loads((ROOT / "scripts/testdata/edge-authorization.json").read_text())
-        for statement in statements():
+        for statement in statements() + generate("api-entry", api_entry="cloudfront")["Statement"]:
             for action in statement["Action"]:
                 resources = snapshot["actions"][action]
                 for arn in statement["Resource"]:
@@ -100,6 +100,25 @@ class EdgePermissions(unittest.TestCase):
         self.assertRegex(terraform, r"\n  tags\s+= local\.installation_tags\n")
         # Without this, app_firewall = false fails: AWS won't delete a firewall still attached.
         self.assertIn("lifecycle { create_before_destroy = true }", terraform)
+
+    def test_api_entry_grants_only_the_chosen_route(self):
+        self.assertEqual(generate("api-entry")["Statement"], [])
+        entry = {s["Sid"]: s for s in generate("api-entry", api_entry="cloudfront")["Statement"]}
+        for sid in ("CreateVpcOrigins", "TagNewApiEdgeResources", "CreateApiFirewall"):
+            self.assertEqual(entry[sid]["Condition"]["StringEquals"]["aws:RequestTag/app2it:installation"], "app2it-prod")
+        self.assertEqual(entry["ManageOwnedVpcOrigins"]["Condition"]["StringEquals"]["aws:ResourceTag/app2it:installation"], "app2it-prod")
+        self.assertEqual(entry["ManageApiFirewall"]["Resource"], ["arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-prod-api/*"])
+        actions = {a for s in entry.values() for a in s["Action"]}
+        self.assertFalse([a for a in actions if "*" in a or a == "wafv2:PutLoggingConfiguration"])
+        self.assertLessEqual(len(json.dumps(generate("api-entry", api_entry="cloudfront", prefix="abcdefghijklmnopqr"), separators=(",", ":"))), 6144)
+        with self.assertRaises(ValueError):
+            generate("api-entry", api_entry="both")
+        terraform = (ROOT / "infra/aws/api-cloudfront.tf").read_text()
+        self.assertIn('name    = "${local.name}-api-not-found"', terraform)
+        self.assertIn('name     = "${local.name}-api"\n  scope    = "CLOUDFRONT"', terraform)
+        for resource in ("aws_cloudfront_vpc_origin", "aws_cloudfront_function", "aws_cloudfront_distribution", "aws_wafv2_web_acl"):
+            body = terraform.split(f'resource "{resource}"', 1)[1].split("\nresource ", 1)[0]
+            self.assertRegex(body, r"\n  tags\s+= local\.installation_tags\n", resource)
 
     def test_terraform_names_and_tags(self):
         terraform = "".join((ROOT / f"infra/aws/{f}").read_text() for f in ("routing.tf", "hosting-edge.tf"))

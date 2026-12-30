@@ -41,10 +41,32 @@ month) before usage: an `m7g.large` host, an ALB, WAF, a NAT gateway, a VPC
 endpoint and Aurora Serverless v2 at 0.5 ACU minimum. The
 [cost page](https://app2it.com/cost/) lists every resource and price.
 
-**For a small installation,** set `database_engine = "postgres"` in `<env>.tfvars` before the first apply. It uses one
-small Amazon RDS for PostgreSQL instance, about $14 a month instead of about $46. It doesn't grow by itself, and each app
-may open 10 database connections instead of 20. **Choose before you install:** changing it later makes a new, empty
-database.
+### A small installation
+
+These settings in `<env>.tfvars` bring the fixed cost to about $41 a month. **Set them before the first apply.**
+
+```hcl
+database_engine             = "postgres"
+api_entry                   = "cloudfront"
+control_plane_instance_type = "t4g.small"
+control_plane_disk_gib      = 30
+database_nat_instance_type  = "t4g.nano"
+enable_secrets_endpoint     = false
+app_firewall                = false
+```
+
+Keep `enable_codebuild_builds = true`: the server is too small to run builds itself.
+
+| Setting | What you give up |
+|---|---|
+| `database_engine` | Growth. One small Amazon RDS for PostgreSQL instance doesn't scale by itself, and each app may open 10 connections instead of 20. **Changing it later makes a new, empty database** |
+| `api_entry` | The API's rate limit, unless you add `api_firewall = true` for about $7 a month. CloudFront reaches the private server directly, with no load balancer |
+| `control_plane_disk_gib` | Space for Git repositories. The disk can grow later but never shrink |
+| `database_nat_instance_type` | Outbound traffic that recovers by itself. See [the cost page](https://app2it.com/docs/evaluate/cost/) |
+| `app_firewall` | The rate limit and exploit rules in front of apps |
+
+**Status:** each part passed a test on AWS on December 29, 2026, set up by hand. This Terraform hasn't been applied on
+AWS yet.
 
 ## Bootstrap with Terraform (restricted installer)
 
@@ -74,8 +96,8 @@ As the **admin**:
      `ZPLACEHOLDER` until the first apply creates the zone.
 
    The example allows [CodeBuild builds](builds-codebuild.md), like the example Terraform settings. If you
-   turn them off, set `"codebuild_builds": false` here too. For a small Postgres database, add
-   `"database_engine": "postgres"`.
+   turn them off, set `"codebuild_builds": false` here too. For [a small installation](#a-small-installation), add
+   `"database_engine": "postgres"` and `"api_entry": "cloudfront"`, to match the Terraform settings.
 
    Then generate the policies:
 
@@ -101,7 +123,9 @@ As the **admin**:
    `AWSServiceRoleForRDS`, `AWSServiceRoleForLambda` and
    `AWSServiceRoleForCloudFrontLogger`. Set `service_linked_roles` to only the
    ones missing, from `elasticloadbalancing`, `rds`, `lambda` and
-   `cloudfront-logger`. If you have all four, leave it out. Naming one that exists
+   `cloudfront-logger`. With `api_entry = "cloudfront"`, the install needs
+   `AWSServiceRoleForCloudFrontVPCOrigin` (`cloudfront-vpc`) instead of the load
+   balancer's. If you have them all, leave it out. Naming one that exists
    fails the apply, and the installer can't create a missing one itself. Creating
    them hasn't been tested in a live account yet.
 

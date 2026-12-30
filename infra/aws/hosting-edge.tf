@@ -1,24 +1,26 @@
-# Public HTTPS entry point; private daemons receive only allowlisted paths.
+# Public HTTPS entry point: a load balancer. Private daemons receive only
+# allowlisted paths. api-cloudfront.tf has the alternative without one, and its
+# paths must match the rules here.
 resource "aws_subnet" "hosting_public" {
-  count             = var.enable_control_plane_host ? 1 : 0
+  count             = local.api_lb ? 1 : 0
   vpc_id            = aws_vpc.database[0].id
   cidr_block        = cidrsubnet(var.database_vpc_cidr, 4, 9)
   availability_zone = data.aws_availability_zones.available.names[1]
   tags              = local.installation_tags
 }
 resource "aws_route_table_association" "hosting_public" {
-  count          = var.enable_control_plane_host ? 1 : 0
+  count          = local.api_lb ? 1 : 0
   subnet_id      = aws_subnet.hosting_public[0].id
   route_table_id = aws_route_table.public[0].id
 }
 resource "aws_security_group" "hosting_edge" {
-  count       = var.enable_control_plane_host ? 1 : 0
+  count       = local.api_lb ? 1 : 0
   name_prefix = "${local.name}-hosting-edge-"
   vpc_id      = aws_vpc.database[0].id
   tags        = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "hosting_https" {
-  count             = var.enable_control_plane_host ? 1 : 0
+  count             = local.api_lb ? 1 : 0
   security_group_id = aws_security_group.hosting_edge[0].id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "tcp"
@@ -27,7 +29,7 @@ resource "aws_vpc_security_group_ingress_rule" "hosting_https" {
   tags              = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "hosting_http" {
-  count             = var.enable_control_plane_host ? 1 : 0
+  count             = local.api_lb ? 1 : 0
   security_group_id = aws_security_group.hosting_edge[0].id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "tcp"
@@ -36,7 +38,7 @@ resource "aws_vpc_security_group_ingress_rule" "hosting_http" {
   tags              = local.installation_tags
 }
 resource "aws_vpc_security_group_egress_rule" "hosting_targets" {
-  for_each                     = var.enable_control_plane_host ? toset(["4000", "8080"]) : toset([])
+  for_each                     = local.api_lb ? toset(["4000", "8080"]) : toset([])
   security_group_id            = aws_security_group.hosting_edge[0].id
   referenced_security_group_id = aws_security_group.control_plane[0].id
   ip_protocol                  = "tcp"
@@ -45,7 +47,7 @@ resource "aws_vpc_security_group_egress_rule" "hosting_targets" {
   tags                         = local.installation_tags
 }
 resource "aws_vpc_security_group_ingress_rule" "hosting_targets" {
-  for_each                     = var.enable_control_plane_host ? toset(["4000", "8080"]) : toset([])
+  for_each                     = local.api_lb ? toset(["4000", "8080"]) : toset([])
   security_group_id            = aws_security_group.control_plane[0].id
   referenced_security_group_id = aws_security_group.hosting_edge[0].id
   ip_protocol                  = "tcp"
@@ -54,14 +56,14 @@ resource "aws_vpc_security_group_ingress_rule" "hosting_targets" {
   tags                         = local.installation_tags
 }
 resource "aws_acm_certificate" "hosting" {
-  count             = var.enable_control_plane_host ? 1 : 0
+  count             = local.api_lb ? 1 : 0
   domain_name       = "api.${var.app_domain}"
   validation_method = "DNS"
   tags              = local.installation_tags
   lifecycle { create_before_destroy = true }
 }
 resource "aws_route53_record" "hosting_certificate" {
-  for_each = var.enable_control_plane_host ? { for record in aws_acm_certificate.hosting[0].domain_validation_options : record.domain_name => record } : {}
+  for_each = local.api_lb ? { for record in aws_acm_certificate.hosting[0].domain_validation_options : record.domain_name => record } : {}
   zone_id  = var.app_hosted_zone_id
   name     = each.value.resource_record_name
   type     = each.value.resource_record_type
@@ -69,12 +71,12 @@ resource "aws_route53_record" "hosting_certificate" {
   ttl      = 60
 }
 resource "aws_acm_certificate_validation" "hosting" {
-  count                   = var.enable_control_plane_host ? 1 : 0
+  count                   = local.api_lb ? 1 : 0
   certificate_arn         = aws_acm_certificate.hosting[0].arn
   validation_record_fqdns = [for record in aws_route53_record.hosting_certificate : record.fqdn]
 }
 resource "aws_lb" "hosting" {
-  count              = var.enable_control_plane_host ? 1 : 0
+  count              = local.api_lb ? 1 : 0
   name               = "${local.name}-api"
   internal           = false
   load_balancer_type = "application"
@@ -86,7 +88,7 @@ resource "aws_lb" "hosting" {
   tags                       = local.installation_tags
 }
 resource "aws_lb_target_group" "hosting" {
-  for_each = var.enable_control_plane_host ? { api = 4000, git = 8080 } : {}
+  for_each = local.api_lb ? { api = 4000, git = 8080 } : {}
   name     = "${local.name}-${each.key}"
   vpc_id   = aws_vpc.database[0].id
   port     = each.value
@@ -95,12 +97,12 @@ resource "aws_lb_target_group" "hosting" {
   tags = local.installation_tags
 }
 resource "aws_lb_target_group_attachment" "hosting" {
-  for_each         = var.enable_control_plane_host ? toset(["api", "git"]) : toset([])
+  for_each         = local.api_lb ? toset(["api", "git"]) : toset([])
   target_group_arn = aws_lb_target_group.hosting[each.value].arn
   target_id        = aws_instance.control_plane[0].id
 }
 resource "aws_lb_listener" "hosting_http" {
-  count             = var.enable_control_plane_host ? 1 : 0
+  count             = local.api_lb ? 1 : 0
   load_balancer_arn = aws_lb.hosting[0].arn
   port              = 80
   protocol          = "HTTP"
@@ -115,7 +117,7 @@ resource "aws_lb_listener" "hosting_http" {
   tags = local.installation_tags
 }
 resource "aws_lb_listener" "hosting_https" {
-  count             = var.enable_control_plane_host ? 1 : 0
+  count             = local.api_lb ? 1 : 0
   load_balancer_arn = aws_lb.hosting[0].arn
   port              = 443
   protocol          = "HTTPS"
@@ -132,7 +134,7 @@ resource "aws_lb_listener" "hosting_https" {
   tags = local.installation_tags
 }
 resource "aws_lb_listener_rule" "hosting_api" {
-  count        = var.enable_control_plane_host ? 1 : 0
+  count        = local.api_lb ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
   priority     = 10
   tags         = local.installation_tags
@@ -151,7 +153,7 @@ resource "aws_lb_listener_rule" "hosting_api" {
 # its own rule because hosting_api already uses an ALB condition's five
 # patterns. The target group health check stays on /healthz.
 resource "aws_lb_listener_rule" "hosting_readyz" {
-  count        = var.enable_control_plane_host ? 1 : 0
+  count        = local.api_lb ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
   priority     = 11
   tags         = local.installation_tags
@@ -165,7 +167,7 @@ resource "aws_lb_listener_rule" "hosting_readyz" {
 }
 # Keep the console separate: the API condition already uses five patterns.
 resource "aws_lb_listener_rule" "hosting_console" {
-  count        = var.enable_control_plane_host ? 1 : 0
+  count        = local.api_lb ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
   priority     = 15
   tags         = local.installation_tags
@@ -180,7 +182,7 @@ resource "aws_lb_listener_rule" "hosting_console" {
 # App2it-managed authentication: sign-in on app hosts, which CloudFront
 # forwards with a signed X-App2it-Edge header, and the token-signing keys.
 resource "aws_lb_listener_rule" "hosting_app_auth" {
-  count        = local.app_auth_routing ? 1 : 0
+  count        = local.app_auth_routing && local.api_lb ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
   priority     = 12
   tags         = local.installation_tags
@@ -193,7 +195,7 @@ resource "aws_lb_listener_rule" "hosting_app_auth" {
   }
 }
 resource "aws_lb_listener_rule" "hosting_git" {
-  count        = var.enable_control_plane_host ? 1 : 0
+  count        = local.api_lb ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
   priority     = 20
   tags         = local.installation_tags
@@ -206,7 +208,7 @@ resource "aws_lb_listener_rule" "hosting_git" {
   }
 }
 resource "aws_lb_listener_rule" "hosting_ingest" {
-  count        = var.enable_control_plane_host ? 1 : 0
+  count        = local.api_lb ? 1 : 0
   listener_arn = aws_lb_listener.hosting_https[0].arn
   priority     = 30
   tags         = local.installation_tags
@@ -227,8 +229,8 @@ resource "aws_route53_record" "hosting" {
   name    = "api.${var.app_domain}"
   type    = "A"
   alias {
-    name                   = aws_lb.hosting[0].dns_name
-    zone_id                = aws_lb.hosting[0].zone_id
+    name                   = local.api_edge ? aws_cloudfront_distribution.api[0].domain_name : aws_lb.hosting[0].dns_name
+    zone_id                = local.api_edge ? aws_cloudfront_distribution.api[0].hosted_zone_id : aws_lb.hosting[0].zone_id
     evaluate_target_health = false
   }
 }
@@ -242,7 +244,7 @@ variable "api_rate_limit_per_5min" {
   description = "Requests per client IP per 5 minutes before the WAF blocks it."
 }
 resource "aws_wafv2_web_acl" "hosting" {
-  count = var.enable_control_plane_host ? 1 : 0
+  count = local.api_lb && local.api_firewall_on ? 1 : 0
   name  = "${local.name}-api"
   scope = "REGIONAL"
   tags  = local.installation_tags
@@ -293,7 +295,7 @@ resource "aws_wafv2_web_acl" "hosting" {
   }
 }
 resource "aws_wafv2_web_acl_association" "hosting" {
-  count        = var.enable_control_plane_host ? 1 : 0
+  count        = local.api_lb && local.api_firewall_on ? 1 : 0
   resource_arn = aws_lb.hosting[0].arn
   web_acl_arn  = aws_wafv2_web_acl.hosting[0].arn
 }

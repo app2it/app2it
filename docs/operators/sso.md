@@ -144,7 +144,7 @@ When single sign-on isn't configured, the console tells the operator to use the 
 password or token form. Setup and recovery always work through the CLI. See
 [Using the web console](../users/console.md).
 
-The load balancer forwards `/auth/*` and `/console/*` to the control plane. Installations created
+The load balancer, or CloudFront in a small installation, forwards `/auth/*` and `/console/*` to the control plane. Installations created
 before the console existed need one Terraform apply to add those rules.
 
 ## Check it

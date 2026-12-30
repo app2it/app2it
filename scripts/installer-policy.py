@@ -23,7 +23,7 @@ REQUIRED = {"schema_version", "account_id", "region", "name_prefix", "environmen
             "project_boundary_arn", "installer_role_arn", "state_bucket", "controller_instance_id", "app_domain",
             "hosted_zone_id"}
 OPTIONAL = {"state_kms_key_arn", "artifact_bucket", "backup_bucket", "database_kms_key_arn", "data_kms_key_arn", "data_kms_key_alias", "cache_policy_id",
-            "origin_request_policy_id", "compute_profiles", "codebuild_builds", "database_engine", "max_managed_policies", "use_inline_policy"}
+            "origin_request_policy_id", "compute_profiles", "codebuild_builds", "database_engine", "api_entry", "max_managed_policies", "use_inline_policy"}
 
 
 def load(name):
@@ -60,6 +60,8 @@ def validate(config):
             raise ValueError(f"{key} must be a non-empty exact string")
     if config.get("database_engine", "aurora") not in ("aurora", "postgres"):
         raise ValueError("database_engine must be aurora or postgres")
+    if config.get("api_entry", "load-balancer") not in ("load-balancer", "cloudfront"):
+        raise ValueError("api_entry must be load-balancer or cloudfront")
     limit = config.get("max_managed_policies", 10)
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
         raise ValueError("max_managed_policies must be an integer from 1 to 20")
@@ -78,7 +80,8 @@ def components(config):
                                        "installer-stacks-policy", "installer-edge-policy", "installer-ingress-policy",
                                        "installer-codebuild-policy")}
     iam = (c["platform_boundary_arn"], c["project_boundary_arn"], c["installer_role_arn"])
-    edge = (c["app_domain"], c["hosted_zone_id"], c.get("cache_policy_id", ""), c.get("origin_request_policy_id", ""))
+    entry = c.get("api_entry", "load-balancer")
+    edge = (c["app_domain"], c["hosted_zone_id"], c.get("cache_policy_id", ""), c.get("origin_request_policy_id", ""), entry)
     buckets = (c.get("artifact_bucket"), c.get("backup_bucket"))
     docs = {"state": m["state-policy"].policy(c["state_bucket"], c["name_prefix"], c["environment"],
                                               c.get("state_kms_key_arn"))}
@@ -100,13 +103,14 @@ def components(config):
         for part in m[name].COMPONENTS:
             docs[part] = m[name].generate(*values, part)
     for part in m["installer-ingress-policy"].COMPONENTS:
-        docs[part] = m["installer-ingress-policy"].generate(*values, part, c.get("data_kms_key_arn", ""), c.get("data_kms_key_alias", ""))
+        docs[part] = m["installer-ingress-policy"].generate(*values, part, c.get("data_kms_key_arn", ""), c.get("data_kms_key_alias", ""), entry)
     for part in m["installer-edge-policy"].COMPONENTS:
         docs[part] = m["installer-edge-policy"].generate(*values, part, *edge)
     if c.get("codebuild_builds"):
         for part in m["installer-codebuild-policy"].COMPONENTS:
             docs[part] = m["installer-codebuild-policy"].generate(*values, part, c["platform_boundary_arn"])
-    return m, docs
+    # A part that the chosen options don't need has no statements.
+    return m, {part: doc for part, doc in docs.items() if doc["Statement"]}
 
 
 def as_list(value):
@@ -231,9 +235,11 @@ def simulate(config, policies):
                                                                             c.get("database_engine", "aurora"))
         for name in ("secrets", "stacks"):
             results[name] = modules[f"installer-{name}-policy"].simulate([], *values)
-        results["ingress"] = modules["installer-ingress-policy"].simulate([], *values, c.get("data_kms_key_arn", ""), c.get("data_kms_key_alias", ""))
+        results["ingress"] = modules["installer-ingress-policy"].simulate(
+            [], *values, c.get("data_kms_key_arn", ""), c.get("data_kms_key_alias", ""), c.get("api_entry", "load-balancer"))
         results["edge"] = modules["installer-edge-policy"].simulate(
-            [], *values, c["app_domain"], c["hosted_zone_id"], c.get("cache_policy_id", ""), c.get("origin_request_policy_id", ""))
+            [], *values, c["app_domain"], c["hosted_zone_id"], c.get("cache_policy_id", ""), c.get("origin_request_policy_id", ""),
+            c.get("api_entry", "load-balancer"))
         if c.get("codebuild_builds"):
             results["codebuild"] = modules["installer-codebuild-policy"].simulate([], *values, c["platform_boundary_arn"])
     count = sum(len(r["results"]) for r in results.values())

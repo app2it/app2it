@@ -1,7 +1,8 @@
 # A small installation
 
-**Status:** approved December 29, 2026, with the recommended options. The AWS tests passed, with one problem to fix first:
-see [Results](#results-of-the-aws-tests). The database option is built, and the rest isn't.
+**Status:** approved December 29, 2026, with the recommended options. The AWS tests passed, and the one
+problem they found is fixed: see [Results](#results-of-the-aws-tests). It's built, but its Terraform hasn't been applied
+on AWS yet.
 
 ## Problem
 
@@ -152,9 +153,11 @@ move will test it.
 1. ~~Run the tests above with temporary resources, and record the results here.~~ Done.
 2. ~~Add the database option, its permissions and lower connection limits.~~ Done: `database_engine = "postgres"`.
 3. ~~Fix the Git server's memory use.~~ Done.
-4. Add the CloudFront route, the smaller server and their permissions.
-5. Move the demo to it. Its database is copied over with `pg_dump`, and the old one is kept until the new one is trusted.
-6. Update the cost and installation guides for the rest.
+4. ~~Add the CloudFront route, the smaller server and their permissions.~~ Done: `api_entry = "cloudfront"` and
+   `control_plane_disk_gib`. Not applied on AWS yet.
+5. Move the demo to it. The installer's grant covers one kind of database and one way in, so an administrator removes
+   the old ones. Its database is copied over with `pg_dump`, and the old one is kept until the new one is trusted.
+6. ~~Update the cost and installation guides for the rest.~~ Done.
 
 **Size:** medium, in two pull requests: the database first, because it saves the most, then traffic and the server.
 

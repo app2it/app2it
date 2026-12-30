@@ -10,7 +10,8 @@ import json
 import re
 import subprocess
 
-COMPONENTS = ("certificates-dns", "cloudfront", "apps-firewall")
+COMPONENTS = ("certificates-dns", "cloudfront", "apps-firewall", "api-entry")
+ENTRIES = ("load-balancer", "cloudfront")  # Terraform api_entry
 OWNER = "app2it:installation"
 EDGE_REGION = "us-east-1"
 # ACM DNS-validation records are an underscore and 32 hexadecimal characters.
@@ -37,8 +38,10 @@ def validate(account, region, prefix, environment, domain, zone_id, policy_ids):
 
 
 def generate(account, region, prefix, environment, component, domain, zone_id,
-             cache_policy_id="", origin_request_policy_id=""):
+             cache_policy_id="", origin_request_policy_id="", api_entry="load-balancer"):
     validate(account, region, prefix, environment, domain, zone_id, (cache_policy_id, origin_request_policy_id))
+    if api_entry not in ENTRIES:
+        raise ValueError("api_entry must be one of " + ", ".join(ENTRIES))
     if component not in COMPONENTS:
         raise ValueError("component must be one of " + ", ".join(COMPONENTS))
     name = f"{prefix}-{environment}"
@@ -106,6 +109,39 @@ def generate(account, region, prefix, environment, component, domain, zone_id,
             ["wafv2:GetWebACL", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:ListTagsForResource",
              "wafv2:TagResource", "wafv2:UntagResource"], firewall, {"StringEquals": edge})
         guard_tags("AppsFirewall", "wafv2:TagResource", "wafv2:UntagResource", firewall)
+    elif component == "api-entry":
+        if api_entry == "cloudfront":
+            # CloudFront's private connections to the server, the function that answers
+            # unknown paths, and the API's optional firewall. The cloudfront component
+            # already covers creating functions, and owned distributions.
+            edge = {"aws:RequestedRegion": EDGE_REGION}
+            base = f"arn:aws:cloudfront::{account}:"
+            function, origins = base + f"function/{name}-api-not-found", base + "vpcorigin/*"
+            waf = f"arn:aws:wafv2:{EDGE_REGION}:{account}:global/"
+            firewall = [waf + f"webacl/{name}-api/*"]
+            add("CreateVpcOrigins", ["cloudfront:CreateVpcOrigin"], ["*"], {"StringEquals": dict(edge, **request())})
+            add("TagNewApiEdgeResources", ["cloudfront:TagResource"], [function, origins],
+                {"StringEquals": dict(edge, **request())})
+            add("ManageOwnedVpcOrigins",
+                ["cloudfront:GetVpcOrigin", "cloudfront:UpdateVpcOrigin", "cloudfront:DeleteVpcOrigin"], [origins],
+                {"StringEquals": dict(edge, **owned())})
+            add("ManageOwnedApiFunction",
+                ["cloudfront:DescribeFunction", "cloudfront:GetFunction", "cloudfront:UpdateFunction",
+                 "cloudfront:PublishFunction", "cloudfront:DeleteFunction"], [function],
+                {"StringEquals": dict(edge, **owned())})
+            add("UpdateOwnedApiEdgeTags",
+                ["cloudfront:ListTagsForResource", "cloudfront:TagResource", "cloudfront:UntagResource"],
+                [function, origins], {"StringEquals": dict(edge, **owned())})
+            guard_tags("ApiEdge", "cloudfront:TagResource", "cloudfront:UntagResource", [function, origins])
+            add("CreateApiFirewall", ["wafv2:CreateWebACL", "wafv2:TagResource"], firewall,
+                {"StringEquals": dict(edge, **request())})
+            add("UseManagedRulesForApi", ["wafv2:CreateWebACL", "wafv2:UpdateWebACL"], [waf + "managedruleset/*"],
+                {"StringEquals": edge})
+            # By exact name, as for the apps' firewall.
+            add("ManageApiFirewall",
+                ["wafv2:GetWebACL", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:ListTagsForResource",
+                 "wafv2:TagResource", "wafv2:UntagResource"], firewall, {"StringEquals": edge})
+            guard_tags("ApiFirewall", "wafv2:TagResource", "wafv2:UntagResource", firewall)
     else:
         edge = {"aws:RequestedRegion": EDGE_REGION}
         base = f"arn:aws:cloudfront::{account}:"
@@ -147,7 +183,7 @@ def generate(account, region, prefix, environment, component, domain, zone_id,
 
 
 def simulate(documents, account, region, prefix, environment, domain, zone_id, cache_policy_id="",
-             origin_request_policy_id=""):
+             origin_request_policy_id="", api_entry="load-balancer"):
     name = f"{prefix}-{environment}"
     tagged = {f"aws:RequestTag/{OWNER}": name}
     owned = {f"aws:ResourceTag/{OWNER}": name}
@@ -229,6 +265,24 @@ def simulate(documents, account, region, prefix, environment, domain, zone_id, c
         ("reject-apps-firewall-ownership-removal", "wafv2:UntagResource", firewall,
          dict(edge, **{"aws:TagKeys": [OWNER]}), "explicitDeny"),
     ])
+    # Allowed only where CloudFront is the API's entry.
+    chosen = "allowed" if api_entry == "cloudfront" else "implicitDeny"
+    origin, api_firewall = cf + "vpcorigin/vo_EXAMPLE", firewall.replace(f"{name}-apps", f"{name}-api")
+    cases.extend([
+        ("create-vpc-origin", "cloudfront:CreateVpcOrigin", "*", dict(edge, **tagged), chosen),
+        ("reject-untagged-vpc-origin", "cloudfront:CreateVpcOrigin", "*", edge, "implicitDeny"),
+        ("tag-new-vpc-origin", "cloudfront:TagResource", origin, dict(edge, **tagged), chosen),
+        ("delete-owned-vpc-origin", "cloudfront:DeleteVpcOrigin", origin, dict(edge, **owned), chosen),
+        ("reject-unowned-vpc-origin", "cloudfront:UpdateVpcOrigin", origin, edge, "implicitDeny"),
+        ("publish-api-function", "cloudfront:PublishFunction", cf + f"function/{name}-api-not-found",
+         dict(edge, **owned), chosen),
+        ("create-api-firewall", "wafv2:CreateWebACL", api_firewall, dict(edge, **tagged), chosen),
+        ("delete-api-firewall", "wafv2:DeleteWebACL", api_firewall, edge, chosen),
+        ("reject-api-firewall-logging", "wafv2:PutLoggingConfiguration", api_firewall, edge, "implicitDeny"),
+    ])
+    if api_entry == "cloudfront":
+        cases.append(("reject-vpc-origin-ownership-removal", "cloudfront:UntagResource", origin,
+                      dict(edge, **owned, **{"aws:TagKeys": [OWNER]}), "explicitDeny"))
     other_policy = cf + "cache-policy/11111111-1111-1111-1111-111111111111"
     cases.append(("reject-unlisted-cache-policy-update", "cloudfront:UpdateCachePolicy", other_policy, edge, "implicitDeny"))
     if cache_policy_id:
@@ -265,12 +319,14 @@ if __name__ == "__main__":
     parser.add_argument("--hosted-zone-id", required=True, help="Terraform app_hosted_zone_id")
     parser.add_argument("--cache-policy-id", default="", help="existing installation cache policy, to allow changes")
     parser.add_argument("--origin-request-policy-id", default="", help="existing origin request policy, to allow changes")
+    parser.add_argument("--api-entry", choices=ENTRIES, default="load-balancer", help="Terraform api_entry")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--component", choices=COMPONENTS)
     mode.add_argument("--simulate", action="store_true")
     args = parser.parse_args()
     values = (args.account_id, args.region, args.name_prefix, args.environment)
-    extra = (args.app_domain, args.hosted_zone_id, args.cache_policy_id, args.origin_request_policy_id)
+    extra = (args.app_domain, args.hosted_zone_id, args.cache_policy_id, args.origin_request_policy_id,
+             args.api_entry)
     try:
         document = (simulate([generate(*values, c, *extra) for c in COMPONENTS], *values, *extra)
                     if args.simulate else generate(*values, args.component, *extra))
