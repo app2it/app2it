@@ -257,7 +257,7 @@ func (h *appAuthHandler) access(w http.ResponseWriter, r *http.Request, user *mo
 		page(w, http.StatusNotFound, "Not found", "This app does not use app2it sign-in.", nil)
 		return nil, false
 	}
-	management, err := projectRole(ctx, h.store, user, p)
+	management, err := appRole(ctx, h.store, user, p)
 	if err != nil {
 		log.Printf("[appauth] role of %s on %s: %v", user.ID, p.Slug, err)
 		page(w, http.StatusInternalServerError, "Sign-in failed", "Something went wrong. Try again.", nil)

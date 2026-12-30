@@ -23,6 +23,13 @@ to the version when releasing.
 - `app2it jobs` shows a job's last run even when another job runs much more often.
 - The console's top bar wraps when text is enlarged, instead of making the page scroll sideways.
 - `app2it jobs runs` prints why a run failed once, on one line.
+- **New apps are private to their owner until you share them,** on installations with single sign-on. They used to start
+  public. Share with `app2it protect grant`, or make the app public with `app2it protect off`. Existing projects keep
+  their setting.
+- **`app2it protect off --reason "..."` asks for a public app** where the installation requires sign-in. The app becomes
+  public when an administrator approves, or at once if you are one.
+- **Platform admins and organization owners can't open other people's private apps by default.** They can still manage
+  them, and give themselves access, which is recorded.
 - **Approving `app2it login` in the browser works.** The approval page always said "This form expired".
 - **Deploys are checked for known malicious and vulnerable packages.** The log names the package and the version to
   update to. Commit a lockfile so that yours can be checked.

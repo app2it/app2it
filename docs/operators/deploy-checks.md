@@ -124,11 +124,18 @@ app2it admin allow-public <project> --reason "public status page"
 app2it admin allow-public <project> --revoke
 ```
 
-While the sign-in check is in `block`, `app2it protect off` is refused for a project without this
-exemption.
+While the sign-in check is in `block`, `app2it protect off` is refused for a project without this exemption, unless its
+owner gives a reason. That sends you a request, which `app2it admin apps` and the console's app inventory list under
+what needs attention. There's no email about it. Answer with:
+
+```bash
+app2it admin allow-public <project>            # approve: the app becomes public at once
+app2it admin allow-public <project> --revoke   # decline
+```
 
 Overrides, exemptions and failed checks are all in the audit log (`app2it admin audit`), as
-`deploy.checks_overridden`, `project.public_allow`, `project.public_revoke` and
+`deploy.checks_overridden`, `project.public_request`, `project.public_allow`, `project.public_decline`,
+`project.public_revoke` and
 `deploy.checks_failed`. Secret values are never stored or logged: results hold only the file, line
 and rule.
 

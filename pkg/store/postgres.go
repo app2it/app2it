@@ -211,13 +211,13 @@ func (s *Postgres) DeleteAPIToken(ctx context.Context, userID, id string) error 
 
 // owner_id is NULL for projects without an owner; the model uses "".
 const projectColumns = `id, COALESCE(owner_id, ''), org_id, slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at, verify_first, github_repo, github_installation_id, root_dir, github_confirmed,
-	deleted_at, deleted_by, delete_reason, deleted_slug, cleaned_at, public_allowed, public_reason`
+	deleted_at, deleted_by, delete_reason, deleted_slug, cleaned_at, public_allowed, public_reason, public_request`
 
 func scanProject(row pgx.Row) (*models.Project, error) {
 	var p models.Project
 	err := row.Scan(&p.ID, &p.OwnerID, &p.OrgID, &p.Slug, &p.Name, &p.GitRepoPath, &p.DefaultBranch,
 		&p.DatabaseEnabled, &p.ManualDeploy, &p.CreatedAt, &p.UpdatedAt, &p.VerifyFirst, &p.GitHubRepo, &p.GitHubInstallationID, &p.RootDir, &p.GitHubConfirmed,
-		&p.DeletedAt, &p.DeletedBy, &p.DeleteReason, &p.DeletedSlug, &p.CleanedAt, &p.PublicAllowed, &p.PublicReason)
+		&p.DeletedAt, &p.DeletedBy, &p.DeleteReason, &p.DeletedSlug, &p.CleanedAt, &p.PublicAllowed, &p.PublicReason, &p.PublicRequest)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -621,8 +621,23 @@ func checksJSON(checks []models.CheckResult) []byte {
 // SetProjectPublic records or revokes a project's sign-in exemption, with ev.
 func (s *Postgres) SetProjectPublic(ctx context.Context, projectID string, allowed bool, reason string, ev *models.AuditEvent) error {
 	return s.audited(ctx, ev, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE projects SET public_allowed = $2, public_reason = $3, updated_at = $4
+		tag, err := tx.Exec(ctx, `UPDATE projects SET public_allowed = $2, public_reason = $3, public_request = '', updated_at = $4
 			WHERE id = $1 AND deleted_at IS NULL`, projectID, allowed, reason, now())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+// SetPublicRequest records that the owner asks to make the app public, with ev.
+func (s *Postgres) SetPublicRequest(ctx context.Context, projectID, reason string, ev *models.AuditEvent) error {
+	return s.audited(ctx, ev, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE projects SET public_request = $2, updated_at = $3
+			WHERE id = $1 AND deleted_at IS NULL`, projectID, reason, now())
 		if err != nil {
 			return err
 		}

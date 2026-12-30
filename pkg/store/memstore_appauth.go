@@ -71,7 +71,25 @@ func (s *MemStore) SetProjectPublic(_ context.Context, projectID string, allowed
 	if ev != nil && s.auditIDs[ev.ID] {
 		return ErrAlreadyExists
 	}
-	p.PublicAllowed, p.PublicReason = allowed, reason
+	p.PublicAllowed, p.PublicReason, p.PublicRequest = allowed, reason, ""
+	if ev != nil {
+		return s.appendAudit(ev)
+	}
+	return nil
+}
+
+// SetPublicRequest records that the owner asks to make the app public.
+func (s *MemStore) SetPublicRequest(_ context.Context, projectID, reason string, ev *models.AuditEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.liveProject(projectID)
+	if !ok {
+		return ErrNotFound
+	}
+	if ev != nil && s.auditIDs[ev.ID] {
+		return ErrAlreadyExists
+	}
+	p.PublicRequest = reason
 	if ev != nil {
 		return s.appendAudit(ev)
 	}
@@ -81,7 +99,8 @@ func (s *MemStore) SetProjectPublic(_ context.Context, projectID string, allowed
 func (s *MemStore) SetAppProtection(_ context.Context, projectID string, protected bool, ev *models.AuditEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.liveProject(projectID); !ok {
+	p, ok := s.liveProject(projectID)
+	if !ok {
 		return ErrNotFound
 	}
 	if ev != nil && s.auditIDs[ev.ID] {
@@ -89,6 +108,7 @@ func (s *MemStore) SetAppProtection(_ context.Context, projectID string, protect
 	}
 	if protected {
 		s.appAuth().protected[projectID] = true
+		p.PublicRequest = ""
 	} else {
 		delete(s.appAuth().protected, projectID)
 	}

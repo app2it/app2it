@@ -109,6 +109,17 @@ A slug is the subdomain. It is lowercase letters, digits, and hyphens, from 1 to
 
 The project's default branch is `main`.
 
+**Only you can open a new app** until you share it, on installations with single sign-on:
+
+```bash
+app2it protect grant --user ada@example.com        # one person
+app2it protect grant --team support                # a team
+app2it protect off --reason "public status page"   # anyone with the link
+```
+
+Your installation may require an administrator to approve a public app. The last command then sends the request. See
+[App sign-in](app-sign-in.md).
+
 ## Deploy
 
 Commit, then push the default branch:

@@ -16,6 +16,7 @@ Who can do what with a project.
   do everything with it, including granting access.
 - **Organization owners** own every project in their organization and manage
   its members and teams. Platform admins can do everything everywhere.
+  Both need a grant to open someone else's private app.
 - **Teams** get a role on projects of their organization:
 
 | Role | Can |

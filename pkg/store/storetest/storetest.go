@@ -5,6 +5,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -1262,5 +1263,27 @@ func testDeployChecks(t *testing.T, s store.Store) {
 	if err != nil || !p.PublicAllowed || p.PublicReason != "status page" {
 		t.Fatalf("project = %+v, %v", p, err)
 	}
+	// A request waits until it's answered, or until sign-in is turned on.
+	request := func(want string) {
+		t.Helper()
+		if p, err := s.GetProjectByID(ctx, "proj_1"); err != nil || p.PublicRequest != want {
+			t.Fatalf("request = %q, %v; want %q", p.PublicRequest, err, want)
+		}
+	}
+	for i, answer := range []func() error{
+		func() error { return s.SetProjectPublic(ctx, "proj_1", false, "", nil) },
+		func() error { return s.SetAppProtection(ctx, "proj_1", true, nil) },
+	} {
+		ev := &models.AuditEvent{ID: fmt.Sprintf("aud_request_%d", i), Action: models.AuditProjectPublicRequest}
+		if err := s.SetPublicRequest(ctx, "proj_1", "a game", ev); err != nil {
+			t.Fatal(err)
+		}
+		request("a game")
+		if err := answer(); err != nil {
+			t.Fatal(err)
+		}
+		request("")
+	}
+	wantErr(t, s.SetPublicRequest(ctx, "missing", "x", nil), store.ErrNotFound, "request for a missing project")
 	wantErr(t, s.SetProjectPublic(ctx, "missing", true, "x", &models.AuditEvent{ID: "aud_missing"}), store.ErrNotFound, "missing project")
 }

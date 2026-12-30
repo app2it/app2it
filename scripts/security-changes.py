@@ -39,7 +39,7 @@ IGNORED = {
     "deploy.request", "deploy.rollback", "deploy.promote", "deploy.checks_failed", "deploy.checks_overridden",
     "preview.link", "preview.remove", "job.run", "git.push", "database.export", "database.credentials.read",
     "app.signin", "app.signin.denied", "app.logout", "app.vulnerable", "app.vulnerable.cleared",
-    "usage.prices", "usage.prices.reset",
+    "usage.prices", "usage.prices.reset", "project.public_request", "project.public_decline",
 }
 
 

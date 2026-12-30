@@ -170,7 +170,11 @@ type Store interface {
 	SetAppProtection(ctx context.Context, projectID string, protected bool, ev *models.AuditEvent) error
 	// SetProjectPublic records or revokes the exemption from the sign-in
 	// deploy check, in one transaction with ev.
+	// It also answers a waiting SetPublicRequest.
 	SetProjectPublic(ctx context.Context, projectID string, allowed bool, reason string, ev *models.AuditEvent) error
+	// SetPublicRequest records that the owner asks to make the app public.
+	// Turning sign-in on withdraws it.
+	SetPublicRequest(ctx context.Context, projectID, reason string, ev *models.AuditEvent) error
 	SetAppGrant(ctx context.Context, g *models.AppGrant, add bool, ev *models.AuditEvent) error
 	// ListAppProtectedProjects returns the IDs of undeleted projects with
 	// protection on, sorted.
