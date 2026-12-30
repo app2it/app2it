@@ -1,7 +1,7 @@
 # Recovering a database
 
-**Status:** plan A passed on the demo on December 29, 2026, first by hand and then with its script. See [Results of plan A](#results-of-plan-a). Plan B hasn't been
-run. Both build on the [restore drill](restore-drill.md).
+**Status:** plan A passed on the demo on December 29, 2026, first by hand and then with its script. Plan B passed there the same
+day. See the results of [plan A](#results-of-plan-a) and [plan B](#results-of-plan-b). Both build on the [restore drill](restore-drill.md).
 
 ## Problem
 
@@ -116,15 +116,18 @@ Needs an administrator's AWS access: the restricted installer role can't rename 
    ```
 2. **Stop app2it** on the server: `app2it-control-plane` and `app2it-git-server`.
 3. **Check that AWS can restore to the chosen time.** Turn nothing off before this.
-4. **Rename the damaged database** and its server, adding `-old`. **Then stop it.** Renaming alone isn't enough: an app
-   with an open or remembered connection could go on writing to the old one.
+4. **Rename the damaged database** and its server, adding `-old`.
 5. **Restore under the original name,** with the same network, database settings, capacity, tags and deletion protection.
    Create its server under the original's name too.
+   - **Stop the old database as soon as the new one's data is ready,** which AWS shows as `available`. Renaming alone
+     isn't enough: an app with an open connection could go on writing to the old one. Stopping it before the restore
+     hasn't been tested.
 6. **Turn on the managed administrator password.** AWS makes a new secret for it, so app2it must be told:
    - Plan with Terraform. It should change only the server's permission to read the secret. **Stop if it wants to
      replace or delete a database.**
-   - Apply it, then run `scripts/configure.sh --no-restart`.
-7. **Start app2it.** Check its health, the audit log's hash chain and an app that uses a database.
+   - Apply it, then run `scripts/configure.sh`. This also starts app2it. Starting the services by hand isn't enough,
+     because they would still use the old secret.
+7. **Check app2it's health,** the audit log's hash chain and an app that uses a database.
 8. **Repeat the security changes,** at once. The list from step 1 has a command for each. Make it again first, with
    `--until` set to when you stopped app2it, to catch any made in between. See below.
 
@@ -133,6 +136,27 @@ If the original is gone altogether, skip the rename and restore from its last ba
 **To undo,** before anyone uses the new database: stop app2it, rename the new database, start the old one, give it back
 its name, and repeat step 6. AWS says that a renamed database must be stopped and started to update its TLS address.
 Anything written to the new database is left behind there.
+
+### Results of plan B
+
+| Check | Result |
+|---|---|
+| The restored database gets the original's address | **Passed.** Exactly the same |
+| Terraform accepts it as its own | **Passed.** It changed the permission to read the secret and one failover setting, and replaced nothing. Afterwards it reported no changes |
+| app2it starts on it | **Passed.** The audit log was intact, up to the chosen second |
+| A revoked token and a deleted user come back | **They did.** Both worked again, as the plan warns |
+| The list of security changes | **Passed.** It named exactly those two, from the real CloudWatch log |
+| Repeating the list | **Passed.** Both were refused again |
+| Reused event numbers | **Passed.** CloudWatch kept both sets, and the script warned about them |
+
+**app2it was down for about 17 minutes,** of which AWS's restore took 10. The managed password was ready about a minute
+after the new server. An app without a database would have kept running.
+
+**Two steps in the first version were wrong,** and are corrected above: how to give app2it the new secret, and when the old
+database was stopped.
+
+**Not tested:** an app with a database finding the new one, because the demo has none. Also a large database, a database
+that is really damaged or gone, and undoing plan B.
 
 ### What goes back in time
 
@@ -152,12 +176,8 @@ Identity providers that use SCIM may not resend old changes, so don't rely on th
 
 ## What I couldn't confirm
 
-The tests must answer these:
-
-- Whether a restored database with a reused name gets exactly the old address, and how long apps take to find it. AWS
-  gives about 10 minutes for a renamed *server*, and no figure for this case.
-- Whether Terraform accepts the new database as the one it created.
-- Whether app2it's administrator password changes at once when AWS starts to manage it. AWS's guide doesn't say.
+How long an app with a database takes to reconnect to the new one. The address stays the same, but what it points to
+changes. AWS gives about 10 minutes for a renamed *server*, and no figure for this case.
 
 ## Does app2it need new code?
 
@@ -166,20 +186,17 @@ The tests must answer these:
 - [`recover-app-database.py`](../../scripts/recover-app-database.py) does plan A.
 - [`security-changes.py`](../../scripts/security-changes.py) makes plan B's list. It only reads: it never runs the
   commands it prints, and never changes a log. It keeps the last change to each thing, leaves out people and tokens that
-  the restore removed anyway, and warns if events are missing. It has been tested on made-up logs, not yet on CloudWatch.
+  the restore removed anyway, and warns if events are missing. Plan B's test used it on a real CloudWatch log.
 
 ## Testing
 
 1. **Plan A on the demo:** done, by hand and with the script.
-2. **Plan B on the demo.** Before the chosen time, create a test user and a token. After it, revoke the
-   token and delete the user. Confirm that both come back, and that repeating the changes removes them.
+2. **Plan B on the demo:** done, with a test user and token.
 
-Plan B leaves the demo on the new database and keeps the old one, stopped. Deleting the old one is a separate decision.
+The demo now runs on the new database, and the old one is kept, stopped. Deleting the old one is a separate decision.
 AWS starts a stopped database again after 7 days, and it then costs about $1.44 a day.
 
-**Time and cost:** about an hour, and less than $1 on top of the demo's normal running cost.
-
-## Decisions needed
+## Decisions made
 
 1. **One app:** plan A, copying only that app's database back.
 2. **Everything:** plan B, option 1, restoring under the original name.
