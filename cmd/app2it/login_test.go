@@ -94,6 +94,35 @@ func TestLoginUsesSingleSignOnWhenTheInstanceHasIt(t *testing.T) {
 	}
 }
 
+func TestLoginWithNoDomainUsesTheRememberedInstancesSingleSignOn(t *testing.T) {
+	isolatedHome(t)
+	fakeTerminal(t, true)
+	srv := instance(t, true)
+	if _, err := client.SaveLogin(srv.URL, "app2it_expired"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := runCLI(t, "login", "--no-browser")
+	if err == nil || !strings.Contains(err.Error(), "start single sign-on at "+srv.URL) {
+		t.Fatalf("want the single sign-on flow, got %v", err)
+	}
+}
+
+func TestExpiredSignInSaysHowToLogInAgain(t *testing.T) {
+	isolatedHome(t)
+	refused := &client.HTTPError{Status: http.StatusUnauthorized, Message: "invalid or revoked token", BaseURL: "https://api.apps.example.com"}
+	if got := explainSignedOut(refused).Error(); !strings.Contains(got, "`app2it login api.apps.example.com`") {
+		t.Errorf("saved sign-in: %s", got)
+	}
+	t.Setenv("APP2IT_TOKEN", "app2it_old")
+	if got := explainSignedOut(refused).Error(); !strings.Contains(got, "APP2IT_TOKEN") || strings.Contains(got, "app2it login") {
+		t.Errorf("token from the environment: %s", got)
+	}
+	other := &client.HTTPError{Status: http.StatusNotFound, Message: "not found", BaseURL: "https://api.apps.example.com"}
+	if explainSignedOut(other) != error(other) {
+		t.Error("changed an unrelated error")
+	}
+}
+
 func TestLoginKeepsAPipedTokenWhenTheInstanceHasSingleSignOn(t *testing.T) {
 	isolatedHome(t)
 	fakeTerminal(t, false)

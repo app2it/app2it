@@ -48,7 +48,7 @@ func (c *Client) ExportDatabase(ctx context.Context, slug string, w io.Writer) e
 		if json.Unmarshal(data, &apiErr) != nil || apiErr.Error == "" {
 			apiErr.Error = "control plane returned " + resp.Status
 		}
-		return &HTTPError{Status: resp.StatusCode, Message: apiErr.Error}
+		return &HTTPError{Status: resp.StatusCode, Message: apiErr.Error, BaseURL: c.BaseURL}
 	}
 	if _, err := io.Copy(w, resp.Body); err != nil {
 		return fmt.Errorf("the connection ended early: %w", err)

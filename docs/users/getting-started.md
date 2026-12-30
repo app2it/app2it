@@ -134,7 +134,7 @@ succeeds can still fail to deploy. Follow it until it's live:
 ```bash
 app2it deployments --watch     # follow the newest deploy; fails if the deploy fails
 app2it deployments              # recent deploys
-app2it logs <deployment-id>     # saved build log
+app2it logs                     # build log of the latest deploy; add an id for another
 app2it logs -f --source all     # follow the latest deploy; Ctrl-C stops following
 ```
 

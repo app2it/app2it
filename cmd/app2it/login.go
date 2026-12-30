@@ -39,6 +39,14 @@ or pass --token.`,
 				target = args[0]
 			}
 			sso := useSSO
+			if target == "" && !sso && strings.TrimSpace(token) == "" && stdinIsTerminal() {
+				// Look the remembered instance up too, to learn whether it has single sign-on.
+				current, err := client.CurrentInstance()
+				if err != nil {
+					return err
+				}
+				target = current
+			}
 			if target != "" {
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 				inst, err := client.Discover(ctx, nil, target)

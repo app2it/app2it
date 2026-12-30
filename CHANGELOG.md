@@ -7,6 +7,12 @@ to the version when releasing.
 
 ## Unreleased
 
+### For builders
+- `app2it login` with no domain signs in through the browser when the instance you used before has single sign-on. It used
+  to ask for an API token.
+- When your sign-in has expired, commands say so and give the login command to run, instead of "invalid or revoked token".
+- `app2it logs` with no ID shows the latest deployment's build log.
+
 ## v0.3.0 — 2026-12-29
 
 New apps are private until you share them. Python apps as a preview, much tighter security, and small installations for

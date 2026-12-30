@@ -64,6 +64,20 @@ func SaveCredentials(path string, c Credentials) error {
 	return nil
 }
 
+// CurrentInstance returns the address commands use when none is given:
+// APP2IT_API_URL, or the instance last logged in to. It is empty if there is none.
+func CurrentInstance() (string, error) {
+	if env := Getenv("APP2IT_API_URL"); env != "" {
+		return env, nil
+	}
+	path, err := DefaultCredentialsPath()
+	if err != nil {
+		return "", err
+	}
+	saved, err := LoadCredentials(path)
+	return saved.APIURL, err
+}
+
 // Resolve builds a Client from, in order of precedence: apiURL (a flag),
 // the APP2IT_API_URL and APP2IT_TOKEN environment variables, and the saved
 // credentials file. With no address anywhere it returns ErrNoInstance.

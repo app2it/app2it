@@ -47,7 +47,7 @@ func (c *Client) FollowLogs(ctx context.Context, slug, id string, onLog func(log
 			if resp.StatusCode != http.StatusOK {
 				resp.Body.Close()
 				if resp.StatusCode != 429 && resp.StatusCode < 500 {
-					return fmt.Errorf("log stream: HTTP %d", resp.StatusCode)
+					return &HTTPError{Status: resp.StatusCode, Message: fmt.Sprintf("log stream: HTTP %d", resp.StatusCode), BaseURL: c.BaseURL}
 				}
 			} else {
 				if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {

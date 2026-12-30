@@ -142,16 +142,13 @@ func newLogsCmd() *cobra.Command {
 		Use:   "logs [deployment-id]",
 		Short: "Show build logs; follow live output with logs -f [deployment-id]",
 		Long: `Prints a deployment's build log, or its runtime log with --source runtime.
-Find IDs with "app2it deployments". With -f, follows live output of the given
-deployment (default: the latest); press Ctrl-C to stop.`,
+With no ID, uses the latest deployment; find IDs with "app2it deployments".
+With -f, follows live output instead; press Ctrl-C to stop.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := ""
 			if len(args) == 1 {
 				id = args[0]
-			}
-			if id == "" && !follow {
-				return fmt.Errorf("a deployment ID is required (or use -f for the latest)")
 			}
 			return runLogs(project, id, source, follow)
 		},
@@ -183,21 +180,21 @@ func runLogs(project, id, sourceFlag string, followFlag bool) error {
 	if err != nil {
 		return err
 	}
+	if id == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		deps, err := api.ListDeployments(ctx, slug)
+		cancel()
+		if err != nil {
+			return err
+		}
+		if len(deps) == 0 {
+			return fmt.Errorf("no deployments for %s yet; push with `git push app2it main`", slug)
+		}
+		id = deps[0].ID
+	}
 	if *follow {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		if id == "" {
-			lookupCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			deps, err := api.ListDeployments(lookupCtx, slug)
-			cancel()
-			if err != nil {
-				return err
-			}
-			if len(deps) == 0 {
-				return fmt.Errorf("no deployments for %s", slug)
-			}
-			id = deps[0].ID
-		}
 		err := api.FollowLogs(ctx, slug, id, func(event logger.Event) error {
 			if *source != "all" && event.Source != *source {
 				return nil

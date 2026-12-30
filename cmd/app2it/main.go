@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -16,6 +18,9 @@ func main() {
 	root := newRootCmd()
 	cmd, err := root.ExecuteC()
 	if err != nil {
+		if cmd.Name() != "login" {
+			err = explainSignedOut(err)
+		}
 		// Errors read as "app2it <command>: <message>", as before Cobra.
 		name := strings.TrimPrefix(cmd.CommandPath(), root.Name()+" ")
 		if cmd == root {
@@ -27,6 +32,20 @@ func main() {
 	}
 }
 
+// explainSignedOut turns an instance's refusal of the CLI's token into what to
+// do about it. Other errors are returned unchanged.
+func explainSignedOut(err error) error {
+	var refused *client.HTTPError
+	if !errors.As(err, &refused) || refused.Status != http.StatusUnauthorized || refused.BaseURL == "" {
+		return err
+	}
+	if client.Getenv("APP2IT_TOKEN") != "" {
+		return fmt.Errorf("%s refused the token in APP2IT_TOKEN: it has expired or was revoked; set a new one", refused.BaseURL)
+	}
+	return fmt.Errorf("your sign-in to %s has expired or was revoked; run `app2it login %s`",
+		refused.BaseURL, strings.TrimPrefix(refused.BaseURL, "https://"))
+}
+
 // newRootCmd builds the command tree. Every command keeps the names, flags
 // and arguments of the original flag-based CLI.
 func newRootCmd() *cobra.Command {
@@ -36,7 +55,7 @@ func newRootCmd() *cobra.Command {
 		Long: `app2it deploys git repositories to AWS Lambda Web Functions.
 
 Get started:
-  app2it login                 Save an API token for this machine
+  app2it login                 Sign in to your app2it instance
   app2it init                  Create a project and add the "app2it" git remote
   git push app2it main         Build and deploy
   app2it logs -f               Follow live logs`,
