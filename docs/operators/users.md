@@ -139,6 +139,9 @@ app2it admin audit --verify           # check the hash chain from the first even
   CloudWatch keeps events for `audit_log_retention_days` (default 400). Point
   your SIEM at that group, or subscribe it to S3 with Object Lock for
   write-once archives. The export resumes where it stopped after any outage.
+- **After restoring app2it's own database** to an earlier time, revoked tokens work again and deleted users are back.
+  `APP2IT_ENV=prod scripts/security-changes.py --since <time>` reads the exported copy and prints a command for each
+  change to repeat. It changes nothing itself.
 
 Single sign-on adds `user.signin`, `user.signin.refused` (a person your provider signed in but
 app2it refused, with the provider's ID for them and the reason; the email address the provider sent is in the

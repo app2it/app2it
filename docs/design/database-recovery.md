@@ -108,8 +108,12 @@ a restored database **with the original's name** should get the original's addre
 
 Needs an administrator's AWS access: the restricted installer role can't rename or restore a database.
 
-1. **Save the evidence.** List the audit events recorded since the chosen time from the copy in CloudWatch, which a
-   restore doesn't touch. Step 8 needs them.
+1. **List the security changes made since the chosen time,** and keep the list for step 8. It comes from the audit log's
+   copy in CloudWatch, which a restore doesn't touch:
+
+   ```bash
+   APP2IT_ENV=prod scripts/security-changes.py --since 2026-12-30T09:15:00Z
+   ```
 2. **Stop app2it** on the server: `app2it-control-plane` and `app2it-git-server`.
 3. **Check that AWS can restore to the chosen time.** Turn nothing off before this.
 4. **Rename the damaged database** and its server, adding `-old`. **Then stop it.** Renaming alone isn't enough: an app
@@ -121,7 +125,8 @@ Needs an administrator's AWS access: the restricted installer role can't rename 
      replace or delete a database.**
    - Apply it, then run `scripts/configure.sh --no-restart`.
 7. **Start app2it.** Check its health, the audit log's hash chain and an app that uses a database.
-8. **Repeat the security changes made since the chosen time,** at once. See below.
+8. **Repeat the security changes,** at once. The list from step 1 has a command for each. Make it again first, with
+   `--until` set to when you stopped app2it, to catch any made in between. See below.
 
 If the original is gone altogether, skip the rename and restore from its last backup or snapshot.
 
@@ -156,8 +161,12 @@ The tests must answer these:
 
 ## Does app2it need new code?
 
-**No.** Plan A has its script. One small addition is worth it for plan B: a command that lists the security changes since a
-time, for step 8.
+**No.** Two scripts help:
+
+- [`recover-app-database.py`](../../scripts/recover-app-database.py) does plan A.
+- [`security-changes.py`](../../scripts/security-changes.py) makes plan B's list. It only reads: it never runs the
+  commands it prints, and never changes a log. It keeps the last change to each thing, leaves out people and tokens that
+  the restore removed anyway, and warns if events are missing. It has been tested on made-up logs, not yet on CloudWatch.
 
 ## Testing
 
