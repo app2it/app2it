@@ -52,5 +52,5 @@ Builds don't receive `DATABASE_URL`, and with every executor they can't reach th
 - It sits in a private subnet with no public IP, and access goes through Session Manager.
 - IMDSv2 is required, with a hop limit of 1.
 - The Git server runs as a separate unprivileged user.
-- The load balancer allows only a list of paths, and answers 404 for internal ones.
+- The load balancer allows only a list of paths, and answers 404 for internal ones. A small installation has none: CloudFront applies the same list and reaches the server over a private connection.
 - Configuration files are readable only by root, and releases are verified by checksum.

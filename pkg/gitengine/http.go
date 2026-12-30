@@ -11,14 +11,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-git/go-billy/v5/osfs"
-	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
 	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/server"
-	"github.com/go-git/go-git/v5/storage/filesystem"
 
 	"github.com/app2it/app2it/pkg/models"
 )
@@ -384,5 +381,5 @@ func (l repoLoader) Load(ep *transport.Endpoint) (storer.Storer, error) {
 	if !l.mgr.Exists(ep.Path) {
 		return nil, transport.ErrRepositoryNotFound
 	}
-	return filesystem.NewStorage(osfs.New(l.mgr.RepoPath(ep.Path)), cache.NewObjectLRUDefault()), nil
+	return l.mgr.storage(ep.Path), nil
 }

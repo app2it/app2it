@@ -7,10 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/go-git/go-billy/v5/osfs"
 	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/cache"
-	"github.com/go-git/go-git/v5/plumbing/format/packfile"
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
@@ -67,20 +64,13 @@ func (m *Manager) receivePack(ctx context.Context, slug string, body io.Reader) 
 	unlock := m.lock(slug)
 	defer unlock()
 
-	st := filesystem.NewStorage(osfs.New(m.RepoPath(slug)), cache.NewObjectLRUDefault())
+	st := m.storage(slug)
 	res := &receivePackResult{caps: req.Capabilities}
 
 	// The client omits the packfile when every command is a delete.
 	if needsPackfile(req.Commands) {
 		pack := &ctxReader{ctx: ctx, r: req.Packfile}
-		// Git normally sends thin packs whose delta bases are already in the
-		// repository. UpdateObjectStorage selects filesystem's PackfileWriter,
-		// which indexes without access to those bases. Parse with the existing
-		// storage explicitly so subsequent pushes can resolve external deltas.
-		parser, err := packfile.NewParserWithStorage(packfile.NewScanner(pack), st)
-		if err == nil {
-			_, err = parser.Parse()
-		}
+		err := m.unpack(slug, st, pack)
 		if err != nil {
 			res.unpack = fmt.Errorf("unpack: %w", err)
 		}
@@ -211,9 +201,14 @@ func (r *receivePackResult) reportStatus() *packp.ReportStatus {
 }
 
 // receivePackCapabilities extends go-git's receive-pack capabilities with
-// sideband support so push hooks can print messages to the builder.
+// sideband support so push hooks can print messages to the builder. It also asks
+// for packs that hold every delta's base, because go-git resolves a base from the
+// repository in memory, at several times the size of the file.
 func receivePackCapabilities(c *capability.List) error {
 	if err := c.Set(capability.Sideband64k); err != nil {
+		return err
+	}
+	if err := c.Set("no-thin"); err != nil {
 		return err
 	}
 	return c.Set(capability.Quiet)

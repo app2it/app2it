@@ -10,6 +10,15 @@ variable "control_plane_instance_type" {
   default     = "m7g.large"
   description = "arm64 host. The default's 8 GiB supports one 4 GiB build plus daemons; a small installation can use t4g.medium (4 GiB) with build_memory = \"2G\"."
 }
+variable "control_plane_disk_gib" {
+  type        = number
+  default     = 100
+  description = "The server's disk, which holds the Git repositories. It can grow later but never shrink."
+  validation {
+    condition     = var.control_plane_disk_gib >= 30 && var.control_plane_disk_gib <= 16384 && floor(var.control_plane_disk_gib) == var.control_plane_disk_gib
+    error_message = "control_plane_disk_gib must be a whole number from 30 to 16384."
+  }
+}
 variable "build_memory" {
   type        = string
   default     = "4G"
@@ -93,7 +102,7 @@ resource "aws_instance" "control_plane" {
   }
   root_block_device {
     volume_type           = "gp3"
-    volume_size           = 100
+    volume_size           = var.control_plane_disk_gib
     encrypted             = true
     delete_on_termination = false
   }

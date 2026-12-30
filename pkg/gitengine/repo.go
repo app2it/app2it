@@ -33,6 +33,9 @@ type Manager struct {
 
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
+
+	maxFileBytes int64
+	largePush    sync.Mutex // held while a push with large files is stored
 }
 
 // NewManager returns a Manager rooted at root, creating the directory if needed.
@@ -44,7 +47,7 @@ func NewManager(root string) (*Manager, error) {
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		return nil, fmt.Errorf("create repo root: %w", err)
 	}
-	return &Manager{root: abs, locks: make(map[string]*sync.Mutex)}, nil
+	return &Manager{root: abs, locks: make(map[string]*sync.Mutex), maxFileBytes: DefaultMaxFileBytes}, nil
 }
 
 // Root returns the absolute repository root directory.
@@ -109,7 +112,7 @@ func (m *Manager) Open(slug string) (*git.Repository, error) {
 	if !m.Exists(slug) {
 		return nil, ErrRepoNotFound
 	}
-	repo, err := git.PlainOpen(m.RepoPath(slug))
+	repo, err := git.Open(m.storage(slug), nil)
 	if err != nil {
 		return nil, fmt.Errorf("open repo %q: %w", slug, err)
 	}

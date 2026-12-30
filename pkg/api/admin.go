@@ -35,8 +35,8 @@ func requireAdmin(w http.ResponseWriter, r *http.Request) *models.User {
 	return u
 }
 
-// clientIP is the address the request came from. Behind the load balancer,
-// which appends the address it saw to X-Forwarded-For, that is the last
+// clientIP is the address the request came from. Behind the load balancer or
+// CloudFront, which append the address they saw to X-Forwarded-For, that is the last
 // entry; earlier entries are whatever the client sent.
 func clientIP(r *http.Request) string {
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {

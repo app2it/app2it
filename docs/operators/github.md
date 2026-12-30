@@ -84,7 +84,7 @@ Later runs keep the GitHub settings unless you pass new ones or
 secret, next to the other control-plane credentials, and is never sent to the
 git server or to apps. Delete the local `.pem` and secret files afterwards.
 
-The load balancer forwards only `POST /webhooks/github` for this; deliveries
+The load balancer, or CloudFront in a small installation, forwards only `POST /webhooks/github` for this; deliveries
 without a valid `X-Hub-Signature-256` are refused.
 
 ## Connect a project

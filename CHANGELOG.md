@@ -42,11 +42,17 @@ to the version when releasing.
   and `app2it checks` name the package and the version to update to. Your app keeps running.
 - **A deleted project's name can be used again once cleanup has finished,** in about 10 minutes. It used to be free at
   once, and a new project that took it too early got the old project's repository and then lost it.
+- **One file in a push can be up to 100 MB.** A push with a larger file is refused, and the message says so.
 
 ### For administrators
-- **A smaller database for small installations.** `database_engine = "postgres"` uses one Amazon RDS for PostgreSQL
-  instance, about $14 a month instead of about $46. Choose it before you install. See
+- **Small installations can cost about $41 a month,** instead of about $213. `database_engine = "postgres"` uses one
+  small Amazon RDS for PostgreSQL instance. `api_entry = "cloudfront"` replaces the load balancer.
+  `control_plane_disk_gib` sets the server's disk size. Choose them before you install. See
   [Install](https://github.com/app2it/app2it/blob/main/docs/operators/install.md).
+- **Large files no longer fill the Git server's memory.** With a 104 MB file, the most it used for a push, clone and
+  deploy fell from about 1,390 MB to 220 MB. Large pushes are stored one at a time, and the Git service may use at most
+  half of the server's memory.
+- `api_firewall = false` turns off the firewall in front of the API, which saves about $7 a month.
 - **Upgrade in this order:** apply Terraform, run `scripts/configure.sh --no-restart`, then install the new release. The
   setting `AURORA_MASTER_SECRET_ARN` is now `TENANT_DB_SECRET_ARN`, and the new release won't install without it.
 - **After a database restore, a script lists the security changes to repeat,** such as revoked tokens and deleted users,

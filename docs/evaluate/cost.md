@@ -94,8 +94,10 @@ App2it's usage estimate uses default compute prices that admins can override, so
 |---|---|---|
 | Cap database capacity | `database_max_capacity` | Slower queries under heavy load |
 | Use one small Postgres instance | `database_engine = "postgres"`, before the first apply | About $14 a month instead of about $46: a `db.t4g.micro` at $0.016 an hour and 20 GB at $0.115 per GB. It has 1 GB of memory, doesn't scale by itself, and allows each app 10 connections instead of 20 |
+| Reach the server through CloudFront | `api_entry = "cloudfront"`, before the first apply | Saves about $24 a month for the load balancer and its two addresses, and about $7 for the API's firewall. The API then has no rate limit unless you set `api_firewall = true` |
 | Use a fixed database instance | `database_instance_class`, such as a small `db.t4g` class | Cheaper for small, steady load; doesn't scale down to 0.5 ACU |
 | Use a smaller host | `control_plane_instance_type`, such as `t4g.medium` (4 GiB), with `build_memory = "2G"` | Slower builds, and a build that needs more than 2 GiB fails. The host is burstable, so long busy periods slow down |
+| Use a smaller disk | `control_plane_disk_gib`, 30 or more, before the first apply | $0.08 per GB a month. It holds the Git repositories, and can grow but never shrink |
 | Use a NAT instance | `database_nat_instance_type = "t4g.nano"`, with a `nat` profile in the installer's `compute_profiles` | About $6 a month instead of about $37 for the NAT gateway and its address. One small instance carries all outbound traffic and doesn't recover by itself: if it stops, builds, sign-in and app calls to public services fail until it's started again |
 | Drop the Secrets Manager endpoint | `enable_secrets_endpoint = false` (needs NAT) | Saves about $22 a month. The host reaches Secrets Manager over its public endpoint through NAT, still over TLS and still checked by IAM |
 | Turn off the apps' firewall | `app_firewall = false` | Saves about $8 a month. Nothing then limits floods or blocks known exploits before they reach apps |

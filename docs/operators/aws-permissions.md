@@ -319,6 +319,15 @@ python3 scripts/installer-ingress-policy.py \
   --component load-balancer-create > installer-load-balancer-create.json
 ```
 
+**Without a load balancer.** With `api_entry = "cloudfront"`, add `--api-entry cloudfront`, or `"api_entry":
+"cloudfront"` in `installer.json`. The grant covers one way in, never both, so this script then grants only the audit
+log. The `api-entry` component of `scripts/installer-edge-policy.py` covers the rest:
+
+- **CloudFront's private connections** (VPC origins) and the function `<name>-api-not-found`, by ownership tag.
+- **The API's optional firewall,** `<name>-api` in `us-east-1`, by exact name.
+
+The restricted role hasn't created these on AWS yet.
+
 **Load balancer.** Only the internet-facing application load balancer
 `<name>-api`, target groups `<name>-api`/`<name>-git`, their listeners and
 rules can be created, each with the ownership tag (`AddTags` only with

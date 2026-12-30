@@ -138,14 +138,26 @@ resource "aws_cloudfront_distribution" "apps" {
   dynamic "origin" {
     for_each = local.app_auth_routing ? [1] : []
     content {
-      domain_name = "api.${var.app_domain}"
+      # Straight to the server where there is no load balancer: through the API's
+      # own distribution it would see CloudFront's address, not the visitor's.
+      domain_name = local.api_edge ? aws_instance.control_plane[0].private_dns : "api.${var.app_domain}"
       origin_id   = "control-plane"
-      custom_origin_config {
-        http_port              = 80
-        https_port             = 443
-        origin_protocol_policy = "https-only"
-        origin_ssl_protocols   = ["TLSv1.2"]
-        origin_read_timeout    = 30
+      dynamic "custom_origin_config" {
+        for_each = local.api_edge ? [] : [1]
+        content {
+          http_port              = 80
+          https_port             = 443
+          origin_protocol_policy = "https-only"
+          origin_ssl_protocols   = ["TLSv1.2"]
+          origin_read_timeout    = 30
+        }
+      }
+      dynamic "vpc_origin_config" {
+        for_each = local.api_edge ? [1] : []
+        content {
+          vpc_origin_id       = aws_cloudfront_vpc_origin.api["api"].id
+          origin_read_timeout = 30
+        }
       }
     }
   }

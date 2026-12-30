@@ -44,11 +44,17 @@ mock_provider "aws" {
   mock_resource "aws_wafv2_web_acl" {
     defaults = { arn = "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/mock/00000000-0000-0000-0000-000000000000" }
   }
+  mock_resource "aws_cloudfront_vpc_origin" {
+    defaults = { id = "vo_MOCK", arn = "arn:aws:cloudfront::123456789012:vpcorigin/vo_MOCK" }
+  }
+  mock_resource "aws_cloudfront_function" {
+    defaults = { arn = "arn:aws:cloudfront::123456789012:function/mock" }
+  }
   mock_resource "aws_kms_key" {
     defaults = { arn = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000" }
   }
   mock_resource "aws_instance" {
-    defaults = { private_ip = "10.42.80.5", iam_instance_profile = "" }
+    defaults = { arn = "arn:aws:ec2:us-east-1:123456789012:instance/i-00000000000000000", private_ip = "10.42.80.5", private_dns = "ip-10-42-80-5.ec2.internal", iam_instance_profile = "" }
   }
 }
 mock_provider "aws" {
@@ -256,4 +262,104 @@ run "one_shared_role" {
     condition     = [for e in local.app_role_env : split("=", e)[0]] == ["AWS_EXECUTION_ROLE_ARN"]
     error_message = "The controller must get the shared role only."
   }
+}
+
+run "cloudfront_replaces_the_load_balancer" {
+  command = plan
+  variables {
+    api_entry              = "cloudfront"
+    control_plane_disk_gib = 30
+  }
+  assert {
+    condition     = length(aws_lb.hosting) + length(aws_lb_listener.hosting_https) + length(aws_lb_listener_rule.hosting_app_auth) + length(aws_subnet.hosting_public) + length(aws_security_group.hosting_edge) + length(aws_acm_certificate.hosting) + length(aws_wafv2_web_acl.hosting) + length(aws_wafv2_web_acl_association.hosting) == 0
+    error_message = "Behind CloudFront there must be no load balancer, nor anything that only it needs."
+  }
+  assert {
+    condition     = { for k, o in aws_cloudfront_vpc_origin.api : k => one(o.vpc_origin_endpoint_config).http_port } == { api = 4000, git = 8080 }
+    error_message = "CloudFront must reach the API and Git ports."
+  }
+  assert {
+    condition     = { for k, r in aws_vpc_security_group_ingress_rule.cloudfront : k => "${r.from_port}-${r.to_port}" } == { api = "4000-4000", git = "8080-8080" } && alltrue([for r in aws_vpc_security_group_ingress_rule.cloudfront : r.cidr_ipv4 == null]) && data.aws_security_group.cloudfront[0].name == "CloudFront-VPCOrigins-Service-SG"
+    error_message = "Only CloudFront's own group may reach the server, on two ports."
+  }
+  assert {
+    condition     = toset([for b in aws_cloudfront_distribution.api[0].ordered_cache_behavior : b.path_pattern if b.target_origin_id == "git"]) == toset(["/git/*"])
+    error_message = "Only /git/* may reach the Git server."
+  }
+  assert {
+    condition     = toset([for b in aws_cloudfront_distribution.api[0].ordered_cache_behavior : b.path_pattern if b.target_origin_id == "api"]) == toset(["/api/*", "/healthz", "/readyz", "/auth/*", "/scim/*", "/webhooks/github", "/console", "/console/*", "/_app2it/*", "/.well-known/app2it/*", "/internal/logs"])
+    error_message = "The API's paths must be the load balancer's."
+  }
+  assert {
+    condition     = one(aws_cloudfront_distribution.api[0].default_cache_behavior).cache_policy_id == local.caching_disabled_policy_id && length(one(aws_cloudfront_distribution.api[0].default_cache_behavior).function_association) == 1 && strcontains(aws_cloudfront_function.api_not_found[0].code, "statusCode: 404")
+    error_message = "Every other path must get a 404 at the edge."
+  }
+  assert {
+    condition     = alltrue([for b in aws_cloudfront_distribution.api[0].ordered_cache_behavior : b.cache_policy_id == local.caching_disabled_policy_id && b.origin_request_policy_id == local.all_viewer_policy_id && b.viewer_protocol_policy == "redirect-to-https"])
+    error_message = "Nothing may be cached, and requests must arrive whole and encrypted."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.api[0].aliases == toset(["api.apps.example.com"]) && aws_route53_record.hosting[0].name == "api.apps.example.com"
+    error_message = "The API keeps its address."
+  }
+  assert {
+    condition     = length([for o in aws_cloudfront_distribution.apps[0].origin : o if o.origin_id == "control-plane" && length(o.vpc_origin_config) == 1 && length(o.custom_origin_config) == 0]) == 1
+    error_message = "App sign-in must go straight to the server, not through the API's distribution."
+  }
+  assert {
+    condition     = length(aws_wafv2_web_acl.api_edge) == 0
+    error_message = "The API's firewall is off by default behind CloudFront."
+  }
+  assert {
+    condition     = aws_instance.control_plane[0].root_block_device[0].volume_size == 30
+    error_message = "The disk must have the chosen size."
+  }
+}
+run "cloudfront_with_the_api_firewall" {
+  command = plan
+  variables {
+    api_entry    = "cloudfront"
+    api_firewall = true
+  }
+  assert {
+    condition     = aws_wafv2_web_acl.api_edge[0].scope == "CLOUDFRONT" && length(aws_wafv2_web_acl.hosting) == 0
+    error_message = "The API's firewall can be turned on behind CloudFront."
+  }
+  assert {
+    condition     = [for r in aws_wafv2_web_acl.api_edge[0].rule : r.name] == ["rate-limit-per-ip", "aws-ip-reputation"]
+    error_message = "The firewall must have the load balancer's rules."
+  }
+}
+run "load_balancer_by_default" {
+  command = plan
+  assert {
+    condition     = length(aws_lb.hosting) == 1 && length(aws_wafv2_web_acl.hosting) == 1 && length(aws_wafv2_web_acl_association.hosting) == 1 && length(aws_cloudfront_distribution.api) + length(aws_cloudfront_vpc_origin.api) == 0 && aws_instance.control_plane[0].root_block_device[0].volume_size == 100
+    error_message = "The load balancer, its firewall and a 100 GiB disk stay the default."
+  }
+}
+run "load_balancer_without_a_firewall" {
+  command = plan
+  variables { api_firewall = false }
+  assert {
+    condition     = length(aws_lb.hosting) == 1 && length(aws_wafv2_web_acl.hosting) + length(aws_wafv2_web_acl_association.hosting) + length(aws_wafv2_web_acl.api_edge) == 0
+    error_message = "The API's firewall can be turned off."
+  }
+}
+run "api_entry_is_validated" {
+  command = plan
+  variables { api_entry = "public" }
+  expect_failures = [var.api_entry]
+}
+run "cloudfront_needs_routing" {
+  command = plan
+  variables {
+    api_entry      = "cloudfront"
+    enable_routing = false
+  }
+  expect_failures = [aws_cloudfront_distribution.api]
+}
+run "small_disk_is_rejected" {
+  command = plan
+  variables { control_plane_disk_gib = 8 }
+  expect_failures = [var.control_plane_disk_gib]
 }

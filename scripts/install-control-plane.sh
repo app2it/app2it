@@ -202,7 +202,7 @@ Group=$user
 EnvironmentFile=/etc/app2it/$daemon.env
 WorkingDirectory=/var/lib/$user
 $( [[ $daemon == control-plane ]] && echo 'ExecStartPre=/opt/app2it/current/control-plane init-metadata' )
-$( [[ $daemon == git-server ]] && printf 'PrivateTmp=true\nOOMScoreAdjust=500' )
+$( [[ $daemon == git-server ]] && printf 'PrivateTmp=true\nOOMScoreAdjust=500\nMemoryMax=50%%' )
 ExecStart=/opt/app2it/current/$daemon
 Restart=on-failure
 RestartSec=5

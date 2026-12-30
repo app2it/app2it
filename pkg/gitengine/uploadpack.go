@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/go-git/go-billy/v5/osfs"
 	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/plumbing/format/packfile"
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
@@ -47,7 +45,7 @@ func (m *Manager) uploadPack(ctx context.Context, slug string, body io.Reader, w
 		return enc.EncodeString("NAK\n")
 	}
 
-	st := filesystem.NewStorage(osfs.New(m.RepoPath(slug)), cache.NewObjectLRUDefault())
+	st := m.storage(slug)
 
 	// Ignore haves the server does not know about; they are only hints.
 	var common []plumbing.Hash
@@ -68,11 +66,31 @@ func (m *Manager) uploadPack(ctx context.Context, slug string, body io.Reader, w
 	if err := enc.EncodeString("NAK\n"); err != nil {
 		return err
 	}
+	window, err := deltaWindow(st, objs)
+	if err != nil {
+		return err
+	}
 	pw := &ctxWriter{ctx: ctx, w: w}
-	if _, err := packfile.NewEncoder(pw, st, false).Encode(objs, 10); err != nil {
+	if _, err := packfile.NewEncoder(pw, st, false).Encode(objs, window); err != nil {
 		return fmt.Errorf("encode packfile: %w", err)
 	}
 	return nil
+}
+
+// deltaWindow returns how many objects to compare each one with when looking for
+// deltas. Comparing loads whole objects, so when one is large, all are sent
+// without deltas, straight from disk.
+func deltaWindow(st *filesystem.Storage, objs []plumbing.Hash) (uint, error) {
+	for _, h := range objs {
+		size, err := st.EncodedObjectSize(h)
+		if err != nil {
+			return 0, fmt.Errorf("read size of %s: %w", h, err)
+		}
+		if size > largeObjectBytes {
+			return 0, nil
+		}
+	}
+	return 10, nil
 }
 
 // decodeHaves reads the "have" lines that follow the wants section and reports
