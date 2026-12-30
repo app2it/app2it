@@ -1,8 +1,8 @@
 # A small installation
 
 **Status:** approved December 29, 2026, with the recommended options. The AWS tests passed, and the one
-problem they found is fixed: see [Results](#results-of-the-aws-tests). It's built, but its Terraform hasn't been applied
-on AWS yet.
+problem they found is fixed: see [Results](#results-of-the-aws-tests). It's built, and the demo
+moved to it on December 29, 2026: see [Moving the demo](#moving-the-demo).
 
 ## Problem
 
@@ -145,8 +145,34 @@ capped at half of the server's memory, so it restarts instead of stopping the se
   address list as so many rules that a group can't allow it for two ports.
 - **Setting up takes time:** about 8 minutes for the private connections, then 3 for the distribution.
 
-**Not tested:** signing in to a real app from start to finish, because the test app2it had no apps on Lambda. The demo's
-move will test it.
+## Moving the demo
+
+Done December 29, 2026, with an administrator's access. The demo was offline for about 4 minutes.
+
+| Check | Result |
+|---|---|
+| Creating the database, server and CloudFront route with Terraform, beside the running demo | **Passed,** in 12 minutes |
+| Copying app2it's own database | **Passed.** Every table, counter and the schema were identical, in 1 second for 10 MB |
+| Repositories | **Passed.** The new server restored all four from their backups, at the same commits |
+| Switching the address and removing the load balancer | **Passed.** Terraform then found nothing to change |
+| A push, deploy, clone and scheduled job for an app with its own database | **Passed.** The app's connection was encrypted |
+| The audit log | **Passed.** It carried on from event 291, with visitors' real addresses, and reached CloudWatch |
+| App sign-in | **Passed up to the identity provider's page.** Nobody has signed in through it yet |
+| The restricted installer | **Not tested.** Its permissions must be updated first |
+
+**The order that worked:**
+
+1. Release the old server and database from Terraform's records with `state rm`, which keeps them in AWS.
+2. Apply only the database, server, CloudFront distribution and its two firewall rules. The new server refuses the old
+   configuration, so app2it can't start on an empty database.
+3. Stop app2it on the old server. Apply only the operator policy, then `apply -refresh-only`: without it, one output still
+   describes the old database, and `configure.sh` stops.
+4. Run `configure.sh --no-restart`, then `control-plane init-metadata` on the new server, and copy the database.
+5. Install the release, test through CloudFront's own address, then apply the rest.
+
+**Found:** AWS created the database with Postgres 18.3, its default for "18", though 18.7 was available.
+
+No app on the demo had its own database. One that did would need its data copied and a new deploy.
 
 ## Building it
 
@@ -154,8 +180,8 @@ move will test it.
 2. ~~Add the database option, its permissions and lower connection limits.~~ Done: `database_engine = "postgres"`.
 3. ~~Fix the Git server's memory use.~~ Done.
 4. ~~Add the CloudFront route, the smaller server and their permissions.~~ Done: `api_entry = "cloudfront"` and
-   `control_plane_disk_gib`. Not applied on AWS yet.
-5. Move the demo to it. The installer's grant covers one kind of database and one way in, so an administrator removes
+   `control_plane_disk_gib`.
+5. ~~Move the demo to it.~~ Done. The installer's grant covers one kind of database and one way in, so an administrator removes
    the old ones. Its database is copied over with `pg_dump`, and the old one is kept until the new one is trusted.
 6. ~~Update the cost and installation guides for the rest.~~ Done.
 

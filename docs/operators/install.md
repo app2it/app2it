@@ -65,8 +65,8 @@ Keep `enable_codebuild_builds = true`: the server is too small to run builds its
 | `database_nat_instance_type` | Outbound traffic that recovers by itself. See [the cost page](https://app2it.com/docs/evaluate/cost/) |
 | `app_firewall` | The rate limit and exploit rules in front of apps |
 
-**Status:** each part passed a test on AWS on December 29, 2026, set up by hand. This Terraform hasn't been applied on
-AWS yet.
+**Status:** an existing installation moved to these settings on December 29, 2026, with administrator access. Installing
+from scratch and with the restricted installer haven't been tested.
 
 ## Bootstrap with Terraform (restricted installer)
 
