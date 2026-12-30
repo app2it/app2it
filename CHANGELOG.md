@@ -45,7 +45,7 @@ to the version when releasing.
 
 ### For administrators
 - **A script puts one app's database back to an earlier time,** from a temporary restored copy, without touching other
-  apps. It rehearses first and can be undone. It has been tested on local Postgres, not yet on Aurora. See
+  apps. It rehearses first and can be undone. See
   [Recovering a database](https://github.com/app2it/app2it/blob/main/docs/design/database-recovery.md).
 - **People who can read functions in your AWS account no longer see apps' secrets.** Apps' settings are encrypted with a
   new KMS key that only app2it and Lambda may use, and so are builds' files. The key costs $1 to $3 a month. **When

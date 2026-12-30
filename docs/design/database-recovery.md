@@ -1,7 +1,6 @@
 # Recovering a database
 
-**Status:** plan A passed on the demo on December 29, 2026, by hand, and now has a script that has been tested only
-against local Postgres. See [Results of plan A](#results-of-plan-a). Plan B hasn't been
+**Status:** plan A passed on the demo on December 29, 2026, first by hand and then with its script. See [Results of plan A](#results-of-plan-a). Plan B hasn't been
 run. Both build on the [restore drill](restore-drill.md).
 
 ## Problem
@@ -73,14 +72,26 @@ The damage changed totals, deleted rows, dropped the view, and added a column an
   accident. The app's database has to be emptied first.
 - **"Identical" leaves out counters** for new row IDs, which can skip ahead after a restore.
 - **AWS took 11 minutes** to make the temporary copy, and it is most of the time that a recovery takes.
-- **Not checked on the demo:** that no other database changed, a large database, writes during the load, extensions, and
+- **Not checked by hand:** that no other database changed, a large database, writes during the load, extensions, and
   a real app deployed on it.
 
 **The script's tests** run on two local Postgres servers and add another app's database, which didn't change, an
 extension, large objects, writes throughout the recovery, and failures at each step. They found another mistake in the
 steps used on the demo: **for an app with large objects, `pg_dump` writes its own `COMMIT`,** which ends the transaction
 early, so a failure after it would have left the app half recovered. The script removes it, and its rehearsal checks that
-nothing ends the transaction. The script hasn't been run against Aurora.
+nothing ends the transaction.
+
+**The script on Aurora,** with 670,000 rows, an extension and large objects:
+
+| Check | Result |
+|---|---|
+| Refusing the original's address as the copy | **Passed** |
+| Rehearsing | **Passed.** 10 seconds; neither database changed |
+| Recovering | **Passed.** 13 seconds; identical to the data from before the damage |
+| Undoing | **Passed.** 4 seconds; identical to the damaged data, and a row added after the recovery was saved |
+| Reading throughout the recovery | **Passed.** No errors; the slowest read took 1.7 seconds |
+
+AWS took 11 minutes to make the copy. Still not tested: a database of many gigabytes, and a real app deployed on it.
 
 ## Plan B: the whole installation
 
@@ -150,7 +161,7 @@ time, for step 8.
 
 ## Testing
 
-1. **Plan A on the demo:** done by hand. The script should be run there once too.
+1. **Plan A on the demo:** done, by hand and with the script.
 2. **Plan B on the demo.** Before the chosen time, create a test user and a token. After it, revoke the
    token and delete the user. Confirm that both come back, and that repeating the changes removes them.
 
