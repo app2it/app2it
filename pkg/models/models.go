@@ -65,7 +65,8 @@ type OverrideChecksRequest struct {
 	Reason string `json:"reason"`
 }
 
-// ProjectPublicRequest grants or revokes the sign-in exemption.
+// ProjectPublicRequest grants or revokes the sign-in exemption. Granting one
+// the owner asked for makes the app public, and Reason defaults to theirs.
 type ProjectPublicRequest struct {
 	Allowed bool   `json:"allowed"`
 	Reason  string `json:"reason"`
@@ -196,6 +197,9 @@ type Project struct {
 	// a platform admin gave.
 	PublicAllowed bool   `json:"public_allowed,omitempty" db:"public_allowed"`
 	PublicReason  string `json:"public_reason,omitempty" db:"public_reason"`
+	// PublicRequest is the reason its owner gave when asking a platform admin
+	// to make the app public, until that is answered.
+	PublicRequest string `json:"public_request,omitempty" db:"public_request"`
 	// DeletedAt, DeletedBy (a user ID), DeleteReason and DeletedSlug record a
 	// deleted project's tombstone; its Slug is then "<slug>--deleted-<id>",
 	// freeing the original. CleanedAt is set once its resources are gone.
@@ -690,6 +694,7 @@ type AppInventoryItem struct {
 	NeedsOwner       bool               `json:"needs_owner"`
 	Protected        bool               `json:"protected"`
 	PublicAllowed    bool               `json:"public_allowed"`
+	PublicRequest    string             `json:"public_request,omitempty"`
 	GitHubRepo       string             `json:"github_repo,omitempty"`
 	GitHubConfirmed  bool               `json:"github_confirmed,omitempty"`
 	LiveURL          string             `json:"live_url,omitempty"`

@@ -251,7 +251,30 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("[api] %s created project %s", CurrentUser(r.Context()).ID, slug)
 	h.record(r, models.AuditProjectCreate, "project", p.ID, map[string]string{"slug": slug, "name": name, "org": org.Slug, "root_dir": rootDir})
-	writeJSON(w, http.StatusCreated, h.info(created, models.RoleOwner))
+	info := h.info(created, models.RoleOwner)
+	info.AppProtected = h.protectNewProject(r, created)
+	if !info.AppProtected && h.opts.protection != nil && h.opts.tokens.SSO {
+		// Don't let its owner push an app they think is private.
+		writeJSON(w, http.StatusInternalServerError, apiError{fmt.Sprintf("project %s was created, but turning on its sign-in failed; run: app2it protect on --project %s", slug, slug)})
+		return
+	}
+	writeJSON(w, http.StatusCreated, info)
+}
+
+// protectNewProject turns on app sign-in for a project just created, so only
+// its owner can open the app until it's shared, and reports whether it's on.
+// Without single sign-on, or a way to enforce sign-in, nobody could open it.
+// A new project has no routes to update.
+func (h *handler) protectNewProject(r *http.Request, p *models.Project) bool {
+	if h.opts.protection == nil || !h.opts.tokens.SSO {
+		return false
+	}
+	ev := auditEvent(r, models.AuditAppProtect, "project", p.ID, map[string]string{"slug": p.Slug, "reason": "new project"})
+	if err := h.store.SetAppProtection(context.WithoutCancel(r.Context()), p.ID, true, ev); err != nil {
+		log.Printf("[api] turn on sign-in for new project %s: %v", p.Slug, err)
+		return false
+	}
+	return true
 }
 
 // listProjects returns the projects the caller has a role on. Platform

@@ -34,6 +34,9 @@ With SCIM 2.0, your provider creates, updates and deactivates accounts, and team
 | Organization owner | Own every project in the organization, and manage its members and teams |
 | Platform admin | Everything, as a separate flag. Admins can't disable or delete themselves |
 
+These roles manage projects. To open someone else's private app, platform admins and organization owners need a grant for
+it like anyone else. They can give themselves one, and the audit log records it.
+
 Being in the same organization grants nothing by itself. Without a role, a project answers 404, as if it doesn't exist.
 
 ## Tokens

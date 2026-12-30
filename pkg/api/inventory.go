@@ -62,7 +62,7 @@ func (h *handler) adminApps(w http.ResponseWriter, r *http.Request) {
 	out := models.AppInventory{PeopleDays: inventoryPeopleDays, Apps: make([]models.AppInventoryItem, 0, len(projects))}
 	for _, p := range projects {
 		item := models.AppInventoryItem{Slug: p.Slug, Name: p.Name, OrgID: p.OrgID, Protected: protected[p.ID],
-			PublicAllowed: p.PublicAllowed, GitHubRepo: p.GitHubRepo, GitHubConfirmed: p.GitHubConfirmed, CreatedAt: p.CreatedAt}
+			PublicAllowed: p.PublicAllowed, PublicRequest: p.PublicRequest, GitHubRepo: p.GitHubRepo, GitHubConfirmed: p.GitHubConfirmed, CreatedAt: p.CreatedAt}
 		if o := orgByID[p.OrgID]; o != nil {
 			item.OrgSlug, item.OrgName = o.Slug, o.Name
 		}
@@ -119,6 +119,9 @@ func inventoryAttention(item models.AppInventoryItem) []string {
 	out := []string{} // never null in JSON: the console counts it
 	if item.NeedsOwner {
 		out = append(out, "needs an owner")
+	}
+	if item.PublicRequest != "" {
+		out = append(out, "asks to be public: "+item.PublicRequest)
 	}
 	if item.LiveURL != "" && !item.Protected && !item.PublicAllowed {
 		out = append(out, "live without sign-in")

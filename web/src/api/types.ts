@@ -46,7 +46,7 @@ export interface SCIMToken {id:string;prefix:string;created_at:string;created_by
 export interface AdminIdentity {sso:{enabled:boolean;issuer?:string;client_id?:string;callback_url?:string;idle_timeout_seconds?:number;max_lifetime_seconds?:number};scim:{base_url:string;state:'off'|'active'|'expiring'|'overlap';expires_at:string|null;tokens:SCIMToken[];lifetimes:number[]}}
 export interface CreatedSCIMToken {token:string;base_url:string;expires_at:string|null}
 export interface AppGrant {project_id:string;subject_type:'team'|'user';subject_id:string;role:string;name:string;created_at:string}
-export interface AppAuthInfo {protected:boolean;available:boolean;grants:AppGrant[]}
+export interface AppAuthInfo {protected:boolean;available:boolean;grants:AppGrant[];public_request?:string;public_needs_approval?:boolean}
 
 export type UsageRange = '24h'|'7d'|'30d';
 export interface UsagePoint {at:string;value:number}

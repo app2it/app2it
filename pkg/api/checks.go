@@ -66,6 +66,7 @@ func (h *handler) overrideChecks(w http.ResponseWriter, r *http.Request) {
 }
 
 // setProjectPublic grants or revokes the exemption from the sign-in check.
+// Granting one the owner asked for also turns the app's sign-in off.
 func (h *handler) setProjectPublic(w http.ResponseWriter, r *http.Request) {
 	if requireAdmin(w, r) == nil {
 		return
@@ -75,10 +76,6 @@ func (h *handler) setProjectPublic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := strings.TrimSpace(req.Reason)
-	if req.Allowed && reason == "" {
-		writeJSON(w, http.StatusBadRequest, apiError{"allowing a public app needs a reason"})
-		return
-	}
 	slug := r.PathValue("slug")
 	p, err := h.store.GetProjectBySlug(r.Context(), slug)
 	if errors.Is(err, store.ErrNotFound) {
@@ -89,15 +86,31 @@ func (h *handler) setProjectPublic(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "look up project", err)
 		return
 	}
+	requested := p.PublicRequest
+	if req.Allowed && reason == "" {
+		reason = requested
+	}
+	if req.Allowed && reason == "" {
+		writeJSON(w, http.StatusBadRequest, apiError{"allowing a public app needs a reason"})
+		return
+	}
 	action := models.AuditProjectPublicRevoke
-	if req.Allowed {
+	detail := map[string]string{"slug": p.Slug, "reason": reason}
+	switch {
+	case req.Allowed:
 		action = models.AuditProjectPublicAllow
-	} else {
+	case requested != "" && !p.PublicAllowed:
+		action = models.AuditProjectPublicDecline
+	}
+	if !req.Allowed {
 		reason = ""
 	}
-	ev := auditEvent(r, action, "project", p.ID, map[string]string{"slug": p.Slug, "reason": strings.TrimSpace(req.Reason)})
+	ev := auditEvent(r, action, "project", p.ID, detail)
 	if err := h.store.SetProjectPublic(r.Context(), p.ID, req.Allowed, reason, ev); err != nil {
 		internalError(w, "set project public", err)
+		return
+	}
+	if req.Allowed && requested != "" && !h.applyAppAuth(w, r, p, false) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -53,7 +53,7 @@ func TestProtectEndToEnd(t *testing.T) {
 		}
 	}
 	expect(lead.run(dir, "app2it", "protect", "--project", "gate"), "gate is public")
-	expect(lead.run(dir, "app2it", "protect", "on", "--project", "gate"), "gate is protected", "only project members can sign in")
+	expect(lead.run(dir, "app2it", "protect", "on", "--project", "gate"), "gate is protected", "only the project's owner and teams with access")
 	expect(lead.run(dir, "app2it", "protect", "grant", "--user", "dev@example.com", "--role", "admin", "--project", "gate"), "dev@example.com", "admin")
 	expect(lead.run(dir, "app2it", "protect", "grant", "--team", "readers", "--project", "gate"), "team readers", "user")
 	if out, err := lead.try(dir, "app2it", "protect", "grant", "--team", "readers", "--user", "dev@example.com", "--project", "gate"); err == nil || !strings.Contains(out, "exactly one") {
@@ -68,4 +68,20 @@ func TestProtectEndToEnd(t *testing.T) {
 	}
 	expect(lead.run(dir, "app2it", "protect", "revoke", "--user", "dev@example.com", "--role", "admin", "--project", "gate"), "team readers")
 	expect(lead.run(dir, "app2it", "protect", "off", "--yes", "--project", "gate"), "gate is public")
+
+	// Where every app must use sign-in, the owner asks and an admin approves.
+	strict := http.NewServeMux()
+	strict.Handle("/api/", api.NewHandler(st, nil, "", api.WithAppProtection(noProtectionRoutes{}), api.WithSignInRequired(true)))
+	strictServer := httptest.NewServer(strict)
+	t.Cleanup(strictServer.Close)
+	server = strictServer
+	admin, lead = as(adminTok), as(leadTok)
+	lead.run(dir, "app2it", "protect", "on", "--project", "gate")
+	if out, err := lead.try(dir, "app2it", "protect", "off", "--yes", "--project", "gate"); err == nil || !strings.Contains(out, "--reason") {
+		t.Fatalf("off without a reason: %v\n%s", err, out)
+	}
+	expect(lead.run(dir, "app2it", "protect", "off", "--yes", "--reason", "a game", "--project", "gate"), "gate is protected", "Waiting for a platform admin to make it public: a game")
+	expect(admin.run(dir, "app2it", "admin", "apps"), "asks to be public: a game")
+	expect(admin.run(dir, "app2it", "admin", "allow-public", "gate"), "gate is public")
+	expect(lead.run(dir, "app2it", "protect", "--project", "gate"), "gate is public")
 }

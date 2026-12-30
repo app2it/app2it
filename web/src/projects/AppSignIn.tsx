@@ -69,6 +69,7 @@ export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: st
     <div className="card-head"><h2 id="app-sign-in-title">App sign-in</h2><ProtectionBadge protected={current.protected}/></div>
     <p>{current.protected ? 'Visitors must sign in with app2it.' : 'Anyone with the link can use this app.'}</p>
     {!current.available ? <p className="notice warn">This installation cannot enforce app2it sign-in: it needs CloudFront routing and the control plane at api.&lt;domain&gt;.</p> : null}
+    {current.public_request ? <p className="notice">Waiting for a platform admin to make this app public. Reason given: {current.public_request}</p> : null}
     {message && !confirming ? <p role="alert">{message}</p> : null}
     <p role="status" className="sr-only">{status}</p>
     <div className="form-actions">
@@ -76,12 +77,15 @@ export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: st
         ? <button type="button" ref={makePublic} disabled={lock.pending} onClick={() => { setMessage(''); setConfirming(true); }}>Make public</button>
         : <button type="button" ref={protect} className="button primary" disabled={lock.pending || !current.available} onClick={() => { void send('PUT', path, {enabled: true}, 'App is now protected'); }}>Protect</button>}
     </div>
-    {confirming ? <ConfirmPublic slug={slug} pending={lock.pending} message={message}
-      onConfirm={async () => { if (await send('PUT', path, {enabled: false}, 'App is now public')) setConfirming(false); }}
+    {confirming ? <ConfirmPublic slug={slug} pending={lock.pending} message={message} needsApproval={current.public_needs_approval ?? false} asked={current.public_request ?? ''}
+      onConfirm={async reason => {
+        const next = await send('PUT', path, {enabled: false, ...(reason ? {reason} : {})}, current.public_needs_approval ? 'Saved' : 'App is now public');
+        if (next) setConfirming(false);
+      }}
       onClose={() => { setMessage(''); setConfirming(false); makePublic.current?.focus(); }}/> : null}
     <h3>Who may sign in</h3>
     {current.grants.length === 0
-      ? <p>{current.protected ? 'Only project members can sign in until you add grants.' : 'No grants yet.'}</p>
+      ? <p>{current.protected ? 'Only the project’s owner and teams with access to the project can open the app until you add grants.' : 'No grants yet.'}</p>
       : <ul>{current.grants.map(g => <li key={`${g.subject_type}:${g.subject_id}:${g.role}`}>
           {g.subject_type === 'team' ? 'Team ' : ''}<span>{g.name}</span> · {g.role}{' '}
           <button type="button" aria-label={`Remove ${g.name} (${g.role})`} disabled={lock.pending} onClick={() => { void send('DELETE', path + '/grants', grantBody(g), 'Grant removed'); }}>Remove</button>
@@ -90,19 +94,23 @@ export function AppSignIn({slug, orgSlug, onChange}: {slug: string; orgSlug?: st
   </section>;
 }
 
-function ConfirmPublic({slug, pending, message, onConfirm, onClose}: {slug: string; pending: boolean; message: string; onConfirm: () => void; onClose: () => void}) {
+function ConfirmPublic({slug, pending, message, needsApproval, asked, onConfirm, onClose}: {slug: string; pending: boolean; message: string; needsApproval: boolean; asked: string; onConfirm: (reason: string) => void; onClose: () => void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleID = useId();
   const descriptionID = useId();
+  const reasonID = useId();
+  const [reason, setReason] = useState(asked);
   useEffect(() => { dialog.current?.showModal(); }, []);
   function close() { dialog.current?.close(); onClose(); }
   return <dialog className="confirm" ref={dialog} aria-labelledby={titleID} aria-describedby={descriptionID}
     onCancel={event => { event.preventDefault(); if (!pending) close(); }}>
     <h2 id={titleID}>Make {slug} public?</h2>
-    <p id={descriptionID}>Anyone with the link will be able to use the app without signing in. Grants are kept.</p>
+    <p id={descriptionID}>Anyone with the link will be able to use the app without signing in. Grants are kept.{needsApproval ? ' A platform admin must approve it. If you are one, it becomes public now.' : ''}</p>
+    {needsApproval ? <><label htmlFor={reasonID}>Why should it be public?</label>
+      <input id={reasonID} required maxLength={500} autoComplete="off" value={reason} onChange={event => setReason(event.target.value)}/></> : null}
     {message ? <p role="alert">{message}</p> : null}
     <div className="form-actions">
-      <button type="button" className="button primary" disabled={pending} onClick={onConfirm}>{pending ? 'Saving…' : 'Yes, make public'}</button>
+      <button type="button" className="button primary" disabled={pending || (needsApproval && reason.trim() === '')} onClick={() => onConfirm(reason.trim())}>{pending ? 'Saving…' : 'Yes, make public'}</button>
       <button type="button" disabled={pending} onClick={close}>Cancel</button>
     </div>
   </dialog>;

@@ -168,6 +168,32 @@ func projectRole(ctx context.Context, st store.Store, u *models.User, p *models.
 			return models.RoleOwner, nil
 		}
 	}
+	return teamRole(ctx, st, u, p)
+}
+
+// appRole is u's role on p for opening the app itself. Unlike projectRole,
+// being a platform admin or an organization owner isn't enough: an app nobody
+// has shared opens only for its owner. They can still give themselves access,
+// which is audited. The organization's owners own a project that has no owner.
+func appRole(ctx context.Context, st store.Store, u *models.User, p *models.Project) (models.ProjectRole, error) {
+	if p.OwnerID == "" {
+		orgs, err := st.ListUserOrgs(ctx, u.ID)
+		if err != nil {
+			return models.RoleNone, err
+		}
+		for _, m := range orgs {
+			if m.OrgID == p.OrgID && m.Role == models.OrgRoleOwner {
+				return models.RoleOwner, nil
+			}
+		}
+	} else if p.OwnerID == u.ID {
+		return models.RoleOwner, nil
+	}
+	return teamRole(ctx, st, u, p)
+}
+
+// teamRole is the highest role any of u's teams is granted on p.
+func teamRole(ctx context.Context, st store.Store, u *models.User, p *models.Project) (models.ProjectRole, error) {
 	grants, err := st.ListProjectGrants(ctx, p.ID)
 	if err != nil || len(grants) == 0 {
 		return models.RoleNone, err

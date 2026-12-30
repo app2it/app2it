@@ -52,7 +52,7 @@ protected.`,
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			return run(func(ctx context.Context, api *client.Client, slug string) error {
-				a, err := api.SetAppProtection(ctx, slug, true)
+				a, err := api.SetAppProtection(ctx, slug, true, "")
 				if err == nil {
 					printAppAuth(os.Stdout, slug, a)
 				}
@@ -62,10 +62,16 @@ protected.`,
 	})
 
 	var yes bool
+	var reason string
 	off := &cobra.Command{
 		Use:   "off",
-		Short: "Make the app public again (grants are kept)",
-		Args:  cobra.NoArgs,
+		Short: "Make the app public, or ask to where sign-in is required",
+		Long: `Turns off app sign-in, so anyone with the link can use the app. Grants are kept.
+
+Where every app must use sign-in, give a --reason. That asks a platform admin,
+and the app becomes public when one approves. If you are a platform admin, it
+becomes public at once. "app2it protect on" withdraws a request.`,
+		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			slug, err := resolveProject(project)
 			if err != nil {
@@ -80,13 +86,14 @@ protected.`,
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			a, err := api.SetAppProtection(ctx, slug, false)
+			a, err := api.SetAppProtection(ctx, slug, false, reason)
 			if err == nil {
 				printAppAuth(os.Stdout, slug, a)
 			}
 			return err
 		},
 	}
+	off.Flags().StringVar(&reason, "reason", "", "why the app should be public, where sign-in is required")
 	off.Flags().BoolVar(&yes, "yes", false, "skip the confirmation")
 	protect.AddCommand(off)
 
@@ -178,12 +185,15 @@ func printAppAuth(out io.Writer, slug string, a *client.AppAuth) {
 	} else {
 		fmt.Fprintf(out, "%s is public: anyone with the link can use it.\n", slug)
 	}
+	if a.PublicRequest != "" {
+		fmt.Fprintf(out, "Waiting for a platform admin to make it public: %s\n", a.PublicRequest)
+	}
 	if !a.Available {
 		fmt.Fprintln(out, "This installation cannot enforce app2it sign-in: it needs CloudFront routing and the control plane at api.<domain>.")
 	}
 	if len(a.Grants) == 0 {
 		if a.Protected {
-			fmt.Fprintln(out, "No grants: only project members can sign in. Add one with: app2it protect grant --team <slug> | --user <email>")
+			fmt.Fprintln(out, "Not shared: only the project's owner and teams with access to the project can open it. Share it with: app2it protect grant --team <slug> | --user <email>")
 		} else {
 			fmt.Fprintln(out, "No grants.")
 		}

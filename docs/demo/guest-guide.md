@@ -29,8 +29,7 @@ You can own up to two projects, and one build runs at a time.
 # Install the CLI from the releases page, then:
 app2it login app2it.net --sso
 cd my-app                        # a Node app that listens on $PORT
-app2it init --org guests
-app2it protect on                # the demo blocks apps without sign-in
+app2it init --org guests         # only you can open the app until you share it
 git push app2it main
 ```
 

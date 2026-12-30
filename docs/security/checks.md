@@ -44,7 +44,7 @@ The settings belong to the install, not the repository. The scans ignore any `.g
 ## Overrides
 
 - **One deployment:** a platform admin can run a stopped deployment past its checks. It needs a reason, covers that deployment only, and the next push is checked as normal.
-- **A public app:** a platform admin can exempt an app from the sign-in check, with a reason. While that check is in `block`, turning sign-in off is refused without an exemption.
+- **A public app:** a platform admin can exempt an app from the sign-in check, with a reason. While that check is in `block`, turning sign-in off is refused without an exemption, and the project's owner can ask for one.
 - **Rollbacks skip every check,** so a rollback always works during an incident. The audit log still records it.
 - **A scanner failure:** in `block` it stops the deploy; in `report` it records "not run" and continues.
 

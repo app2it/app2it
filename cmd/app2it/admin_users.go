@@ -458,25 +458,31 @@ func newAdminAllowPublicCmd() *cobra.Command {
 	var reason string
 	var revoke bool
 	cmd := &cobra.Command{
-		Use:   "allow-public <project> --reason <text>",
-		Short: "Exempt a project from the sign-in deploy check, or revoke it with --revoke",
+		Use:   "allow-public <project> [--reason <text>]",
+		Short: "Allow a project to be public, or answer its request; --revoke takes it back or declines",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return adminCall(func(ctx context.Context, api *client.Client) error {
 				if err := api.SetProjectPublic(ctx, args[0], !revoke, reason); err != nil {
 					return err
 				}
+				a, err := api.GetAppAuth(ctx, args[0])
+				if err != nil {
+					return err
+				}
 				if revoke {
-					fmt.Printf("%s must use sign-in again.\n", args[0])
+					fmt.Printf("%s must use sign-in.\n", args[0])
+				} else if a.Protected {
+					fmt.Printf("%s may be public. Its sign-in is still on; turn it off with: app2it protect off --project %s\n", args[0], args[0])
 				} else {
-					fmt.Printf("%s may be public.\n", args[0])
+					fmt.Printf("%s is public: anyone with the link can use it.\n", args[0])
 				}
 				return nil
 			})
 		},
 	}
-	cmd.Flags().StringVar(&reason, "reason", "", "why this app may be public (required unless revoking)")
-	cmd.Flags().BoolVar(&revoke, "revoke", false, "remove the exemption")
+	cmd.Flags().StringVar(&reason, "reason", "", "why this app may be public (default: the reason in its request)")
+	cmd.Flags().BoolVar(&revoke, "revoke", false, "remove the permission, or decline a request")
 	return cmd
 }
 

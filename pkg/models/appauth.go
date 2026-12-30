@@ -76,6 +76,8 @@ const (
 	AuditDeployChecksOverridden = "deploy.checks_overridden"
 	AuditProjectPublicAllow     = "project.public_allow"
 	AuditProjectPublicRevoke    = "project.public_revoke"
+	AuditProjectPublicRequest   = "project.public_request"
+	AuditProjectPublicDecline   = "project.public_decline"
 	AuditAppProtect             = "app.protect"
 	AuditAppUnprotect           = "app.unprotect"
 	AuditAppGrantSet            = "app.grant.set"

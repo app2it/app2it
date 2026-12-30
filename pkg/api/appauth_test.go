@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 
+	"github.com/app2it/app2it/internal/ids"
 	"github.com/app2it/app2it/pkg/appauth"
 	"github.com/app2it/app2it/pkg/auth"
 	"github.com/app2it/app2it/pkg/models"
@@ -536,5 +537,61 @@ func TestAppAuthTokenLifetimeCap(t *testing.T) {
 	claims, err := appauth.Verify(jwt, set, appauth.Expect{Issuer: appAPI, Audience: appauth.Audience("prj_1"), Host: host}, time.Now())
 	if err != nil || claims.Expiry-claims.IssuedAt != int64(appauth.TokenLifetime/time.Second) {
 		t.Fatalf("lifetime: %+v, %v", claims, err)
+	}
+}
+
+// An app nobody has shared opens only for its owner: running the platform or
+// the organization isn't access to the app.
+func TestUnsharedAppOpensOnlyForItsOwner(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemStore()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ev := func() *models.AuditEvent { return &models.AuditEvent{ID: ids.New("aud")} }
+	user := func(name string, admin bool) *models.User {
+		t.Helper()
+		u, _, err := auth.CreateUser(ctx, st, name+"@example.test", name, admin)
+		must(err)
+		return u
+	}
+	owner, platformAdmin, orgOwner, teammate := user("owner", false), user("root", true), user("boss", false), user("mate", false)
+	must(st.CreateOrg(ctx, &models.Organization{ID: "org_1", Slug: "pay", Name: "Pay"}, ev()))
+	must(st.SetOrgMember(ctx, "org_1", orgOwner.ID, models.OrgRoleOwner, ev()))
+	must(st.SetOrgMember(ctx, "org_1", teammate.ID, models.OrgRoleMember, ev()))
+	must(st.CreateTeam(ctx, &models.Team{ID: "team_1", OrgID: "org_1", Slug: "devs", Name: "Devs"}, ev()))
+	must(st.SetTeamMember(ctx, "team_1", teammate.ID, true, ev()))
+	owned := &models.Project{ID: "prj_1", Slug: "owned", OrgID: "org_1", OwnerID: owner.ID}
+	orphan := &models.Project{ID: "prj_2", Slug: "orphan", OrgID: "org_1"}
+	must(st.CreateProject(ctx, owned))
+	must(st.CreateProject(ctx, orphan))
+
+	opens := func(p *models.Project) string {
+		t.Helper()
+		var who []string
+		for _, u := range []*models.User{owner, platformAdmin, orgOwner, teammate} {
+			role, err := appRole(ctx, st, u, p)
+			must(err)
+			roles, err := appauth.Roles(ctx, st, u, p, role)
+			must(err)
+			if len(roles) > 0 {
+				who = append(who, u.Name)
+			}
+		}
+		return strings.Join(who, " ")
+	}
+	if got := opens(owned); got != "owner" {
+		t.Errorf("unshared app opens for %q", got)
+	}
+	if got := opens(orphan); got != "boss" {
+		t.Errorf("app with no owner opens for %q, want its organization's owner", got)
+	}
+	must(st.SetProjectGrant(ctx, "prj_1", "team_1", "viewer", ev()))
+	must(st.SetAppGrant(ctx, &models.AppGrant{ProjectID: "prj_1", SubjectType: models.AppGrantUser, SubjectID: platformAdmin.ID, Role: "user"}, true, nil))
+	if got := opens(owned); got != "owner root mate" {
+		t.Errorf("shared app opens for %q", got)
 	}
 }

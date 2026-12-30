@@ -21,16 +21,16 @@ it('labels protection in text, not colour alone',()=>{
 type Call={url:string;method:string;body?:unknown};
 
 // policy mocks the app-auth API; each write returns the next state.
-function mockAPI(initial:{protected:boolean;available?:boolean;grants?:unknown[]}){
+function mockAPI(initial:{protected:boolean;public_needs_approval?:boolean;available?:boolean;grants?:unknown[]}){
  setCSRF('token');
  const calls:Call[]=[];
- let state={available:true,grants:[],...initial};
+ let state:Record<string,unknown>&{grants:unknown[]}={available:true,grants:[],...initial};
  vi.stubGlobal('fetch',vi.fn(async(path:string,init?:RequestInit)=>{
   const url=String(path),method=init?.method??'GET';
   const body=init?.body?JSON.parse(String(init.body)):undefined;
   calls.push({url,method,body});
   if(url.endsWith('/teams'))return new Response(JSON.stringify([{id:'tm_1',slug:'support',name:'Support'}]));
-  if(url.endsWith('/app-auth')&&method==='PUT')state={...state,protected:body.enabled};
+  if(url.endsWith('/app-auth')&&method==='PUT')state=state.public_needs_approval&&!body.enabled?{...state,public_request:body.reason}:{...state,protected:body.enabled};
   if(url.endsWith('/app-auth/grants')&&method==='POST')state={...state,grants:[...state.grants,{subject_type:body.team?'team':'user',subject_id:'x',role:body.role||'user',name:body.team||body.user,project_id:'prj',created_at:''}]};
   if(url.endsWith('/app-auth/grants')&&method==='DELETE')state={...state,grants:[]};
   return new Response(JSON.stringify(state));
@@ -43,7 +43,7 @@ it('protects a public app without confirmation',async()=>{
  render(<AppSignIn slug="shop" orgSlug="default"/>);
  fireEvent.click(await screen.findByRole('button',{name:'Protect'}));
  await waitFor(()=>expect(calls.some(c=>c.method==='PUT'&&(c.body as {enabled:boolean}).enabled===true)).toBe(true));
- expect(await screen.findByText(/only project members can sign in/i)).toBeTruthy();
+ expect(await screen.findByText(/only the project’s owner and teams/i)).toBeTruthy();
 });
 
 it('asks before making an app public, and cancel changes nothing',async()=>{
@@ -153,4 +153,18 @@ it('suggests roles already in use, plus user and admin',async()=>{
  const list=document.getElementById(role.getAttribute('list') ?? '') as HTMLDataListElement|null;
  expect(list).toBeTruthy();
  expect(Array.from(list!.options).map(o=>o.value)).toEqual(['admin','billing','user']);
+});
+
+it('asks for a reason where making an app public needs approval',async()=>{
+ const calls=mockAPI({protected:true,public_needs_approval:true});
+ render(<AppSignIn slug="shop" orgSlug="default"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Make public'}));
+ const yes=await screen.findByRole('button',{name:'Yes, make public'});
+ expect((yes as HTMLButtonElement).disabled).toBe(true);
+ fireEvent.change(screen.getByLabelText('Why should it be public?'),{target:{value:' a game '}});
+ fireEvent.click(yes);
+ expect(await screen.findByText(/Waiting for a platform admin.*a game/)).toBeTruthy();
+ expect(calls.find(c=>c.method==='PUT')?.body).toEqual({enabled:false,reason:'a game'});
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(screen.getByRole('button',{name:'Make public'})).toBeTruthy();
 });

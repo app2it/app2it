@@ -52,6 +52,9 @@ func (s *Postgres) SetAppProtection(ctx context.Context, projectID string, prote
 			_, err = tx.Exec(ctx, `DELETE FROM app_protection WHERE project_id = $1`, projectID)
 			return err
 		}
+		if _, err = tx.Exec(ctx, `UPDATE projects SET public_request = '' WHERE id = $1 AND public_request <> ''`, projectID); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO app_protection (project_id, protected_at) VALUES ($1, $2)
 			ON CONFLICT (project_id) DO NOTHING`, projectID, now())
 		return err

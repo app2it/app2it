@@ -7,8 +7,11 @@ sidebar:
 
 App sign-in puts your company's single sign-on in front of an app. When it's
 on, visitors sign in before they reach the app, and only the people and teams
-you grant get in. Your app receives the signed-in user with every request. It
-is off for every project until a project owner turns it on.
+you grant get in. Your app receives the signed-in user with every request.
+
+**It's on for every new project** if your installation has single sign-on, and
+only the project's owner can open the app until it's shared. Older
+projects keep the setting they had.
 
 It works on installations that use CloudFront routing and serve the control
 plane at `api.<platform domain>`. These examples use `apps.example.com`.
@@ -35,7 +38,9 @@ who may manage the project.
   lowercase letter, then up to 39 lowercase letters, digits, `_` or `-`. It
   reaches the app. **Remove** deletes a grant.
 
-While an app is protected and has no grants, only project members can sign in.
+While an app is protected and has no grants, only its owner and the teams with
+access to the project can open it. Platform admins and organization owners can
+manage the project, but must give themselves a grant to open the app.
 
 ### With the CLI
 
@@ -47,6 +52,14 @@ app2it protect on
 app2it protect revoke --user ada@example.com --role admin   # use the same role
 app2it protect off                                  # asks first; --yes in scripts
 ```
+
+**Making an app public:** `app2it protect off` lets anyone with the link in.
+Your installation may require sign-in on every app. Then add a reason, such as
+`app2it protect off --reason "public status page"`:
+
+- It asks the platform admins. The app stays private until one approves, and
+  `app2it protect` shows that it's waiting. `app2it protect on` withdraws it.
+- If you are a platform admin, the app becomes public at once.
 
 Each command acts on the current project: `--project`, `$APP2IT_PROJECT` or
 the `app2it` Git remote.

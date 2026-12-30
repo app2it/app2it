@@ -99,3 +99,91 @@ func TestSignInRequiredRefusesTurningItOff(t *testing.T) {
 		t.Errorf("audit = %v", actions)
 	}
 }
+
+func TestNewProjectsStartPrivate(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	sso := WithTokenPolicy(TokenPolicy{SSO: true})
+	for name, c := range map[string]struct {
+		opts []Option
+		want bool
+	}{
+		"private":     {[]Option{WithAppProtection(&fakeProtection{}), sso}, true},
+		"no-sso":      {[]Option{WithAppProtection(&fakeProtection{})}, false},
+		"no-routing":  {[]Option{sso, WithSignInRequired(true)}, false},
+		"also-strict": {[]Option{WithAppProtection(&fakeProtection{}), sso, WithSignInRequired(true)}, true},
+	} {
+		owner := withToken(NewHandler(f.st, &fakeResolver{}, "http://git.test", c.opts...), f.owner)
+		created := decode[models.ProjectInfo](t, do(owner, http.MethodPost, "/api/projects", `{"name":"`+name+`"}`), http.StatusCreated)
+		got := decode[AppAuthInfo](t, do(owner, http.MethodGet, "/api/projects/"+name+"/app-auth", ""), http.StatusOK)
+		if created.AppProtected != c.want || got.Protected != c.want || len(got.Grants) != 0 {
+			t.Errorf("%s: response %t, setting %+v; want protected %t with no grants", name, created.AppProtected, got, c.want)
+		}
+	}
+	if !contains(auditActions(t, withToken(f.h, f.adminToken)), models.AuditAppProtect) {
+		t.Error("turning sign-in on for a new project isn't audited")
+	}
+}
+
+func TestAskToMakePublic(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	routes := &fakeProtection{}
+	h := NewHandler(f.st, &fakeResolver{}, "http://git.test", WithAppProtection(routes), WithSignInRequired(true))
+	owner, admin := withToken(h, f.owner), withToken(h, f.adminToken)
+	const path, answer = "/api/projects/demo/app-auth", "/api/admin/projects/demo/public"
+	const ask = `{"enabled":false,"reason":"a game"}`
+	put := func(who http.Handler, body string) AppAuthInfo {
+		t.Helper()
+		return decode[AppAuthInfo](t, do(who, http.MethodPut, path, body), http.StatusOK)
+	}
+	respond := func(body string) {
+		t.Helper()
+		if rec := do(admin, http.MethodPost, answer, body); rec.Code != http.StatusNoContent {
+			t.Fatalf("answer %s: status %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	put(owner, `{"enabled":true}`)
+
+	// Asking changes nothing yet, and admins see it.
+	if a := put(owner, ask); !a.Protected || a.PublicRequest != "a game" || !a.PublicNeedsApproval {
+		t.Fatalf("after asking: %+v", a)
+	}
+	apps := decode[models.AppInventory](t, do(admin, http.MethodGet, "/api/admin/apps", ""), http.StatusOK)
+	if len(apps.Apps) == 0 || !contains(apps.Apps[0].Attention, "asks to be public: a game") {
+		t.Errorf("inventory = %+v", apps.Apps)
+	}
+	// Declined: still private, and the request is gone.
+	respond(`{"allowed":false}`)
+	if a := put(owner, `{"enabled":true}`); !a.Protected || a.PublicRequest != "" {
+		t.Errorf("after declining: %+v", a)
+	}
+	// Approved with no new reason: public, with the routes updated.
+	put(owner, ask)
+	routes.applied = nil
+	respond(`{"allowed":true}`)
+	p, err := f.st.GetProjectBySlug(context.Background(), "demo")
+	if err != nil || !p.PublicAllowed || p.PublicReason != "a game" || p.PublicRequest != "" {
+		t.Errorf("project = %+v, %v", p, err)
+	}
+	if a := decode[AppAuthInfo](t, do(owner, http.MethodGet, path, ""), http.StatusOK); a.Protected || len(routes.applied) != 1 {
+		t.Errorf("after approval: %+v, routes %v", a, routes.applied)
+	}
+	// An admin's own reason is the permission.
+	respond(`{"allowed":false}`)
+	put(owner, `{"enabled":true}`)
+	if a := put(admin, ask); a.Protected {
+		t.Errorf("admin: %+v", a)
+	}
+	if rec := do(owner, http.MethodPut, path, `{"enabled":true}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code)
+	}
+	respond(`{"allowed":false}`)
+	if rec := do(owner, http.MethodPut, path, `{"enabled":false,"reason":"`+strings.Repeat("x", maxPublicReason+1)+`"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("long reason: status %d", rec.Code)
+	}
+	actions := auditActions(t, admin)
+	for _, want := range []string{models.AuditProjectPublicRequest, models.AuditProjectPublicDecline, models.AuditProjectPublicAllow} {
+		if !contains(actions, want) {
+			t.Errorf("audit %v lacks %s", actions, want)
+		}
+	}
+}
