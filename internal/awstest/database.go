@@ -30,7 +30,7 @@ func DatabaseHandler(ctx context.Context, event json.RawMessage) (any, error) {
 		return nil, err
 	}
 	admin, err := dbprov.NewSecretsManagerAdmin(ctx, os.Getenv("AWS_REGION"), "", dbprov.SecretsManagerAdmin{
-		SecretID: os.Getenv("AURORA_MASTER_SECRET_ARN"), Host: os.Getenv("TENANT_DB_HOST"), Port: 5432, SSLMode: "require"})
+		SecretID: os.Getenv("TENANT_DB_SECRET_ARN"), Host: os.Getenv("TENANT_DB_HOST"), Port: 5432, SSLMode: "require"})
 	if err != nil {
 		return nil, err
 	}

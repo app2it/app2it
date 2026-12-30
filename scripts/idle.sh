@@ -10,7 +10,7 @@
 # Use a profile that may stop and start the host (ec2:StopInstances and
 # ec2:StartInstances on it), such as an administrator's: the restricted
 # installer can stop the database but not the host. AWS starts a stopped
-# Aurora cluster again by itself after 7 days; stop it again if it's still idle.
+# database again by itself after 7 days; stop it again if it's still idle.
 set -euo pipefail
 
 action=${1:-status}
@@ -18,8 +18,19 @@ env=${APP2IT_ENV:?set APP2IT_ENV, such as demo}
 prefix=${APP2IT_STATE_PREFIX:-app2it}
 region=${AWS_REGION:-us-east-1}
 name=$prefix-$env
-cluster=$name-aurora
 export AWS_REGION=$region
+
+# The database is an Aurora cluster, or one instance (database_engine = "postgres").
+if found=$(aws rds describe-db-instances --db-instance-identifier "$name-postgres" 2>&1); then
+  database=$name-postgres
+  kind=db-instance
+elif [[ $found == *DBInstanceNotFound* ]]; then
+  database=$name-aurora
+  kind=db-cluster
+else
+  echo "$found" >&2
+  exit 1
+fi
 
 instance=$(aws ec2 describe-instances \
   --filters "Name=tag:Name,Values=$name-control-plane" "Name=instance-state-name,Values=pending,running,stopping,stopped" \
@@ -30,7 +41,13 @@ if [[ -z $instance || $instance == *[[:space:]]* ]]; then
 fi
 
 host_state() { aws ec2 describe-instances --instance-ids "$instance" --query 'Reservations[0].Instances[0].State.Name' --output text; }
-db_state() { aws rds describe-db-clusters --db-cluster-identifier "$cluster" --query 'DBClusters[0].Status' --output text; }
+db_state() {
+  if [[ $kind == db-instance ]]; then
+    aws rds describe-db-instances --db-instance-identifier "$database" --query 'DBInstances[0].DBInstanceStatus' --output text
+  else
+    aws rds describe-db-clusters --db-cluster-identifier "$database" --query 'DBClusters[0].Status' --output text
+  fi
+}
 
 wait_db() {
   local want=$1
@@ -38,14 +55,14 @@ wait_db() {
     [[ $(db_state) == "$want" ]] && return 0
     sleep 20
   done
-  echo "database $cluster did not reach $want" >&2
+  echo "database $database did not reach $want" >&2
   exit 1
 }
 
 case $action in
 status)
   echo "host $instance: $(host_state)"
-  echo "database $cluster: $(db_state)"
+  echo "database $database: $(db_state)"
   ;;
 stop)
   if [[ $(host_state) != stopped ]]; then
@@ -56,23 +73,23 @@ stop)
   case $(db_state) in
   stopped) ;;
   available)
-    aws rds stop-db-cluster --db-cluster-identifier "$cluster" >/dev/null
+    aws rds "stop-$kind" "--$kind-identifier" "$database" >/dev/null
     wait_db stopped
     ;;
-  *) echo "database $cluster is $(db_state); stop it once it's available" >&2; exit 1 ;;
+  *) echo "database $database is $(db_state); stop it once it's available" >&2; exit 1 ;;
   esac
-  echo "database $cluster: stopped"
+  echo "database $database: stopped"
   ;;
 start)
   case $(db_state) in
   available) ;;
   stopped)
-    aws rds start-db-cluster --db-cluster-identifier "$cluster" >/dev/null
+    aws rds "start-$kind" "--$kind-identifier" "$database" >/dev/null
     wait_db available
     ;;
   *) wait_db available ;;
   esac
-  echo "database $cluster: available"
+  echo "database $database: available"
   if [[ $(host_state) != running ]]; then
     aws ec2 start-instances --instance-ids "$instance" >/dev/null
     aws ec2 wait instance-running --instance-ids "$instance"

@@ -23,7 +23,7 @@ AWS_EXECUTION_ROLE_ARN=arn:aws:iam::123456789012:role/app2it-dev-execution
 SECRETS_KMS_KEY_ID=arn:aws:kms:us-east-1:123456789012:key/abc
 AWS_APPS_KMS_KEY_ARN=arn:aws:kms:us-east-1:123456789012:key/apps
 TENANT_DB_HOST=app2it-dev-aurora.cluster-x.us-east-1.rds.amazonaws.com
-AURORA_MASTER_SECRET_ARN=arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!cluster-x
+TENANT_DB_SECRET_ARN=arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!cluster-x
 TENANT_DB_SSLMODE=require
 LAMBDA_NETWORK_CONNECTOR_ARN=arn:aws:lambda:us-east-1:123456789012:network-connector:app2it-dev-web:1
 CLOUDFRONT_DISTRIBUTION_ARN=arn:aws:cloudfront::123456789012:distribution/E1
@@ -85,7 +85,7 @@ func TestBuildProducesValidProductionConfig(t *testing.T) {
 		t.Error("daemons do not share a strong internal token")
 	}
 	for k := range git {
-		if k == "DATABASE_URL" || strings.Contains(k, "BOOTSTRAP") || k == "AURORA_MASTER_SECRET_ARN" {
+		if k == "DATABASE_URL" || strings.Contains(k, "BOOTSTRAP") || k == "TENANT_DB_SECRET_ARN" {
 			t.Errorf("git server receives control-plane credential %s", k)
 		}
 	}
@@ -165,7 +165,7 @@ func TestBuildRejectsUnsafeInputs(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	delete(tf, "AURORA_MASTER_SECRET_ARN")
+	delete(tf, "TENANT_DB_SECRET_ARN")
 	if _, err := Build(tf, nil, opts); err == nil {
 		t.Error("accepted Terraform environment without databases")
 	}
@@ -471,12 +471,16 @@ func TestBuildKeepsTheInstallationsDatabasePrefix(t *testing.T) {
 func TestBuildMemoryFromTerraform(t *testing.T) {
 	tf := parse(t)
 	tf["BUILD_MEMORY"] = "2G"
+	tf["TENANT_DB_CONNECTION_LIMIT"] = "10"
 	out, err := Build(tf, nil, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out[ControlPlane]["BUILD_MEMORY"] != "2G" {
 		t.Fatalf("BUILD_MEMORY = %q", out[ControlPlane]["BUILD_MEMORY"])
+	}
+	if got := out[ControlPlane]["TENANT_DB_CONNECTION_LIMIT"]; got != "10" {
+		t.Fatalf("TENANT_DB_CONNECTION_LIMIT = %q", got)
 	}
 	for _, bad := range []string{"2GB", "0G", "2", "-1G", "2 G"} {
 		tf["BUILD_MEMORY"] = bad

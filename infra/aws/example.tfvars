@@ -18,6 +18,10 @@ app_hosted_zone_id = "Z0123456789EXAMPLE"
 # the control-plane host. See docs/operators/builds-codebuild.md.
 enable_codebuild_builds = true
 
+# One small Postgres instance instead of Aurora, about $14 a month instead of
+# about $46. Choose before the first apply. See docs/operators/install.md.
+# database_engine = "postgres"
+
 # A web firewall in front of apps: a rate limit and two of Amazon's rule sets.
 # About $7.30 a month. See docs/operators/security.md.
 # app_firewall            = false

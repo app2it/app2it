@@ -34,7 +34,7 @@ def resource_kind(arn):
 class DatabasePermissions(unittest.TestCase):
     def test_supported_resource_condition_pairs(self):
         snapshot = json.loads((ROOT / "scripts/testdata/database-authorization.json").read_text())
-        for statement in statements():
+        for statement in statements() + statements(engine="postgres"):
             for action in statement["Action"]:
                 resources = snapshot["actions"][action]
                 for arn in statement["Resource"]:
@@ -80,6 +80,34 @@ class DatabasePermissions(unittest.TestCase):
         self.assertEqual(secret["Condition"]["StringEquals"]["aws:RequestTag/aws:rds:primaryDBClusterArn"],
                          cluster["Resource"][0])
 
+    def test_postgres_instance_is_as_strict_as_aurora(self):
+        terraform = (ROOT / "infra/aws/database.tf").read_text()
+        body = terraform.split('resource "aws_db_instance" "database"', 1)[1].split("\nresource ", 1)[0]
+        self.assertRegex(body, r'identifier\s+= "\$\{local\.name\}-postgres"')
+        self.assertRegex(body, r"tags\s+= local\.installation_tags")
+        self.assertNotIn("parameter_group_name", body)  # the policy allows only AWS's defaults
+        create = {s["Sid"]: s for s in generate("database-create", engine="postgres")["Statement"]}
+        postgres = create["CreatePostgres"]
+        self.assertEqual(postgres["Resource"], ["arn:aws:rds:us-east-1:123456789012:db:app2it-prod-postgres"])
+        self.assertEqual(postgres["Condition"]["StringEquals"]["aws:RequestTag/app2it:installation"], "app2it-prod")
+        self.assertEqual(postgres["Condition"]["StringEquals"]["rds:DatabaseEngine"], "postgres")
+        self.assertEqual(postgres["Condition"]["Bool"], {"rds:StorageEncrypted": "true",
+                         "rds:ManageMasterUserPassword": "true", "rds:PubliclyAccessible": "false"})
+        secret = create["CreateMasterSecret"]
+        self.assertEqual(secret["Condition"]["StringEquals"]["aws:RequestTag/aws:rds:primaryDBInstanceArn"],
+                         postgres["Resource"][0])
+        everything = statements(engine="postgres")
+        allowed = {a for s in everything if s["Effect"] == "Allow" for a in s["Action"]}
+        for forbidden in ("rds:DeleteDBInstance", "rds:CreateDBCluster", "rds:RestoreDBInstanceFromDBSnapshot",
+                          "secretsmanager:GetSecretValue", "kms:Decrypt"):
+            self.assertNotIn(forbidden, allowed)
+        guards = {s["Sid"]: s for s in everything if s["Effect"] == "Deny"}
+        self.assertEqual(set(guards), {"PreventOwnershipReplacement", "PreventOwnershipRemoval", "RequireManagedPassword"})
+        self.assertEqual(guards["RequireManagedPassword"]["Action"], ["rds:CreateDBInstance", "rds:ModifyDBInstance"])
+        self.assertNotIn("postgres", json.dumps(statements()).replace("aurora-postgresql", ""))
+        with self.assertRaises(ValueError):
+            generate("database-create", engine="mysql")
+
     def test_no_data_destruction_or_password_bypass(self):
         actions = {a for s in statements() if s["Effect"] == "Allow" for a in s["Action"]}
         for forbidden in ("rds:DeleteDBCluster", "rds:DeleteDBClusterSnapshot", "rds:RestoreDBClusterFromSnapshot",
@@ -106,7 +134,7 @@ class DatabasePermissions(unittest.TestCase):
         self.assertEqual(grant["Condition"]["Bool"], {"kms:GrantIsForAWSResource": "true"})
 
     def test_scope_size_and_invalid_parameters(self):
-        for statement in statements():
+        for statement in statements() + statements(engine="postgres"):
             if not statement["Sid"].startswith("RequireManagedPassword"):
                 self.assertEqual(statement["Condition"]["StringEquals"]["aws:RequestedRegion"], "us-east-1")
             for arn in statement["Resource"]:

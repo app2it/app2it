@@ -1,6 +1,7 @@
 # A small installation
 
-**Status:** proposed December 29, 2026. Nothing is built.
+**Status:** approved December 29, 2026, with the recommended options. The AWS tests passed, with one problem to fix first:
+see [Results](#results-of-the-aws-tests). The database option is built, and the rest isn't.
 
 ## Problem
 
@@ -42,8 +43,8 @@ Three changes, each a setting, so that a small installation can grow into a stan
 Postgres. The work is in Terraform, the installer's permissions, `scripts/idle.sh`, and names such as
 `AURORA_MASTER_SECRET_ARN`.
 
-**The limit to know:** 1 GB of memory allows about 100 connections, shared by every app and app2it. Each app may use up
-to 20 today, so a small installation needs a lower limit for each app, such as 10.
+**The limit to know:** 1 GB of memory allows 78 connections, shared by every app and app2it. So each app may use 10
+instead of 20, and app2it itself 20 instead of 40, of which it needs about 4.
 
 ## Decision 2: how traffic reaches the server
 
@@ -99,28 +100,50 @@ CloudWatch and the backups of code stay too. **No logs are deleted.**
 - **Rate limiting on the API,** unless the firewall is turned on.
 - **Builds on the server.** It has 2 GB of memory, so builds must run in CodeBuild, which charges by the minute.
 
-## Before building: what must be tested on AWS
+## Results of the AWS tests
 
-1. **`git push` through CloudFront,** including a large one. AWS's guide doesn't say whether it accepts a push sent in
-   pieces.
-2. **App sign-in.** Apps' own CloudFront address forwards it to the API, which would then be behind CloudFront too. The
-   audit log must still record the visitor's address, not CloudFront's.
-3. **Long responses:** database exports and live logs.
-4. **app2it in 2 GB of memory,** measured during a deploy.
-5. **RDS managing the administrator's password** for ordinary Postgres, in the same form as Aurora.
+Run December 29, 2026 with a temporary `t4g.small` server, a `db.t4g.micro` database and a CloudFront distribution. The
+server ran a separate app2it, in development mode.
 
-If the first or second fails, option B for traffic adds about $4 a month.
+| Test | Result |
+|---|---|
+| app2it on ordinary Postgres 18.7 | **Passed,** with no code change, including a database for an app |
+| The managed administrator password | **Passed.** It has the same form as Aurora's |
+| Encryption | **Passed.** The certificate is checked, and unencrypted connections are refused |
+| CloudFront reaching both of app2it's ports | **Passed,** with one private connection for each port |
+| `git push` through CloudFront | **Passed,** small and 150 MB. The clone was identical |
+| App sign-in traffic | **Passed.** Signatures stay valid, a forged one is replaced, and cookies and redirects arrive unchanged |
+| The visitor's address | **Passed.** The audit log recorded it, not CloudFront's, and a forged one didn't change that |
+| Long responses | **Passed.** 10 minutes with a message every 20 seconds, a first byte after 110 seconds, and a 1 GB download |
+| Memory during live deploys | **Passed.** The demo's server used 438 MB at most, with two deploys at once in CodeBuild |
+| Memory during a large push | **Failed.** See below |
+
+**A large push can use up a small server's memory.** The Git server used about 820 MB for a 150 MB push, and it accepts
+up to 512 MB. A 450 MB push made the test server stop answering, though the client was running there too. The Git library
+is meant to write large files straight to disk, but its check for that never matches, so it keeps them in memory. **This
+affects every installation, so it must be fixed before the server gets smaller.**
+
+**For the build:**
+
+- **Let CloudFront in through its own security group,** `CloudFront-VPCOrigins-Service-SG`. AWS counts CloudFront's
+  address list as so many rules that a group can't allow it for two ports.
+- **Setting up takes time:** about 8 minutes for the private connections, then 3 for the distribution.
+
+**Not tested:** signing in to a real app from start to finish, because the test app2it had no apps on Lambda. The demo's
+move will test it.
 
 ## Building it
 
-1. Run the tests above with temporary resources, and record the results here.
-2. Add the settings and the installer's permissions, with Terraform tests.
-3. Move the demo to it. Its database is copied over with `pg_dump`, and the old one is kept until the new one is trusted.
-4. Update the cost and installation guides.
+1. ~~Run the tests above with temporary resources, and record the results here.~~ Done.
+2. ~~Add the database option, its permissions and lower connection limits.~~ Done: `database_engine = "postgres"`.
+3. Fix the Git server's memory use.
+4. Add the CloudFront route, the smaller server and their permissions.
+5. Move the demo to it. Its database is copied over with `pg_dump`, and the old one is kept until the new one is trusted.
+6. Update the cost and installation guides for the rest.
 
 **Size:** medium, in two pull requests: the database first, because it saves the most, then traffic and the server.
 
-## Decisions needed
+## Decisions made
 
 1. **Database:** A, managed Postgres on RDS.
 2. **Traffic:** A, CloudFront to the private server, with its firewall off by default.

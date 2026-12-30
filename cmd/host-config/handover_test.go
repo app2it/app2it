@@ -61,7 +61,7 @@ func newHandoverFixture(t *testing.T) *handoverFixture {
 	ctx := context.Background()
 	tf, err := hostconfig.ParseEnv(strings.NewReader(strings.Join([]string{
 		"AWS_REGION=us-east-1", "AWS_ARTIFACT_BUCKET=b", "AWS_EXECUTION_ROLE_ARN=arn:aws:iam::1:role/r",
-		"SECRETS_KMS_KEY_ID=k", "AWS_APPS_KMS_KEY_ARN=a", "TENANT_DB_HOST=db.example", "AURORA_MASTER_SECRET_ARN=arn:m",
+		"SECRETS_KMS_KEY_ID=k", "AWS_APPS_KMS_KEY_ARN=a", "TENANT_DB_HOST=db.example", "TENANT_DB_SECRET_ARN=arn:m",
 		"LAMBDA_NETWORK_CONNECTOR_ARN=arn:c", "GIT_BACKUP_BUCKET=repos",
 	}, "\n")))
 	if err != nil {

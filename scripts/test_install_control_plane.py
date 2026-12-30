@@ -115,7 +115,7 @@ class HostConfiguration(unittest.TestCase):
             token = {"APP2IT_INTERNAL_TOKEN": "t" * 32, "APP_ENV": "production"}
             plane = dict(token, STORE_DRIVER="postgres", DEPLOYER="lambdaweb", ARTIFACT_STORE="s3", BUILD_EXECUTOR="container",
                          BUILD_CONCURRENCY="1", DATABASE_URL="x", SECRETS_KMS_KEY_ID="x", AWS_APPS_KMS_KEY_ARN="x", AWS_EXECUTION_ROLE_ARN="x",
-                         AWS_ARTIFACT_BUCKET="x", AURORA_MASTER_SECRET_ARN="x", TENANT_DB_HOST="x")
+                         AWS_ARTIFACT_BUCKET="x", TENANT_DB_SECRET_ARN="x", TENANT_DB_HOST="x")
             plane.update(changes)
             git = dict(token, GIT_BACKUP_BUCKET="x", AWS_REGION="x", GIT_REPOS_ROOT="/var/lib/app2it-git/repos")
             (tmp / "config.json").write_text(json.dumps({"control-plane": plane, "git-server": git}))

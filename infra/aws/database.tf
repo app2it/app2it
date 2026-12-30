@@ -1,5 +1,15 @@
-# Optional shared Aurora infrastructure. App2it owns logical tenant lifecycle;
-# Terraform owns the cluster, private network, and WebFunction connector.
+# Optional shared database infrastructure. App2it owns logical tenant lifecycle;
+# Terraform owns the database (Aurora, or one RDS for PostgreSQL instance),
+# private network, and WebFunction connector.
+locals {
+  aurora   = var.enable_databases && var.database_engine == "aurora"
+  postgres = var.enable_databases && var.database_engine == "postgres"
+  # What the rest of the installation needs from either one.
+  tenant_db_host       = one(concat(aws_rds_cluster.database[*].endpoint, aws_db_instance.database[*].address))
+  tenant_db_secret_arn = one(concat(aws_rds_cluster.database[*].master_user_secret[0].secret_arn, aws_db_instance.database[*].master_user_secret[0].secret_arn))
+  # The smallest instance allows 78 connections, for app2it and every app.
+  app_database_connections = local.postgres ? 10 : 20
+}
 data "aws_availability_zones" "available" { state = "available" }
 
 resource "aws_vpc" "database" {
@@ -167,7 +177,7 @@ resource "aws_db_subnet_group" "database" {
   tags       = local.installation_tags
 }
 resource "aws_rds_cluster_parameter_group" "database" {
-  count  = var.enable_databases ? 1 : 0
+  count  = local.aurora ? 1 : 0
   name   = "${local.name}-aurora${split(".", var.database_engine_version)[0]}"
   family = "aurora-postgresql${split(".", var.database_engine_version)[0]}"
   tags   = local.installation_tags
@@ -187,7 +197,7 @@ resource "aws_rds_cluster_parameter_group" "database" {
   }
 }
 resource "aws_rds_cluster" "database" {
-  count                           = var.enable_databases ? 1 : 0
+  count                           = local.aurora ? 1 : 0
   cluster_identifier              = "${local.name}-aurora"
   engine                          = "aurora-postgresql"
   engine_version                  = var.database_engine_version
@@ -213,7 +223,7 @@ resource "aws_rds_cluster" "database" {
   }
 }
 resource "aws_rds_cluster_instance" "database" {
-  count                      = var.enable_databases ? 1 : 0
+  count                      = local.aurora ? 1 : 0
   identifier                 = "${local.name}-aurora-writer"
   cluster_identifier         = aws_rds_cluster.database[0].id
   engine                     = aws_rds_cluster.database[0].engine
@@ -224,6 +234,39 @@ resource "aws_rds_cluster_instance" "database" {
   auto_minor_version_upgrade = true
   db_subnet_group_name       = aws_db_subnet_group.database[0].name
   tags                       = local.installation_tags
+}
+
+# One small RDS for PostgreSQL instance, for a small installation. It uses AWS's
+# default parameter group, which already requires TLS and SCRAM passwords.
+resource "aws_db_instance" "database" {
+  count      = local.postgres ? 1 : 0
+  identifier = "${local.name}-postgres"
+  engine     = "postgres"
+  # The major version only, so AWS's automatic minor upgrades aren't undone.
+  engine_version              = split(".", var.database_engine_version)[0]
+  instance_class              = var.database_instance_class == "db.serverless" ? "db.t4g.micro" : var.database_instance_class
+  allow_major_version_upgrade = true
+  auto_minor_version_upgrade  = true
+  apply_immediately           = var.database_apply_immediately
+  storage_type                = "gp3"
+  allocated_storage           = var.database_storage_gib
+  # A full disk stops every app, so AWS adds space before that.
+  max_allocated_storage       = var.database_storage_gib * 5
+  storage_encrypted           = true
+  kms_key_id                  = var.database_kms_key_arn != "" ? var.database_kms_key_arn : null
+  db_name                     = "${var.database_name_prefix}_control_plane"
+  username                    = "${var.database_name_prefix}_admin"
+  manage_master_user_password = true
+  multi_az                    = false
+  publicly_accessible         = false
+  db_subnet_group_name        = aws_db_subnet_group.database[0].name
+  vpc_security_group_ids      = [aws_security_group.database[0].id]
+  backup_retention_period     = 7
+  copy_tags_to_snapshot       = true
+  deletion_protection         = var.database_deletion_protection
+  skip_final_snapshot         = false
+  final_snapshot_identifier   = "${local.name}-postgres-final"
+  tags                        = local.installation_tags
 }
 
 resource "aws_iam_role" "connector" {
@@ -300,5 +343,5 @@ resource "aws_iam_role_policy_attachment" "database_test" {
 resource "aws_iam_role_policy" "database_test" {
   count  = local.database_test_role ? 1 : 0
   role   = aws_iam_role.database_test[0].id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = aws_rds_cluster.database[0].master_user_secret[0].secret_arn }] })
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = local.tenant_db_secret_arn }] })
 }

@@ -58,7 +58,7 @@ const pool = new Pool({
 });
 ```
 
-`max: 2` matters. The role allows 20 connections for the whole project, and more than one copy of the app can be warm at once. A default pool of 10 on two copies uses the whole budget, and the next connection fails.
+`max: 2` matters. The role allows 20 connections for the whole project, or 10 on a small installation, and more than one copy of the app can be warm at once. A default pool of 10 on two copies uses the whole budget, and the next connection fails.
 
 ## Migrate after listen
 

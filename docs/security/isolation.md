@@ -16,7 +16,7 @@ app2it adds these separations on top:
 | Layer | Separation |
 |---|---|
 | Function | One Web Function per project |
-| Database | One database and role per project, with a connection limit, on a shared Aurora cluster. Tenant TLS is verified |
+| Database | One database and role per project, with a connection limit, on a shared Aurora cluster or Postgres instance. Tenant TLS is verified |
 | Cookies | Each app's sign-in cookie is bound to its host, so it doesn't open another app |
 | Credentials | The edge removes app2it's cookies before a request reaches an app, and strips forged identity headers |
 | Token | The identity token an app receives is scoped to that project |

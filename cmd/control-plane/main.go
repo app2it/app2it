@@ -323,14 +323,14 @@ func main() {
 			log.Fatalf("[app2it-control-plane] Tenant databases: %v", err)
 		}
 		pool.Databases = prov
-		if cfg.AuroraMasterSecretARN != "" {
+		if cfg.TenantDBSecretARN != "" {
 			// Let tenant clients verify Aurora's certificate.
 			pool.DatabaseCA = dbprov.RDSCABundle
 		}
 		apiOpts = append(apiOpts, api.WithDatabases(prov), api.WithDatabaseDumper(&dbprov.Dumper{Path: cfg.PgDumpPath}))
 		log.Printf("[app2it-control-plane] Tenant databases on %s:%d (sslmode=%s, %d connections per project)", prov.Host, prov.Port, prov.SSLMode, prov.ConnectionLimit)
 	} else {
-		log.Printf("[app2it-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)")
+		log.Printf("[app2it-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or TENANT_DB_SECRET_ARN)")
 	}
 	started := time.Now()
 	checks := []health.Check{
@@ -533,8 +533,8 @@ func initMetadata(cfg *config.Config) error {
 	if cfg.StoreDriver != "postgres" {
 		return fmt.Errorf("init-metadata requires STORE_DRIVER=postgres")
 	}
-	if cfg.TenantDBAdminURL == "" && cfg.AuroraMasterSecretARN == "" {
-		return fmt.Errorf("init-metadata requires TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN")
+	if cfg.TenantDBAdminURL == "" && cfg.TenantDBSecretARN == "" {
+		return fmt.Errorf("init-metadata requires TENANT_DB_ADMIN_URL or TENANT_DB_SECRET_ARN")
 	}
 	prov, err := newProvisioner(cfg)
 	if err != nil {
@@ -579,7 +579,7 @@ func newProvisioner(cfg *config.Config) (*dbprov.Provisioner, error) {
 		return prov, nil
 	}
 	admin, err := dbprov.NewSecretsManagerAdmin(context.Background(), cfg.AWSRegion, cfg.AWSEndpointURL, dbprov.SecretsManagerAdmin{
-		SecretID: cfg.AuroraMasterSecretARN, Host: cfg.TenantDBHost, Port: cfg.TenantDBPort, SSLMode: cfg.TenantSSLMode(),
+		SecretID: cfg.TenantDBSecretARN, Host: cfg.TenantDBHost, Port: cfg.TenantDBPort, SSLMode: cfg.TenantSSLMode(),
 	})
 	if err != nil {
 		return nil, err

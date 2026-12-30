@@ -20,12 +20,22 @@ type Postgres struct {
 	pool *pgxpool.Pool
 }
 
+// MaxConnections caps the pool. pgx's default is one connection per CPU, and
+// at least 4, which on a large host could exceed the metadata role's limit
+// (dbprov.DefaultMetadataConnections).
+const MaxConnections = 10
+
 // NewPostgres connects to databaseURL, verifies the connection, and applies
 // pending migrations.
 func NewPostgres(ctx context.Context, databaseURL string) (*Postgres, error) {
-	pool, err := pgxpool.New(ctx, databaseURL)
+	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
+	}
+	cfg.MaxConns = min(cfg.MaxConns, MaxConnections)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("open database pool: %w", err)
 	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()

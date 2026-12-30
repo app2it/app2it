@@ -165,8 +165,8 @@ app2it env unset KEY
 | Variable | Default | Used by |
 |---|---|---|
 | `STORE_DRIVER` | `memory` | control plane — `memory` or `postgres`; `memory` is refused when `APP_ENV=production` |
-| `TENANT_DB_ADMIN_URL` | *(none)* | control plane — development Postgres admin URL; enables tenant provisioning; mutually exclusive with `AURORA_MASTER_SECRET_ARN` |
-| `AURORA_MASTER_SECRET_ARN` | *(none)* | control plane — RDS-managed Secrets Manager admin credentials; requires `TENANT_DB_HOST`; use this in production |
+| `TENANT_DB_ADMIN_URL` | *(none)* | control plane — development Postgres admin URL; enables tenant provisioning; mutually exclusive with `TENANT_DB_SECRET_ARN` |
+| `TENANT_DB_SECRET_ARN` | *(none)* | control plane — RDS-managed Secrets Manager admin credentials; requires `TENANT_DB_HOST`; use this in production |
 | `TENANT_DB_HOST`, `TENANT_DB_PORT` | admin URL host, `5432` | control plane — database endpoint apps connect to; must be reachable from apps |
 | `TENANT_DB_SSLMODE` | `disable` in development, `require` in production | control plane — TLS mode in tenant URLs; `disable` is refused in production |
 | `TENANT_DB_CONNECTION_LIMIT` | `20` | control plane — maximum connections per tenant role; must be at least 1 |
@@ -309,7 +309,7 @@ S3 on Floci 2.2.0 under Apple `container` is verified, including multipart uploa
 Enable local provisioning by setting `TENANT_DB_ADMIN_URL` to a Postgres 16+
 admin URL before starting the control plane. The admin needs `CREATEDB` and
 `CREATEROLE`. This is separate from the control plane's own `DATABASE_URL`.
-In production, use `AURORA_MASTER_SECRET_ARN` and `TENANT_DB_HOST` instead;
+In production, use `TENANT_DB_SECRET_ARN` and `TENANT_DB_HOST` instead;
 the control plane needs permission to read that secret. Apps connect directly
 to Aurora using a per-project role and connection limit, with VPC access
 through `LAMBDA_NETWORK_CONNECTOR_ARN`.

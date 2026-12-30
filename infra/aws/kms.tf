@@ -12,7 +12,7 @@ variable "data_kms_key_arn" {
 variable "database_kms_key_arn" {
   type        = string
   default     = ""
-  description = "KMS key for Aurora storage. Applies only when the cluster is created; empty uses the AWS-managed RDS key."
+  description = "KMS key for the database's storage. Applies only when the database is created; empty uses the AWS-managed RDS key."
 }
 
 data "aws_region" "current" {}

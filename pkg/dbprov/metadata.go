@@ -12,6 +12,12 @@ import (
 // tenantName matches a tenant's role or database name under any prefix.
 var tenantName = regexp.MustCompile(`^[a-z][a-z0-9]*_prj_`)
 
+// DefaultMetadataConnections is how many connections the metadata role may
+// open. The smallest database allows 78 for the platform and every app, and
+// store.MaxConnections keeps the control plane's pool within half of this, so
+// a restart has room for the old and new process.
+const DefaultMetadataConnections = 20
+
 // EnsureMetadata makes the control plane's own metadata database usable by
 // a dedicated least-privilege login (the user in databaseURL) instead of
 // the cluster master. It is idempotent: it creates or updates the role,
@@ -36,7 +42,7 @@ func EnsureMetadata(ctx context.Context, src AdminSource, databaseURL string, co
 		return errors.New("DATABASE_URL password must contain at least 32 characters")
 	}
 	if connectionLimit <= 0 {
-		connectionLimit = 40
+		connectionLimit = DefaultMetadataConnections
 	}
 	verifier, err := scramVerifier(password)
 	if err != nil {

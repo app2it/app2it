@@ -35,8 +35,9 @@ output "control_plane_env" {
     "SECRETS_KMS_KEY_ID=${aws_kms_key.secrets.arn}",
     "AWS_APPS_KMS_KEY_ARN=${local.apps_kms_key_arn}",
     ], var.enable_databases ? [
-    "TENANT_DB_HOST=${aws_rds_cluster.database[0].endpoint}",
-    "AURORA_MASTER_SECRET_ARN=${aws_rds_cluster.database[0].master_user_secret[0].secret_arn}",
+    "TENANT_DB_HOST=${local.tenant_db_host}",
+    "TENANT_DB_SECRET_ARN=${local.tenant_db_secret_arn}",
+    "TENANT_DB_CONNECTION_LIMIT=${local.app_database_connections}",
     "TENANT_DB_SSLMODE=require",
     "LAMBDA_NETWORK_CONNECTOR_ARN=${aws_cloudformation_stack.connector[0].outputs["VersionArn"]}",
     ] : [], var.enable_routing ? [
@@ -63,8 +64,8 @@ output "control_plane_env" {
 }
 
 output "secrets_kms_key_id" { value = aws_kms_key.secrets.arn }
-output "tenant_db_host" { value = var.enable_databases ? aws_rds_cluster.database[0].endpoint : null }
-output "aurora_master_secret_arn" { value = var.enable_databases ? aws_rds_cluster.database[0].master_user_secret[0].secret_arn : null }
+output "tenant_db_host" { value = local.tenant_db_host }
+output "tenant_db_secret_arn" { value = local.tenant_db_secret_arn }
 output "network_connector_arn" { value = var.enable_databases ? aws_cloudformation_stack.connector[0].outputs["VersionArn"] : null }
 output "private_subnet_ids" { value = aws_subnet.private[*].id }
 output "control_plane_security_group_id" { value = var.enable_databases ? aws_security_group.control_plane[0].id : null }

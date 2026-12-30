@@ -44,6 +44,11 @@ to the version when releasing.
   once, and a new project that took it too early got the old project's repository and then lost it.
 
 ### For administrators
+- **A smaller database for small installations.** `database_engine = "postgres"` uses one Amazon RDS for PostgreSQL
+  instance, about $14 a month instead of about $46. Choose it before you install. See
+  [Install](https://github.com/app2it/app2it/blob/main/docs/operators/install.md).
+- **Upgrade in this order:** apply Terraform, run `scripts/configure.sh --no-restart`, then install the new release. The
+  setting `AURORA_MASTER_SECRET_ARN` is now `TENANT_DB_SECRET_ARN`, and the new release won't install without it.
 - **After a database restore, a script lists the security changes to repeat,** such as revoked tokens and deleted users,
   with a command for each. `scripts/security-changes.py` reads the audit log's copy in CloudWatch and changes nothing. See
   [Recovering a database](https://github.com/app2it/app2it/blob/main/docs/design/database-recovery.md).
