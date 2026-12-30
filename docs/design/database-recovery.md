@@ -1,7 +1,8 @@
 # Recovering a database
 
-**Status:** plan written December 29, 2026. Nothing here has been run. The [restore drill](restore-drill.md), which it
-builds on, passed.
+**Status:** plan A passed on the demo on December 29, 2026, by hand, and now has a script that has been tested only
+against local Postgres. See [Results of plan A](#results-of-plan-a). Plan B hasn't been
+run. Both build on the [restore drill](restore-drill.md).
 
 ## Problem
 
@@ -23,24 +24,63 @@ work since the accident.
 ## Plan A: one app
 
 1. **Restore a temporary copy** to just before the accident, as in the drill.
-2. **Save the app's database as it is now.** This is the way back.
-3. **Load the app's database from the copy into the original,** using the app's own login, in one transaction. If any
-   part fails, nothing changes.
+2. **Rehearse.** This compares the rows now and then, and changes nothing in the app's database.
+3. **Recover,** by adding `--confirm` and the database's name.
 4. **Check the app.** If its tables have changed since, roll the app back to a release from that time.
-5. **Delete the temporary copy.** Keep the file from step 2 until the app's owner agrees.
+5. **Delete the temporary copy.** Keep the folder until the app's owner agrees, then delete it: it holds real data.
+
+Run the script on the server, which can reach the database. `url` is a private file with the app's `DATABASE_URL`, from
+`app2it db info --url`. `rds.pem` is
+[Amazon's certificate bundle](https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem).
 
 ```bash
-pg_dump "$COPY_OF_APP_DATABASE" --clean --if-exists --no-owner --no-privileges > then.sql
-pg_dump "$APP_DATABASE" --clean --if-exists --no-owner --no-privileges > now.sql
-psql "$APP_DATABASE" --single-transaction -v ON_ERROR_STOP=1 -f then.sql
+python3 recover-app-database.py recover --url-file url --ca-file rds.pem --copy-host <copy's address> --dir my-app
+python3 recover-app-database.py recover --url-file url --ca-file rds.pem --copy-host <copy's address> --dir my-app \
+  --confirm <database name>
 ```
 
-- **Everything the app saved after the chosen time is lost,** unless the owner merges it back from `now.sql`.
-- **The app waits while the load runs,** because its tables are locked. Requests may fail if that takes long.
-- **Tables added since the accident stay.** The load replaces only what existed at the time.
-- **To take back a few rows,** don't load anything: read them from the copy and add them by hand.
+**To undo:**
 
-**To undo:** load `now.sql` the same way.
+```bash
+python3 recover-app-database.py undo --url-file url --ca-file rds.pem --dir my-app --confirm <database name>
+```
+
+What the [script](../../scripts/recover-app-database.py) does:
+
+- **It tries both loads on the copy first,** the recovery and its undo, and rolls them back. If either fails, it stops
+  before changing the app.
+- **It replaces the data in one transaction.** If any part fails, nothing changes.
+- **It loses no writes.** The app's writes wait while the script saves the data and replaces it. Everything saved after
+  the chosen time leaves the database and stays in `before.dump`, for the owner to merge back.
+- **Requests may fail** if the load takes long, because the app waits for it.
+- **To take back a few rows,** don't recover: read them from the copy and add them by hand.
+
+### Results of plan A
+
+The test app's database had 26,000 rows, with links between tables, a view, a function, a custom type and a second schema.
+The damage changed totals, deleted rows, dropped the view, and added a column and a table.
+
+| Check | Result |
+|---|---|
+| The copy matched the data from before the damage | **Passed** |
+| Recovering | **Passed.** Identical to the data from before the damage, in 0.3 seconds |
+| Undoing | **Passed.** Identical to the damaged data |
+| A load that fails near the end | **Passed.** Nothing changed |
+| Reading during the loads | **Passed.** No errors; some reads waited, and each saw either all the old data or all the new |
+
+- **The first version of this plan was wrong.** It used `pg_dump --clean`, which recovered the data but **couldn't undo
+  it**: Postgres won't drop a table that something outside the file depends on. It also left tables added since the
+  accident. The app's database has to be emptied first.
+- **"Identical" leaves out counters** for new row IDs, which can skip ahead after a restore.
+- **AWS took 11 minutes** to make the temporary copy, and it is most of the time that a recovery takes.
+- **Not checked on the demo:** that no other database changed, a large database, writes during the load, extensions, and
+  a real app deployed on it.
+
+**The script's tests** run on two local Postgres servers and add another app's database, which didn't change, an
+extension, large objects, writes throughout the recovery, and failures at each step. They found another mistake in the
+steps used on the demo: **for an app with large objects, `pg_dump` writes its own `COMMIT`,** which ends the transaction
+early, so a failure after it would have left the app half recovered. The script removes it, and its rehearsal checks that
+nothing ends the transaction. The script hasn't been run against Aurora.
 
 ## Plan B: the whole installation
 
@@ -102,26 +142,22 @@ The tests must answer these:
   gives about 10 minutes for a renamed *server*, and no figure for this case.
 - Whether Terraform accepts the new database as the one it created.
 - Whether app2it's administrator password changes at once when AWS starts to manage it. AWS's guide doesn't say.
-- Whether `--clean` works with an app's own login, which owns its database but isn't an administrator.
 
 ## Does app2it need new code?
 
-**Not to recover.** After the tests, two small additions may be worth it:
-
-- a script for plan A, so that nobody types those commands under pressure;
-- a command that lists the security changes since a time, for step 8.
+**No.** Plan A has its script. One small addition is worth it for plan B: a command that lists the security changes since a
+time, for step 8.
 
 ## Testing
 
-1. **Plan A on the demo,** with a temporary project: damage its data, restore it, undo that, and check that no other
-   database changed.
-2. **Plan B on the demo,** only if A passes. Before the chosen time, create a test user and a token. After it, revoke the
+1. **Plan A on the demo:** done by hand. The script should be run there once too.
+2. **Plan B on the demo.** Before the chosen time, create a test user and a token. After it, revoke the
    token and delete the user. Confirm that both come back, and that repeating the changes removes them.
 
 Plan B leaves the demo on the new database and keeps the old one, stopped. Deleting the old one is a separate decision.
 AWS starts a stopped database again after 7 days, and it then costs about $1.44 a day.
 
-**Time and cost:** about two hours, and less than $1 on top of the demo's normal running cost.
+**Time and cost:** about an hour, and less than $1 on top of the demo's normal running cost.
 
 ## Decisions needed
 
