@@ -45,7 +45,7 @@ This page lists what app2it doesn't do yet, and what hasn't been tested. Read it
 
 - **A deleted project's data can't be removed from Aurora's backups early.** It leaves them after 7 days.
 - **Erasing a user doesn't reach everything.** IP addresses in the audit log, backups, Git commits and what apps stored are [listed here](../operators/users.md#erasing-personal-data).
-- **Restore drills are yours to run.**
+- **Restore drills are yours to run.** We restored a small database to an exact time and it matched, in 10 minutes. Switching app2it over to a restored database is untested. See [the drill](https://github.com/app2it/app2it/blob/main/docs/design/restore-drill.md).
 
 ## Untested
 
