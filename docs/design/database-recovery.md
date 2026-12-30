@@ -1,7 +1,7 @@
 # Recovering a database
 
-**Status:** plan written December 29, 2026. Nothing here has been run. The [restore drill](restore-drill.md), which it
-builds on, passed.
+**Status:** plan A passed on the demo on December 29, 2026. See [Results of plan A](#results-of-plan-a). Plan B hasn't been
+run. Both build on the [restore drill](restore-drill.md).
 
 ## Problem
 
@@ -24,23 +24,58 @@ work since the accident.
 
 1. **Restore a temporary copy** to just before the accident, as in the drill.
 2. **Save the app's database as it is now.** This is the way back.
-3. **Load the app's database from the copy into the original,** using the app's own login, in one transaction. If any
+3. **Empty the app's database and load the data from the copy,** using the app's own login, in one transaction. If any
    part fails, nothing changes.
 4. **Check the app.** If its tables have changed since, roll the app back to a release from that time.
 5. **Delete the temporary copy.** Keep the file from step 2 until the app's owner agrees.
 
 ```bash
-pg_dump "$COPY_OF_APP_DATABASE" --clean --if-exists --no-owner --no-privileges > then.sql
-pg_dump "$APP_DATABASE" --clean --if-exists --no-owner --no-privileges > now.sql
-psql "$APP_DATABASE" --single-transaction -v ON_ERROR_STOP=1 -f then.sql
+pg_dump "$COPY_OF_APP_DATABASE" --no-owner --no-privileges > then.sql
+pg_dump "$APP_DATABASE" --no-owner --no-privileges > now.sql
+psql "$APP_DATABASE" --single-transaction -v ON_ERROR_STOP=1 -f empty.sql -f then.sql
 ```
 
-- **Everything the app saved after the chosen time is lost,** unless the owner merges it back from `now.sql`.
+`empty.sql` removes everything in the app's database, and only there:
+
+```sql
+SET lock_timeout = '30s';
+DO $$ DECLARE s text; BEGIN
+  FOR s IN SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' LOOP
+    EXECUTE format('DROP SCHEMA %I CASCADE', s);
+  END LOOP;
+END $$;
+CREATE SCHEMA public;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+COMMENT ON SCHEMA public IS 'standard public schema';
+```
+
+- **Check `now.sql` before loading anything.** It's the only way back.
+- **Everything the app saved after the chosen time leaves the database,** tables added since then too. It stays in
+  `now.sql`, for the owner to merge back.
 - **The app waits while the load runs,** because its tables are locked. Requests may fail if that takes long.
-- **Tables added since the accident stay.** The load replaces only what existed at the time.
 - **To take back a few rows,** don't load anything: read them from the copy and add them by hand.
 
-**To undo:** load `now.sql` the same way.
+**To undo:** load `now.sql` the same way, with `empty.sql` first.
+
+### Results of plan A
+
+The test app's database had 26,000 rows, with links between tables, a view, a function, a custom type and a second schema.
+The damage changed totals, deleted rows, dropped the view, and added a column and a table.
+
+| Check | Result |
+|---|---|
+| The copy matched the data from before the damage | **Passed** |
+| Recovering | **Passed.** Identical to the data from before the damage, in 0.3 seconds |
+| Undoing | **Passed.** Identical to the damaged data |
+| A load that fails near the end | **Passed.** Nothing changed |
+| Reading during the loads | **Passed.** No errors; some reads waited, and each saw either all the old data or all the new |
+
+- **The first version of this plan was wrong.** It used `pg_dump --clean`, which recovered the data but **couldn't undo
+  it**: Postgres won't drop a table that something outside the file depends on. It also left tables added since the
+  accident. That's why `empty.sql` exists.
+- **"Identical" leaves out counters** for new row IDs, which can skip ahead after a restore.
+- **AWS took 11 minutes** to make the temporary copy, and it is most of the time that a recovery takes.
+- **Not tested:** a large database, writes during the load, extensions, and a real app deployed on it.
 
 ## Plan B: the whole installation
 
@@ -102,26 +137,24 @@ The tests must answer these:
   gives about 10 minutes for a renamed *server*, and no figure for this case.
 - Whether Terraform accepts the new database as the one it created.
 - Whether app2it's administrator password changes at once when AWS starts to manage it. AWS's guide doesn't say.
-- Whether `--clean` works with an app's own login, which owns its database but isn't an administrator.
 
 ## Does app2it need new code?
 
-**Not to recover.** After the tests, two small additions may be worth it:
+**Not to recover.** Two small additions are worth it:
 
-- a script for plan A, so that nobody types those commands under pressure;
+- **a script for plan A.** The test showed how easy it is to get those commands subtly wrong;
 - a command that lists the security changes since a time, for step 8.
 
 ## Testing
 
-1. **Plan A on the demo,** with a temporary project: damage its data, restore it, undo that, and check that no other
-   database changed.
-2. **Plan B on the demo,** only if A passes. Before the chosen time, create a test user and a token. After it, revoke the
+1. **Plan A on the demo:** done.
+2. **Plan B on the demo.** Before the chosen time, create a test user and a token. After it, revoke the
    token and delete the user. Confirm that both come back, and that repeating the changes removes them.
 
 Plan B leaves the demo on the new database and keeps the old one, stopped. Deleting the old one is a separate decision.
 AWS starts a stopped database again after 7 days, and it then costs about $1.44 a day.
 
-**Time and cost:** about two hours, and less than $1 on top of the demo's normal running cost.
+**Time and cost:** about an hour, and less than $1 on top of the demo's normal running cost.
 
 ## Decisions needed
 
