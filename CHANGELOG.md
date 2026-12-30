@@ -7,6 +7,14 @@ to the version when releasing.
 
 ## Unreleased
 
+## v0.3.0 — 2026-12-29
+
+New apps are private until you share them. Python apps as a preview, much tighter security, and small installations for
+about $41 a month.
+
+**Administrators, read "Upgrade in this order" and "When upgrading" below first.** This upgrade needs steps before and
+after the new release is installed, and every app has to be deployed again.
+
 ### For builders
 - **Python apps, as a preview.** FastAPI, Flask, Django and other ASGI or WSGI apps deploy on Python 3.15, installed
   with uv from `uv.lock`, `requirements.txt` or `pyproject.toml`. An administrator must allow it first. Projects with a
@@ -86,7 +94,6 @@ to the version when releasing.
   [Preview runtimes](https://github.com/app2it/app2it/blob/main/docs/operators/preview-runtimes.md).
 - **app2it calls live apps directly for scheduled jobs,** not through CloudFront. At startup it adds its own role to
   each app's access policy, for the live endpoint only. No Terraform change is needed.
-
 - **New deploy check: packages.** It compares each app's lockfile with the public OSV database. In `block` it stops only
   malicious packages and critical vulnerabilities that have a fix. New installs start in `block`; **an upgrade starts in
   `report`**. Change it with `scripts/configure.sh --check-dependencies`. The control plane downloads about 265 MB a
