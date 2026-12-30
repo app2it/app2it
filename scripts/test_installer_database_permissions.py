@@ -39,8 +39,8 @@ class DatabasePermissions(unittest.TestCase):
                 resources = snapshot["actions"][action]
                 for arn in statement["Resource"]:
                     if arn == "*":
-                        # Only a list read whose provider call names no resource.
-                        self.assertEqual(action, "rds:DescribeGlobalClusters")
+                        # Only list reads whose provider calls name no resource.
+                        self.assertIn(action, ("rds:DescribeGlobalClusters", "rds:DescribeDBEngineVersions"))
                         continue
                     kind = resource_kind(arn)
                     self.assertIn(kind, resources, (action, arn))

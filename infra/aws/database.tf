@@ -236,14 +236,23 @@ resource "aws_rds_cluster_instance" "database" {
   tags                       = local.installation_tags
 }
 
+# Asked for a major version alone, AWS creates its default minor version, which
+# can be months behind.
+data "aws_rds_engine_version" "postgres" {
+  count   = local.postgres ? 1 : 0
+  engine  = "postgres"
+  version = split(".", var.database_engine_version)[0]
+  latest  = true
+}
+
 # One small RDS for PostgreSQL instance, for a small installation. It uses AWS's
 # default parameter group, which already requires TLS and SCRAM passwords.
 resource "aws_db_instance" "database" {
   count      = local.postgres ? 1 : 0
   identifier = "${local.name}-postgres"
   engine     = "postgres"
-  # The major version only, so AWS's automatic minor upgrades aren't undone.
-  engine_version              = split(".", var.database_engine_version)[0]
+  # The newest minor version, so AWS's automatic upgrades are never undone.
+  engine_version              = data.aws_rds_engine_version.postgres[0].version_actual
   instance_class              = var.database_instance_class == "db.serverless" ? "db.t4g.micro" : var.database_instance_class
   allow_major_version_upgrade = true
   auto_minor_version_upgrade  = true

@@ -68,6 +68,7 @@
     "rds:DescribeDBClusterSnapshots": [],
     "rds:DescribeDBClusters": [],
     "rds:DescribeDBInstances": [],
+    "rds:DescribeDBEngineVersions": [],
     "rds:DescribeDBSubnetGroups": [],
     "rds:DescribeGlobalClusters": [],
     "rds:ListTagsForResource": [],
@@ -396,6 +397,7 @@
         "rds:subgrp-tag/${TagKey}"
       ]
     },
+    "rds:DescribeDBEngineVersions": {},
     "rds:DescribeGlobalClusters": {
       "global-cluster": [
         "aws:ResourceTag/${TagKey}"

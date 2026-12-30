@@ -20,6 +20,9 @@ mock_provider "aws" {
   mock_data "aws_ssm_parameter" {
     defaults = { value = "ami-0123456789abcdef0" }
   }
+  mock_data "aws_rds_engine_version" {
+    defaults = { version_actual = "18.7" }
+  }
   mock_resource "aws_rds_cluster" {
     defaults = { master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:mock", kms_key_id = "mock", secret_status = "active" }] }
   }
@@ -281,6 +284,7 @@ run "small_postgres_replaces_aurora" {
       aws_db_instance.database[0].identifier == "${local.name}-postgres" &&
       aws_db_instance.database[0].tags["app2it:installation"] == local.name &&
       aws_db_instance.database[0].engine == "postgres" &&
+      aws_db_instance.database[0].engine_version == "18.7" &&
       aws_db_instance.database[0].manage_master_user_password &&
       aws_db_instance.database[0].storage_encrypted &&
       !aws_db_instance.database[0].publicly_accessible
