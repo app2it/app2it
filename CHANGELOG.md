@@ -7,6 +7,16 @@ to the version when releasing.
 
 ## Unreleased
 
+### For builders
+- A new app's first deploy waits until its address answers reliably, so fewer visitors see "Application not found".
+- `app2it init` says when an app will be public because the installation has no single sign-on.
+- The getting-started guide shows how to clone an existing project.
+
+### For administrators
+- The restricted installer guide covers small installations, and names every setting each step needs.
+- The guides say plainly that every app is public until you connect single sign-on, and that older apps stay public after.
+- `scripts/install.sh <env> --check` no longer reports the host as done before it exists.
+
 ## v0.3.1 — 2026-12-30
 
 Fixes signing in again from the CLI, and adds `app2it info`. Only the CLI changed: it works with a v0.3.0 installation,

@@ -6,4 +6,5 @@ if [[ $# -ne 0 ]]; then echo "This script accepts no arguments." >&2; exit 2; fi
 cd "$(dirname "$0")/.."
 make web-build
 npm --prefix sdk/node ci --ignore-scripts --no-audit --no-fund
+npm --prefix web exec -- playwright install chromium
 npm --prefix web exec -- playwright test -c web/playwright.appauth.config.ts

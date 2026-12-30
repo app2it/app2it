@@ -8,7 +8,7 @@ import { app2itAuth } from '../../sdk/node/dist/index.js';
 const port = Number(process.env.APP_PORT ?? 4192);
 const issuer = process.env.APP2IT_ISSUER ?? 'http://api.app2it.localhost:4193';
 const jwksUrl = process.env.APP2IT_JWKS_URL ?? 'http://127.0.0.1:4193/.well-known/app2it/jwks.json';
-const projects = { shop: 'prj_shop', kite: 'prj_kite', demo: 'prj_demo', gate: 'prj_gate' };
+const projects = { shop: 'prj_shop', kite: 'prj_kite', demo: 'prj_demo', gate: 'prj_gate', mine: 'prj_mine' };
 const auths = Object.fromEntries(Object.entries(projects).map(([label, projectId]) => [label, app2itAuth({ issuer, projectId, jwksUrl })]));
 const helper = readFileSync(new URL('../../sdk/node/dist/browser.js', import.meta.url));
 const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

@@ -87,6 +87,9 @@ func runInit(name, slug *string, org, root string, force bool) error {
 		fmt.Println("\nOnly you can open the app. To share it:")
 		fmt.Println("  with a person or team:   app2it protect grant --user <email> | --team <slug>")
 		fmt.Println("  with anyone:             app2it protect off --reason <text>")
+	} else {
+		fmt.Println("\nThe app will be public: anyone with the link can open it. This installation can't")
+		fmt.Println("require sign-in until your platform team connects single sign-on.")
 	}
 	fmt.Println("\nDeploy with: git push app2it main")
 	return nil

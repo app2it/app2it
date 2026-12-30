@@ -21,5 +21,7 @@ export default defineConfig({
   projects: [
     { name: 'preflight', testMatch: /preflight\.spec\.ts/ },
     { name: 'acceptance', testMatch: /acceptance\.spec\.ts/, dependencies: ['preflight'] },
+    // Runs by itself (--project sharing), when MA5_SHARING_APP names a private app.
+    ...(process.env.MA5_SHARING_APP ? [{ name: 'sharing', testMatch: /sharing\.spec\.ts/, timeout: 240_000 }] : []),
   ],
 });

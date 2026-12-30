@@ -63,7 +63,8 @@ Your installation may require sign-in on every app. Then add a reason, such as
 
 Turning sign-in on or off can take about a minute to reach every visitor. After
 `app2it protect on`, wait that long before you treat an app that was public as
-private. A new app is private from its first deploy.
+private. A new app is private from its first deploy, if your installation uses
+single sign-on. Without it, app2it can't ask visitors to sign in, so every app is public.
 
 Each command acts on the current project: `--project`, `$APP2IT_PROJECT` or
 the `app2it` Git remote.

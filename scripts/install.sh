@@ -150,7 +150,8 @@ if [ -n "$check" ]; then
   for flag in enable_databases enable_routing enable_log_forwarder; do [ "$(is_true $flag)" = 1 ] || base=0; done
   release=0
   [ -n "$(tfvar control_plane_release_digest)" ] && [ -n "$(tfvar control_plane_installer_digest)" ] && release=1
-  configured=0 retired=0 healthy=0
+  configured=0 retired=0 healthy=0 host=0
+  case "$(tf_out control_plane_instance_id 2>/dev/null || true)" in i-*) host=1 ;; esac
   secret=$(tf_out control_plane_config_secret_arn 2>/dev/null || true)
   public_url=$(tf_out control_plane_public_url 2>/dev/null || true)
   case "$secret" in
@@ -174,7 +175,7 @@ print("1", "0" if c.get("control-plane", {}).get("APP2IT_BOOTSTRAP_ADMIN_TOKEN")
   status "$state" "1 Terraform state bucket and $backend"
   status "$base" "2 Base stack enabled in $tfvars (apply state is not checked; run scripts/tf.sh $env plan)"
   status "$release" "3 Release digests recorded"
-  status "$(is_true enable_control_plane_host)" "4 Control-plane host enabled"
+  status "$host" "4 Control-plane host created"
   status "$configured" "5 Host configuration written"
   status "$healthy" "6a API healthy${public_url:+ at $public_url}"
   status "$retired" "6b Bootstrap admin token retired"

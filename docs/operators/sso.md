@@ -59,7 +59,9 @@ SCIM. An OIDC app made in the Classic experience can't, and can't be converted, 
    operations Create, Read, Update and Delete. The rest is in [SCIM provisioning](scim.md#2-connect-okta).
 5. Deploy the integration, then add an **app instance** of it when prompted (or from **Browse App
    Catalog → Private apps**). People are assigned to the instance.
-6. Assign the people, or groups, who may use app2it, to the instance.
+6. Assign the people, or groups, who may use app2it, to the instance. **Each person also needs an app2it account before
+   their first sign-in,** from [SCIM provisioning](scim.md) or `app2it admin create-user --email <email>`. Without one
+   they see "No access".
 7. Note the instance's **client ID** and **client secret**.
 
 **If your org has no Integration Wizard** (some developer and integrator orgs don't), the **OIN
@@ -104,6 +106,9 @@ rm "$secret_file"
 
 The restart reruns the release the host already has, using the digests in `infra/aws/prod.tfvars`, and
 stops without changing anything if the host runs a different release.
+
+**Apps created before this stay public.** New ones start private to their owner. Turn sign-in on for each older app
+with `app2it protect on --project <slug>`; the console's app inventory lists those still live without it.
 
 Then [check it](#check-it). Once sign-in works, you can make the sign-in check block deploys of apps
 without sign-in:
