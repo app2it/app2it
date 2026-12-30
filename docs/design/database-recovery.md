@@ -1,6 +1,7 @@
 # Recovering a database
 
-**Status:** plan A passed on the demo on December 29, 2026. See [Results of plan A](#results-of-plan-a). Plan B hasn't been
+**Status:** plan A passed on the demo on December 29, 2026, by hand, and now has a script that has been tested only
+against local Postgres. See [Results of plan A](#results-of-plan-a). Plan B hasn't been
 run. Both build on the [restore drill](restore-drill.md).
 
 ## Problem
@@ -23,39 +24,36 @@ work since the accident.
 ## Plan A: one app
 
 1. **Restore a temporary copy** to just before the accident, as in the drill.
-2. **Save the app's database as it is now.** This is the way back.
-3. **Empty the app's database and load the data from the copy,** using the app's own login, in one transaction. If any
-   part fails, nothing changes.
+2. **Rehearse.** This compares the rows now and then, and changes nothing in the app's database.
+3. **Recover,** by adding `--confirm` and the database's name.
 4. **Check the app.** If its tables have changed since, roll the app back to a release from that time.
-5. **Delete the temporary copy.** Keep the file from step 2 until the app's owner agrees.
+5. **Delete the temporary copy.** Keep the folder until the app's owner agrees, then delete it: it holds real data.
+
+Run the script on the server, which can reach the database. `url` is a private file with the app's `DATABASE_URL`, from
+`app2it db info --url`. `rds.pem` is
+[Amazon's certificate bundle](https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem).
 
 ```bash
-pg_dump "$COPY_OF_APP_DATABASE" --no-owner --no-privileges > then.sql
-pg_dump "$APP_DATABASE" --no-owner --no-privileges > now.sql
-psql "$APP_DATABASE" --single-transaction -v ON_ERROR_STOP=1 -f empty.sql -f then.sql
+python3 recover-app-database.py recover --url-file url --ca-file rds.pem --copy-host <copy's address> --dir my-app
+python3 recover-app-database.py recover --url-file url --ca-file rds.pem --copy-host <copy's address> --dir my-app \
+  --confirm <database name>
 ```
 
-`empty.sql` removes everything in the app's database, and only there:
+**To undo:**
 
-```sql
-SET lock_timeout = '30s';
-DO $$ DECLARE s text; BEGIN
-  FOR s IN SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' LOOP
-    EXECUTE format('DROP SCHEMA %I CASCADE', s);
-  END LOOP;
-END $$;
-CREATE SCHEMA public;
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
-COMMENT ON SCHEMA public IS 'standard public schema';
+```bash
+python3 recover-app-database.py undo --url-file url --ca-file rds.pem --dir my-app --confirm <database name>
 ```
 
-- **Check `now.sql` before loading anything.** It's the only way back.
-- **Everything the app saved after the chosen time leaves the database,** tables added since then too. It stays in
-  `now.sql`, for the owner to merge back.
-- **The app waits while the load runs,** because its tables are locked. Requests may fail if that takes long.
-- **To take back a few rows,** don't load anything: read them from the copy and add them by hand.
+What the [script](../../scripts/recover-app-database.py) does:
 
-**To undo:** load `now.sql` the same way, with `empty.sql` first.
+- **It tries both loads on the copy first,** the recovery and its undo, and rolls them back. If either fails, it stops
+  before changing the app.
+- **It replaces the data in one transaction.** If any part fails, nothing changes.
+- **It loses no writes.** The app's writes wait while the script saves the data and replaces it. Everything saved after
+  the chosen time leaves the database and stays in `before.dump`, for the owner to merge back.
+- **Requests may fail** if the load takes long, because the app waits for it.
+- **To take back a few rows,** don't recover: read them from the copy and add them by hand.
 
 ### Results of plan A
 
@@ -72,10 +70,17 @@ The damage changed totals, deleted rows, dropped the view, and added a column an
 
 - **The first version of this plan was wrong.** It used `pg_dump --clean`, which recovered the data but **couldn't undo
   it**: Postgres won't drop a table that something outside the file depends on. It also left tables added since the
-  accident. That's why `empty.sql` exists.
+  accident. The app's database has to be emptied first.
 - **"Identical" leaves out counters** for new row IDs, which can skip ahead after a restore.
 - **AWS took 11 minutes** to make the temporary copy, and it is most of the time that a recovery takes.
-- **Not tested:** a large database, writes during the load, extensions, and a real app deployed on it.
+- **Not checked on the demo:** that no other database changed, a large database, writes during the load, extensions, and
+  a real app deployed on it.
+
+**The script's tests** run on two local Postgres servers and add another app's database, which didn't change, an
+extension, large objects, writes throughout the recovery, and failures at each step. They found another mistake in the
+steps used on the demo: **for an app with large objects, `pg_dump` writes its own `COMMIT`,** which ends the transaction
+early, so a failure after it would have left the app half recovered. The script removes it, and its rehearsal checks that
+nothing ends the transaction. The script hasn't been run against Aurora.
 
 ## Plan B: the whole installation
 
@@ -140,14 +145,12 @@ The tests must answer these:
 
 ## Does app2it need new code?
 
-**Not to recover.** Two small additions are worth it:
-
-- **a script for plan A.** The test showed how easy it is to get those commands subtly wrong;
-- a command that lists the security changes since a time, for step 8.
+**No.** Plan A has its script. One small addition is worth it for plan B: a command that lists the security changes since a
+time, for step 8.
 
 ## Testing
 
-1. **Plan A on the demo:** done.
+1. **Plan A on the demo:** done by hand. The script should be run there once too.
 2. **Plan B on the demo.** Before the chosen time, create a test user and a token. After it, revoke the
    token and delete the user. Confirm that both come back, and that repeating the changes removes them.
 
