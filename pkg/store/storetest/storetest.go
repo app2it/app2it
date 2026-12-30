@@ -713,6 +713,13 @@ func testClaimAcrossProjects(t *testing.T, s store.Store) {
 
 func testFinishBuild(t *testing.T, s store.Store) {
 	mustCreateProject(t, s, "proj_1", "one")
+	if err := s.CreateDeployment(ctx, &models.Deployment{ID: "started", ProjectID: "proj_1", CommitSHA: "abc", Trigger: models.TriggerPush,
+		TriggeredBy: "usr_1", Status: models.StatusBuilt, CreatedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+	if d := status(t, s, "started"); d.TriggeredBy != "usr_1" {
+		t.Fatalf("started by %q, want usr_1", d.TriggeredBy)
+	}
 	mustCreateProject(t, s, "proj_2", "two")
 	queue(t, s, "proj_1", base, "manual:ok")
 	queue(t, s, "proj_2", base, "manual:bad")

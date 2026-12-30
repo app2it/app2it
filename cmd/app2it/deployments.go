@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -50,12 +51,23 @@ func loggedIn() (*client.Client, error) {
 
 func newDeploymentsCmd() *cobra.Command {
 	var project string
+	var watchNewest bool
 	cmd := &cobra.Command{
 		Use:   "deployments",
-		Short: "List recent deployments and their status",
-		Args:  cobra.NoArgs,
-		RunE:  func(*cobra.Command, []string) error { return runDeployments(project) },
+		Short: "List recent deployments, or follow the newest with --watch",
+		Long: `Lists recent deployments and their status.
+
+With --watch, shows the newest deployment's progress until it finishes, and
+exits non-zero if it failed. Run it after "git push app2it main".`,
+		Args: cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			if watchNewest {
+				return runWatchNewest(project, isTerminal(os.Stdout) && isTerminal(os.Stdin))
+			}
+			return runDeployments(project)
+		},
 	}
+	cmd.Flags().BoolVarP(&watchNewest, "watch", "w", false, "follow the newest deployment until it finishes")
 	addProjectFlag(cmd, &project)
 	return cmd
 }
@@ -82,17 +94,45 @@ func runDeployments(project string) error {
 	}
 
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tSTATUS\tTRIGGER\tTARGET\tCOMMIT\tCREATED\tDETAILS")
+	fmt.Fprintln(tw, "ID\tSTATUS\tTRIGGER\tBY\tTARGET\tCOMMIT\tCREATED\tDETAILS")
 	for _, d := range deps {
 		target := d.Target
 		if target == "" {
 			target = models.TargetLive
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d.ID, d.Status, d.Trigger, target, ref(d), ago(d.CreatedAt), details(d))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d.ID, d.Status, d.Trigger, dashIfEmpty(startedBy(d)), target, ref(d), ago(d.CreatedAt), details(d))
 	}
 	tw.Flush()
 	fmt.Printf("\nBuild log: app2it logs <id>\n")
 	return nil
+}
+
+// runWatchNewest implements `app2it deployments --watch`.
+func runWatchNewest(project string, interactive bool) error {
+	slug, err := resolveProject(project)
+	if err != nil {
+		return err
+	}
+	api, err := loggedIn()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	deps, err := api.ListDeployments(ctx, slug)
+	if err != nil {
+		return err
+	}
+	if len(deps) == 0 {
+		return fmt.Errorf("no deployments for %s yet; push with `git push app2it main`", slug)
+	}
+	d := deps[0]
+	if terminal(d.Status) {
+		fmt.Printf("%s (%s) already finished: %s, started %s\n", d.ID, ref(d), d.Status, ago(d.CreatedAt))
+		return finish(d)
+	}
+	fmt.Printf("Following %s (%s)\n", d.ID, ref(d))
+	return watch(api, slug, d.ID, interactive)
 }
 
 func newLogsCmd() *cobra.Command {
@@ -162,8 +202,7 @@ func runLogs(project, id, sourceFlag string, followFlag bool) error {
 			if *source != "all" && event.Source != *source {
 				return nil
 			}
-			_, err := fmt.Fprint(os.Stdout, event.Message)
-			return err
+			return printLog(os.Stdout, event)
 		}, func() { fmt.Fprintln(os.Stderr, "Earlier live output is unavailable; showing retained logs") })
 		if errors.Is(err, context.Canceled) {
 			return nil
@@ -177,7 +216,10 @@ func runLogs(project, id, sourceFlag string, followFlag bool) error {
 		return err
 	}
 
-	fmt.Printf("Deployment %s (%s) — %s, %s\n", d.ID, ref(d), d.Status, d.Trigger)
+	fmt.Printf("Deployment %s (%s) — %s, %s, %s\n", d.ID, ref(d), d.Status, d.Trigger, d.CreatedAt.Local().Format("2006-01-02 15:04"))
+	if by := startedBy(d); by != "" {
+		fmt.Printf("Started by: %s\n", by)
+	}
 	if d.DeployedURL != "" {
 		fmt.Printf("URL: %s\n", d.DeployedURL)
 	}
@@ -194,7 +236,8 @@ func runLogs(project, id, sourceFlag string, followFlag bool) error {
 				return err
 			}
 			for _, event := range page.Events {
-				if _, err := fmt.Fprint(os.Stdout, event.Message); err != nil {
+				event.Source = "runtime"
+				if err := printLog(os.Stdout, event); err != nil {
 					return err
 				}
 			}
@@ -215,11 +258,36 @@ func runLogs(project, id, sourceFlag string, followFlag bool) error {
 		fmt.Println("(no build output yet)")
 		return nil
 	}
-	fmt.Print(d.BuildLog)
+	fmt.Print(logger.LocalTimes(d.BuildLog, time.Local))
 	if !strings.HasSuffix(d.BuildLog, "\n") {
 		fmt.Println()
 	}
 	return nil
+}
+
+// printLog prints a piece of log with local times. Build output carries its
+// own; a line from the app gets the date too, because those can span days.
+func printLog(out io.Writer, e logger.Event) error {
+	text := logger.LocalTimes(e.Message, time.Local)
+	if e.Source == "runtime" {
+		if !e.Time.IsZero() {
+			text = e.Time.Local().Format("2006-01-02 15:04:05 ") + text
+		}
+		if !strings.HasSuffix(text, "\n") {
+			text += "\n"
+		}
+	}
+	_, err := io.WriteString(out, text)
+	return err
+}
+
+// startedBy names who started d: an email address, or the ID if that user has
+// none or the push came from GitHub.
+func startedBy(d *models.Deployment) string {
+	if d.TriggeredByEmail != "" {
+		return d.TriggeredByEmail
+	}
+	return d.TriggeredBy
 }
 
 func ref(d *models.Deployment) string {

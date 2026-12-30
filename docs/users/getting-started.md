@@ -128,9 +128,11 @@ Commit, then push the default branch:
 git push app2it main
 ```
 
-That push stores the commit and queues a deploy. The reply includes the deployment id. It does not wait for the build.
+That push stores the commit and queues a deploy. The reply includes the deployment id. It does not wait for the build, so a push that
+succeeds can still fail to deploy. Follow it until it's live:
 
 ```bash
+app2it deployments --watch     # follow the newest deploy; fails if the deploy fails
 app2it deployments              # recent deploys
 app2it logs <deployment-id>     # saved build log
 app2it logs -f --source all     # follow the latest deploy; Ctrl-C stops following
@@ -138,7 +140,7 @@ app2it logs -f --source all     # follow the latest deploy; Ctrl-C stops followi
 
 `app2it deploy` releases a commit that is already pushed. With no arguments that is the tip of `main`. It does not upload uncommitted files. In a terminal it shows progress until the app is live. Press `q`, Esc, or Ctrl-C to leave the view. The deploy keeps running. Outside a terminal the command returns once the deploy is queued. Pass `--wait` in CI so a failed deploy exits non-zero. `--detach` always returns once the deploy is queued.
 
-`--source build` is the build log. `--source runtime` is what the app prints while it is serving, and it is the default for `app2it logs -f`. `--source all` is both.
+`--source build` is the build log. `--source runtime` is what the app prints while it is serving, and it is the default for `app2it logs -f`. `--source all` is both. Each line starts with its time, in your time zone, and the build log says who started the deploy.
 
 A finished deploy is `READY`, and the deployments list includes its URL. `FAILED` leaves the current release in place. That includes a release that builds but doesn't start: if its first request fails (for example, it doesn't listen within about nine seconds), app2it puts the previous release back and the deploy ends `FAILED` with the reason. If the project has never gone live, nothing is served yet. `SKIPPED` means a newer push was already waiting, so this push was not built.
 

@@ -133,7 +133,8 @@ func (h *handler) promote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dep := &models.Deployment{ID: ids.New("dep"), ProjectID: p.ID, CommitSHA: next.CommitSHA, Branch: next.Branch,
-		Trigger: models.TriggerPromote, Status: models.StatusQueued, Target: models.TargetLive, SourceDeploymentID: next.ID}
+		Trigger: models.TriggerPromote, Status: models.StatusQueued, Target: models.TargetLive, SourceDeploymentID: next.ID,
+		TriggeredBy: CurrentUser(r.Context()).ID}
 	if err := h.store.CreateDeployment(r.Context(), dep); err != nil {
 		internalError(w, "queue promote", err)
 		return

@@ -51,7 +51,8 @@ func (h *handler) overrideChecks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dep := &models.Deployment{ID: ids.New("dep"), ProjectID: p.ID, CommitSHA: source.CommitSHA, Branch: source.Branch,
-		Trigger: models.TriggerManual, Status: models.StatusQueued, Target: source.Target, ChecksOverride: reason}
+		Trigger: models.TriggerManual, Status: models.StatusQueued, Target: source.Target, ChecksOverride: reason,
+		TriggeredBy: CurrentUser(r.Context()).ID}
 	if err := h.store.CreateDeployment(r.Context(), dep); err != nil {
 		internalError(w, "queue override", err)
 		return

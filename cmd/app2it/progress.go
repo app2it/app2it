@@ -68,7 +68,7 @@ func watchDeployment(parent context.Context, api deploymentAPI, slug, id string,
 		defer logsDone.Done()
 		_ = api.FollowLogs(ctx, slug, id, func(e logger.Event) error {
 			if e.Source == "build" {
-				send(progressEvent{line: e.Message})
+				send(progressEvent{line: logger.LocalTimes(e.Message, time.Local)})
 			}
 			return nil
 		}, func() {})
@@ -230,6 +230,10 @@ func (m progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case msg.dep != nil:
 			m.dep = msg.dep
+			// Watching can start after the deployment did.
+			if at := msg.dep.CreatedAt; !at.IsZero() && at.Before(m.started) {
+				m.started = at
+			}
 			if i := stageIndex(msg.dep.Status); i >= 0 {
 				m.reached = i
 			}

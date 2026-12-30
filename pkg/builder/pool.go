@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"github.com/app2it/app2it/pkg/dbprov"
 	"github.com/app2it/app2it/pkg/deployer"
 	"github.com/app2it/app2it/pkg/jobs"
+	"github.com/app2it/app2it/pkg/logger"
 	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
 )
@@ -226,12 +228,15 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	buildCtx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
 
-	logBuf := &tailBuffer{max: maxLogBytes}
+	logBuf := &tailBuffer{max: maxLogBytes, clock: time.Now}
 	if p.LogOutput != nil {
 		logBuf.output = func(fragment []byte) { p.LogOutput(dep.ProjectID, dep.ID, fragment) }
 	}
 	started := time.Now()
 	fmt.Fprintf(logBuf, "# app2it build %s for commit %s\n", dep.ID, dep.CommitSHA)
+	if dep.TriggeredBy != "" {
+		fmt.Fprintf(logBuf, "# started by %s (%s)\n", dep.TriggeredBy, dep.Trigger)
+	}
 	log.Printf("[builder] building %s (%s)", dep.ID, shortSHA(dep.CommitSHA))
 
 	var art *Artifact
@@ -840,20 +845,40 @@ type tailBuffer struct {
 	max       int
 	buf       []byte
 	truncated bool
+	clock     func() time.Time // if set, each line starts with its time
+	midLine   bool             // the last write didn't end its line
 }
 
 func (t *tailBuffer) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.output != nil {
-		t.output(p)
+	out := p
+	if t.clock != nil {
+		out = t.stamp(p)
 	}
-	t.buf = append(t.buf, p...)
+	if t.output != nil {
+		t.output(out)
+	}
+	t.buf = append(t.buf, out...)
 	if len(t.buf) > t.max {
 		t.buf = append(t.buf[:0], t.buf[len(t.buf)-t.max:]...)
 		t.truncated = true
 	}
 	return len(p), nil
+}
+
+// stamp puts the time before each line that starts in p, except empty ones.
+func (t *tailBuffer) stamp(p []byte) []byte {
+	prefix := t.clock().UTC().Format(logger.StampLayout) + " "
+	out := make([]byte, 0, len(p)+len(prefix))
+	for line := range bytes.Lines(p) {
+		if !t.midLine && line[0] != '\n' {
+			out = append(out, prefix...)
+		}
+		out = append(out, line...)
+		t.midLine = line[len(line)-1] != '\n'
+	}
+	return out
 }
 
 func (t *tailBuffer) String() string {

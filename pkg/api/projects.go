@@ -452,7 +452,7 @@ func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
 	if req.NoTraffic || p.VerifyFirst {
 		target = models.TargetNext
 	}
-	dep, err := queueDeployment(r.Context(), h.store, h.opts, p, commit.SHA, commit.Branch, models.TriggerManual, target)
+	dep, err := queueDeployment(r.Context(), h.store, h.opts, p, commit.SHA, commit.Branch, models.TriggerManual, CurrentUser(r.Context()).ID, target)
 	if err != nil {
 		log.Printf("[api] %s: %v", p.Slug, err)
 		writeJSON(w, http.StatusInternalServerError, apiError{"failed to queue deployment"})
@@ -488,6 +488,7 @@ func (h *handler) listDeployments(w http.ResponseWriter, r *http.Request) {
 		out = append(out, d)
 	}
 	h.waitReasons(r.Context(), out)
+	h.fillTriggeredBy(r.Context(), out...)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -511,5 +512,6 @@ func (h *handler) getDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.waitReasons(r.Context(), []*models.Deployment{d})
+	h.fillTriggeredBy(r.Context(), d)
 	writeJSON(w, http.StatusOK, d)
 }

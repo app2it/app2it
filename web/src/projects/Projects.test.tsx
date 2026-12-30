@@ -54,7 +54,7 @@ it('shows a deployment build log as text and runtime history from the API',async
  expect(await screen.findByRole('heading',{name:'Build log'})).toBeTruthy();
  expect(screen.getByText('<script>alert(1)</script>')).toBeTruthy();
  expect(document.querySelector('script')).toBeNull();
- expect(await screen.findByText('listening on 8080')).toBeTruthy();
+ expect(await screen.findByText(/^2026-10-(18|19|20) [\d:]+ listening on 8080$/)).toBeTruthy();
  expect(screen.queryByRole('button',{name:/promote|rollback/i})).toBeNull();
 });
 

@@ -233,14 +233,18 @@ const (
 
 // Deployment represents an immutable build and deployment event for a specific commit.
 type Deployment struct {
-	ID            string            `json:"id" db:"id"`
-	ProjectID     string            `json:"project_id" db:"project_id"`
-	CommitSHA     string            `json:"commit_sha" db:"commit_sha"`
-	Branch        string            `json:"branch" db:"branch"` // empty when deployed by commit SHA
-	Trigger       DeploymentTrigger `json:"trigger" db:"trigger"`
-	Status        DeploymentStatus  `json:"status" db:"status"`
-	BuildLog      string            `json:"build_log,omitempty" db:"build_log"`
-	S3ArtifactKey string            `json:"s3_artifact_key,omitempty" db:"s3_artifact_key"`
+	ID        string            `json:"id" db:"id"`
+	ProjectID string            `json:"project_id" db:"project_id"`
+	CommitSHA string            `json:"commit_sha" db:"commit_sha"`
+	Branch    string            `json:"branch" db:"branch"` // empty when deployed by commit SHA
+	Trigger   DeploymentTrigger `json:"trigger" db:"trigger"`
+	// TriggeredBy is the user ID of who started it, or "github:<login>" for a
+	// push to GitHub. TriggeredByEmail is that user's, filled by the API.
+	TriggeredBy      string           `json:"triggered_by,omitempty" db:"triggered_by"`
+	TriggeredByEmail string           `json:"triggered_by_email,omitempty" db:"-"`
+	Status           DeploymentStatus `json:"status" db:"status"`
+	BuildLog         string           `json:"build_log,omitempty" db:"build_log"`
+	S3ArtifactKey    string           `json:"s3_artifact_key,omitempty" db:"s3_artifact_key"`
 	// ArtifactVersion is the S3 object version of the bundle (Web Functions
 	// require versioned code).
 	ArtifactVersion string `json:"artifact_version,omitempty" db:"artifact_version"`

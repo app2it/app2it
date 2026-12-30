@@ -54,7 +54,7 @@ protected.`,
 			return run(func(ctx context.Context, api *client.Client, slug string) error {
 				a, err := api.SetAppProtection(ctx, slug, true, "")
 				if err == nil {
-					printAppAuth(os.Stdout, slug, a)
+					printProtectionChange(os.Stdout, slug, a)
 				}
 				return err
 			})
@@ -88,7 +88,7 @@ becomes public at once. "app2it protect on" withdraws a request.`,
 			defer cancel()
 			a, err := api.SetAppProtection(ctx, slug, false, reason)
 			if err == nil {
-				printAppAuth(os.Stdout, slug, a)
+				printProtectionChange(os.Stdout, slug, a)
 			}
 			return err
 		},
@@ -177,6 +177,14 @@ func protectStatus(ctx context.Context, api *client.Client, slug string, out io.
 	}
 	printAppAuth(out, slug, a)
 	return nil
+}
+
+// printProtectionChange is printAppAuth after turning sign-in on or off.
+func printProtectionChange(out io.Writer, slug string, a *client.AppAuth) {
+	printAppAuth(out, slug, a)
+	if a.PublicRequest == "" {
+		fmt.Fprintln(out, "It can take about a minute to reach every visitor.")
+	}
 }
 
 func printAppAuth(out io.Writer, slug string, a *client.AppAuth) {

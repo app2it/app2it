@@ -48,6 +48,7 @@ func (h *handler) rollback(w http.ResponseWriter, r *http.Request) {
 		Trigger:            models.TriggerRollback,
 		Status:             models.StatusQueued,
 		SourceDeploymentID: target.ID,
+		TriggeredBy:        CurrentUser(r.Context()).ID,
 	}
 	ev := auditEvent(r, models.AuditDeployRollback, "project", p.ID,
 		map[string]string{"slug": p.Slug, "deployment": dep.ID, "target": target.ID, "commit": target.CommitSHA})
