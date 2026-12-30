@@ -90,7 +90,9 @@
     ],
     "rds:ResetDBClusterParameterGroup": [],
     "rds:StartDBCluster": [],
+    "rds:StartDBInstance": [],
     "rds:StopDBCluster": [],
+    "rds:StopDBInstance": [],
     "secretsmanager:CreateSecret": [
       "aws:RequestTag/${TagKey}",
       "aws:ResourceTag/${TagKey}",
@@ -668,10 +670,38 @@
         "rds:cluster-tag/${TagKey}"
       ]
     },
+    "rds:StartDBInstance": {
+      "db": [
+        "aws:ResourceTag/${TagKey}",
+        "rds:DatabaseClass",
+        "rds:DatabaseEngine",
+        "rds:DatabaseName",
+        "rds:MultiAz",
+        "rds:Piops",
+        "rds:StorageEncrypted",
+        "rds:StorageSize",
+        "rds:Vpc",
+        "rds:db-tag/${TagKey}"
+      ]
+    },
     "rds:StopDBCluster": {
       "cluster": [
         "aws:ResourceTag/${TagKey}",
         "rds:cluster-tag/${TagKey}"
+      ]
+    },
+    "rds:StopDBInstance": {
+      "db": [
+        "aws:ResourceTag/${TagKey}",
+        "rds:DatabaseClass",
+        "rds:DatabaseEngine",
+        "rds:DatabaseName",
+        "rds:MultiAz",
+        "rds:Piops",
+        "rds:StorageEncrypted",
+        "rds:StorageSize",
+        "rds:Vpc",
+        "rds:db-tag/${TagKey}"
       ]
     },
     "secretsmanager:CreateSecret": {
@@ -695,7 +725,7 @@
       ]
     }
   },
-  "reviewed": "2026-10-17",
+  "reviewed": "2026-12-29",
   "scope": "Only actions granted or denied by installer-database-policy.py; resource types and condition keys copied from the AWS programmatic service reference.",
   "source": "https://servicereference.us-east-1.amazonaws.com/v1/{rds,secretsmanager,kms}/<service>.json"
 }

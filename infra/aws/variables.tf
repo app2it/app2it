@@ -74,7 +74,25 @@ variable "operator_user_names" {
 variable "enable_databases" {
   type        = bool
   default     = false
-  description = "Provision the shared private Aurora cluster and Lambda network connector."
+  description = "Provision the shared private database and Lambda network connector."
+}
+variable "database_engine" {
+  type        = string
+  default     = "aurora"
+  description = "aurora, or postgres for one small RDS for PostgreSQL instance, which costs about $14 a month instead of about $46 but doesn't scale by itself. Choose before the first apply: changing it later makes a new, empty database."
+  validation {
+    condition     = contains(["aurora", "postgres"], var.database_engine)
+    error_message = "Use aurora or postgres."
+  }
+}
+variable "database_storage_gib" {
+  type        = number
+  default     = 20
+  description = "Disk of a postgres database. AWS adds space by itself when it runs low, up to five times this. Aurora's storage needs no size."
+  validation {
+    condition     = var.database_storage_gib >= 20 && floor(var.database_storage_gib) == var.database_storage_gib
+    error_message = "Use a whole number of GiB, at least 20."
+  }
 }
 variable "database_vpc_cidr" {
   type    = string
@@ -99,7 +117,7 @@ variable "database_max_capacity" {
 variable "database_instance_class" {
   type        = string
   default     = "db.serverless"
-  description = "Aurora writer class. db.serverless scales between the capacity limits; a fixed class such as db.t4g.medium costs less for a small, steady installation (dev)."
+  description = "Database instance class. On Aurora, db.serverless scales between the capacity limits; a fixed class such as db.t4g.medium costs less for a small, steady installation (dev). With database_engine postgres, the default means db.t4g.micro."
   validation {
     condition     = can(regex("^db\\.[a-z0-9]+\\.[a-z0-9]+$", var.database_instance_class)) || var.database_instance_class == "db.serverless"
     error_message = "Use db.serverless or an instance class such as db.t4g.medium."

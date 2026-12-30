@@ -93,7 +93,7 @@ type Options struct {
 var terraformKeys = map[string]bool{
 	"DEPLOYER": true, "ARTIFACT_STORE": true, "AWS_REGION": true, "AWS_ARTIFACT_BUCKET": true,
 	"AWS_EXECUTION_ROLE_ARN": true, "SECRETS_KMS_KEY_ID": true, "AWS_APPS_KMS_KEY_ARN": true, "TENANT_DB_HOST": true,
-	"AURORA_MASTER_SECRET_ARN": true, "TENANT_DB_SSLMODE": true, "LAMBDA_NETWORK_CONNECTOR_ARN": true,
+	"TENANT_DB_SECRET_ARN": true, "TENANT_DB_SSLMODE": true, "TENANT_DB_CONNECTION_LIMIT": true, "LAMBDA_NETWORK_CONNECTOR_ARN": true,
 	"CLOUDFRONT_DISTRIBUTION_ARN": true, "CLOUDFRONT_KEY_VALUE_STORE_ARN": true,
 	"CLOUDFRONT_WILDCARD_DOMAIN": true, "LOG_FORWARDER_ARN": true, "LOG_OWNER_ACCOUNT": true,
 	"GIT_BACKUP_BUCKET": true, "AUDIT_LOG_GROUP": true,
@@ -136,7 +136,7 @@ var emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
 // Terraform environment, and credentials from existing (a previous
 // configuration, possibly nil) or newly generated ones.
 func Build(tf map[string]string, existing Config, opts Options) (Config, error) {
-	for _, key := range []string{"AWS_ARTIFACT_BUCKET", "SECRETS_KMS_KEY_ID", "AWS_APPS_KMS_KEY_ARN", "TENANT_DB_HOST", "AURORA_MASTER_SECRET_ARN", "LAMBDA_NETWORK_CONNECTOR_ARN", "GIT_BACKUP_BUCKET"} {
+	for _, key := range []string{"AWS_ARTIFACT_BUCKET", "SECRETS_KMS_KEY_ID", "AWS_APPS_KMS_KEY_ARN", "TENANT_DB_HOST", "TENANT_DB_SECRET_ARN", "LAMBDA_NETWORK_CONNECTOR_ARN", "GIT_BACKUP_BUCKET"} {
 		if tf[key] == "" {
 			return nil, fmt.Errorf("terraform environment lacks %s (enable databases, hosting and the operator policy)", key)
 		}

@@ -23,6 +23,9 @@ mock_provider "aws" {
   mock_resource "aws_rds_cluster" {
     defaults = { master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:mock", kms_key_id = "mock", secret_status = "active" }] }
   }
+  mock_resource "aws_db_instance" {
+    defaults = { address = "postgres.mock", master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:postgres", kms_key_id = "mock", secret_status = "active" }] }
+  }
   mock_resource "aws_cloudformation_stack" {
     defaults = { outputs = { VersionArn = "arn:aws:lambda:us-east-1:123456789012:network-connector:mock:1" } }
   }
@@ -250,6 +253,79 @@ run "database_writer_class_is_validated" {
     database_instance_class = "t4g.medium"
   }
   expect_failures = [var.database_instance_class]
+}
+
+run "aurora_is_the_default_database" {
+  command = plan
+  assert {
+    condition     = length(aws_rds_cluster.database) == 1 && length(aws_db_instance.database) == 0
+    error_message = "Aurora stays the default."
+  }
+  assert {
+    condition     = local.app_database_connections == 20
+    error_message = "Aurora allows each app 20 connections."
+  }
+}
+
+run "small_postgres_replaces_aurora" {
+  command = plan
+  variables {
+    database_engine = "postgres"
+  }
+  assert {
+    condition     = length(aws_rds_cluster.database) + length(aws_rds_cluster_instance.database) + length(aws_rds_cluster_parameter_group.database) == 0
+    error_message = "An installation has one database."
+  }
+  assert {
+    condition = (
+      aws_db_instance.database[0].identifier == "${local.name}-postgres" &&
+      aws_db_instance.database[0].tags["app2it:installation"] == local.name &&
+      aws_db_instance.database[0].engine == "postgres" &&
+      aws_db_instance.database[0].manage_master_user_password &&
+      aws_db_instance.database[0].storage_encrypted &&
+      !aws_db_instance.database[0].publicly_accessible
+    )
+    error_message = "The instance's name and settings must match scripts/installer-database-policy.py."
+  }
+  assert {
+    condition = (
+      aws_db_instance.database[0].instance_class == "db.t4g.micro" &&
+      aws_db_instance.database[0].allocated_storage == 20 &&
+      aws_db_instance.database[0].max_allocated_storage == 100 &&
+      aws_db_instance.database[0].backup_retention_period == 7 &&
+      aws_db_instance.database[0].deletion_protection
+    )
+    error_message = "The small database is cheap, grows its disk, and keeps backups and deletion protection."
+  }
+  assert {
+    condition = (
+      local.tenant_db_host == "postgres.mock" &&
+      local.tenant_db_secret_arn == "arn:aws:secretsmanager:us-east-1:123456789012:secret:postgres" &&
+      local.app_database_connections == 10
+    )
+    error_message = "The control plane must use the small database, with fewer connections for each app."
+  }
+}
+
+run "small_postgres_can_be_larger" {
+  command = plan
+  variables {
+    database_engine         = "postgres"
+    database_instance_class = "db.t4g.small"
+    database_storage_gib    = 50
+  }
+  assert {
+    condition     = aws_db_instance.database[0].instance_class == "db.t4g.small" && aws_db_instance.database[0].max_allocated_storage == 250
+    error_message = "A small installation can choose a larger instance and disk."
+  }
+}
+
+run "database_engine_is_validated" {
+  command = plan
+  variables {
+    database_engine = "mysql"
+  }
+  expect_failures = [var.database_engine]
 }
 
 run "keys_and_secrets_have_installation_ownership" {

@@ -172,9 +172,9 @@ data "aws_iam_policy_document" "operator" {
   dynamic "statement" {
     for_each = var.enable_databases ? [1] : []
     content {
-      sid       = "ReadAuroraMasterCredentials"
+      sid       = "ReadDatabaseMasterCredentials"
       actions   = ["secretsmanager:GetSecretValue"]
-      resources = [aws_rds_cluster.database[0].master_user_secret[0].secret_arn]
+      resources = [local.tenant_db_secret_arn]
     }
   }
 

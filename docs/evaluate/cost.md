@@ -93,6 +93,7 @@ App2it's usage estimate uses default compute prices that admins can override, so
 | Lever | Setting | Trade-off |
 |---|---|---|
 | Cap database capacity | `database_max_capacity` | Slower queries under heavy load |
+| Use one small Postgres instance | `database_engine = "postgres"`, before the first apply | About $14 a month instead of about $46: a `db.t4g.micro` at $0.016 an hour and 20 GB at $0.115 per GB. It has 1 GB of memory, doesn't scale by itself, and allows each app 10 connections instead of 20 |
 | Use a fixed database instance | `database_instance_class`, such as a small `db.t4g` class | Cheaper for small, steady load; doesn't scale down to 0.5 ACU |
 | Use a smaller host | `control_plane_instance_type`, such as `t4g.medium` (4 GiB), with `build_memory = "2G"` | Slower builds, and a build that needs more than 2 GiB fails. The host is burstable, so long busy periods slow down |
 | Use a NAT instance | `database_nat_instance_type = "t4g.nano"`, with a `nat` profile in the installer's `compute_profiles` | About $6 a month instead of about $37 for the NAT gateway and its address. One small instance carries all outbound traffic and doesn't recover by itself: if it stops, builds, sign-in and app calls to public services fail until it's started again |

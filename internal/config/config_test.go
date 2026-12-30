@@ -54,10 +54,10 @@ func TestValidateStoreDriver(t *testing.T) {
 		{"production with shared build cache", with(prod(), func(c *Config) { c.BuildCacheDir = "/var/cache/app2it" }), true},
 		{"tenant db admin url in dev", with(dev(), func(c *Config) { c.TenantDBAdminURL = "postgres://x" }), false},
 		{"tenant db admin url in production", with(prod(), func(c *Config) { c.TenantDBAdminURL = "postgres://x" }), true},
-		{"aurora secret in production", with(prod(), func(c *Config) { c.AuroraMasterSecretARN, c.TenantDBHost = "arn:secret", "cluster.example" }), false},
-		{"aurora secret without host", with(prod(), func(c *Config) { c.AuroraMasterSecretARN = "arn:secret" }), true},
+		{"aurora secret in production", with(prod(), func(c *Config) { c.TenantDBSecretARN, c.TenantDBHost = "arn:secret", "cluster.example" }), false},
+		{"aurora secret without host", with(prod(), func(c *Config) { c.TenantDBSecretARN = "arn:secret" }), true},
 		{"both admin sources", with(dev(), func(c *Config) {
-			c.TenantDBAdminURL, c.AuroraMasterSecretARN, c.TenantDBHost = "postgres://x", "arn", "h"
+			c.TenantDBAdminURL, c.TenantDBSecretARN, c.TenantDBHost = "postgres://x", "arn", "h"
 		}), true},
 		{"sslmode disable in production", with(prod(), func(c *Config) { c.TenantDBSSLMode = "disable" }), true},
 	}

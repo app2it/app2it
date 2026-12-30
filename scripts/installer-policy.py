@@ -23,7 +23,7 @@ REQUIRED = {"schema_version", "account_id", "region", "name_prefix", "environmen
             "project_boundary_arn", "installer_role_arn", "state_bucket", "controller_instance_id", "app_domain",
             "hosted_zone_id"}
 OPTIONAL = {"state_kms_key_arn", "artifact_bucket", "backup_bucket", "database_kms_key_arn", "data_kms_key_arn", "data_kms_key_alias", "cache_policy_id",
-            "origin_request_policy_id", "compute_profiles", "codebuild_builds", "max_managed_policies", "use_inline_policy"}
+            "origin_request_policy_id", "compute_profiles", "codebuild_builds", "database_engine", "max_managed_policies", "use_inline_policy"}
 
 
 def load(name):
@@ -58,6 +58,8 @@ def validate(config):
     for key in config.keys() - {"schema_version", "compute_profiles", "codebuild_builds", "max_managed_policies", "use_inline_policy"}:
         if not isinstance(config[key], str) or not config[key] or "*" in config[key] or "?" in config[key]:
             raise ValueError(f"{key} must be a non-empty exact string")
+    if config.get("database_engine", "aurora") not in ("aurora", "postgres"):
+        raise ValueError("database_engine must be aurora or postgres")
     limit = config.get("max_managed_policies", 10)
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
         raise ValueError("max_managed_policies must be an integer from 1 to 20")
@@ -92,7 +94,8 @@ def components(config):
         for part in ("compute-launch", "compute-manage"):
             docs[part] = m["installer-compute-policy"].generate(compute, part)
     for part in m["installer-database-policy"].COMPONENTS:
-        docs[part] = m["installer-database-policy"].generate(*values, part, c.get("database_kms_key_arn", ""))
+        docs[part] = m["installer-database-policy"].generate(*values, part, c.get("database_kms_key_arn", ""),
+                                                                 c.get("database_engine", "aurora"))
     for name in ("installer-secrets-policy", "installer-stacks-policy"):
         for part in m[name].COMPONENTS:
             docs[part] = m[name].generate(*values, part)
@@ -224,7 +227,8 @@ def simulate(config, policies):
             results["compute"] = modules["installer-compute-policy"].simulate(dict(
                 schema_version=1, account_id=c["account_id"], region=c["region"], name_prefix=c["name_prefix"],
                 environment=c["environment"], profiles=c["compute_profiles"]))
-        results["database"] = modules["installer-database-policy"].simulate([], *values, c.get("database_kms_key_arn", ""))
+        results["database"] = modules["installer-database-policy"].simulate([], *values, c.get("database_kms_key_arn", ""),
+                                                                            c.get("database_engine", "aurora"))
         for name in ("secrets", "stacks"):
             results[name] = modules[f"installer-{name}-policy"].simulate([], *values)
         results["ingress"] = modules["installer-ingress-policy"].simulate([], *values, c.get("data_kms_key_arn", ""), c.get("data_kms_key_alias", ""))

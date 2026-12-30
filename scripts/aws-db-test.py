@@ -39,7 +39,7 @@ def invoke(action, **extra):
 
 outputs = json.loads(command(["scripts/tf.sh", os.environ.get("APP2IT_ENV", "dev"), "output", "-json"]).stdout)
 config = {key: value["value"] for key, value in outputs.items()}
-required = ["tenant_db_host", "aurora_master_secret_arn", "network_connector_arn", "database_test_role_arn"]
+required = ["tenant_db_host", "tenant_db_secret_arn", "network_connector_arn", "database_test_role_arn"]
 if any(not config.get(key) for key in required):
     raise SystemExit("Set enable_databases and enable_database_test_role to true in a test environment and apply infra/aws before running this test.")
 region = config["region"]
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix="app2it-aurora-") as tmp:
     bundle = scratch / "runner.zip"
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.write(binary, "bootstrap")
-    lambda_env = {"Variables": {"TENANT_DB_HOST": config["tenant_db_host"], "AURORA_MASTER_SECRET_ARN": config["aurora_master_secret_arn"]}}
+    lambda_env = {"Variables": {"TENANT_DB_HOST": config["tenant_db_host"], "TENANT_DB_SECRET_ARN": config["tenant_db_secret_arn"]}}
     vpc = {"SubnetIds": config["private_subnet_ids"], "SecurityGroupIds": [config["control_plane_security_group_id"]]}
     created = False
     ready = False

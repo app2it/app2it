@@ -23,7 +23,7 @@ func dbInfo(db *models.DatabaseResource, withURL bool) models.DatabaseInfo {
 // databasesConfigured writes an error when no provisioner is configured.
 func (h *handler) databasesConfigured(w http.ResponseWriter) bool {
 	if h.opts.databases == nil {
-		writeJSON(w, http.StatusNotImplemented, apiError{"databases are not configured on this app2it server (set TENANT_DB_ADMIN_URL or AURORA_MASTER_SECRET_ARN)"})
+		writeJSON(w, http.StatusNotImplemented, apiError{"databases are not configured on this app2it server (set TENANT_DB_ADMIN_URL or TENANT_DB_SECRET_ARN)"})
 		return false
 	}
 	return true

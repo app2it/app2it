@@ -41,6 +41,11 @@ month) before usage: an `m7g.large` host, an ALB, WAF, a NAT gateway, a VPC
 endpoint and Aurora Serverless v2 at 0.5 ACU minimum. The
 [cost page](https://app2it.com/cost/) lists every resource and price.
 
+**For a small installation,** set `database_engine = "postgres"` in `<env>.tfvars` before the first apply. It uses one
+small Amazon RDS for PostgreSQL instance, about $14 a month instead of about $46. It doesn't grow by itself, and each app
+may open 10 database connections instead of 20. **Choose before you install:** changing it later makes a new, empty
+database.
+
 ## Bootstrap with Terraform (restricted installer)
 
 Do this if the person or pipeline running the install shouldn't hold
@@ -69,7 +74,8 @@ As the **admin**:
      `ZPLACEHOLDER` until the first apply creates the zone.
 
    The example allows [CodeBuild builds](builds-codebuild.md), like the example Terraform settings. If you
-   turn them off, set `"codebuild_builds": false` here too.
+   turn them off, set `"codebuild_builds": false` here too. For a small Postgres database, add
+   `"database_engine": "postgres"`.
 
    Then generate the policies:
 
@@ -284,7 +290,7 @@ continues in the background: wait at least ten minutes after the last one, and
 for each project's `<prefix>-<env>-runtime-*` role to disappear, before going on,
 because destroying the host would strand the rest.
 
-Aurora has deletion protection on by default. Set
+The database has deletion protection on by default. Set
 `database_deletion_protection = false` and apply, only after exporting any data
 you need.
 
@@ -306,7 +312,7 @@ again, and delete the file once that succeeds.
 Terraform leaves these behind on purpose. Delete them when you no longer need
 them:
 - the validation CNAME in your hosted zone, shown as `_<hash>.<app_domain>`;
-- the Aurora snapshot `<prefix>-<env>-aurora-final`;
+- the database's last snapshot, `<prefix>-<env>-aurora-final` or `<prefix>-<env>-postgres-final`;
 - the host's root disk, which holds the Git repositories
   (`delete_on_termination = false`);
 - the log group `/aws/lambda/<prefix>-<env>-log-forwarder`.

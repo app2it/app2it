@@ -223,7 +223,7 @@ not a real multi-resource EC2 request, live image contents, effective customer
 boundaries or Terraform installation. A restricted-role install on real AWS
 has since passed; see [Approve and verify](#approve-and-verify).
 
-### Aurora database components
+### Database components
 
 `scripts/installer-database-policy.py` emits three components. Generate and
 review **all three** with the same account, region, prefix and environment.
@@ -235,6 +235,10 @@ python3 scripts/installer-database-policy.py \
   [--database-kms-key-arn arn:aws:kms:us-east-1:123456789012:key/<id>] \
   --component database-create > installer-database-create.json
 ```
+
+For an installation with `database_engine = "postgres"`, add `--database-engine postgres`, or
+`"database_engine": "postgres"` in `installer.json`. The grant covers one kind of database, never both. The rest of
+this section describes Aurora; [the differences](#one-small-postgres-instance) follow it.
 
 Repeat with `database-manage` and `database-guards`. Resources are scoped by
 the fixed Terraform names: cluster `<name>-aurora`, writer
@@ -290,6 +294,19 @@ Offline checks compare every action/resource/condition pair with a checked-in
 subset of AWS's authorization reference in
 `scripts/testdata/database-authorization.json`, and check the names and tags
 against `infra/aws/database.tf`.
+
+#### One small Postgres instance
+
+With `database_engine` set to `postgres`, the same three components cover the instance `<name>-postgres` and the subnet
+group instead, and nothing for Aurora. They're as strict:
+
+- Creation requires the installation tag, `postgres`, encrypted storage, an RDS-managed password and no public access.
+- The instance may use only AWS's default `postgres` parameter and option groups.
+- **Deleting it isn't granted,** because it holds the data. Neither is restoring one.
+- Taking over the managed password is denied. On December 29, 2026 we confirmed on AWS that this denial still allows an
+  ordinary change to the instance.
+
+`--simulate` passed all 19 of its cases without a customer key. The restricted role hasn't created an instance on AWS yet.
 
 ### Load balancer, WAF and audit log components
 

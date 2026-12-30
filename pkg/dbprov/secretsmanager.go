@@ -19,7 +19,7 @@ type SecretsManagerAPI interface {
 }
 
 // SecretsManagerAdmin reads the cluster master credentials from a Secrets
-// Manager secret (AURORA_MASTER_SECRET_ARN). RDS-managed master secrets hold
+// Manager secret (TENANT_DB_SECRET_ARN). RDS-managed master secrets hold
 // only username and password, so the host comes from configuration unless
 // the secret includes it.
 type SecretsManagerAdmin struct {

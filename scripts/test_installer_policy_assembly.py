@@ -61,7 +61,7 @@ class PolicyAssembly(unittest.TestCase):
                                  {a for a in module.atoms(packed) if a[0] == "Deny"})
 
     def test_sizes_and_attachment_limits(self):
-        for config in (EXAMPLE, LONGEST, CONTAINERS, dict(LONGEST, codebuild_builds=False)):
+        for config in (EXAMPLE, LONGEST, CONTAINERS, dict(LONGEST, database_engine="postgres"), dict(LONGEST, codebuild_builds=False)):
             policies, manifest = module.assemble(config)
             managed = [n for n in policies if n.startswith("managed-")]
             self.assertLessEqual(len(managed), config["max_managed_policies"])
@@ -100,7 +100,7 @@ class PolicyAssembly(unittest.TestCase):
 
     def test_strict_config(self):
         for patch in ({"unexpected": "x"}, {"schema_version": 2}, {"account_id": "*"}, {"app_domain": ""},
-                      {"max_managed_policies": 21}, {"max_managed_policies": True}, {"use_inline_policy": "yes"}):
+                      {"max_managed_policies": 21}, {"max_managed_policies": True}, {"use_inline_policy": "yes"}, {"database_engine": "mysql"}):
             config = dict(copy.deepcopy(EXAMPLE), **patch)
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 module.validate(config)
