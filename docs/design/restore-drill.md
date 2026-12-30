@@ -1,11 +1,12 @@
 # Restore drill for the database
 
-**Status:** steps written December 29, 2026. Not run yet.
+**Status:** passed on the demo on December 29, 2026. See [Results](#results).
 
 ## Problem
 
-app2it relies on Aurora's backups: 7 days of history, restorable to any second. Nobody has restored one. Until someone
-does, we don't know that it works, how long it takes, or what a restored database still needs before app2it can use it.
+app2it relies on Aurora's backups: 7 days of history, restorable to any second. Before this drill, nobody had restored
+one, so we didn't know that it works, how long it takes, or what a restored database still needs before app2it can use
+it.
 
 ## What the drill proves
 
@@ -103,8 +104,8 @@ From the server, connect to the copy's address with the **original** passwords:
 
 app2it encrypts apps' settings before storing them, so matching contents mean that the same KMS key still opens them.
 
-**If a checksum differs,** compare the row counts to find the table, and look for an app that wrote to its database
-during step 2. Don't call it a pass until that is explained.
+**If a checksum differs,** compare the two dumps line by line. A counter for new row IDs (`setval`) that is up to 32
+higher on the copy is normal: see [Results](#results). Anything else isn't a pass until it is explained.
 
 ## 6. Clean up
 
@@ -113,13 +114,40 @@ aws rds delete-db-instance --db-instance-identifier app2it-demo-restore-drill-wr
 aws rds delete-db-cluster --db-cluster-identifier app2it-demo-restore-drill --skip-final-snapshot --delete-automated-backups
 ```
 
-Delete the `restore-drill` project and wait until its cleanup shows `done`. Check that no database or snapshot named
+Delete the `restore-drill` project's database, then the project, and wait until its cleanup shows `done`. Check that no database or snapshot named
 `app2it-demo-restore-drill` is left and that Terraform reports no changes. Then stop the demo.
 
 ## Time and cost
 
-Allow about an hour. AWS gives no typical restore time, so measuring it is part of the drill. The copy costs about
+Allow about an hour. The restore itself took 10 minutes on the demo. The copy costs about
 $0.06 an hour at its minimum size and at most $0.24, plus a little for storage. The demo's normal running cost is extra.
+
+## Results
+
+The demo's database is small: app2it's own database, one test app's with 20,001 rows, and 28 logins. **Larger databases
+may take longer.**
+
+| Check | Result |
+|---|---|
+| Undoing the accident | **Passed.** The deleted row was back, and the later one was absent |
+| app2it's own database | **Passed.** Identical checksum, in 34 tables |
+| The app's database | **Passed, with one harmless difference,** below |
+| Logins | **Passed.** The same 28. The administrator's, app2it's and the app's passwords all worked |
+| Encryption | **Passed.** The same KMS key, and a connection without TLS was refused |
+
+- **Time:** 10 minutes from asking to a database that answers. The storage was ready after about 3 minutes, and the
+  server after 10. AWS accepts the request for the server at once, so there's no need to wait in between.
+- **How recent:** AWS could restore to about 2 to 4 minutes before the present. An accident noticed at once can still
+  cost a few minutes of work.
+- **The difference:** the counter for new row IDs was 20,031 instead of 20,001. Postgres records counters in blocks of 32,
+  so after a restore one can skip ahead. It never goes back, so no ID is used twice. With that number set back, the
+  contents were identical.
+- **What the copy lacks:** deletion protection, and a managed administrator password in Secrets Manager. A real recovery
+  must turn both on.
+- **The address** differs from the original's only in the name, so a rename should give a copy the original's address.
+  Not tried.
+
+Not tested: a database with load on it, or one of real size.
 
 ## What it doesn't prove
 
@@ -137,8 +165,8 @@ $0.06 an hour at its minimum size and at most $0.24, plus a little for storage. 
 | **A. Restore a copy and compare it (recommended)** | Proves the backups work, and leaves the original in place | The switch-over stays untested |
 | B. Also switch the demo over to the copy, then back | Proves the whole recovery | Renames the real demo database, and is harder to undo if a step fails |
 
-Do A first. Its results decide whether B is a rename or needs new code. Then write the operators' recovery guide from
-what was tested.
+A is done. Next is B, on an installation that can be spared, and then the operators' recovery guide from what was
+tested.
 
 ## Sources
 
