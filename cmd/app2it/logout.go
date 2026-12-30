@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -67,17 +66,12 @@ func revokeOwnToken(api *client.Client) string {
 	if err != nil {
 		return fmt.Sprintf("Couldn't list your tokens (%v), so this one wasn't revoked; it may already have expired.", err)
 	}
-	var match []string
-	for _, t := range tokens {
-		if t.Prefix != "" && strings.HasPrefix(api.Token, t.Prefix) {
-			match = append(match, t.ID)
-		}
-	}
-	if len(match) != 1 {
+	own := ownToken(api, tokens)
+	if own == nil {
 		return "Couldn't tell which of your tokens this is, so it wasn't revoked. Revoke it with app2it tokens revoke <id>."
 	}
-	if err := api.RevokeToken(ctx, match[0]); err != nil {
-		return fmt.Sprintf("Couldn't revoke the token (%v). Revoke it with app2it tokens revoke %s.", err, match[0])
+	if err := api.RevokeToken(ctx, own.ID); err != nil {
+		return fmt.Sprintf("Couldn't revoke the token (%v). Revoke it with app2it tokens revoke %s.", err, own.ID)
 	}
 	return "Revoked the token."
 }

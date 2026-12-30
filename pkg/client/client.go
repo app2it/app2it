@@ -369,6 +369,8 @@ func (c *Client) CreateUser(ctx context.Context, req models.CreateUserRequest) (
 type HTTPError struct {
 	Status  int
 	Message string
+	// BaseURL is the instance that answered.
+	BaseURL string
 }
 
 func (e *HTTPError) Error() string { return e.Message }
@@ -408,7 +410,7 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 		if json.Unmarshal(data, &apiErr) == nil && apiErr.Error != "" {
 			msg = apiErr.Error
 		}
-		return &HTTPError{Status: resp.StatusCode, Message: msg}
+		return &HTTPError{Status: resp.StatusCode, Message: msg, BaseURL: c.BaseURL}
 	}
 	if out == nil {
 		return nil

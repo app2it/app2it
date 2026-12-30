@@ -82,6 +82,7 @@ func TestCommandSurface(t *testing.T) {
 		"sa delete":              nil,
 		"git-credential":         nil,
 		"version":                nil,
+		"info":                   {"project"},
 		"tokens list":            nil,
 		"tokens create":          {"project", "role", "expires"},
 		"tokens revoke":          nil,

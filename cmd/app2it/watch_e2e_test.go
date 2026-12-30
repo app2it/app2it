@@ -57,6 +57,15 @@ func TestDeploymentsWatch(t *testing.T) {
 		t.Fatalf("log lacks %q:\n%s", want, out)
 	}
 
+	if out := d.run(t.TempDir(), "app2it", "logs", "--project", "demo"); !strings.Contains(out, "Deployment dep_1") || !strings.Contains(out, want) {
+		t.Fatalf("logs with no ID should show the latest deployment:\n%s", out)
+	}
+	expired := newBuilder(t, bin, server.URL)
+	expired.env = append(expired.env, "APP2IT_TOKEN=app2it_expired")
+	if out, err := expired.try(t.TempDir(), "app2it", "logs", "-f", "--project", "demo"); err == nil || !strings.Contains(out, "expired or was revoked") {
+		t.Fatalf("expired token: %v\n%s", err, out)
+	}
+
 	add("dep_2", models.StatusQueued, now)
 	if _, err := st.ClaimNextDeployment(ctx); err != nil {
 		t.Fatal(err)
