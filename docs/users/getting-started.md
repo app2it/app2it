@@ -80,6 +80,9 @@ That file always holds the instance's address. A token already saved in the file
 Keychain or Secret Service the next time you run a command. Set `APP2IT_TOKEN_STORE=file` to keep it in
 the file.
 
+**Checking where you are.** `app2it info` shows the instance, who you're signed in as and until when, and
+the project this folder deploys to. It exits non-zero if you aren't signed in.
+
 **Logging out.** `app2it logout` revokes the token, so it stops working everywhere, and removes it from
 this machine. `--keep-token` removes it without revoking it. If you haven't logged in anywhere, commands say so, and tell you to run `app2it login <your platform domain>`.
 
