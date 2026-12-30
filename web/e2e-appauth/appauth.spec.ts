@@ -62,6 +62,18 @@ function visits(page: Page): string[] {
   return seen;
 }
 
+test('approving a CLI sign-in in the browser issues its token', async ({ page, request }) => {
+  await open(page, 'shop', 'alice');
+  const start = await (await request.post(`${api}/auth/device`, { data: { client_name: 'test CLI' } })).json();
+  await page.goto(start.verification_uri_complete);
+  await expect(page.getByText(start.user_code)).toBeVisible();
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByRole('heading', { name: 'Approved' })).toBeVisible();
+  const token = await request.post(`${api}/auth/device/token`, { data: { device_code: start.device_code } });
+  expect(token.status()).toBe(200);
+  expect((await token.json()).email).toBe(fixtures.users.alice.email);
+});
+
 test('a public host stays public and never sees a forged identity', async ({ page }) => {
   await page.setExtraHTTPHeaders({ 'App2it-Identity': 'forged.token.value' });
   await page.goto(app('demo'));

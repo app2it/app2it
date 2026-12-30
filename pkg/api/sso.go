@@ -557,7 +557,9 @@ func page(w http.ResponseWriter, status int, title, message string, form *pageFo
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
 	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	// Not no-referrer: browsers then post the approval form with "Origin: null",
+	// which validOrigin refuses.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	w.WriteHeader(status)
 	if err := pageTemplate.Execute(w, struct {
 		Title, Message string
