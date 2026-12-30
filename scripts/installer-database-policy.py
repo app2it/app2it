@@ -30,6 +30,7 @@ def names(account, region, name):
         "db": base + f"db:{name}-aurora-writer",
         # The one instance of an installation with database_engine = "postgres".
         "postgres": base + f"db:{name}-postgres",
+        "any-db": base + "db:*",
         "subgrp": base + f"subgrp:{name}-aurora",
         # The family suffix changes on a major upgrade (create-before-destroy).
         "cluster-pg": base + f"cluster-pg:{name}-aurora*",
@@ -81,8 +82,13 @@ def generate_postgres(add, arn, component, account, region, name, add_keys):
             [arn["postgres"]], {"StringEquals": owned})
         add("ManageOwnedSubnetGroup", "rds", ["ModifyDBSubnetGroup", "DeleteDBSubnetGroup"],
             [arn["subgrp"]], {"StringEquals": owned})
-        add("ReadPostgres", "rds", READS["db"], [arn["postgres"]], {"StringEquals": regional})
+        # The provider looks the instance up by its AWS-assigned ID, which RDS
+        # authorizes as a list of every instance (AWS test, December 29, 2026).
+        add("ReadPostgres", "rds", ["DescribeDBInstances"], [arn["any-db"]], {"StringEquals": regional})
+        add("ReadPostgresTags", "rds", ["ListTagsForResource"], [arn["postgres"]], {"StringEquals": regional})
         add("ReadSubgrp", "rds", READS["subgrp"], [arn["subgrp"]], {"StringEquals": regional})
+        # Terraform looks up the newest minor version.
+        add("ReadEngineVersions", "rds", ["DescribeDBEngineVersions"], ["*"], {"StringEquals": regional})
     elif component == "database-guards":
         add("TagNewResources", "rds", ["AddTagsToResource"], both, {"StringEquals": request})
         add("UpdateOwnedTags", "rds", ["AddTagsToResource", "RemoveTagsFromResource"], both, {"StringEquals": owned})
@@ -290,7 +296,9 @@ def simulate(documents, account, region, prefix, environment, kms_key_arn="", en
             ("tag-new-postgres", "rds:AddTagsToResource", concrete["postgres"], tagged, "allowed"),
             ("reject-ownership-removal", "rds:RemoveTagsFromResource", concrete["postgres"],
              dict(owned, **{"aws:TagKeys": [OWNER]}), "explicitDeny"),
-            ("read-postgres", "rds:DescribeDBInstances", concrete["postgres"], regional, "allowed"),
+            ("list-postgres", "rds:DescribeDBInstances", arn["any-db"], regional, "allowed"),
+            ("reject-other-postgres-change", "rds:ModifyDBInstance", arn["postgres"] + "-other", owned, "implicitDeny"),
+            ("read-engine-versions", "rds:DescribeDBEngineVersions", "*", regional, "allowed"),
             ("reject-aurora", "rds:CreateDBCluster", concrete["cluster"], create, "implicitDeny"),
         ]
     results = []

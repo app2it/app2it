@@ -157,8 +157,8 @@ Done December 29, 2026, with an administrator's access. The demo was offline for
 | Switching the address and removing the load balancer | **Passed.** Terraform then found nothing to change |
 | A push, deploy, clone and scheduled job for an app with its own database | **Passed.** The app's connection was encrypted |
 | The audit log | **Passed.** It carried on from event 291, with visitors' real addresses, and reached CloudWatch |
-| App sign-in | **Passed up to the identity provider's page.** Nobody has signed in through it yet |
-| The restricted installer | **Not tested.** Its permissions must be updated first |
+| App sign-in | **Passed.** A person signed in to an app, and the audit log recorded it |
+| The restricted installer | **Partly tested.** With its new permissions it planned everything and changed one database setting. It hasn't created these resources |
 
 **The order that worked:**
 
@@ -170,7 +170,13 @@ Done December 29, 2026, with an administrator's access. The demo was offline for
 4. Run `configure.sh --no-restart`, then `control-plane init-metadata` on the new server, and copy the database.
 5. Install the release, test through CloudFront's own address, then apply the rest.
 
-**Found:** AWS created the database with Postgres 18.3, its default for "18", though 18.7 was available.
+**Found, and fixed the same day:**
+
+- AWS created the database with Postgres 18.3, its default for "18", though 18.7 was available. Terraform now asks for
+  the newest minor version. When a newer one comes out, a plan shows it, and it's installed in the next maintenance
+  window.
+- Terraform finds this database by the ID AWS gave it, which AWS authorizes as a list. So the restricted installer can
+  read the settings, not the data, of every RDS database in the region. Policy simulations hadn't shown this.
 
 No app on the demo had its own database. One that did would need its data copied and a new deploy.
 
