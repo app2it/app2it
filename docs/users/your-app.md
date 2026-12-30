@@ -151,6 +151,8 @@ async function readBody(req) {
 }
 ```
 
+One file in a push can be up to 100 MB, and a push up to 512 MB. Keep large data in storage outside Git.
+
 WebSocket upgrades are not available. A long-lived response can stream, including server-sent events. A single request is limited to 30 seconds unless the operator has raised that limit. An environment with no traffic for about five minutes goes idle. The next request starts it again, and that request is slower. The deploy log records the time of the first request after traffic switches.
 
 `NODE_ENV` is `production` unless you set it yourself. See [Configuration](configuration.md).

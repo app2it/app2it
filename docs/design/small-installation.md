@@ -116,12 +116,27 @@ server ran a separate app2it, in development mode.
 | The visitor's address | **Passed.** The audit log recorded it, not CloudFront's, and a forged one didn't change that |
 | Long responses | **Passed.** 10 minutes with a message every 20 seconds, a first byte after 110 seconds, and a 1 GB download |
 | Memory during live deploys | **Passed.** The demo's server used 438 MB at most, with two deploys at once in CodeBuild |
-| Memory during a large push | **Failed.** See below |
+| Memory during a large push | **Failed,** and fixed since. See below |
 
 **A large push can use up a small server's memory.** The Git server used about 820 MB for a 150 MB push, and it accepts
 up to 512 MB. A 450 MB push made the test server stop answering, though the client was running there too. The Git library
-is meant to write large files straight to disk, but its check for that never matches, so it keeps them in memory. **This
-affects every installation, so it must be fixed before the server gets smaller.**
+is meant to write large files straight to disk, but its check for that never matches, so it keeps them in memory. This
+affected every installation.
+
+**Fixed.** The Git server now stores a push on disk and checks it before loading anything. It keeps packs with large files
+as they arrive, asks Git for complete packs, and sends large files straight from disk. One file may have up to 100 MB.
+Measured on a Mac with a 104 MB file, not yet on AWS:
+
+| Step | Most memory before | After |
+|---|---|---|
+| First push | 491 MB | 122 MB |
+| A push that changes the file | 713 MB | 222 MB |
+| Clone | 993 MB | 223 MB |
+| Deploy | 1,388 MB | 223 MB |
+
+The steps ran one after the other on the same server, so memory that an earlier step kept counts in later ones. A client
+that sends deltas against stored files anyway still needs several times the file's size. For that case the service is
+capped at half of the server's memory, so it restarts instead of stopping the server.
 
 **For the build:**
 
@@ -136,7 +151,7 @@ move will test it.
 
 1. ~~Run the tests above with temporary resources, and record the results here.~~ Done.
 2. ~~Add the database option, its permissions and lower connection limits.~~ Done: `database_engine = "postgres"`.
-3. Fix the Git server's memory use.
+3. ~~Fix the Git server's memory use.~~ Done.
 4. Add the CloudFront route, the smaller server and their permissions.
 5. Move the demo to it. Its database is copied over with `pg_dump`, and the old one is kept until the new one is trusted.
 6. Update the cost and installation guides for the rest.
