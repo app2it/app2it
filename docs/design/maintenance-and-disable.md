@@ -1,7 +1,7 @@
 # Maintenance mode, and disabling an app
 
 **Status:** built for v0.5.0 (December 31, 2026). The maintainer asked for the rest of v0.5.0 to be finished and hasn't reviewed
-this design separately. Not tested on AWS yet.
+this design separately. [Tested on AWS](#aws-results) the same day.
 
 An administrator could disable a person but not an app. The app of someone who left, or an app that leaks data, went on serving until
 someone deleted it. And a builder had no way to tell visitors about a planned break.
@@ -42,6 +42,24 @@ The edge function changes, so an installation must apply Terraform. With the old
 
 - Disabling doesn't change the database password or the app's secrets. Something outside app2it that has them still works.
 - A route changes everywhere within about a minute.
+
+## AWS results
+
+On the demo, December 31, 2026, with an app that needs sign-in, a preview, a database and a job that runs every minute:
+
+| Test | Result |
+|---|---|
+| Terraform | One change, the edge function, in place. Other apps kept answering during it and the server upgrade |
+| Maintenance | 503 with the page or JSON, `no-store` and `Retry-After`. HTML in the reason was escaped |
+| Preview and next address in maintenance | Asked for sign-in as before, not 503 |
+| A deploy, a task and the job in maintenance | All worked. The deploy log says that the live address wasn't tried |
+| Disabling | 503 at the live, preview and next addresses, without the reason |
+| Deploy, rollback, promotion, task and job run while disabled | Refused, with the reason |
+| A push to `main` and to a new branch while disabled | Accepted and not deployed |
+| The job while disabled | Recorded as skipped |
+| Enabling | The same release answered, and the job ran again |
+
+Each change took 40 to 65 seconds to reach every CloudFront server. Until then, old and new answers alternate.
 
 ## Tests
 

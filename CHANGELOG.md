@@ -7,6 +7,14 @@ to the version when releasing.
 
 ## Unreleased
 
+## v0.5.0 — 2026-12-31
+
+Safer deploys: tasks before a release goes live, a database for each preview, secrets for the build only, one-off runs, a check before
+you deploy, and maintenance mode.
+
+**Administrators:** upgrade the server, then apply Terraform. The CloudFront function changes, and the control plane loses its
+permission to delete logs. Apps keep running and don't need to be deployed again.
+
 ### For builders
 - **Deploy tasks** run a database migration, or other work, on a new release before visitors reach it. If a task fails, the
   old release keeps serving. Declare `[[tasks]]` in `app2it.toml`. See the

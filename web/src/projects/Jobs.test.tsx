@@ -96,3 +96,11 @@ it('does not refresh a hidden page, and explains an empty one', async () => {
   await act(async () => { vi.advanceTimersByTime(60_000); });
   expect(calls).toHaveLength(1);
 });
+
+it('says that a job was skipped, not that it failed', async () => {
+  serve([{jobs: [sync], runs: [{...ok, http_status: undefined, error: 'skipped: the app is disabled'}]}]);
+  render(<JobsPanel slug="shop" role="viewer" canRun/>);
+  const run = within(await screen.findByRole('table', {name: 'Recent runs'})).getAllByRole('row')[1];
+  expect(run?.textContent).toContain('Skipped');
+  expect(run?.textContent).not.toContain('Failed');
+});

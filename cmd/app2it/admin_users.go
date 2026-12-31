@@ -370,7 +370,7 @@ func newAdminAppsCmd() *cobra.Command {
 				tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 				fmt.Fprintf(tw, "APP\tOWNER\tSIGN-IN\tPEOPLE (%dD)\tLAST DEPLOY\tCHECKS\tNEEDS ATTENTION\n", inv.PeopleDays)
 				for _, a := range apps {
-					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", a.Slug, dashIfEmpty(a.OwnerEmail), inventorySignIn(a),
+					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", inventoryName(a), dashIfEmpty(a.OwnerEmail), inventorySignIn(a),
 						inventoryPeople(a), inventoryLatest(a), inventoryChecks(a), dashIfEmpty(strings.Join(a.Attention, "; ")))
 				}
 				return tw.Flush()
@@ -387,6 +387,17 @@ func dashIfEmpty(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// inventoryName is the app's slug, and whether it is out of service.
+func inventoryName(a models.AppInventoryItem) string {
+	switch {
+	case a.Disabled != nil:
+		return a.Slug + " (disabled)"
+	case a.Maintenance != nil:
+		return a.Slug + " (in maintenance)"
+	}
+	return a.Slug
 }
 
 func inventorySignIn(a models.AppInventoryItem) string {

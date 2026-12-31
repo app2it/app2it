@@ -106,6 +106,9 @@ func runSummary(r *models.JobRun) string {
 	case r.HTTPStatus != 0:
 		return fmt.Sprintf("failed (HTTP %d) %s", r.HTTPStatus, ago(r.StartedAt))
 	}
+	if strings.HasPrefix(r.Error, "skipped: ") { // the app was disabled
+		return oneLine(r.Error)
+	}
 	return "failed: " + oneLine(r.Error)
 }
 

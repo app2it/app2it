@@ -58,4 +58,4 @@ Status 503, never cached. A program that asks for JSON gets this instead of the 
 ```
 
 For a disabled app, `error` is `app2it_disabled`. With a time given, and until that time, the answer also has a `Retry-After`
-header. A change can take a minute to reach every visitor.
+header. A change can take a minute to reach every visitor, and until then the old and the new answer can alternate.
