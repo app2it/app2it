@@ -1,6 +1,7 @@
 # Single-page publishing
 
-**Status:** proposed December 30, 2026, for review. Nothing is built. The edge change was tried locally, not on AWS.
+**Status:** approved December 30, 2026. The [AWS test](#results-of-the-aws-test) passed the same day, and changed three
+details below. The product code isn't written yet.
 
 ## Problem
 
@@ -49,7 +50,7 @@ commands answer "this project is a page".
 | | Recommended | Instead of | Why |
 |---|---|---|---|
 | 1. Where it lives | Part of app2it | A separate app that stores pages in Postgres | Each page gets its own address and its own sharing. Pages can't affect the database that every app shares |
-| 2. What it accepts | One HTML file, up to 10 MB | Folders of files | Covers the common case. Folders already work as [static sites](../users/your-app.md#static-sites). CloudFront compresses files up to 10 MB |
+| 2. What it accepts | One HTML file, up to 50 MB | Folders of files | Covers the common case, with images inside the file. Folders already work as [static sites](../users/your-app.md#static-sites) |
 | 3. Updating | Replace one "live" file | Point the address at a new file | Updates and rollbacks show at once. Changing an address can take over a minute to reach every location, and costs money at scale |
 | 4. Old versions | Keep them all | Delete after a number or an age | Storage is cheap, and it matches app bundles. Deleting a page deletes its versions |
 | 5. Limits | 100 pages per person, counted apart from projects | Share the limit of 10 projects | Pages cost far less than apps. Administrators can change it |
@@ -93,15 +94,37 @@ and write the bucket. Apps can't reach it.
 
 1. checks the caller's role, the size, and that the file is UTF-8 HTML;
 2. runs the deploy checks that apply: secrets, sign-in and owner;
-3. saves the version, and records a deployment;
+3. compresses the file, saves it as a version, and records a deployment;
 4. copies it to `live.html`;
 5. for a new page, adds its address and waits until it answers, as a first deploy does.
 
 Publishing takes a lock for each page, so two updates can't cross. A crash between steps 3 and 4 leaves a deployment
-that isn't finished; the control plane repeats the copy when it starts. At most four files are checked at a time, and
-others wait briefly, so many uploads can't exhaust a small server's memory.
+that isn't finished; the control plane repeats the copy when it starts.
 
-S3 returns the new content as soon as a copy finishes, and CloudFront holds a response for one second at most.
+S3 returns the new content as soon as a copy finishes. Files are stored with `max-age=1, must-revalidate`, so CloudFront
+and browsers hold a page for one second at most, and an unchanged page isn't sent again. `no-cache` looks like the
+obvious choice, but with it CloudFront sent the whole page on every visit.
+
+### Large files
+
+CloudFront compresses files only up to 10 MB, so app2it compresses each page itself when it's published. Every current
+browser accepts that. Command-line tools need an option such as `curl --compressed`.
+
+**The secrets check is the slow part.** Measured on a laptop with a made-up 50 MB page, half of it an embedded image:
+
+| Page | Time to check | Memory |
+|---|---|---|
+| Whole file | 38 seconds | 55 MB |
+| Without the content of embedded images and fonts | 5 seconds | - |
+| One 49 MB line of random text, the worst case tried | 54 seconds | 55 MB |
+
+So the check skips the content of `data:...;base64` images, fonts, audio and video, and checks everything else. A secret
+hidden inside an image isn't found, which is already true of image files in a repository. An embedded script, style
+sheet or other text is still checked.
+
+A small server is slower than a laptop. Uploads go to disk, not memory, and at most two are checked at a time. A page
+that can't be checked within 60 seconds is refused where the check is set to block, as for apps, and the message says to
+make it smaller. The load test must measure this on a small installation.
 
 ### The address
 
@@ -121,8 +144,8 @@ For a page, the edge function:
 - sets the path to `/<project ID>/live.html` and selects the S3 origin.
 
 **It fits, but only just.** CloudFront allows 10 KB for this function and 486 bytes were free. A prototype adds 469. It
-passed eight local cases: public, signed in, signed out, another page's cookie, other paths, `POST`, a corrupt route and
-an ordinary app. Shortening the function's comments would make room for later changes.
+passed eight local cases (public, signed in, signed out, another page's cookie, other paths, `POST`, a corrupt route and
+an ordinary app), and then the AWS test. Shortening the function's comments would make room for later changes.
 
 ### Deleting
 
@@ -136,13 +159,16 @@ The audit log is kept.
 - **A page can load scripts and send data anywhere,** as apps can. Blocking this would break the many pages that load a
   chart library or a font. A list of the outside sites a page uses is a useful later addition.
 - **Old versions are not reachable** from the internet, even with a page's address.
+- **Making a public page private takes a minute or two** to reach every CloudFront location, as for apps. Until then some
+  visitors still get the public page. The command should say so.
 - **Views aren't recorded individually.** The control plane sees sign-ins and renewals, not each view. The guide should
   say so.
 
 ## Scale and cost
 
 **1,000 people with 10 pages each,** at 100 KB a page and 5 versions, need about 5 GB: roughly 12 cents a month in S3.
-Views add small CloudFront and S3 request charges.
+Views add small CloudFront and S3 request charges. A large page costs more to send: a 50 MB page that compresses to
+22 MB uses 22 GB for each 1,000 first visits.
 
 **One existing behavior has to change first.** Reading or changing the route store through its API costs $1 per 1,000
 calls. Today, adding a project or changing its sign-in makes the control plane recheck every project. A temporary test
@@ -182,23 +208,39 @@ Upgrading an installation needs a Terraform apply for the bucket and origin, the
 
 ## Tests
 
-1. **On AWS, before building the rest:** a temporary distribution, bucket and function, to prove that CloudFront can
-   check sign-in and then read a private file from S3. It checks that:
-   - the function stays within CloudFront's processing limit, including for a large sign-in token;
-   - query strings, a visitor's `Authorization` header and `x-amz-*` headers can't change what is returned;
-   - old versions and other pages' files are refused;
-   - an update shows within a few seconds.
+1. **On AWS, before building the rest:** done; see the [results](#results-of-the-aws-test).
 2. **Local and on every pull request:** edge cases as in the prototype, a count of route store calls, publish and
    rollback, two updates at once, a crash between steps, and access with Keycloak.
 3. **Load:** 1,000 publishes and 200 at the same moment, on a small installation.
 4. **On the demo:** publish, share, make public, roll back and delete, with the Okta test.
 
-If the AWS test fails, the fallback is a separate CloudFront distribution for pages, on an address such as
-`*.pages.example.com`.
+## Results of the AWS test
+
+Run December 30, 2026, with a temporary distribution, function, route store and private bucket, since deleted. The
+distribution used an installation's own cache and header settings. Sign-ins were made up, but sealed as app2it seals
+them.
+
+| Checked | Result |
+|---|---|
+| Sign-in, then a private file from S3 | Works. The page is returned exactly |
+| Signed out, another page's sign-in, another address's sign-in, a changed sign-in, a forged identity | All refused |
+| 60 requests at once, half signed in | No signed-out request got the page |
+| CloudFront's processing limit | 7 to 23 on AWS's scale of 100, the same as for apps, with sign-ins up to 3.6 KB |
+| Another page's file, an old version, other paths and methods | All 404 |
+| The bucket's own address | Refused |
+| 9 query strings that mean something to S3 | Ignored |
+| A visitor's `Authorization` header | Ignored |
+| A visitor's `x-amz-*` headers | Three made S3 return an error to that visitor. No other visitor got the error, in 8 tries each |
+| Updating a page | Seen after 0.3 to 0.4 seconds, 3 times |
+| A 50 MB page, compressed to 22 MB | Returned exactly, in 1.9 seconds. Nothing is sent again if it hasn't changed |
+| Changing a public address to a private one | Still mixed answers after 51 seconds |
+
+**Not tested:** a real sign-in through a provider, a real browser, and how fast the route store accepts many changes.
+Those come with the build.
 
 ## Build order
 
-1. The AWS test.
+1. The AWS test. Done.
 2. Route sync: update only what changed. It helps apps too, and can ship alone.
 3. Storage, API, edge function and `app2it publish`.
 4. The console, guides and load test.
@@ -210,6 +252,8 @@ If the AWS test fails, the fallback is a separate CloudFront distribution for pa
 - Private links for people without an account, and links that expire.
 - Turning a page into an app at the same address.
 - View counts.
+- Telling a page who is signed in, so it can greet them. A built-in address such as `/_app2it/me` could answer with the
+  name, email and roles. It would be off by default for each page, because a page could send them elsewhere.
 
 ## Sources
 
@@ -227,4 +271,4 @@ Read December 30, 2026:
   10,000,000 bytes.
 
 **Not found in these pages:** how fast the route store accepts changes, and what S3 does with a visitor's query strings
-and headers sent through CloudFront. The AWS test covers both.
+and headers sent through CloudFront. The AWS test answered the second.
