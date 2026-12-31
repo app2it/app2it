@@ -581,6 +581,7 @@ func TestPoolRollbackReusesBundleWithCurrentEnv(t *testing.T) {
 	if err := f.st.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "prj_1", DBName: "demo", ConnectionURL: "postgres://x"}); err != nil {
 		t.Fatal(err)
 	}
+	setVars(t, f, models.EnvVar{Key: "NPM_TOKEN", Value: "tok-abcabcab", IsSecret: true, Target: models.EnvForBuild})
 	f.queueRollback(t, "dep_2", "dep_1")
 	f.pool.Notify()
 	d := f.waitFor(t, "dep_2")
@@ -597,6 +598,9 @@ func TestPoolRollbackReusesBundleWithCurrentEnv(t *testing.T) {
 	if r.ArtifactKey != "prj_1/dep_1.zip" || r.Entry != "server.js" || r.DeploymentID != "dep_2" ||
 		r.Env["API_KEY"] != "rotated" || r.Env["DATABASE_URL"] != "postgres://x" || r.Env["PGSSLROOTCERT"] == "" {
 		t.Errorf("rollback release request = %+v", r)
+	}
+	if _, leaked := r.Env["NPM_TOKEN"]; leaked {
+		t.Error("the rollback gave the app a build-only secret")
 	}
 }
 

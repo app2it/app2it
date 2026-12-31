@@ -1,6 +1,7 @@
 # Build-only secrets
 
-**Status:** approved December 31, 2026, with the recommended decisions. Built; not yet tested on a real installation. The registry recipes below were tested on a Mac against small
+**Status:** approved December 31, 2026, with the recommended decisions. Built, and tested on a
+real installation the same day ([results](#results-on-aws)). The registry recipes below were tested on a Mac against small
 test registries, not on AWS.
 
 ## Problem
@@ -109,3 +110,24 @@ unless its network is private.
 | What if a build-only secret is in the release? | Stop the deploy |
 | How is it written? | `--for build`, one option with three values, instead of the plan's `--build` |
 | When a required secret is missing? | Stop before installing, for names listed in `app2it.toml` |
+
+## Results on AWS
+
+Tested December 31, 2026, on a small installation with CodeBuild builds. One temporary app was a private npm registry that asks for a
+token, and another installed from it. Both were deleted afterwards.
+
+| Case | Result |
+|---|---|
+| A required secret is missing, or for the app only | The build stopped before installing, with the command that fixes it |
+| `env set --for build NPM_TOKEN`, without a value | Moved the secret and kept its value |
+| `npm ci` from the private registry | Installed. With a wrong token, npm got `401` |
+| The running app | Had its own secret and the plain variable, not the token |
+| The build | Had the token and the plain variable, not the app's secret |
+| The build printed the token, whole and in two parts | Showed `[NPM_TOKEN]` both times |
+| CodeBuild's own log in CloudWatch, deploy logs and audit log | No copy of the token |
+| The build wrote the token to `public.js` | The deploy stopped and named the file and the variable |
+| The same with `--for both` | Deployed |
+| A branch preview | Its build got the token too |
+
+Not tested on AWS: a rollback, which an automated test covers; disposable EC2 builds; and pnpm, Yarn and uv, whose recipes were tested
+on a Mac.
