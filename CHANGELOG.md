@@ -7,6 +7,13 @@ to the version when releasing.
 
 ## Unreleased
 
+## v0.4.0 — 2026-12-31
+
+Puts a single HTML file online with one command, or from the console.
+
+**Administrators, read the first item under "For administrators" below.** Pages need a new S3 bucket, so apply Terraform
+before you upgrade the server. Apps keep running, and don't need to be deployed again.
+
 ### For builders
 - `app2it publish page.html` puts one HTML file of up to 10 MB online at its own address, without Git or a build. Run it
   again to update the page. Only you can open a new page until you share it, and `app2it rollback` puts an earlier
