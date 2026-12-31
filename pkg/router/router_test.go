@@ -499,20 +499,20 @@ func TestDirectRequestsSkipTheEdge(t *testing.T) {
 		Statement []struct {
 			Principal map[string]string
 			Action    string
-			Resource  string
+			Resource  any
 		}
 	}
 	if err := json.Unmarshal([]byte(functions.policy), &policy); err != nil {
 		t.Fatal(err)
 	}
-	// Only the live endpoint, and only for the control plane's role.
+	// Only the live and next endpoints, and only for the control plane's role.
 	if len(policy.Statement) != 2 || policy.Statement[1].Principal["AWS"] != "arn:aws:iam::000000000000:role/app2it-host" ||
-		policy.Statement[1].Resource != "arn:fn/endpoint/production" || policy.Statement[1].Action != "lambda:InvokeWebFunctionEndpoint" {
+		fmt.Sprint(policy.Statement[1].Resource) != "[arn:fn/endpoint/production arn:fn/endpoint/next]" || policy.Statement[1].Action != "lambda:InvokeWebFunctionEndpoint" {
 		t.Fatalf("policy = %s", functions.policy)
 	}
 
 	req, _ := http.NewRequest(http.MethodPost, "https://demo.example.test/jobs/a%20b?full=1", nil)
-	if err := r.DirectRequest(ctx, "prj_1", req); err != nil {
+	if err := r.DirectRequest(ctx, "prj_1", "", req); err != nil {
 		t.Fatal(err)
 	}
 	if req.URL.String() != "https://"+domain+"/jobs/a%20b?full=1" || req.Host != domain || req.Header.Get("X-Forwarded-Host") != "demo.example.test" ||
@@ -521,7 +521,7 @@ func TestDirectRequestsSkipTheEdge(t *testing.T) {
 	}
 	functions.domains = map[string]string{deployer.FunctionName("prj_1"): "evil.example.com"}
 	req, _ = http.NewRequest(http.MethodPost, "https://demo.example.test/", nil)
-	if err := r.DirectRequest(ctx, "prj_1", req); err == nil || req.Header.Get("Authorization") != "" {
+	if err := r.DirectRequest(ctx, "prj_1", "", req); err == nil || req.Header.Get("Authorization") != "" {
 		t.Fatal("signed a request for an unexpected address")
 	}
 	if got := principal("arn:aws:iam::000000000000:user/ada"); got != "arn:aws:iam::000000000000:user/ada" {

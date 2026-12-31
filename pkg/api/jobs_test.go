@@ -83,3 +83,32 @@ func TestJobsEndpoints(t *testing.T) {
 		t.Fatalf("audit = %+v", last)
 	}
 }
+
+func TestDeploymentsShowTheirTasks(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, &fakeResolver{})
+	h := withToken(f.h, f.owner)
+	for _, id := range []string{"dep_a", "dep_b"} {
+		if err := f.st.CreateDeployment(ctx, &models.Deployment{ID: id, ProjectID: "prj_1", Status: models.StatusFailed, CreatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.st.CreateTaskRun(ctx, &models.TaskRun{ID: "trun_1", ProjectID: "prj_1", DeploymentID: "dep_a", Task: "migrate", Trigger: "deploy", StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	var one models.Deployment
+	rec := do(h, http.MethodGet, "/api/projects/demo/deployments/dep_a", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &one); err != nil || len(one.Tasks) != 1 || one.Tasks[0].Task != "migrate" {
+		t.Fatalf("deployment: %v %s", err, rec.Body)
+	}
+	var list []*models.Deployment
+	rec = do(h, http.MethodGet, "/api/projects/demo/deployments", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range list {
+		if (len(d.Tasks) == 1) != (d.ID == "dep_a") {
+			t.Errorf("%s has %d tasks", d.ID, len(d.Tasks))
+		}
+	}
+}

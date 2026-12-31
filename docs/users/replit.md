@@ -152,7 +152,7 @@ environment.
 
 - Persistence is Postgres. Set `[database] enabled = true` and read
   `DATABASE_URL` at runtime. The database is created once and kept
-  across deploys. Migrate after the server is listening.
+  across deploys. Migrate in a [deploy task](deploy-tasks.md).
 - Company sign-in uses `@app2it/auth`. Turning protection on is a
   separate step in app2it.
 - Put secrets in app2it with `app2it env set --secret`. Replit Secrets

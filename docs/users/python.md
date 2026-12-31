@@ -125,7 +125,8 @@ if DATABASES["default"].get("OPTIONS", {}).get("sslmode") == "require":
 The app runs as **two processes**, and more when it's busy. Each has its own memory and its own pool. Keep
 anything that must be shared or kept, such as sessions and counters, in the database.
 
-The build can't reach the database, so don't run migrations in `[build] command`.
+The build can't reach the database, so don't run migrations in `[build] command`. Use a
+[deploy task](deploy-tasks.md).
 
 ## The signed-in user
 

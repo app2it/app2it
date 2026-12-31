@@ -13,6 +13,7 @@ import {AccessGrants, DatabasePanel, DeployForm, EnvironmentSection, GitHubPanel
 import {JobsPanel} from './Jobs';
 import {RoutedUsage} from './Usage';
 import {DeploymentChecks} from './Checks';
+import {DeploymentTasks} from './Tasks';
 import {LiveCheckNotice, LiveCheckSummary, useLiveCheck} from './LiveCheck';
 import {useSession} from '../auth/session';
 import {canPublishPages, NewPage, PageOverview, PageVersions, UpdatePage} from './Pages';
@@ -312,6 +313,7 @@ export function DeploymentDetail({slug, id, organization, onKind}: {slug: string
     <div className="pagehead"><div><h2>{page ? 'Version from ' + createdLabel(item.created_at) : 'Deployment ' + shortCommit(item.commit_sha)}</h2><p><span className={item.status === 'READY' ? 'badge good' : 'badge'}>{item.status}</span> {item.trigger}{startedBy(item) ? ' by ' + startedBy(item) : ''}{page ? '' : ' · ' + deploymentTarget(item.target)}{item.wait_reason ? ' · ' + item.wait_reason : ''}</p></div></div>
     {item.error_message ? <section className="card card-body" role="alert"><h2>Failure</h2><p>{item.error_message}</p></section> : null}
     <DeploymentChecks page={page} slug={slug} deployment={item} isAdmin={isAdmin}/>
+    <DeploymentTasks runs={item.tasks}/>
     <section className="card"><div className="card-head"><h2>{page ? 'Report' : 'Build log'}</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{localTimes(item.build_log)}</pre> : <p>{page ? 'There is no report for this version.' : 'This deployment has no build log.'}</p>}</div></section>
     {page ? null : <RuntimeLogs path={base + '/deployments/' + encodeURIComponent(id) + '/logs/history'}/>}
   </>;

@@ -524,6 +524,7 @@ func (h *handler) listDeployments(w http.ResponseWriter, r *http.Request) {
 	}
 	h.waitReasons(r.Context(), out)
 	h.fillTriggeredBy(r.Context(), out...)
+	h.fillTasks(r.Context(), p.ID, out...)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -548,5 +549,6 @@ func (h *handler) getDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 	h.waitReasons(r.Context(), []*models.Deployment{d})
 	h.fillTriggeredBy(r.Context(), d)
+	h.fillTasks(r.Context(), p.ID, d)
 	writeJSON(w, http.StatusOK, d)
 }

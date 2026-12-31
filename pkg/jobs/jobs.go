@@ -11,7 +11,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -121,7 +120,7 @@ type Scheduler struct {
 	// Direct readdresses a call from the project's public URL to its live
 	// endpoint and signs it, so it skips the edge: its sign-in and its
 	// 60-second limit. Nil calls the public URL.
-	Direct func(ctx context.Context, projectID string, req *http.Request) error
+	Direct Direct
 	Now    func() time.Time
 
 	mu      sync.Mutex
@@ -241,46 +240,27 @@ func (s *Scheduler) call(job models.Job) (int, string) {
 	if err != nil {
 		return 0, err.Error()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(base, "/")+job.Path, nil)
-	if err != nil {
-		return 0, err.Error()
-	}
-	signature := Sign(secret, s.now(), job.Name, job.Path)
-	req.Header.Set(JobHeader, job.Name)
-	req.Header.Set(SignatureHeader, signature)
-	req.Header.Set("User-Agent", "app2it-jobs")
-	if s.Direct != nil {
-		if err := s.Direct(ctx, job.ProjectID, req); err != nil {
-			return 0, "could not reach the app: " + err.Error()
-		}
-	}
-	client := s.HTTP
-	if client == nil {
-		client = &http.Client{}
-	}
-	client2 := *client
-	client2.Timeout = time.Duration(job.TimeoutSeconds) * time.Second
-	client2.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	started := time.Now()
-	resp, err := client2.Do(req)
+	limit := time.Duration(job.TimeoutSeconds) * time.Second
+	status, answer, took, err := post(ctx, s.HTTP, s.Direct, call{ProjectID: job.ProjectID, Base: base, Secret: secret, Name: job.Name, Path: job.Path, Timeout: limit, At: s.now()}, 512)
 	if err != nil {
 		var timeout interface{ Timeout() bool }
-		if errors.As(err, &timeout) && timeout.Timeout() && time.Since(started) >= client2.Timeout {
-			return 0, fmt.Sprintf("no answer within the job's timeout of %s; the app may still have finished the work", client2.Timeout)
+		switch {
+		case errors.As(err, &timeout) && timeout.Timeout() && took >= limit:
+			return 0, fmt.Sprintf("no answer within the job's timeout of %s; the app may still have finished the work", limit)
+		case took == 0:
+			return 0, "could not reach the app: " + err.Error()
 		}
 		return 0, err.Error()
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	// A release made before its job's timeout applied is cut off earlier.
-	if took := time.Since(started); resp.StatusCode == http.StatusGatewayTimeout && took+2*time.Second < client2.Timeout {
-		return resp.StatusCode, fmt.Sprintf("the app's request limit stopped the job after %s; deploy the app again to apply the job's timeout of %s",
-			took.Round(time.Second), client2.Timeout)
+	if status == http.StatusGatewayTimeout && took+2*time.Second < limit {
+		return status, fmt.Sprintf("the app's request limit stopped the job after %s; deploy the app again to apply the job's timeout of %s",
+			took.Round(time.Second), limit)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return resp.StatusCode, strings.TrimSpace(string(body))
+	if status < 200 || status > 299 {
+		return status, answer
 	}
-	return resp.StatusCode, ""
+	return status, ""
 }
 
 // liveURL is the URL of the project's latest live release.

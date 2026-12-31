@@ -93,7 +93,12 @@ func (f *fakeAPI) CreateWebFunction(_ context.Context, in *lambdaweb.CreateWebFu
 	f.createdFunction = in
 	f.functions[aws.ToString(in.FunctionName)] = true
 	id := f.newRevision()
-	f.endpoint = &fakeEndpoint{weights: []types.RevisionWeight{{RevisionId: aws.String(id), Weight: aws.Int32(100)}}, creationPolls: f.endpointPollsToActive}
+	ep := &fakeEndpoint{weights: []types.RevisionWeight{{RevisionId: aws.String(id), Weight: aws.Int32(100)}}, creationPolls: f.endpointPollsToActive}
+	if first := aws.ToString(in.EndpointConfig.EndpointName); first == DefaultEndpointName {
+		f.endpoint = ep
+	} else {
+		f.noEndpoint, f.others[first] = true, ep
+	}
 	return &lambdaweb.CreateWebFunctionOutput{
 		FunctionArn: aws.String("arn:fn:" + aws.ToString(in.FunctionName)),
 		Revision:    &types.FunctionRevisionSummary{RevisionId: aws.String(id)},
@@ -805,6 +810,76 @@ func TestFirstLiveFailureDoesNotRestoreAPreviewRevision(t *testing.T) {
 	}
 	if api.weights() != "rev-2=100" {
 		t.Fatalf("production = %s; the preview's revision must not be restored", api.weights())
+	}
+}
+
+func TestTasksRunBeforeLiveTrafficMoves(t *testing.T) {
+	d, api, _ := deployedOnce(t, ok)
+	staged := request()
+	staged.ProjectSlug, staged.Target = "shop", models.TargetNext
+	if _, err := d.Deploy(context.Background(), staged, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	// rev-1 is live and rev-2 awaits promote.
+	req := request()
+	req.ProjectSlug = "shop"
+	req.Tasks = func(_ context.Context, endpoint, url string) error {
+		if endpoint != NextEndpointName || !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") ||
+			api.weightsOf(NextEndpointName) != "rev-3=100" || api.weights() != "rev-1=100" {
+			t.Errorf("task ran at %s %s with next=%s live=%s", endpoint, url, api.weightsOf(NextEndpointName), api.weights())
+		}
+		return errors.New("task migrate failed")
+	}
+	if _, err := d.Deploy(context.Background(), req, io.Discard); err == nil || !strings.Contains(err.Error(), "task migrate failed; live traffic was not moved") {
+		t.Fatalf("err = %v", err)
+	}
+	if api.weights() != "rev-1=100" || api.weightsOf(NextEndpointName) != "rev-2=100" {
+		t.Fatalf("after a failure live=%s next=%s", api.weights(), api.weightsOf(NextEndpointName))
+	}
+	ran := 0
+	req.Tasks = func(context.Context, string, string) error { ran++; return nil }
+	if _, err := d.Deploy(context.Background(), req, io.Discard); err != nil || ran != 1 || api.weights() != "rev-4=100" {
+		t.Fatalf("err = %v, ran %d, live %s", err, ran, api.weights())
+	}
+	req.Target = models.TargetNext
+	if _, err := d.Deploy(context.Background(), req, io.Discard); err != nil || ran != 2 || api.weights() != "rev-4=100" {
+		t.Fatalf("verify-first: err = %v, ran %d, live %s", err, ran, api.weights())
+	}
+}
+
+func TestAFirstReleaseHasNoLiveEndpointUntilItsTasksSucceed(t *testing.T) {
+	d, api := newDeployer(t, ok)
+	routes := &testRoutes{}
+	d.Routes = routes
+	req := request()
+	req.ProjectSlug, req.FirstLive = "shop", true
+	failure := errors.New("task migrate failed")
+	req.Tasks = func(context.Context, string, string) error { return failure }
+	if _, err := d.Deploy(context.Background(), req, io.Discard); !errors.Is(err, failure) {
+		t.Fatalf("err = %v", err)
+	}
+	if api.lookup(DefaultEndpointName) != nil || strings.Join(routes.published, "; ") != "shop--next next true" {
+		t.Fatalf("a live endpoint exists, or was published: %v", routes.published)
+	}
+	failure = nil
+	if _, err := d.Deploy(context.Background(), req, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !api.createdEndpoint || routes.slug != "shop" {
+		t.Fatalf("not live: %v", routes.published)
+	}
+}
+
+func TestAReleaseAwaitingPromoteCreatesNoLiveEndpoint(t *testing.T) {
+	d, api := newDeployer(t, ok)
+	d.Routes = &testRoutes{}
+	req := request()
+	req.ProjectSlug, req.Target = "shop", models.TargetNext
+	if _, err := d.Deploy(context.Background(), req, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if api.lookup(DefaultEndpointName) != nil || api.weightsOf(NextEndpointName) != "rev-1=100" {
+		t.Fatal("the first verify-first release has a live endpoint")
 	}
 }
 

@@ -205,10 +205,10 @@ func main() {
 		cleaner.Bundles = b
 	}
 	var links api.PreviewLinks
-	var seals appauth.SealKeySource                                                    // nil: managed authentication answers 503 on app hosts
-	var jobDirect func(ctx context.Context, projectID string, req *http.Request) error // nil: jobs call the public URL
-	var publisher *pages.Publisher                                                     // nil: publishing pages is refused
-	var protection api.AppProtection                                                   // nil: turning on app2it sign-in is refused
+	var seals appauth.SealKeySource                                                              // nil: managed authentication answers 503 on app hosts
+	var jobDirect func(ctx context.Context, projectID, endpoint string, req *http.Request) error // nil: jobs call the public URL
+	var publisher *pages.Publisher                                                               // nil: publishing pages is refused
+	var protection api.AppProtection                                                             // nil: turning on app2it sign-in is refused
 	if cfg.Deployer == "lambdaweb" {
 		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
 			Bucket:                 cfg.AWSArtifactBucket,
@@ -314,6 +314,7 @@ func main() {
 	}
 	jobKeys := &jobs.Keys{Store: st}
 	pool.JobKeys = jobKeys
+	pool.Tasks = &jobs.Tasks{Store: st, Keys: jobKeys, Direct: jobDirect}
 	scheduler := &jobs.Scheduler{Store: st, Keys: jobKeys, Direct: jobDirect}
 	apiOpts = append(apiOpts, api.WithJobs(scheduler))
 	jobsDone := make(chan struct{})

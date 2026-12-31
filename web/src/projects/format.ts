@@ -79,6 +79,7 @@ const activityTitles: Record<string, string> = {
   'project.transfer': 'Ownership transferred',
   'deploy.request': 'Deployment requested',
   'deploy.promote': 'Release promoted',
+  'deploy.task': 'Deploy task finished',
   'deploy.rollback': 'Rolled back',
   'page.publish': 'Page published',
   'git.push': 'Code pushed',

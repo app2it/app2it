@@ -39,7 +39,7 @@ The role and the database are both named `app2it_<project id>`. The role can log
 
 `DATABASE_URL` is set on the running function whenever the project has a database. It is a normal Postgres URL with `sslmode=require`.
 
-The build does not receive `DATABASE_URL`. The build cannot reach the database, so a build script cannot migrate. A start script cannot migrate either, because the platform imports one file instead of running a command. Migrate after the process is listening.
+The build does not receive `DATABASE_URL`. The build cannot reach the database, so a build script cannot migrate. A start script cannot migrate either, because the platform imports one file instead of running a command. Use a [deploy task](deploy-tasks.md).
 
 While this database exists, `app2it env set DATABASE_URL=...` is rejected. `app2it db create` is rejected if you already set `DATABASE_URL` yourself. Pick one: the managed database, or your own URL in the environment.
 
@@ -60,11 +60,20 @@ const pool = new Pool({
 
 `max: 2` matters. The role allows 20 connections for the whole project, or 10 on a small installation, and more than one copy of the app can be warm at once. A default pool of 10 on two copies uses the whole budget, and the next connection fails.
 
-## Migrate after listen
+## Migrate with a deploy task
 
-Listen first, then migrate. A slow migration cannot spend the nine-second import limit, and the platform can mark the process ready.
+Run migrations in a [deploy task](deploy-tasks.md). app2it calls it on the new release before visitors reach it, and keeps the old
+release if it fails.
 
-Apply SQL files from the repository in filename order. Record each filename in a `schema_migrations` table. Take a Postgres advisory lock for the whole run so two warm copies do not apply the same file together. Run each file in its own transaction. If a file fails, roll that transaction back, release the lock, and leave the version unrecorded so the next boot tries it again.
+```toml
+[[tasks]]
+name = "migrate"
+trigger = "deploy"
+path = "/tasks/migrate"
+timeout = "2m"
+```
+
+Apply SQL files from the repository in filename order. Record each filename in a `schema_migrations` table. Take a Postgres advisory lock for the whole run so two warm copies do not apply the same file together. Run each file in its own transaction. If a file fails, roll that transaction back, release the lock, and leave the version unrecorded so the next run tries it again.
 
 ```text
 migrations/001_schema.sql
@@ -72,6 +81,47 @@ migrations/002_seed.sql
 ```
 
 `001_schema.sql` creates the tables. `002_seed.sql` inserts demo rows with `ON CONFLICT DO NOTHING` (or `WHERE NOT EXISTS` when there is no unique key to conflict on). Seeds then run once per database. A restart does not duplicate them. Deleting a seeded row does not bring it back. Editing a file that has already been applied does nothing. Add `003_something.sql` for the next change.
+
+With the `pg` package:
+
+```js
+import { readdir, readFile } from 'node:fs/promises';
+
+const LOCK = 727274; // any constant number that is yours alone
+
+export async function migrate(pool) {
+  const dir = new URL('./migrations/', import.meta.url);
+  const db = await pool.connect();
+  const applied = [];
+  try {
+    await db.query('SELECT pg_advisory_lock($1)', [LOCK]);
+    await db.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz DEFAULT now())');
+    const done = new Set((await db.query('SELECT name FROM schema_migrations')).rows.map(r => r.name));
+    for (const name of (await readdir(dir)).filter(f => f.endsWith('.sql')).sort()) {
+      if (done.has(name)) continue;
+      const sql = await readFile(new URL(name, dir), 'utf8');
+      try {
+        await db.query('BEGIN');
+        await db.query(sql);
+        await db.query('INSERT INTO schema_migrations (name) VALUES ($1)', [name]);
+        await db.query('COMMIT');
+      } catch (err) {
+        await db.query('ROLLBACK');
+        throw new Error(`${name}: ${err.message}`);
+      }
+      applied.push(name);
+    }
+    return applied;
+  } finally {
+    await db.query('SELECT pg_advisory_unlock($1)', [LOCK]).catch(() => {});
+    db.release();
+  }
+}
+```
+
+## Or migrate after listen
+
+Without a task, an app can migrate when it starts. The new release may then have visitors when a migration fails. Listen first, then migrate: a slow migration can't spend the nine-second import limit, and the platform can mark the process ready.
 
 Serve HTML as soon as the process is listening if the page does not need the database. Hold API routes until migration finishes. If it fails, answer those routes with `503` and the error. The `dock-slips` example is a todo list that does this. The `screening-room` example uses the same boot sequence for a video catalog, play counts, and notes.
 

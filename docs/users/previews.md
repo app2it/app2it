@@ -31,7 +31,7 @@ app2it preview rm feature/login   # remove it now
 - Previews use the project's environment variables and its **production
   database**. A branch that runs migrations changes the production schema, so
   keep migrations backward compatible: add columns and tables first, remove
-  old ones in a later release.
+  old ones in a later release. [Deploy tasks](deploy-tasks.md) don't run on previews.
 
 ## Private links
 
@@ -53,7 +53,8 @@ app2it promote                    # move live traffic to that exact release
 ```
 
 `app2it promote` does not rebuild: live traffic moves to the same revision you
-tried. If its first live request fails, the previous release is put back.
+tried. [Deploy tasks](deploy-tasks.md) run before you try it, so they have already changed the production
+database. If its first live request fails, the previous release is put back.
 
 To make every deploy wait for `app2it promote`, pushes to the default branch
 included:

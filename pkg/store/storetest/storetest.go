@@ -63,6 +63,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"Jobs", testJobs},
 		{"AppVisits", testAppVisits},
 		{"AppVisitDistinct", testAppVisitDistinct},
+		{"TaskRuns", testTaskRuns},
 		{"SoftDeleteProject", testSoftDeleteProject},
 		{"AppAuthPolicy", testAppAuthPolicy},
 		{"AppProtectedProjects", testAppProtectedProjects},
@@ -1127,6 +1128,33 @@ func testJobs(t *testing.T, s store.Store) {
 	}
 	if list, _ := s.ListJobs(ctx, "proj_1"); len(list) != 0 {
 		t.Fatal("jobs survived project deletion")
+	}
+}
+
+func testTaskRuns(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "shop")
+	run := func(id, dep string, at time.Time) *models.TaskRun {
+		return &models.TaskRun{ID: id, ProjectID: "proj_1", DeploymentID: dep, Task: "migrate", Trigger: "deploy", StartedAt: at}
+	}
+	for _, r := range []*models.TaskRun{run("t2", "d1", base.Add(time.Minute)), run("t1", "d1", base), run("t3", "d2", base)} {
+		if err := s.CreateTaskRun(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantErr(t, s.CreateTaskRun(ctx, run("t1", "d1", base)), store.ErrAlreadyExists, "duplicate run")
+	if err := s.FinishTaskRun(ctx, "t1", base.Add(time.Second), 200, "", "applied 2"); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, s.FinishTaskRun(ctx, "t1", base, 500, "again", ""), store.ErrNotFound, "finish twice")
+	runs, err := s.ListTaskRuns(ctx, "proj_1", []string{"d1", "d9"})
+	if err != nil || len(runs) != 2 || runs[0].ID != "t1" || runs[0].Output != "applied 2" || runs[0].HTTPStatus != 200 || runs[1].FinishedAt != nil {
+		t.Fatalf("runs = %+v, %v", runs, err)
+	}
+	if n, err := s.InterruptTaskRuns(ctx, base.Add(time.Hour), "restarted"); err != nil || n != 2 {
+		t.Fatalf("interrupted %d, %v", n, err)
+	}
+	if none, err := s.ListTaskRuns(ctx, "proj_1", nil); err != nil || len(none) != 0 {
+		t.Fatalf("runs of no deployments = %+v, %v", none, err)
 	}
 }
 

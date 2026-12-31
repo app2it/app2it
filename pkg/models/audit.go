@@ -28,6 +28,7 @@ const (
 	AuditDeployRollback   = "deploy.rollback"
 	AuditPagePublish      = "page.publish"
 	AuditDeployPromote    = "deploy.promote"
+	AuditDeployTask       = "deploy.task" // a deploy task finished
 	AuditPreviewLink      = "preview.link"
 	AuditPreviewRemove    = "preview.remove"
 	AuditGitHubConnect    = "github.connect"

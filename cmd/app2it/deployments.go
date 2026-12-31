@@ -301,7 +301,7 @@ func ref(d *models.Deployment) string {
 func details(d *models.Deployment) string {
 	switch {
 	case d.DeployedURL != "":
-		return d.DeployedURL + timings(d)
+		return d.DeployedURL + timings(d) + taskSummary(d)
 	case d.ErrorMessage != "":
 		msg := d.ErrorMessage
 		if len(msg) > 60 {
@@ -310,6 +310,18 @@ func details(d *models.Deployment) string {
 		return msg
 	}
 	return ""
+}
+
+// taskSummary names the deploy tasks that ran before the release went live.
+func taskSummary(d *models.Deployment) string {
+	var names []string
+	for _, t := range d.Tasks {
+		names = append(names, t.Task)
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return ", ran " + strings.Join(names, ", ")
 }
 
 // timings describes the first requests to a release: cold (its first
