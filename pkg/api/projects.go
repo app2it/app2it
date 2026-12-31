@@ -114,6 +114,10 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux.HandleFunc("POST /api/projects/{slug}/deployments/{id}/override-checks", h.overrideChecks)
 	mux.HandleFunc("POST /api/admin/projects/{slug}/public", h.setProjectPublic)
 	mux.HandleFunc("POST /api/projects/{slug}/promote", h.promote)
+	mux.HandleFunc("POST /api/projects/{slug}/maintenance", h.setMaintenance(true))
+	mux.HandleFunc("DELETE /api/projects/{slug}/maintenance", h.setMaintenance(false))
+	mux.HandleFunc("POST /api/projects/{slug}/disable", h.setAppDisabled(true))
+	mux.HandleFunc("POST /api/projects/{slug}/enable", h.setAppDisabled(false))
 	mux.HandleFunc("GET /api/projects/{slug}/previews", h.listPreviews)
 	mux.HandleFunc("POST /api/projects/{slug}/previews/link", h.previewLink)
 	mux.HandleFunc("DELETE /api/projects/{slug}/previews", h.removePreview)
@@ -464,7 +468,7 @@ func (h *handler) updateProject(w http.ResponseWriter, r *http.Request) {
 // changes, and rollbacks to an earlier commit.
 func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
 	p := h.appAs(w, r, models.RoleBuilder)
-	if p == nil {
+	if p == nil || disabled(w, p) {
 		return
 	}
 	var req models.DeployRequest

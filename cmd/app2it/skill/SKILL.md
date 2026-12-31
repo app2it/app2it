@@ -75,4 +75,6 @@ the person. Don't create a token yourself.
 - For work that a person starts, such as a backfill, declare a task with `trigger = "manual"` and `progress = true`. Write a line
   per batch, end with the line `done`, and stop when the response is closed. Make it safe to run twice. Ask the person before
   you start it on the live app with `app2it tasks run`.
+- `app2it maintenance on` and `app2it disable` take the app away from its visitors. Run them only if the person asks for it. Visitors
+  read the maintenance reason, so put nothing private in it.
 - Don't turn sign-in on or off, or change access. Ask the person.

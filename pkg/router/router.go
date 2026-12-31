@@ -225,7 +225,7 @@ func (r *Router) publish(ctx context.Context, slug, functionARN, functionName, e
 		}
 	}
 	if current := known[slug]; current != "" {
-		value, _, err := r.routeValue(ctx, access, domain)
+		value, err := r.routeValue(ctx, access, domain)
 		if err != nil {
 			return "", fmt.Errorf("publish route: %w", err)
 		}
@@ -237,19 +237,19 @@ func (r *Router) publish(ctx context.Context, slug, functionARN, functionName, e
 	// written; ApplyProtection then finds no host to rewrite. Recheck the
 	// setting after writing and rewrite until the two agree.
 	for attempt := 1; ; attempt++ {
-		var written bool
+		var written string
 		if err := r.mutate(ctx, func(tag *string) error {
-			value, protected, err := r.routeValue(ctx, access, domain)
+			value, err := r.routeValue(ctx, access, domain)
 			if err != nil {
 				return err
 			}
-			written = protected
+			written = value
 			_, err = r.Keys.PutKey(ctx, &cloudfrontkeyvaluestore.PutKeyInput{KvsARN: aws.String(r.KVSARN), IfMatch: tag, Key: aws.String(slug), Value: aws.String(value)})
 			return err
 		}); err != nil {
 			return "", fmt.Errorf("publish route: %w", err)
 		}
-		now, err := r.protected(ctx, access.ProjectID)
+		now, err := r.routeValue(ctx, access, domain)
 		if err != nil {
 			return "", fmt.Errorf("publish route: %w", err)
 		}
@@ -257,7 +257,7 @@ func (r *Router) publish(ctx context.Context, slug, functionARN, functionName, e
 			return "https://" + slug + "." + r.Domain, nil
 		}
 		if attempt == 3 {
-			return "", errors.New("publish route: the protection setting kept changing")
+			return "", errors.New("publish route: the project's settings kept changing")
 		}
 	}
 }

@@ -113,6 +113,10 @@ func notSelf(w http.ResponseWriter, r *http.Request, target *models.User, what s
 }
 
 func internalError(w http.ResponseWriter, what string, err error) {
+	if errors.Is(err, store.ErrDisabled) { // disabled while the request was under way
+		writeJSON(w, http.StatusConflict, apiError{"the project is disabled"})
+		return
+	}
 	log.Printf("[api] %s: %v", what, err)
 	writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
 }

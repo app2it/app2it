@@ -3,6 +3,7 @@ import type {AppInventory, AppInventoryItem} from '../api/types';
 import {Loading, Problem, useResource} from '../shared/Resource';
 import {ago, createdLabel, shortCommit, statusLabel, statusTone} from '../projects/format';
 import {checkName} from '../projects/Checks';
+import {ServiceBadge} from '../projects/Service';
 
 // AdminInventory is Administration → App inventory: every app on the
 // installation in one table, with what needs attention first.
@@ -15,7 +16,7 @@ export function AdminInventory() {
   const attention = all.filter(item => item.attention.length > 0);
   const rows = filter === 'attention' ? attention : all;
   const live = all.filter(item => item.live_url).length;
-  const unprotected = all.filter(item => item.live_url && !item.protected && !item.public_allowed).length;
+  const unprotected = all.filter(item => item.live_url && !item.protected && !item.public_allowed && !item.disabled).length;
   return <>
     <div className="pagehead"><div><div className="eyebrow">Platform administration</div><h1>App inventory</h1>
       <p>Every app on this installation: who owns it, whether it needs sign-in, who used it, when it last deployed and what its checks found. app2it doesn't know what data an app touches.</p></div></div>
@@ -44,7 +45,7 @@ export function AdminInventory() {
 function InventoryRow({item}: {item: AppInventoryItem}) {
   const project = '/console/projects/' + encodeURIComponent(item.slug);
   return <tr>
-    <th scope="row"><a className="table-link" href={project}>{item.name || item.slug}</a>
+    <th scope="row"><a className="table-link" href={project}>{item.name || item.slug}</a> <ServiceBadge maintenance={item.maintenance} disabled={item.disabled}/>
       <small>{item.org_name ? item.org_name + ' · ' : ''}{item.live_url ? <a href={item.live_url} rel="noreferrer">{item.live_url.replace(/^https:\/\//, '')}</a> : 'not live'}</small></th>
     <td>{item.owner_email || '—'}{item.needs_owner ? <small>needs an owner</small> : item.owner_status && item.owner_status !== 'active' ? <small>{item.owner_status}</small> : null}</td>
     <td>{item.protected ? <span className="badge good">Protected</span> : item.public_allowed ? <span className="badge">Public, allowed</span> : <span className="badge warn">Public</span>}</td>

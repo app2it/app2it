@@ -109,7 +109,7 @@ func (h *handler) getTaskRun(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) runTask(w http.ResponseWriter, r *http.Request) {
 	p := h.appAs(w, r, models.RoleBuilder)
-	if p == nil || h.tasksOff(w) {
+	if p == nil || h.tasksOff(w) || disabled(w, p) {
 		return
 	}
 	var req models.RunTaskRequest

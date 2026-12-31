@@ -782,6 +782,10 @@ func (d *Deployer) probe(ctx context.Context, url, cookie string, log io.Writer)
 			return 0, 0
 		}
 	}
+	if resp.StatusCode == http.StatusServiceUnavailable && resp.Header.Get("X-App2it-Route") == "maintenance" {
+		fmt.Fprintf(log, "# the app is in maintenance: visitors see the holding page until `app2it maintenance off`, and this release wasn't tried at its live address\n")
+		return 0, resp.StatusCode
+	}
 	fmt.Fprintf(log, "# first request (cold start): HTTP %d in %s\n", resp.StatusCode, elapsed.Round(time.Millisecond))
 	if missed && !d.routeSettled(ctx, client, req, deadline) {
 		fmt.Fprintln(log, "# warning: the address is still reaching every CloudFront server; it may answer \"Application not found\" for another minute")

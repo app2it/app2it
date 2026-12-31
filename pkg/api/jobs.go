@@ -54,7 +54,7 @@ func (h *handler) listJobs(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) runJob(w http.ResponseWriter, r *http.Request) {
 	p := h.appAs(w, r, models.RoleBuilder)
-	if p == nil {
+	if p == nil || disabled(w, p) {
 		return
 	}
 	if h.opts.jobs == nil {

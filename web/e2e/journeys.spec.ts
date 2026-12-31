@@ -500,3 +500,25 @@ test('owner publishes a page, sees why a bad file was refused, and restores a ve
   await expect(page.getByRole('heading', { name: 'Report' })).toBeVisible();
   await expect(page.getByText(/aren't included: map\.png/)).toBeVisible();
 });
+
+test('owner puts an app in maintenance, disables it, and brings it back', async ({ page }, info) => {
+  await signIn(page, fixtures, 'owner');
+  await page.goto('/console/projects/lantern/settings');
+  await page.getByLabel('Reason', { exact: true }).fill('Moving to the new price list');
+  await page.getByRole('button', { name: 'Start maintenance' }).click();
+  await expect(page.getByRole('region', { name: 'Maintenance' })).toContainText('Moving to the new price list');
+  await page.getByLabel('Reason for disabling').fill('Under review');
+  await page.getByRole('button', { name: 'Disable app…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Yes, disable app' }).click();
+  await expect(page.getByRole('region', { name: 'Disabled app' })).toContainText('Under review');
+  await page.screenshot({ path: info.outputPath('out-of-service.png'), fullPage: true });
+  await page.goto('/console/projects/lantern');
+  await expect(page.getByText('Maintenance started')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Deploy', exact: true })).toHaveCount(0);
+  await page.goto('/console/projects/lantern/settings');
+  await page.getByRole('button', { name: 'Enable app' }).click();
+  await expect(page.getByRole('region', { name: 'Disabled app' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'End maintenance' }).click();
+  await expect(page.getByRole('region', { name: 'Maintenance' })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('in-service.png'), fullPage: true });
+});

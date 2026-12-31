@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
@@ -174,19 +172,7 @@ func (h *handler) applyAppAuth(w http.ResponseWriter, r *http.Request, p *models
 		internalError(w, "set app protection", err)
 		return false
 	}
-	if h.opts.protection != nil {
-		// The setting is saved: finish the route update even if the client
-		// disconnects. A failure is retried by route reconciliation.
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
-		err := h.opts.protection.ApplyProtection(ctx, p)
-		cancel()
-		if err != nil {
-			log.Printf("[api] apply protection to %s: %v", p.Slug, err)
-			writeJSON(w, http.StatusBadGateway, apiError{"the setting is saved, but updating the routes failed; route reconciliation retries within a minute"})
-			return false
-		}
-	}
-	return true
+	return h.applyRoutes(w, r, p)
 }
 
 func (h *handler) setAppGrant(add bool) http.HandlerFunc {

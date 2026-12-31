@@ -76,6 +76,10 @@ export function statusLabel(status?: string) {
 const activityTitles: Record<string, string> = {
   'project.create': 'Project created',
   'project.update': 'Settings changed',
+  'project.maintenance.on': 'Maintenance started',
+  'project.maintenance.off': 'Maintenance ended',
+  'project.disable': 'Disabled',
+  'project.enable': 'Enabled',
   'project.transfer': 'Ownership transferred',
   'deploy.request': 'Deployment requested',
   'deploy.promote': 'Release promoted',

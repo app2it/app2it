@@ -107,6 +107,12 @@ func runInfo(out io.Writer, project string) error {
 	default:
 		row("URL", "%s (public)", p.LiveURL)
 	}
+	if p.Disabled != nil {
+		row("Service", "disabled: %s", p.Disabled.Reason)
+	}
+	if p.Maintenance != nil {
+		row("Service", "in maintenance: %s", p.Maintenance.Reason)
+	}
 	if d := p.Latest; d != nil {
 		target := ""
 		if d.Target != "" && d.Target != models.TargetLive {

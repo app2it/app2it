@@ -120,6 +120,7 @@ func (h *handler) pageNamed(w http.ResponseWriter, r *http.Request, name string)
 		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s is an app, not a page; choose another name (--name in the CLI)", name)})
 	case role < models.RoleBuilder:
 		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("your role on %s is %s; publishing needs builder", name, role)})
+	case disabled(w, p):
 	default:
 		return p
 	}

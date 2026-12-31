@@ -19,6 +19,7 @@ import (
 type Protections interface {
 	GetAppAuthPolicy(ctx context.Context, projectID string) (*models.AppAuthPolicy, error)
 	ListPreviews(ctx context.Context, projectID string) ([]*models.Preview, error)
+	GetProjectByID(ctx context.Context, id string) (*models.Project, error)
 }
 
 // projectIDPattern is what edge.js accepts in an "a:" route value.
@@ -45,27 +46,47 @@ func (r *Router) protected(ctx context.Context, projectID string) (bool, error) 
 
 // routeValue is the route-store value of a host: "a:<project ID>:<domain>"
 // when the project uses app2it sign-in, "p:<domain>" for a private
-// host, otherwise the domain. A page has pageTarget in place of the domain. It also reports the protection it used.
+// host, otherwise the domain. A page has pageTarget in place of the domain. A project
+// out of service gets outagePrefix before any of them.
 // Call it inside a mutation, after the store ETag is read, so a concurrent
 // write by ApplyProtection forces a retry. That does not cover a setting
 // that changes before ApplyProtection finds the host written: a caller
 // writing a new host rechecks the setting afterwards (see Publish).
-func (r *Router) routeValue(ctx context.Context, access deployer.RouteAccess, domain string) (string, bool, error) {
+func (r *Router) routeValue(ctx context.Context, access deployer.RouteAccess, domain string) (string, error) {
+	outage, err := r.outage(ctx, access)
+	if err != nil {
+		return "", err
+	}
 	protected, err := r.protected(ctx, access.ProjectID)
 	switch {
 	case err != nil:
-		return "", false, err
+		return "", err
 	case protected:
-		return "a:" + access.ProjectID + ":" + domain, true, nil
+		return outage + "a:" + access.ProjectID + ":" + domain, nil
 	case access.Private:
-		return "p:" + domain, false, nil
+		return outage + "p:" + domain, nil
 	}
-	return domain, false, nil
+	return outage + domain, nil
+}
+
+// outage is the prefix for a host whose project is out of service, or "".
+func (r *Router) outage(ctx context.Context, access deployer.RouteAccess) (string, error) {
+	if r.Protections == nil || access.ProjectID == "" {
+		return "", nil
+	}
+	p, err := r.Protections.GetProjectByID(ctx, access.ProjectID)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read whether %s is in service: %w", access.ProjectID, err)
+	}
+	return outagePrefix(p, access.Private), nil
 }
 
 // ApplyProtection rewrites the project's existing hosts (live, next and
-// previews) to match its stored protection setting. Call it after the
-// setting changes. Each host is rewritten in its own mutation that reads the
+// previews) to match its stored settings: sign-in protection, maintenance and
+// disabled. Call it after one changes. Each host is rewritten in its own mutation that reads the
 // setting after the store ETag, as Publish does, so neither can leave a
 // stale value behind. A project whose update fails stays pending until a
 // later call succeeds; Run retries it.
@@ -124,7 +145,7 @@ func (r *Router) applyProtection(ctx context.Context, p *models.Project, known m
 			if current == "" {
 				continue // no such host
 			}
-			want, _, err := r.routeValue(ctx, deployer.RouteAccess{ProjectID: p.ID, Private: label != p.Slug}, routeDomain(current))
+			want, err := r.routeValue(ctx, deployer.RouteAccess{ProjectID: p.ID, Private: label != p.Slug}, routeDomain(current))
 			if err == nil && want == current {
 				continue
 			}
@@ -138,7 +159,7 @@ func (r *Router) applyProtection(ctx context.Context, p *models.Project, known m
 			if !originPattern.MatchString(domain) && domain != pageTarget(p.ID) {
 				return fmt.Errorf("route value %q is not an origin", current)
 			}
-			want, _, err := r.routeValue(ctx, deployer.RouteAccess{ProjectID: p.ID, Private: label != p.Slug}, domain)
+			want, err := r.routeValue(ctx, deployer.RouteAccess{ProjectID: p.ID, Private: label != p.Slug}, domain)
 			if err != nil || want == current {
 				return err
 			}
@@ -179,6 +200,7 @@ func (r *Router) projectLabels(ctx context.Context, p *models.Project) ([]string
 
 // routeDomain is the origin domain, or page target, of a route value of any form.
 func routeDomain(value string) string {
+	value = inService(value)
 	if rest, ok := strings.CutPrefix(value, "a:"); ok {
 		_, domain, _ := strings.Cut(rest, ":")
 		return domain
@@ -187,7 +209,7 @@ func routeDomain(value string) string {
 }
 
 // routeState is what route reconciliation depends on for each project: its
-// slug, and whether it uses app2it sign-in.
+// slug, whether it uses app2it sign-in, and whether it is out of service.
 func routeState(ctx context.Context, st store.Store) (map[string]string, error) {
 	projects, err := st.ListProjects(ctx)
 	if err != nil {
@@ -204,6 +226,11 @@ func routeState(ctx context.Context, st store.Store) (map[string]string, error) 
 	for _, id := range protected {
 		if _, ok := state[id]; ok {
 			state[id] += " protected"
+		}
+	}
+	for _, p := range projects {
+		if outage := outagePrefix(p, false); outage != "" {
+			state[p.ID] += " " + outage
 		}
 	}
 	return state, nil

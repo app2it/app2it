@@ -41,6 +41,7 @@ IGNORED = {
     "preview.link", "preview.remove", "job.run", "task.run", "task.cancel", "task.finish", "deploy.task", "git.push", "database.export", "database.credentials.read",
     "app.signin", "app.signin.denied", "app.logout", "app.vulnerable", "app.vulnerable.cleared",
     "usage.prices", "usage.prices.reset", "project.public_request", "project.public_decline",
+    "project.maintenance.on", "project.maintenance.off",
 }
 
 
@@ -129,6 +130,8 @@ RULES = {
     "project.public_revoke": (lambda e: ("public", e.target), True, lambda e: command("admin", "allow-public", e["slug"], "--revoke")),
     "project.public_allow": (lambda e: ("public", e.target), False, lambda e: command(
         "admin", "allow-public", e["slug"], "--reason", e["reason"])),
+    "project.disable": (lambda e: ("disabled", e.target), True, lambda e: on_project(e, "disable", "--reason", e["reason"])),
+    "project.enable": (lambda e: ("disabled", e.target), False, lambda e: on_project(e, "enable")),
     "project.transfer": (lambda e: ("owner", e.target), True, lambda e: command("admin", "transfer", e["slug"], "--to", e["to"])),
     "github.disconnect": (lambda e: ("github", e.target), True, lambda e: on_project(e, "github", "disconnect")),
     "github.connect": (lambda e: ("github", e.target), False, lambda e: on_project(e, "github", "connect", e["repo"])),

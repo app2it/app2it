@@ -59,6 +59,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"FinishDeploy", testFinishDeploy},
 		{"ReconcileDeploymentURLs", testReconcileDeploymentURLs},
 		{"QueueRollback", testQueueRollback},
+		{"Outages", testOutages},
 		{"ClaimSkipPerBranch", testClaimSkipPerBranch},
 		{"Previews", testPreviews},
 		{"Jobs", testJobs},

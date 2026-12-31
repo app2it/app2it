@@ -162,11 +162,31 @@ func (s *Scheduler) Sweep(ctx context.Context) error {
 		if err != nil || !claimed {
 			continue
 		}
+		if s.skip(ctx, job) {
+			continue
+		}
 		if _, err := s.start(job, "schedule"); err != nil {
 			log.Printf("[jobs] %s/%s: %v", job.ProjectID, job.Name, err)
 		}
 	}
 	return nil
+}
+
+// skip records a due job of a disabled app without calling it.
+func (s *Scheduler) skip(ctx context.Context, job models.Job) bool {
+	p, err := s.Store.GetProjectByID(ctx, job.ProjectID)
+	if err != nil || p.Disabled == nil {
+		return false // an unreadable project fails in the call, where it's recorded
+	}
+	at := s.now().UTC()
+	run := &models.JobRun{ID: ids.New("run"), ProjectID: job.ProjectID, Job: job.Name, Trigger: "schedule", StartedAt: at}
+	if err = s.Store.CreateJobRun(ctx, run); err == nil {
+		err = s.Store.FinishJobRun(ctx, run.ID, at, 0, "skipped: the app is disabled")
+	}
+	if err != nil {
+		log.Printf("[jobs] record the skipped run of %s/%s: %v", job.ProjectID, job.Name, err)
+	}
+	return true
 }
 
 // ErrBusy means the job's previous run has not finished.

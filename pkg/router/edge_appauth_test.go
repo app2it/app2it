@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +59,12 @@ func TestEdgeAppAuth(t *testing.T) {
 		"PROBE_LONG":    appauth.ProbeToken(keys, host, now.Add(10*time.Minute)),
 		"PROBE_EXPIRED": appauth.ProbeToken(keys, host, now.Add(-time.Second)),
 	}
-	cmd := exec.Command("node", "testdata/edge_appauth.js", "edge.js")
+	// As published, without comments and indentation.
+	published := filepath.Join(t.TempDir(), "edge.js")
+	if err := os.WriteFile(published, []byte(renderEdge(t, "example.test")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("node", "testdata/edge_appauth.js", published)
 	cmd.Env = os.Environ()
 	for name, value := range env {
 		cmd.Env = append(cmd.Env, name+"="+value)

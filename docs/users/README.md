@@ -24,6 +24,7 @@ These pages are for people who deploy applications. They assume someone else run
 | [Deploy tasks](deploy-tasks.md) | Running a migration on a new release before visitors reach it |
 | [One-off runs](one-off-runs.md) | Running a backfill or a repair by hand, and following it |
 | [Scheduled jobs](jobs.md) | Cron schedules that call your app, signature checks, and run history |
+| [Maintenance and turning an app off](out-of-service.md) | Showing a holding page during planned work, or turning an app off without deleting it |
 | [GitHub](github.md) | Deploying from a connected GitHub repository, commit statuses and pull request comments |
 | [Replit](replit.md) | Building in Replit and publishing to app2it through GitHub |
 | [Usage](usage.md) | Requests, errors, people, deployments and estimated cost for a deployed app |

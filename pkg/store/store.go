@@ -13,6 +13,8 @@ var (
 	ErrAlreadyExists = errors.New("record already exists")
 	// ErrHasDatabase refuses to delete a project that still has a database.
 	ErrHasDatabase = errors.New("the project still has a database")
+	// ErrDisabled refuses a deployment of a disabled project.
+	ErrDisabled = errors.New("the project is disabled")
 	// ErrNameInCleanup refuses a slug whose deleted project isn't cleaned up
 	// yet: its repository and routes are stored by slug, so a new project would
 	// inherit them and then lose them.
@@ -174,6 +176,11 @@ type Store interface {
 	SetProjectPublic(ctx context.Context, projectID string, allowed bool, reason string, ev *models.AuditEvent) error
 	// SetPublicRequest records that the owner asks to make the app public.
 	// Turning sign-in on withdraws it.
+	// SetMaintenance and SetDisabled take a project out of service, or put it
+	// back (nil), with ev. A disabled project gets no new deployments:
+	// CreateDeployment and QueueRollback return ErrDisabled.
+	SetMaintenance(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error
+	SetDisabled(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error
 	SetPublicRequest(ctx context.Context, projectID, reason string, ev *models.AuditEvent) error
 	SetAppGrant(ctx context.Context, g *models.AppGrant, add bool, ev *models.AuditEvent) error
 	// ListAppProtectedProjects returns the IDs of undeleted projects with

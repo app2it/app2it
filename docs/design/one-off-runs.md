@@ -1,7 +1,7 @@
 # One-off runs
 
-**Status:** proposed December 31, 2026. Not approved and not built. Two points need a [test on AWS](#prove-first) before the rest is
-built.
+**Status:** built for v0.5.0 (December 31, 2026) and [tested on AWS](#aws-results) the same day. The maintainer asked for the rest of
+v0.5.0 to be finished and hasn't reviewed this design separately.
 
 ## Problem
 
@@ -44,6 +44,7 @@ The app can write lines while it works. They appear in the terminal as they arri
 app.post('/tasks/backfill', async (req, res) => {
   if (!verifyJob(req.headers, req.originalUrl)) return res.sendStatus(401);
   for await (const batch of customers()) {
+    if (res.closed) return;
     await fix(batch);
     res.write(`fixed ${batch.length} customers\n`);
   }
@@ -51,9 +52,9 @@ app.post('/tasks/backfill', async (req, res) => {
 });
 ```
 
-**Once the app writes its first line, its status is already sent as 200.** A later error must therefore break the connection, with
-`res.destroy(err)`. app2it then records the run as failed. An app that answers once at the end can use a 500 as usual. The guide
-shows both.
+**Once the app writes its first line, its status is already sent as 200,** so an answer that breaks off looks like one that ended. A task
+with `progress = true` must therefore end with the line `done`. Without it, app2it records the run as failed. An app that answers once
+at the end can use a 500 as usual.
 
 ## Rules
 
@@ -101,6 +102,20 @@ On the demo, with a temporary app, before building the rest:
 2. **Closing the call:** does the app notice, in Node and in Python?
 
 If lines don't arrive, runs show the answer at the end, and the app's own log shows progress with `app2it logs -f`.
+
+## AWS results
+
+On the demo, December 31, 2026, with a Node app:
+
+| Test | Result |
+|---|---|
+| A run of 5 minutes, one line every 5 seconds | Lines arrived as they were written. Succeeded |
+| A deploy during that run | The new release went live, and the run went on in the old one until it ended |
+| An answer of 500 | Failed, with the status and the app's message |
+| The connection broken after two lines | Failed, because the last line isn't `done` |
+| Starting a task that is still running | Refused |
+| Cancelling | The run ended at once. The app noticed within about 4 seconds, by checking `res.closed` |
+| Two tasks on a preview with its own database | One succeeded and one failed, as they should |
 
 ## Not included
 
