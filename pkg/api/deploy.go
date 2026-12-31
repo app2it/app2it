@@ -172,6 +172,25 @@ func (h *handler) fillTriggeredBy(ctx context.Context, deps ...*models.Deploymen
 	}
 }
 
+// fillTasks adds the runs of each deployment's deploy tasks.
+func (h *handler) fillTasks(ctx context.Context, projectID string, deps ...*models.Deployment) {
+	byID := make(map[string]*models.Deployment, len(deps))
+	ids := make([]string, 0, len(deps))
+	for _, d := range deps {
+		byID[d.ID] = d
+		ids = append(ids, d.ID)
+	}
+	runs, err := h.store.ListTaskRuns(ctx, projectID, ids)
+	if err != nil {
+		log.Printf("[api] list task runs of %s: %v", projectID, err)
+		return
+	}
+	for _, r := range runs {
+		d := byID[r.DeploymentID]
+		d.Tasks = append(d.Tasks, r)
+	}
+}
+
 func defaultBranch(p *models.Project) string {
 	if p.DefaultBranch == "" {
 		return "main"

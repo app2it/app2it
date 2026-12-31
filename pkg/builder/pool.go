@@ -67,10 +67,13 @@ type Pool struct {
 	// JobKeys, when set, gives releases APP2IT_JOB_SECRET and registers a live
 	// release's scheduled jobs.
 	JobKeys *jobs.Keys
+	// Tasks runs deploy tasks. Nil means builds that declare them fail.
+	Tasks *jobs.Tasks
 	// Events, when set, is told about each deployment state change (claimed,
 	// built, released) with the stored deployment. It must not block.
 	Events func(*models.Deployment)
-	// DeployTimeout bounds one release. Default 10m.
+	// DeployTimeout bounds one release, apart from its deploy tasks and the
+	// wait for the project's other release. Default 10m.
 	DeployTimeout time.Duration
 
 	// Concurrency is the number of builds run at once. Default 2.
@@ -145,6 +148,9 @@ func (p *Pool) defaults() {
 func (p *Pool) Run(ctx context.Context) {
 	p.defaults()
 	wake := p.wakeChan()
+	if p.Tasks != nil {
+		p.Tasks.Interrupted(ctx)
+	}
 
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -202,12 +208,13 @@ func (p *Pool) worker(ctx context.Context, id int, wake chan struct{}) {
 
 // reapStaleBuilds fails builds and releases whose worker died (e.g. a
 // crash), so their project is not blocked forever. One older than the build
-// and deploy timeouts plus a grace period cannot still be running.
+// and deploy timeouts, the wait for another release and a grace period cannot
+// still be running.
 func (p *Pool) reapStaleBuilds(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
-		cutoff := time.Now().Add(-(p.Timeout + p.DeployTimeout + 5*time.Minute))
+		cutoff := time.Now().Add(-(p.Timeout + 2*(p.DeployTimeout+MaxDeployTaskTime) + 5*time.Minute))
 		n, err := p.Store.FailStaleBuilds(ctx, cutoff, "build interrupted: the builder stopped before it finished")
 		if err != nil && ctx.Err() == nil {
 			log.Printf("[builder] reap stale builds: %v", err)
@@ -330,13 +337,20 @@ func (p *Pool) awaitRelease(ctx context.Context, id string, logBuf *tailBuffer) 
 
 // release deploys a built artifact and records the outcome.
 func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifact, logBuf *tailBuffer) {
-	deployCtx, cancel := context.WithTimeout(ctx, p.DeployTimeout)
-	defer cancel()
+	tasks := p.deployTasks(dep, art, logBuf)
+	limit := p.DeployTimeout + taskTime(tasks)
+	deployCtx, cancel := context.WithCancel(ctx)
+	defer func() { cancel() }()
 	started := time.Now()
 	res, err := func() (*deployer.Result, error) {
-		if err := p.awaitRelease(deployCtx, dep.ID, logBuf); err != nil {
+		// The release ahead may take its own full time.
+		waitCtx, cancelWait := context.WithTimeout(ctx, p.DeployTimeout+MaxDeployTaskTime)
+		defer cancelWait()
+		if err := p.awaitRelease(waitCtx, dep.ID, logBuf); err != nil {
 			return nil, err
 		}
+		cancel()
+		deployCtx, cancel = context.WithTimeout(ctx, limit)
 		project, err := p.Store.GetProjectByID(deployCtx, dep.ProjectID)
 		if err != nil {
 			return nil, fmt.Errorf("load project for release: %w", err)
@@ -357,6 +371,14 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		// Every target: a promote reuses the revision made for next.
 		for _, j := range art.Plan.Jobs {
 			req.TimeoutSeconds = max(req.TimeoutSeconds, int32(j.TimeoutSeconds))
+		}
+		for _, t := range tasks {
+			req.TimeoutSeconds = max(req.TimeoutSeconds, int32(t.TimeoutSeconds))
+		}
+		if len(tasks) > 0 {
+			req.Tasks = func(ctx context.Context, endpoint, url string) error {
+				return p.Tasks.RunDeploy(ctx, dep, tasks, endpoint, url, logBuf)
+			}
 		}
 		switch {
 		case dep.Target == models.TargetPreview:
@@ -382,7 +404,7 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 	if err != nil {
 		switch {
 		case errors.Is(deployCtx.Err(), context.DeadlineExceeded):
-			err = fmt.Errorf("deploy timed out after %s: %w", p.DeployTimeout, err)
+			err = fmt.Errorf("deploy timed out after %s: %w", limit, err)
 		case ctx.Err() != nil:
 			err = errors.New("deploy cancelled: the control plane is shutting down")
 		case art.Reused && art.RevisionID == "":
@@ -407,6 +429,24 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 	}
 	log.Printf("[builder] %s %s", dep.ID, strings.ToLower(string(outcome.Status)))
 	p.event(dep.ID)
+}
+
+// deployTasks are the tasks to run on a release before it goes live. A
+// rollback runs none, because the database has already moved forward, and a
+// promoted release ran its own when it was deployed.
+func (p *Pool) deployTasks(dep *models.Deployment, art *Artifact, logw io.Writer) []models.Task {
+	tasks := art.Plan.Tasks
+	switch {
+	case len(tasks) == 0:
+		return nil
+	case dep.Trigger == models.TriggerRollback, dep.Trigger == models.TriggerPromote:
+		fmt.Fprintf(logw, "# a %s doesn't run deploy tasks\n", dep.Trigger)
+		return nil
+	case dep.Target == models.TargetPreview:
+		fmt.Fprintln(logw, "# not running deploy tasks: a preview uses the production database")
+		return nil
+	}
+	return tasks
 }
 
 // registerJobs makes the live release's jobs the project's schedule.
@@ -649,6 +689,9 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		plan.Warnings = append(plan.Warnings, fmt.Sprintf("AWS calls the %s runtime a preview: it has no support or uptime commitment and can change", plan.LambdaRuntime))
 	}
 	fmt.Fprintf(logw, "# detected %s app (%s); entry file: %s; runtime: %s\n", plan.Runtime, plan.PackageManager, plan.Entry, plan.LambdaRuntime)
+	if len(plan.Tasks) > 0 && p.Tasks == nil {
+		return nil, errors.New("app2it.toml declares deploy tasks, but this app2it server doesn't run them")
+	}
 	if plan.Database {
 		if p.Databases == nil {
 			return nil, errors.New("app2it.toml enables a database, but this app2it server has no database provisioner configured")

@@ -14,6 +14,7 @@ An app that takes off can move to dedicated infrastructure. It's an ordinary Nod
 | Database | Standard PostgreSQL. Read the URL with `app2it db info --url`, and copy it with your usual Postgres tools |
 | Settings | Set them again in the new environment. Secret values are write-only, so take them from wherever you originally keep them |
 | Scheduled jobs | Recreate them. app2it's jobs are POST requests to your app on a schedule, and they're signed by the platform |
+| Deploy tasks | Call the same routes from your new deploy process |
 | Sign-in | **This needs the most work.** See below |
 | Address | Apps use `<project>.<your domain>`. Point people or a redirect at the new address |
 

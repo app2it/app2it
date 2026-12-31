@@ -283,6 +283,8 @@ type Deployment struct {
 	Jobs []Job `json:"jobs,omitempty" db:"jobs"`
 	// Checks are this deployment's deploy check results.
 	Checks []CheckResult `json:"checks,omitempty" db:"checks"`
+	// Tasks are the runs of its deploy tasks, in order. Filled by the API.
+	Tasks []*TaskRun `json:"tasks,omitempty" db:"-"`
 	// ChecksOverride is an admin's reason for running it past failed checks.
 	ChecksOverride string `json:"checks_override,omitempty" db:"checks_override"`
 	// WaitReason says why a QUEUED deployment has not started, when a build
@@ -596,6 +598,42 @@ type App2itManifest struct {
 	} `toml:"github"`
 	// Jobs are scheduled HTTP calls to the live app ([[jobs]]).
 	Jobs []JobSpec `toml:"jobs"`
+	// Tasks are calls made to a new release before visitors reach it ([[tasks]]).
+	Tasks []TaskSpec `toml:"tasks"`
+}
+
+// TaskTriggerDeploy runs a task on each new release, before it goes live.
+const TaskTriggerDeploy = "deploy"
+
+// TaskSpec is one [[tasks]] entry.
+type TaskSpec struct {
+	Name    string `toml:"name"`
+	Trigger string `toml:"trigger"`
+	Path    string `toml:"path"`
+	// Timeout is a duration such as "2m" (default 1m, at most 5m).
+	Timeout string `toml:"timeout"`
+}
+
+// Task is a validated task.
+type Task struct {
+	Name           string `json:"name"`
+	Trigger        string `json:"trigger"`
+	Path           string `json:"path"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+}
+
+// TaskRun is one call of a task. Output is the start of the app's answer.
+type TaskRun struct {
+	ID           string     `json:"id"`
+	ProjectID    string     `json:"project_id"`
+	DeploymentID string     `json:"deployment_id"`
+	Task         string     `json:"task"`
+	Trigger      string     `json:"trigger"`
+	StartedAt    time.Time  `json:"started_at"`
+	FinishedAt   *time.Time `json:"finished_at,omitempty"`
+	HTTPStatus   int        `json:"http_status,omitempty"`
+	Error        string     `json:"error,omitempty"`
+	Output       string     `json:"output,omitempty"`
 }
 
 // JobSpec is one [[jobs]] entry: app2it calls POST <path> on the live app at

@@ -34,8 +34,8 @@ up matters more than peak throughput.
 
 - Import only what the server needs at startup; load rarely used modules
   inside the route that needs them (`await import(...)`).
-- Don't do network calls or migrations before `listen`. Run migrations from a
-  [job](jobs.md) or a separate step, and open database connections lazily.
+- Don't do network calls or migrations before `listen`. Run migrations in a
+  [deploy task](deploy-tasks.md), and open database connections lazily.
 - Keep the bundle small: `devDependencies` are removed on npm and pnpm, so put
   build-only tools there.
 - Static sites use app2it's built-in server and start fastest.

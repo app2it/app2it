@@ -1,0 +1,128 @@
+package builder
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/app2it/app2it/pkg/jobs"
+	"github.com/app2it/app2it/pkg/models"
+)
+
+func TestPlanTasks(t *testing.T) {
+	ok := models.TaskSpec{Name: "migrate", Trigger: "deploy", Path: "/tasks/migrate"}
+	tasks, err := PlanTasks([]models.TaskSpec{ok, {Name: "seed", Trigger: "deploy", Path: "/tasks/seed", Timeout: "4m"}}, nil)
+	if err != nil || len(tasks) != 2 || tasks[0].TimeoutSeconds != 60 || tasks[1].TimeoutSeconds != 240 {
+		t.Fatalf("tasks = %+v, %v", tasks, err)
+	}
+	with := func(change func(*models.TaskSpec)) []models.TaskSpec {
+		s := ok
+		change(&s)
+		return []models.TaskSpec{s}
+	}
+	for name, c := range map[string]struct {
+		specs []models.TaskSpec
+		want  string
+	}{
+		"name":          {with(func(s *models.TaskSpec) { s.Name = "Migrate" }), "task name"},
+		"repeated":      {[]models.TaskSpec{ok, ok}, "differ from every other"},
+		"job's name":    {with(func(s *models.TaskSpec) { s.Name = "sync" }), "differ from every other"},
+		"no trigger":    {with(func(s *models.TaskSpec) { s.Trigger = "" }), `must be "deploy"`},
+		"path":          {with(func(s *models.TaskSpec) { s.Path = "//evil.example" }), "absolute path"},
+		"timeout":       {with(func(s *models.TaskSpec) { s.Timeout = "6m" }), "between 1s and 5m"},
+		"total timeout": {[]models.TaskSpec{{Name: "a", Trigger: "deploy", Path: "/a", Timeout: "3m"}, {Name: "b", Trigger: "deploy", Path: "/b", Timeout: "3m"}}, "add up to 6m0s"},
+		"too many":      {make([]models.TaskSpec, MaxTasks+1), "at most 5"},
+	} {
+		if _, err := PlanTasks(c.specs, []models.Job{{Name: "sync"}}); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+const taskManifest = "[[tasks]]\nname = \"migrate\"\ntrigger = \"deploy\"\npath = \"/tasks/migrate\"\ntimeout = \"2m\"\n"
+
+func taskPool(t *testing.T) (*poolFixture, *fakeReleaser) {
+	files := map[string]string{"app2it.toml": taskManifest}
+	for k, v := range nodeApp {
+		files[k] = v
+	}
+	f := newPool(t, files)
+	rel := &fakeReleaser{}
+	f.pool.Releaser = rel
+	f.pool.JobKeys = &jobs.Keys{Store: f.st}
+	f.pool.Tasks = &jobs.Tasks{Store: f.st, Keys: f.pool.JobKeys}
+	return f, rel
+}
+
+func TestPoolGivesTasksToReleasesThatGoLive(t *testing.T) {
+	ctx := context.Background()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+	defer srv.Close()
+	f, rel := taskPool(t)
+	if _, err := f.st.TouchPreview(ctx, "prj_1", "demo", "b", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	deploy := func(id string, dep models.Deployment) *models.Deployment {
+		t.Helper()
+		dep.ID, dep.ProjectID, dep.CommitSHA, dep.Status, dep.CreatedAt = id, "prj_1", strings.Repeat("a", 40), models.StatusQueued, time.Now()
+		if err := f.st.CreateDeployment(ctx, &dep); err != nil {
+			t.Fatal(err)
+		}
+		f.pool.Notify()
+		return f.waitFor(t, id)
+	}
+	deploy("dep_live", models.Deployment{Trigger: models.TriggerPush, Branch: "main"})
+	deploy("dep_next", models.Deployment{Trigger: models.TriggerPush, Branch: "main", Target: models.TargetNext})
+	preview := deploy("dep_preview", models.Deployment{Trigger: models.TriggerPush, Branch: "b", Target: models.TargetPreview})
+	deploy("dep_promote", models.Deployment{Trigger: models.TriggerPromote, SourceDeploymentID: "dep_next"})
+	deploy("dep_rollback", models.Deployment{Trigger: models.TriggerRollback, SourceDeploymentID: "dep_live"})
+	if !strings.Contains(preview.BuildLog, "not running deploy tasks") {
+		t.Errorf("preview log = %s", preview.BuildLog)
+	}
+	for _, r := range rel.reqs {
+		want := r.DeploymentID == "dep_live" || r.DeploymentID == "dep_next"
+		if (r.Tasks != nil) != want {
+			t.Errorf("%s: has tasks = %v", r.DeploymentID, r.Tasks != nil)
+		}
+		if want && r.TimeoutSeconds != 120 {
+			t.Errorf("%s: request limit = %d", r.DeploymentID, r.TimeoutSeconds)
+		}
+	}
+	if len(rel.reqs) != 5 {
+		t.Fatalf("%d releases", len(rel.reqs))
+	}
+	if err := rel.reqs[0].Tasks(ctx, "next", srv.URL); err != nil || calls.Load() != 1 {
+		t.Fatalf("task = %v after %d calls", err, calls.Load())
+	}
+}
+
+func TestPoolRefusesTasksItCannotRun(t *testing.T) {
+	f, _ := taskPool(t)
+	f.pool.Tasks = nil
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	if d := f.waitFor(t, "dep_1"); d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "declares deploy tasks") {
+		t.Fatalf("deployment = %+v", d)
+	}
+	static := newPool(t, map[string]string{"index.html": "<h1>hi</h1>", "app2it.toml": taskManifest})
+	static.start(t)
+	static.queue(t, "dep_1", models.TriggerPush, time.Now())
+	if d := static.waitFor(t, "dep_1"); d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "static site") {
+		t.Fatalf("static deployment = %+v", d)
+	}
+}
+
+func TestARollbackThatRebuildsRunsNoTasks(t *testing.T) {
+	f, _ := taskPool(t)
+	art := &Artifact{Plan: &Plan{Tasks: []models.Task{{Name: "migrate", TimeoutSeconds: 60}}}}
+	var log strings.Builder
+	if got := f.pool.deployTasks(&models.Deployment{Trigger: models.TriggerRollback}, art, &log); got != nil || !strings.Contains(log.String(), "a rollback doesn't run deploy tasks") {
+		t.Fatalf("tasks = %+v, log %q", got, log.String())
+	}
+}

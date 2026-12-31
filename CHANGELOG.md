@@ -7,6 +7,17 @@ to the version when releasing.
 
 ## Unreleased
 
+### For builders
+- **Deploy tasks** run a database migration, or other work, on a new release before visitors reach it. If a task fails, the
+  old release keeps serving. Declare `[[tasks]]` in `app2it.toml`. See the
+  [deploy tasks guide](https://app2it.com/docs/users/deploy-tasks/).
+
+### For administrators
+- Upgrading the server is enough. app2it adds itself to the access policy of each app's private address when it starts.
+- A project's first release has no public address until it goes live. Before, a first release that waited for
+  `app2it promote` could appear at its live address after the server restarted.
+- A release that waits for another release of its project no longer uses up its own time limit while it waits.
+
 ## v0.4.1 — 2026-12-31
 
 Marks page addresses with `-pg`, and shows a new page's address without waiting.

@@ -179,7 +179,7 @@ Rollback puts an earlier release's bundle back live without rebuilding, usually 
 
 Rollback turns auto-deploy off, so a push can't put the release you just undid straight back. When the fix is pushed, deploy it with `app2it deploy`, or turn auto-deploy back on with `app2it auto-deploy on`.
 
-Rollback does not undo database changes. A release that migrated the schema stays migrated, so keep migrations backward compatible: add columns and tables first, and remove old ones only in a later release.
+Rollback does not undo database changes. A release that migrated the schema stays migrated, so keep migrations backward compatible: add columns and tables first, and remove old ones only in a later release. A rollback doesn't run [deploy tasks](deploy-tasks.md).
 
 A deployment made before rollback support recorded its entry file is rebuilt from its commit instead, which takes as long as a normal deploy.
 

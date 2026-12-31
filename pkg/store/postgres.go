@@ -354,7 +354,7 @@ func (s *Postgres) ListAllDeletedProjects(ctx context.Context) ([]*models.Projec
 
 // projectTables hold rows that belong to a project and go when it is purged.
 // database_resources isn't here: a project with a database can't be deleted.
-var projectTables = []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "project_grants", "app_visits",
+var projectTables = []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "task_runs", "project_grants", "app_visits",
 	"app_protection", "app_grants", "app_auth_requests", "live_checks"}
 
 func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
@@ -939,6 +939,41 @@ func (s *Postgres) InterruptJobRuns(ctx context.Context, at time.Time, errMsg st
 		return 0, err
 	}
 	return int(tag.RowsAffected()), nil
+}
+
+func (s *Postgres) CreateTaskRun(ctx context.Context, r *models.TaskRun) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO task_runs (id, project_id, deployment_id, task, trigger, started_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+		r.ID, r.ProjectID, r.DeploymentID, r.Task, r.Trigger, timestamp(r.StartedAt))
+	return mapErr(err)
+}
+
+func (s *Postgres) FinishTaskRun(ctx context.Context, id string, finished time.Time, status int, errMsg, output string) error {
+	return s.execOne(ctx, `UPDATE task_runs SET finished_at = $2, http_status = $3, error = $4, output = $5 WHERE id = $1 AND finished_at IS NULL`,
+		id, timestamp(finished), status, errMsg, output)
+}
+
+func (s *Postgres) InterruptTaskRuns(ctx context.Context, at time.Time, errMsg string) (int, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE task_runs SET finished_at = $1, error = $2 WHERE finished_at IS NULL AND started_at < $1`, timestamp(at), errMsg)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+func (s *Postgres) ListTaskRuns(ctx context.Context, projectID string, deploymentIDs []string) ([]*models.TaskRun, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, project_id, deployment_id, task, trigger, started_at, finished_at, http_status, error, output
+		FROM task_runs WHERE project_id = $1 AND deployment_id = ANY($2) ORDER BY started_at, id`, projectID, deploymentIDs)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, func(row pgx.Row) (*models.TaskRun, error) {
+		var r models.TaskRun
+		if err := row.Scan(&r.ID, &r.ProjectID, &r.DeploymentID, &r.Task, &r.Trigger, &r.StartedAt, &r.FinishedAt, &r.HTTPStatus, &r.Error, &r.Output); err != nil {
+			return nil, mapErr(err)
+		}
+		r.StartedAt, r.FinishedAt = r.StartedAt.UTC(), utcPtr(r.FinishedAt)
+		return &r, nil
+	})
 }
 
 func (s *Postgres) ListJobRuns(ctx context.Context, projectID, job string, limit int) ([]*models.JobRun, error) {

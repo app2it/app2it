@@ -62,6 +62,8 @@ type Plan struct {
 	Binary    string `json:"binary,omitempty"`
 	// Jobs are the validated [[jobs]] entries.
 	Jobs []models.Job `json:"jobs,omitempty"`
+	// Tasks are the validated [[tasks]] entries.
+	Tasks []models.Task `json:"tasks,omitempty"`
 	// Database is true when app2it.toml enables a database ([database]
 	// enabled = true); the pool provisions it on first build.
 	Database bool `json:"database,omitempty"`
@@ -100,11 +102,18 @@ func Detect(dir string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	tasks, err := PlanTasks(manifest.Tasks, jobs)
+	if err != nil {
+		return nil, err
+	}
 	plan, err := detect(dir, manifest)
 	if err != nil {
 		return nil, err
 	}
-	plan.Jobs = jobs
+	if len(tasks) > 0 && plan.StaticDir != "" {
+		return nil, errStaticTasks
+	}
+	plan.Jobs, plan.Tasks = jobs, tasks
 	return plan, nil
 }
 

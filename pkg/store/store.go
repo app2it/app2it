@@ -331,6 +331,13 @@ type Store interface {
 	InterruptJobRuns(ctx context.Context, at time.Time, errMsg string) (int, error)
 	ListJobRuns(ctx context.Context, projectID, job string, limit int) ([]*models.JobRun, error) // newest first; job "" = all
 
+	// Runs of deploy tasks, like job runs. ListTaskRuns returns the runs of
+	// the given deployments, oldest first.
+	CreateTaskRun(ctx context.Context, r *models.TaskRun) error
+	FinishTaskRun(ctx context.Context, id string, finished time.Time, status int, errMsg, output string) error
+	InterruptTaskRuns(ctx context.Context, at time.Time, errMsg string) (int, error)
+	ListTaskRuns(ctx context.Context, projectID string, deploymentIDs []string) ([]*models.TaskRun, error)
+
 	// Daily dependency checks of live apps. ListLiveReleases names each
 	// project's live release. SaveLiveCheck replaces a project's check, except
 	// its CreatedAt, and appends evs with it; ErrNotFound for a deleted project.

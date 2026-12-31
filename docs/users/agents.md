@@ -118,6 +118,10 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
 - Environment changes apply on the next deploy. `PORT` and names starting with `AWS_` are reserved.
 - For a database, add `[database]` with `enabled = true` to `app2it.toml` and read `DATABASE_URL`.
   It is created once and kept across deploys.
+- To change the database's tables, declare a deploy task: `[[tasks]]` with `name`, `trigger = "deploy"` and `path` in
+  `app2it.toml`, and a `POST` route at that path that checks the signature with the app2it SDK's `verifyJob` (or
+  `verify_job`), runs the migrations and then answers 200. It must be safe to run twice. Its answer appears in the deploy
+  log, so never put a secret in it. Keep the old release working with the new tables.
 - Don't turn sign-in on or off, or change access. Ask the person.
 ````
 

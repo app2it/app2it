@@ -223,6 +223,9 @@ type Request struct {
 	// FirstLive means no earlier live release exists, so a failed live switch
 	// has nothing to restore (the endpoint may hold a preview's revision).
 	FirstLive bool
+	// Tasks, when set, runs the release's deploy tasks once the next endpoint
+	// serves it at url. An error keeps the release from going live.
+	Tasks func(ctx context.Context, endpoint, url string) error
 }
 
 // Result describes a successful release.
@@ -237,6 +240,10 @@ type Result struct {
 	// ColdResponse is the first request at the next endpoint before a live
 	// switch: the cold start that live traffic was spared (zero if none).
 	ColdResponse time.Duration
+
+	// replaced is what the endpoint served last by serve had before (nil if
+	// it was new or already served this revision).
+	replaced []types.RevisionWeight
 }
 
 // NextEndpointName serves a release awaiting promote, and warms live releases.
@@ -360,7 +367,8 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 	_, err := d.API.GetWebFunction(ctx, &lambdaweb.GetWebFunctionInput{FunctionName: aws.String(name)})
 	switch {
 	case isNotFound(err):
-		fmt.Fprintf(log, "# creating web function and %s endpoint\n", d.endpoint())
+		first := d.firstEndpoint(req)
+		fmt.Fprintf(log, "# creating web function and %s endpoint\n", first)
 		out, err := retryExecutionRole(ctx, d.Roles != nil, d.poll(), func(callCtx context.Context) (*lambdaweb.CreateWebFunctionOutput, error) {
 			return d.API.CreateWebFunction(callCtx, &lambdaweb.CreateWebFunctionInput{
 				FunctionName: aws.String(name),
@@ -370,7 +378,7 @@ func (d *Deployer) Deploy(ctx context.Context, req Request, log io.Writer) (*Res
 				},
 				EndpointConfig: &types.EndpointConfig{
 					AuthType:           d.authType(),
-					EndpointName:       aws.String(d.endpoint()),
+					EndpointName:       aws.String(first),
 					EndpointType:       types.EndpointTypeHomeRegion,
 					AutoDeploymentMode: types.AutoDeploymentModeDisabled,
 				},
@@ -420,10 +428,17 @@ func (d *Deployer) route(ctx context.Context, req Request, name string, res *Res
 		res.URL, res.FirstResponse, err = d.serve(ctx, req, name, res, req.Endpoint, req.Label, true, false, log)
 	case models.TargetNext:
 		res.URL, res.FirstResponse, err = d.serve(ctx, req, name, res, NextEndpointName, models.NextLabel(req.ProjectSlug), true, false, log)
+		if err == nil {
+			err = d.runTasks(ctx, req, name, res, res.URL, log)
+		}
 	case "", models.TargetLive:
-		if d.Routes != nil && req.RevisionID == "" && !req.FirstLive {
+		if req.RevisionID == "" && (req.Tasks != nil || d.Routes != nil && !req.FirstLive) {
 			fmt.Fprintf(log, "# warming the release at the private next host before moving live traffic\n")
-			_, res.ColdResponse, err = d.serve(ctx, req, name, res, NextEndpointName, models.NextLabel(req.ProjectSlug), true, false, log)
+			var url string
+			url, res.ColdResponse, err = d.serve(ctx, req, name, res, NextEndpointName, models.NextLabel(req.ProjectSlug), true, false, log)
+			if err == nil {
+				err = d.runTasks(ctx, req, name, res, url, log)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("%w; live traffic was not moved", err)
 			}
@@ -444,6 +459,38 @@ func (d *Deployer) route(ctx context.Context, req Request, name string, res *Res
 	return res, nil
 }
 
+// firstEndpoint is the endpoint a new function is created with: the first one
+// the release is served at. Creating the live endpoint for a release that
+// isn't live yet would let route syncing publish it.
+func (d *Deployer) firstEndpoint(req Request) string {
+	switch {
+	case req.Target == models.TargetPreview && req.Endpoint != "":
+		return req.Endpoint
+	case req.Target == models.TargetNext, req.Target != models.TargetPreview && req.Tasks != nil:
+		return NextEndpointName
+	}
+	return d.endpoint()
+}
+
+// runTasks runs the release's deploy tasks at the next endpoint. If one fails,
+// that endpoint gets back the release it had, which may be awaiting promote.
+func (d *Deployer) runTasks(ctx context.Context, req Request, name string, res *Result, url string, log io.Writer) error {
+	if req.Tasks == nil {
+		return nil
+	}
+	failure := req.Tasks(ctx, NextEndpointName, url)
+	if failure == nil || len(res.replaced) == 0 {
+		return failure
+	}
+	fmt.Fprintf(log, "# restoring the previous release at the %s endpoint\n", NextEndpointName)
+	restoreCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	if _, _, err := d.setWeights(restoreCtx, name, NextEndpointName, res.replaced, log); err != nil {
+		return fmt.Errorf("%w; restoring the previous release at %s also failed: %v", failure, NextEndpointName, err)
+	}
+	return failure
+}
+
 // serve points endpoint at the revision, publishes label and times the first
 // request. If that request shows the release failed to start, the
 // endpoint's previous revision is restored unless noRestore is set.
@@ -457,6 +504,7 @@ func (d *Deployer) serve(ctx context.Context, req Request, name string, res *Res
 	if sameWeights(previous, weights) || noRestore {
 		previous = nil
 	}
+	res.replaced = previous
 	url := "https://" + domain
 	access := RouteAccess{ProjectID: req.ProjectID, Private: private}
 	if d.Routes != nil {

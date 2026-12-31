@@ -1,10 +1,10 @@
 # Deploy tasks
 
-**Status:** proposed December 31, 2026. Nothing is built.
+**Status:** approved December 31, 2026, with the recommended decisions. Built; not yet tested on a real installation.
 
 ## Problem
 
-An app has no safe moment to change its database. The [database guide](../users/databases.md#migrate-after-listen) tells
+An app has no safe moment to change its database. The [database guide](../users/databases.md#or-migrate-after-listen) used to tell
 it to start listening and then migrate, so the new release may already have visitors when the migration fails. Every copy
 of the app also has to take a lock and check for work each time it starts.
 
@@ -124,7 +124,12 @@ An app without tasks behaves as it does today.
   whose worker died must wait longer too, or it would mark a running one as failed.
 - **Request limit.** A release's Lambda timeout covers its longest job. It must cover its longest task as well.
 - **Records.** A `task_runs` table holds the deployment, task, start, end, status, error and the first 2 KB of the answer.
-  The deployment page and `app2it deployments` show each task's result. Each run is also an audit event.
+  The deployment page shows each task's result, and `app2it deployments` names the tasks that ran. Each run is also an audit
+  event, without the answer. Like build logs and job runs, the table's rows go when a deleted project is cleaned up; the
+  audit events stay.
+- **A project's first release.** app2it used to create the live address in AWS with a project's first release, even for one
+  that waits for promotion. Route syncing could then publish it after a restart. The function is now created with the address
+  where the release is served first, so a failed task or a waiting release has no live address.
 - **Answers are visible.** Everyone who can read the deploy log sees the answer, so the guide says not to put secrets or
   personal data in it.
 

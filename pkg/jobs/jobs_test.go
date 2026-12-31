@@ -278,8 +278,8 @@ func TestJobsCallTheAppDirectly(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r }))
 	defer srv.Close()
 	s, job := live(t, "https://shop.example.test")
-	s.Direct = func(_ context.Context, project string, req *http.Request) error {
-		if project != "prj_1" || req.URL.String() != "https://shop.example.test/jobs/report?full=1" {
+	s.Direct = func(_ context.Context, project, endpoint string, req *http.Request) error {
+		if project != "prj_1" || endpoint != "" || req.URL.String() != "https://shop.example.test/jobs/report?full=1" {
 			t.Errorf("asked for %s at %s", project, req.URL)
 		}
 		req.URL.Scheme, req.URL.Host = "http", strings.TrimPrefix(srv.URL, "http://")
@@ -293,7 +293,7 @@ func TestJobsCallTheAppDirectly(t *testing.T) {
 		t.Fatalf("request = %+v", got)
 	}
 	got = nil
-	s.Direct = func(context.Context, string, *http.Request) error { return errors.New("no endpoint") }
+	s.Direct = func(context.Context, string, string, *http.Request) error { return errors.New("no endpoint") }
 	if status, msg := s.call(job); status != 0 || !strings.Contains(msg, "no endpoint") || got != nil {
 		t.Fatalf("call without an endpoint = %d %q", status, msg)
 	}

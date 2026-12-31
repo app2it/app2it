@@ -186,7 +186,9 @@ func (r *Router) publish(ctx context.Context, slug, functionARN, functionName, e
 	if r.Caller != "" {
 		statements = append(statements, map[string]any{
 			"Sid": "App2itJobs", "Effect": "Allow", "Principal": map[string]string{"AWS": r.Caller},
-			"Action": "lambda:InvokeWebFunctionEndpoint", "Resource": functionARN + "/endpoint/" + deployer.DefaultEndpointName,
+			"Action": "lambda:InvokeWebFunctionEndpoint",
+			// Jobs call the live endpoint, and deploy tasks the next one.
+			"Resource": []string{functionARN + "/endpoint/" + deployer.DefaultEndpointName, functionARN + "/endpoint/" + deployer.NextEndpointName},
 		})
 	}
 	policy, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})

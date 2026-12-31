@@ -25,7 +25,7 @@ Select the diagram to open it full size.
 | The control plane | Aurora | Platform data | TLS with certificate verification; settings envelope-encrypted with KMS; tokens stored as hashes |
 | The control plane, then CloudFront | S3, then the visitor | [Single pages](../users/pages.md) | HTTPS; a private bucket encrypted with SSE-S3; CloudFront signs each request and may read only live files |
 | The control plane | Lambda | The bundle, settings and database URL | AWS APIs over HTTPS |
-| The control plane | The live app's function | [Scheduled job](../users/jobs.md) calls | HTTPS, signed with the control plane's AWS role; each call also carries a signature the app checks |
+| The control plane | The app's function, live or awaiting release | [Scheduled job](../users/jobs.md) and [deploy task](../users/deploy-tasks.md) calls | HTTPS, signed with the control plane's AWS role; each call also carries a signature the app checks |
 | Apps | Their own database | Queries | TLS with certificate verification; one database role per project |
 | Apps and builds | CloudWatch Logs | Logs | Within your account |
 | The control plane | CloudWatch Logs | The audit log, within 30 seconds | Your KMS key; the host can write but not delete |

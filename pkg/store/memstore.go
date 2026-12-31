@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -34,6 +36,7 @@ type MemStore struct {
 	previews    map[string]map[string]*models.Preview // projectID -> branch -> Preview
 	jobs        map[string]map[string]models.Job      // projectID -> name -> Job
 	jobRuns     []*models.JobRun
+	taskRuns    []*models.TaskRun
 	appVisits   map[visitKey]struct{}
 	liveChecks  map[string]*models.LiveCheck // projectID -> LiveCheck
 }
@@ -354,6 +357,7 @@ func (s *MemStore) DeleteProject(_ context.Context, id string) error {
 		}
 	}
 	s.jobRuns = kept
+	s.taskRuns = slices.DeleteFunc(s.taskRuns, func(r *models.TaskRun) bool { return r.ProjectID == id })
 	for depID, d := range s.deployments {
 		if d.ProjectID == id {
 			delete(s.deployments, depID)
@@ -932,6 +936,63 @@ func (s *MemStore) InterruptJobRuns(_ context.Context, at time.Time, errMsg stri
 	return n, nil
 }
 
+func (s *MemStore) CreateTaskRun(_ context.Context, r *models.TaskRun) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.projects[r.ProjectID]; !ok {
+		return ErrNotFound
+	}
+	if slices.ContainsFunc(s.taskRuns, func(e *models.TaskRun) bool { return e.ID == r.ID }) {
+		return ErrAlreadyExists
+	}
+	c := *r
+	c.StartedAt = timestamp(r.StartedAt)
+	s.taskRuns = append(s.taskRuns, &c)
+	return nil
+}
+
+func (s *MemStore) FinishTaskRun(_ context.Context, id string, finished time.Time, status int, errMsg, output string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.taskRuns {
+		if r.ID == id && r.FinishedAt == nil {
+			f := timestamp(finished)
+			r.FinishedAt, r.HTTPStatus, r.Error, r.Output = &f, status, errMsg, output
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (s *MemStore) InterruptTaskRuns(_ context.Context, at time.Time, errMsg string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, r := range s.taskRuns {
+		if f := timestamp(at); r.FinishedAt == nil && r.StartedAt.Before(f) {
+			r.FinishedAt, r.Error = &f, errMsg
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (s *MemStore) ListTaskRuns(_ context.Context, projectID string, deploymentIDs []string) ([]*models.TaskRun, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*models.TaskRun
+	for _, r := range s.taskRuns {
+		if r.ProjectID == projectID && slices.Contains(deploymentIDs, r.DeploymentID) {
+			c := *r
+			out = append(out, &c)
+		}
+	}
+	slices.SortFunc(out, func(a, b *models.TaskRun) int {
+		return cmp.Or(a.StartedAt.Compare(b.StartedAt), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
 func (s *MemStore) ListJobRuns(_ context.Context, projectID, job string, limit int) ([]*models.JobRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1025,6 +1086,7 @@ func (s *MemStore) PurgeProjectData(_ context.Context, id string) error {
 		}
 	}
 	s.jobRuns = kept
+	s.taskRuns = slices.DeleteFunc(s.taskRuns, func(r *models.TaskRun) bool { return r.ProjectID == id })
 	if s.orgData != nil {
 		delete(s.orgData.grants, id)
 	}

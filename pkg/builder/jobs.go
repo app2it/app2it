@@ -34,7 +34,7 @@ func PlanJobs(specs []models.JobSpec) ([]models.Job, error) {
 		if _, err := cron.Parse(s.Schedule); err != nil {
 			return nil, fmt.Errorf("job %s: %w", s.Name, err)
 		}
-		if !strings.HasPrefix(s.Path, "/") || strings.HasPrefix(s.Path, "//") || strings.ContainsAny(s.Path, " \t\r\n#") || len(s.Path) > 512 {
+		if !validCallPath(s.Path) {
 			return nil, fmt.Errorf("job %s: path %q must be an absolute path such as /jobs/report", s.Name, s.Path)
 		}
 		timeout := DefaultJobTimeout
@@ -48,4 +48,9 @@ func PlanJobs(specs []models.JobSpec) ([]models.Job, error) {
 		jobs = append(jobs, models.Job{Name: s.Name, Schedule: strings.TrimSpace(s.Schedule), Path: s.Path, TimeoutSeconds: int(timeout / time.Second)})
 	}
 	return jobs, nil
+}
+
+// validCallPath reports whether app2it can POST to path on the app.
+func validCallPath(path string) bool {
+	return strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") && !strings.ContainsAny(path, " \t\r\n#") && len(path) <= 512
 }
