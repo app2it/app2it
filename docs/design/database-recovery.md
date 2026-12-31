@@ -164,7 +164,7 @@ app2it's own records return to the chosen time, while AWS, the code and the apps
 
 | Changed since then | After the recovery | What to do |
 |---|---|---|
-| **Tokens revoked, users disabled or deleted, access removed** | **They work again** | Repeat each one at once |
+| **Tokens revoked, users disabled or deleted, apps disabled, access removed** | **They work again** | Repeat each one at once |
 | **Users erased** | **Their name and email address are back** | Erase them again |
 | Apps created | app2it doesn't know them, and removes their addresses | Create them again and push the code |
 | Projects deleted | They are listed again, with nothing behind them | Delete them again |

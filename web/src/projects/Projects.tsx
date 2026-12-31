@@ -6,6 +6,7 @@ import {Loading, Problem, useResource} from '../shared/Resource';
 import {Icon} from '../shared/Icon';
 import {AppSignIn} from './AppSignIn';
 import {ProtectionBadge} from './ProtectionBadge';
+import {ServiceBadge, ServiceControls, ServiceNotice} from './Service';
 import {TransferDialog} from '../admin/Admin';
 import {localTimes, runtimeLine} from '../shared/logtime';
 import {activitySubject, activityTitle, ago, createdLabel, deploymentTarget, duration, loadedCapabilities, roleAtLeast, shortCommit, statusLabel, statusTone} from './format';
@@ -127,7 +128,7 @@ export function Projects({organization, organizations = [], admin = false, userI
     {projects.length === 0 ? <section className="card empty"><h2>{query ? 'No matching projects' : 'No projects yet'}</h2>{query ? <p>Try another name or slug.</p> : <><p>{canCreate ? 'Create a project, then push your code with the CLI.' : 'Create a project from your local application using the app2it CLI.'}</p><pre className="codebox">app2it init<br/>git push app2it main</pre></>}</section> : <section className="card"><div className="card-head"><h2>Projects</h2></div><div className="table-wrap"><table><caption className="sr-only">Projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Latest deployment</th><th scope="col">{admin ? 'Owner' : 'Your role'}</th>{admin ? <th scope="col">Transfer</th> : null}</tr></thead><tbody>{projects.map(project => <tr key={project.id}>
       <td><a className="table-link" href={projectHref(project.slug)}>{project.name}</a><small>{project.slug} · <ProtectionBadge protected={project.app_protected}/></small></td>
       <td>{project.kind === 'page' ? 'Page' : (project.github_repo ? 'GitHub · ' : 'Git · ') + project.default_branch}</td>
-      <td><StatusBadge status={project.latest?.status}/></td>
+      <td><StatusBadge status={project.latest?.status}/> <ServiceBadge maintenance={project.maintenance} disabled={project.disabled}/></td>
       <td>{project.latest ? <>{project.kind === 'page' ? '' : shortCommit(project.latest.commit_sha) + ' · '}<time dateTime={project.latest.created_at}>{ago(project.latest.created_at)}</time></> : '—'}</td>
       <td>{admin ? project.owner_email || '—' : project.role || 'Platform admin'}</td>
       {admin ? <td><button type="button" onClick={() => setTransfer(project)}>Transfer {project.name}</button></td> : null}
@@ -163,12 +164,13 @@ function ProjectHeader({project, tab}: {project: Project; tab: ProjectTab}) {
       <div><div className="eyebrow">{page ? 'Page' : project.slug} / {project.role || 'Platform admin'}</div><h1>{project.name}</h1><p>{project.slug}</p></div>
       <div className="actions">
         <ProtectionBadge protected={project.app_protected}/>
-        {project.live_url ? <span className="badge good"><span className="dot" aria-hidden="true"/>Live</span> : <span className="badge"><span className="dot" aria-hidden="true"/>Not live</span>}
+        {project.disabled || project.maintenance ? <ServiceBadge maintenance={project.maintenance} disabled={project.disabled}/> : project.live_url ? <span className="badge good"><span className="dot" aria-hidden="true"/>Live</span> : <span className="badge"><span className="dot" aria-hidden="true"/>Not live</span>}
         {project.live_url ? <a className="button" href={project.live_url} target="_blank" rel="noreferrer">{page ? 'Open page' : 'Visit app'} <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a> : null}
-        {builder && !page && tab !== 'deployments' ? <a className="button primary" href={projectHref(project.slug, 'deployments') + '#deploy'}>Deploy</a> : null}
+        {builder && !page && !project.disabled && tab !== 'deployments' ? <a className="button primary" href={projectHref(project.slug, 'deployments') + '#deploy'}>Deploy</a> : null}
       </div>
     </header>
     <nav className="tabs" aria-label="Project sections">{tabsFor(project.kind).map(item => <a key={item.id} href={projectHref(project.slug, item.id)} aria-current={item.id === tab ? 'page' : undefined} className={item.id === tab ? 'selected' : ''}>{item.label}</a>)}</nav>
+    <ServiceNotice project={project}/>
   </>;
 }
 
@@ -228,9 +230,12 @@ export function ProjectPage({slug, tab, organization, onKind}: {slug: string; ta
     case 'jobs': body = caps ? <><JobsPanel slug={current.slug} role={role} canRun={caps.jobs}/>{caps.jobs ? <TasksPanel slug={current.slug} role={role}/> : null}</> : <Loading/>; break;
     case 'access': body = roleAtLeast(role, 'owner') ? <>
       <AccessCards slug={current.slug} noun={page ? 'page' : 'app'} orgID={current.org_id} onChange={protectedNow => setProtection({slug: current.slug, protected: protectedNow})}/>
-    </> : <section className="card card-body"><h2>Access</h2><p>This {page ? 'page' : 'app'} is {current.app_protected ? 'protected: visitors must sign in with app2it' : 'public'}. Only project owners, organization owners and platform admins manage access.</p></section>; break;
+    </> : <section className="card card-body"><h2>Access</h2><p>This {page ? 'page' : 'app'} is {current.app_protected ? 'protected: visitors must sign in with app2it' : 'public'}. Only project owners, organization owners and platform admins manage access.</p></section>;
+      if (page && roleAtLeast(role, 'maintainer')) body = <>{body}<ServiceControls project={current}/></>;
+      break;
     case 'settings': body = <>
       {roleAtLeast(role, 'maintainer') ? <SettingsForm project={current}/> : <section className="card card-body"><h2>Settings</h2><p>Maintainers and owners change project settings.</p></section>}
+      {roleAtLeast(role, 'maintainer') ? <ServiceControls project={current}/> : null}
       {caps ? <GitHubPanel project={current} enabled={caps.github}/> : null}
     </>; break;
   }

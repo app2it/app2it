@@ -376,6 +376,9 @@ func (s *MemStore) CreateDeployment(_ context.Context, d *models.Deployment) err
 	if err := s.requireProject(d.ProjectID); err != nil {
 		return err
 	}
+	if s.projects[d.ProjectID].Disabled != nil {
+		return ErrDisabled
+	}
 	if _, exists := s.deployments[d.ID]; exists {
 		return ErrAlreadyExists
 	}
@@ -392,6 +395,9 @@ func (s *MemStore) QueueRollback(_ context.Context, d *models.Deployment, ev *mo
 	p, ok := s.projects[d.ProjectID]
 	if !ok {
 		return false, ErrNotFound
+	}
+	if p.Disabled != nil {
+		return false, ErrDisabled
 	}
 	if _, exists := s.deployments[d.ID]; exists {
 		return false, ErrAlreadyExists

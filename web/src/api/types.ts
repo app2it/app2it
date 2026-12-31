@@ -2,7 +2,8 @@ export interface User { id:string; name:string; email:string; is_admin:boolean; 
 export interface Organization {id:string; name:string; slug:string; role?:string}
 export interface Session {user:User;csrf_token:string;idle_expires_at:string;expires_at:string;idle_timeout_seconds:number;max_lifetime_seconds:number;organizations:Organization[];can_administer_platform:boolean}
 export interface DeploymentSummary {id:string;status:string;commit_sha:string;branch:string;target?:string;created_at:string}
-export interface Project {id:string;name:string;slug:string;org_id:string;default_branch:string;database_enabled:boolean;git_url:string;role?:string;created_at:string;manual_deploy?:boolean;verify_first?:boolean;root_dir?:string;github_repo?:string;github_confirmed?:boolean;kind?:'app'|'page';latest?:DeploymentSummary;live_url?:string;app_protected?:boolean;owner_id?:string}
+export interface Project {id:string;name:string;slug:string;org_id:string;default_branch:string;database_enabled:boolean;git_url:string;role?:string;created_at:string;manual_deploy?:boolean;verify_first?:boolean;root_dir?:string;github_repo?:string;github_confirmed?:boolean;kind?:'app'|'page';latest?:DeploymentSummary;live_url?:string;app_protected?:boolean;owner_id?:string;maintenance?:Outage;disabled?:Outage}
+export interface Outage {reason:string;since:string;by:string;back_at?:string;by_admin?:boolean}
 export interface Deployment {id:string;project_id:string;commit_sha:string;branch:string;trigger:string;triggered_by?:string;triggered_by_email?:string;status:string;target?:string;wait_reason?:string;created_at:string;started_at?:string;completed_at?:string;cold_response_ms?:number;warm_response_ms?:number;error_message?:string;deployed_url?:string;build_log?:string;revision_id?:string;source_deployment_id?:string;checks?:CheckResult[];checks_override?:string;tasks?:TaskRun[]}
 export interface TaskRun {id:string;task:string;trigger?:string;started_by?:string;started_by_email?:string;branch?:string;started_at:string;finished_at?:string;http_status?:number;error?:string;output?:string;output_dropped?:number}
 export interface Task {name:string;trigger:string;path:string;timeout_seconds:number;progress?:boolean}
@@ -73,5 +74,5 @@ export interface UsageOverview {
   requests:UsagePoint[]; projects:UsageProjectRow[]; attention:UsageAttention[];
   by_org?:{org_id:string;org_name:string;projects:number;requests:number;cost_usd:number}[];
 }
-export interface AppInventoryItem {slug:string;name:string;org_id:string;org_slug?:string;org_name?:string;owner_email?:string;owner_status?:string;needs_owner:boolean;protected:boolean;public_allowed:boolean;live_url?:string;live_since?:string;latest?:DeploymentSummary;people:number|null;checks_deployment?:string;checks?:CheckResult[];attention:string[];created_at:string}
+export interface AppInventoryItem {slug:string;name:string;org_id:string;org_slug?:string;org_name?:string;owner_email?:string;owner_status?:string;needs_owner:boolean;protected:boolean;public_allowed:boolean;maintenance?:Outage;disabled?:Outage;live_url?:string;live_since?:string;latest?:DeploymentSummary;people:number|null;checks_deployment?:string;checks?:CheckResult[];attention:string[];created_at:string}
 export interface AppInventory {people_days:number;apps:AppInventoryItem[]}

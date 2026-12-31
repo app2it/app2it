@@ -10,7 +10,7 @@ These pages are for people who deploy applications. They assume someone else run
 | Guide | What it covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Install the CLI, log in, create a project, push, and open the app |
-| [Deploying with your agent](agents.md) | Letting an AI coding agent deploy with a token, the instructions to give it, and what it can't do |
+| [Deploying with your agent](agents.md) | Letting an AI coding agent deploy with a token, the app2it skill, checking an app before you deploy, and what an agent can't do |
 | [Web console](console.md) | Sign in with SSO and manage projects, deploys, access, and administration in the browser |
 | [Single pages](pages.md) | Putting one HTML file online with one command, without Git or a build |
 | [Python apps](python.md) | FastAPI, Flask and Django: entry point, packages and database |
@@ -24,6 +24,7 @@ These pages are for people who deploy applications. They assume someone else run
 | [Deploy tasks](deploy-tasks.md) | Running a migration on a new release before visitors reach it |
 | [One-off runs](one-off-runs.md) | Running a backfill or a repair by hand, and following it |
 | [Scheduled jobs](jobs.md) | Cron schedules that call your app, signature checks, and run history |
+| [Maintenance and turning an app off](out-of-service.md) | Showing a holding page during planned work, or turning an app off without deleting it |
 | [GitHub](github.md) | Deploying from a connected GitHub repository, commit statuses and pull request comments |
 | [Replit](replit.md) | Building in Replit and publishing to app2it through GitHub |
 | [Usage](usage.md) | Requests, errors, people, deployments and estimated cost for a deployed app |

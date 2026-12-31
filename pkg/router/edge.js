@@ -36,6 +36,10 @@ async function handler(event) {
     if (request.uri.startsWith('/_app2it/') && request.uri !== '/_app2it/auth') return missing();
     var domain;
     try { domain = await kvs.get(slug); } catch (error) { return missing(); }
+    // Out of service: "m:<back at>:<reason>:" is maintenance and "d:::" is
+    // disabled, before the host's usual value. Nobody reaches the app, signed in or not.
+    var off = /^([md]):([0-9]*):([^:]*):/.exec(domain);
+    if (off) return closed(request, off[1] === 'm', parseInt(off[2], 10), off[3], now);
     // Protected hosts are stored as "a:<project ID>:<domain>"; private ones
     // (previews and releases awaiting promote) as "p:<domain>".
     var project = /^a:([a-z0-9_]{1,64}):/.exec(domain);
@@ -174,6 +178,28 @@ function validToken(key, label, token, now) {
     if (!key || !parts || parseInt(parts[1], 10) <= now) return false;
     var want = crypto.createHmac('sha256', key).update(label + '.' + parts[1]).digest('hex');
     return same(want, parts[2]);
+}
+// closed answers for an app that is out of service.
+function closed(request, maintenance, back, reason, now) {
+    try { reason = decodeURIComponent(reason); } catch (error) { reason = ''; }
+    var title = maintenance ? 'Down for maintenance' : 'This app is turned off';
+    if (!maintenance) reason = 'Ask its owner or your platform team.';
+    var later = back > now, when = later ? new Date(back * 1000).toISOString() : '';
+    var accept = request.headers.accept ? request.headers.accept.value : '';
+    var route = maintenance ? 'maintenance' : 'disabled', r;
+    if (accept.indexOf('json') >= 0 && accept.indexOf('text/html') < 0) {
+        var data = { error: 'app2it_' + route, message: title + '. ' + reason };
+        if (later) data.back_at = when;
+        r = reply(503, 'Service Unavailable', route, JSON.stringify(data) + '\n', 'application/json');
+    } else {
+        reason = reason.replace(/[&<>]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+        r = reply(503, 'Service Unavailable', route, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+            '<title>' + title + '</title><style>body{font:1.1rem/1.5 system-ui,sans-serif;max-width:34rem;margin:20vh auto;padding:0 1.5rem;color:#1b2433}' +
+            '@media(prefers-color-scheme:dark){body{background:#111a28;color:#e6ebf4}}</style><h1>' + title + '</h1><p>' + reason + '</p>' +
+            (later ? '<p>Expected back: ' + when.slice(0, 10) + ' ' + when.slice(11, 16) + ' UTC</p>' : '') + '</html>\n', 'text/html; charset=utf-8');
+    }
+    if (later) r.headers['retry-after'] = { value: String(back - now) };
+    return r;
 }
 function missing() { return reply(404, 'Not Found', 'missing', 'Application not found\n'); }
 function locked() {

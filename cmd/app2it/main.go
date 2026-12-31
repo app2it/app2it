@@ -82,10 +82,10 @@ Get started:
 			root.AddCommand(c)
 		}
 	}
-	add("start", newLoginCmd(), newLogoutCmd(), newInfoCmd(), newInitCmd(), newTokensCmd())
+	add("start", newLoginCmd(), newLogoutCmd(), newInfoCmd(), newInitCmd(), newCheckCmd(), newSkillCmd(), newTokensCmd())
 	add("deploy", newDeployCmd(), newPublishCmd(), newRollbackCmd(), newPromoteCmd(), newPreviewCmd(), newDeploymentsCmd(), newLogsCmd(), newAutoDeployCmd())
 	add("config", newEnvCmd(), newDBCmd(), newVerifyFirstCmd(), newGitHubCmd(), newRootDirCmd(), newJobsCmd(), newTasksCmd(), newChecksCmd())
-	add("admin", newProjectsCmd(), newOrgsCmd(), newOrgCmd(), newTeamCmd(), newAccessCmd(), newProtectCmd(), newServiceAccountCmd(), newAdminCmd())
+	add("admin", newProjectsCmd(), newOrgsCmd(), newOrgCmd(), newTeamCmd(), newAccessCmd(), newProtectCmd(), newMaintenanceCmd(), newDisableCmd(), newEnableCmd(), newServiceAccountCmd(), newAdminCmd())
 	root.AddCommand(newGitCredentialCmd(), newVersionCmd())
 	return root
 }

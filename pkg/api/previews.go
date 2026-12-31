@@ -114,7 +114,7 @@ func (h *handler) removePreview(w http.ResponseWriter, r *http.Request) {
 // exact revision that was tested there, without rebuilding.
 func (h *handler) promote(w http.ResponseWriter, r *http.Request) {
 	p := h.appAs(w, r, models.RoleBuilder)
-	if p == nil {
+	if p == nil || disabled(w, p) {
 		return
 	}
 	deps, err := h.store.ListDeploymentsByProject(r.Context(), p.ID)

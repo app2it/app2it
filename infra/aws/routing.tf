@@ -20,7 +20,9 @@ locals {
   app_auth_routing = var.enable_routing && var.enable_control_plane_host
   app_auth_paths   = ["/_app2it/start", "/_app2it/callback", "/_app2it/logout"]
   # The viewer-request route function with the platform domain filled in.
-  route_function_code = replace(file("${path.module}/../../pkg/router/edge.js"), "__APP2IT_DOMAIN__", jsonencode(var.app_domain))
+  # Comments and indentation come out, to stay under CloudFront's limit. The
+  # expression is also in pkg/router/edge_size_test.go; Go and Terraform read it alike.
+  route_function_code = replace(replace(file("${path.module}/../../pkg/router/edge.js"), "/(?m)^\\s*(?://.*\\n\\s*)*/", ""), "__APP2IT_DOMAIN__", jsonencode(var.app_domain))
 }
 
 resource "aws_acm_certificate" "apps" {

@@ -12,6 +12,9 @@ const routes = {
     demo: app,
     'demo--next': 'p:' + app,
     evil: 'a:prj_1:evil.example.org',
+    paused: 'm:' + (Math.floor(Date.now() / 1000) + 1800) + ':New%20%3Cb%3Eprices%3C%2Fb%3E%3A%20%C3%A9:a:prj_1:' + app,
+    late: 'm:1000:Moving%20data:' + app, broken: 'm::%E0%A4%A:' + app,
+    off: 'd:::' + app, 'off--next': 'd:::p:' + app, 'off-pg': 'd:::s:prj_2',
     report: 'a:prj_1:s:prj_1', notice: 's:prj_2', 'bad-page': 's:../prj_1',
     _authkey: env.KEY, _authkey_prev: env.PREV, _key: 'f'.repeat(64),
 };
@@ -57,6 +60,30 @@ const shop = 'shop.example.test';
     // The previous seal key still works during a rotation.
     out = await run(req(shop, { headers: background, cookies: { '__Host-app2it-auth': env.OLDKEY } }));
     assert.equal(out.headers['app2it-identity'].value, env.VALID_JWT);
+
+    // Out of service: nobody reaches the app, whatever they send.
+    const html = { accept: { value: 'text/html,application/json;q=0.5' } }, json = { accept: { value: 'application/json' } };
+    for (const [label, route] of [['paused', 'maintenance'], ['late', 'maintenance'], ['broken', 'maintenance'], ['off', 'disabled'], ['off--next', 'disabled'], ['off-pg', 'disabled']]) {
+        for (const opts of [{ headers: html }, { headers: json }, { method: 'POST' }, { uri: '/_app2it/auth' }, { cookies: { '__Host-app2it-auth': env.VALID } }]) {
+            out = await run(req(label + '.example.test', opts));
+            assert.equal(out.statusCode, 503, label);
+            assert.equal(out.headers['x-app2it-route'].value, route);
+            assert.equal(out.headers['cache-control'].value, 'no-store');
+            assert.equal(origin, null);
+        }
+    }
+    out = await run(req('paused.example.test', { headers: html }));
+    assert.ok(out.body.includes('<p>New &#60;b&#62;prices&#60;/b&#62;: \u00e9</p>') && /Expected back: \d{4}-\d\d-\d\d \d\d:\d\d UTC/.test(out.body), out.body);
+    assert.equal(out.headers['content-type'].value, 'text/html; charset=utf-8');
+    assert.ok(Math.abs(Number(out.headers['retry-after'].value) - 1800) < 30);
+    out = await run(req('paused.example.test', { headers: json }));
+    const told = JSON.parse(out.body);
+    assert.equal(told.error, 'app2it_maintenance');
+    assert.equal(told.message, 'Down for maintenance. New <b>prices</b>: \u00e9');
+    assert.ok(Date.parse(told.back_at) > Date.now());
+    out = await run(req('late.example.test', { headers: html })); // the time given has passed
+    assert.equal(out.headers['retry-after'], undefined);
+    assert.ok(!out.body.includes('Expected back'));
 
     // T4, T5, T13: a missing or bad cookie never reaches the app.
     for (const value of [undefined, env.EXPIRED, env.OTHERHOST, env.HOSTSWAP, env.OTHERAPP, env.WRONGKEY, env.TAMPERED, 'garbage', '.', 'a.b.c.d']) {

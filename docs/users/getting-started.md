@@ -112,6 +112,8 @@ A slug is the subdomain. It is lowercase letters, digits, and hyphens, from 1 to
 
 The project's default branch is `main`.
 
+To see whether an app can deploy before you push it, run `app2it check`. It reads the files and changes nothing.
+
 To work on an existing project from another computer, clone it with your app2it sign-in. Git remembers it for that clone:
 
 ```bash

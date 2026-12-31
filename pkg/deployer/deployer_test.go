@@ -1005,3 +1005,15 @@ func TestFunctionPrefixKeepsAnInstallationsNames(t *testing.T) {
 		t.Errorf("inverse = %q, %v", id, ok)
 	}
 }
+
+func TestProbeKnowsTheHoldingPage(t *testing.T) {
+	var log bytes.Buffer
+	d, _ := newDeployer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-App2it-Route", "maintenance")
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	res, err := d.Deploy(context.Background(), request(), &log)
+	if err != nil || res.FirstResponse != 0 || res.ColdResponse != 0 || !strings.Contains(log.String(), "in maintenance") || strings.Contains(log.String(), "warning") {
+		t.Fatalf("res=%+v err=%v\n%s", res, err, log.String())
+	}
+}

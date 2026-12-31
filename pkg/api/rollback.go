@@ -40,6 +40,9 @@ func (h *handler) rollback(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, models.RollbackResponse{Target: target})
 		return
 	}
+	if disabled(w, p) {
+		return
+	}
 	if p.IsPage() {
 		h.restorePage(w, r, p, target)
 		return

@@ -69,7 +69,7 @@ func (r *Router) writePage(ctx context.Context, p *models.Project, current strin
 	}
 	access := deployer.RouteAccess{ProjectID: p.ID}
 	for range 3 {
-		want, _, err := r.routeValue(ctx, access, pageTarget(p.ID))
+		want, err := r.routeValue(ctx, access, pageTarget(p.ID))
 		if err != nil {
 			return fmt.Errorf("publish page: %w", err)
 		}
@@ -77,7 +77,7 @@ func (r *Router) writePage(ctx context.Context, p *models.Project, current strin
 			return nil
 		}
 		if err := r.mutate(ctx, func(tag *string) error {
-			value, _, err := r.routeValue(ctx, access, pageTarget(p.ID))
+			value, err := r.routeValue(ctx, access, pageTarget(p.ID))
 			if err != nil {
 				return err
 			}
@@ -88,7 +88,7 @@ func (r *Router) writePage(ctx context.Context, p *models.Project, current strin
 			return fmt.Errorf("publish page: %w", err)
 		}
 	}
-	want, _, err := r.routeValue(ctx, access, pageTarget(p.ID))
+	want, err := r.routeValue(ctx, access, pageTarget(p.ID))
 	if err != nil {
 		return fmt.Errorf("publish page: %w", err)
 	}

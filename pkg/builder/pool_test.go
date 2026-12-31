@@ -1105,3 +1105,20 @@ func TestPoolLeavesPnpmStoreOutOfBundle(t *testing.T) {
 		})
 	}
 }
+
+func TestPoolReleasesNothingForADisabledApp(t *testing.T) {
+	ctx := context.Background()
+	f := newPool(t, nodeApp)
+	releaser := &fakeReleaser{}
+	f.pool.Releaser = releaser
+	f.queue(t, "dep_1", models.TriggerPush, time.Now()) // queued just before
+	if err := f.st.SetDisabled(ctx, "prj_1", &models.Outage{Reason: "x"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t)
+	f.pool.Notify()
+	d := f.waitFor(t, "dep_1")
+	if d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "the app is disabled") || len(f.exe.Builds()) != 0 {
+		t.Fatalf("deployment = %+v", d)
+	}
+}

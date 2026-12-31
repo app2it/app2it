@@ -75,6 +75,9 @@ func handlePush(ctx context.Context, st store.Store, o options, project *models.
 		recordPush(ctx, st, project, ev, models.PushIgnored, "")
 		return http.StatusOK, models.PushResult{Status: models.PushIgnored, Message: msg}
 	}
+	if !ev.Deleted && project.Disabled != nil {
+		return ignore("not deployed: " + disabledMessage(project))
+	}
 	if !ev.Deleted && (ev.Branch != branch || !project.ManualDeploy) {
 		if since := unchangedSince(ctx, st, o, project, ev); since != "" {
 			if ev.Branch != branch {

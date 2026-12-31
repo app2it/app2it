@@ -78,6 +78,41 @@ func (s *MemStore) SetProjectPublic(_ context.Context, projectID string, allowed
 	return nil
 }
 
+// SetMaintenance puts a project in or out of maintenance.
+func (s *MemStore) SetMaintenance(_ context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
+	return s.setOutage(projectID, ev, func(p *models.Project) { p.Maintenance = copyOutage(o) })
+}
+
+// SetDisabled disables or enables a project.
+func (s *MemStore) SetDisabled(_ context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
+	return s.setOutage(projectID, ev, func(p *models.Project) { p.Disabled = copyOutage(o) })
+}
+
+func copyOutage(o *models.Outage) *models.Outage {
+	if o == nil {
+		return nil
+	}
+	c := *o
+	return &c
+}
+
+func (s *MemStore) setOutage(projectID string, ev *models.AuditEvent, set func(*models.Project)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.liveProject(projectID)
+	if !ok {
+		return ErrNotFound
+	}
+	if ev != nil && s.auditIDs[ev.ID] {
+		return ErrAlreadyExists
+	}
+	set(p)
+	if ev != nil {
+		return s.appendAudit(ev)
+	}
+	return nil
+}
+
 // SetPublicRequest records that the owner asks to make the app public.
 func (s *MemStore) SetPublicRequest(_ context.Context, projectID, reason string, ev *models.AuditEvent) error {
 	s.mu.Lock()

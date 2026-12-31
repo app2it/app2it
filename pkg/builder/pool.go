@@ -255,7 +255,9 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	var art *Artifact
 	var err error
 	var checkResults []models.CheckResult
-	if dep.SourceDeploymentID != "" {
+	if err = p.refuseDisabled(buildCtx, dep); err != nil {
+		// Disabled since it was queued.
+	} else if dep.SourceDeploymentID != "" {
 		// A rollback must always work during an incident, so it skips the
 		// checks. Other reuse still reaches them: a promotion must not get past
 		// the sign-in check a direct live deploy would meet.
@@ -312,6 +314,19 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	}
 }
 
+var errDisabled = errors.New("the app is disabled, so nothing was released; enable it with app2it enable, then deploy again")
+
+func (p *Pool) refuseDisabled(ctx context.Context, dep *models.Deployment) error {
+	project, err := p.Store.GetProjectByID(ctx, dep.ProjectID)
+	if err != nil {
+		return fmt.Errorf("load project: %w", err)
+	}
+	if project.Disabled != nil {
+		return errDisabled
+	}
+	return nil
+}
+
 // releasePoll is how often a built deployment checks whether its project's
 // other release has finished.
 var releasePoll = 2 * time.Second
@@ -360,6 +375,9 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		project, err := p.Store.GetProjectByID(deployCtx, dep.ProjectID)
 		if err != nil {
 			return nil, fmt.Errorf("load project for release: %w", err)
+		}
+		if project.Disabled != nil {
+			return nil, errDisabled
 		}
 		req := deployer.Request{
 			ProjectSlug:     project.Slug,

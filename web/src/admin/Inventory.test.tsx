@@ -13,7 +13,7 @@ const inventory:AppInventory={people_days:30,apps:[
   checks_deployment:'dep_2',checks:[{check:'secrets',result:'blocked'},{check:'owner',result:'passed'}],
   attention:['live without sign-in','failed check: secrets','latest deployment CHECKS_FAILED'],created_at:'2026-11-01T00:00:00Z'},
  {slug:'wiki',name:'Wiki',org_id:'o',owner_email:'b@example.test',owner_status:'active',needs_owner:false,protected:true,public_allowed:false,
-  live_url:'https://wiki.apps.example.com',people:12,latest:{id:'dep_1',status:'READY',commit_sha:'1234567abcdef',branch:'main',created_at:'2026-11-10T00:00:00Z'},
+  live_url:'https://wiki.apps.example.com',people:12,disabled:{reason:'Review',since:'2026-11-14T00:00:00Z',by:'usr_1'},latest:{id:'dep_1',status:'READY',commit_sha:'1234567abcdef',branch:'main',created_at:'2026-11-10T00:00:00Z'},
   checks_deployment:'dep_1',checks:[{check:'secrets',result:'passed'},{check:'sign-in',result:'passed'},{check:'owner',result:'passed'}],attention:[],created_at:'2026-11-01T00:00:00Z'},
 ]};
 
@@ -38,6 +38,7 @@ it('lists every app with owner, sign-in, people, deploys and checks',async()=>{
  expect(within(shop).getByRole('link',{name:/not passed/}).getAttribute('href')).toBe('/console/projects/shop/deployments/dep_2');
  const wiki=rows[3];
  expect(wiki.textContent).toContain('Protected');
+ expect(wiki.textContent).toContain('Disabled');
  expect(wiki.textContent).toContain('12');
  expect(wiki.textContent).toContain('All 3 passed');
  expect(rows[1].textContent).toContain('needs an owner');

@@ -14,6 +14,15 @@ to the version when releasing.
 - **One-off runs:** `app2it tasks run <task>` runs a backfill, an import or a repair on the live app or a preview, for up to
   15 minutes, and shows its lines as they arrive. Declare it with `trigger = "manual"`. The console's Jobs tab shows the runs
   too. See the [one-off runs guide](https://app2it.com/docs/users/one-off-runs/).
+- **Maintenance mode:** `app2it maintenance on --reason "…"` shows a holding page at the live address while you work. Previews, jobs and
+  deploys go on. Visitors see the reason. See
+  [maintenance and turning an app off](https://app2it.com/docs/users/out-of-service/).
+- **`app2it disable`** turns an app off without deleting it: nobody can open it, its jobs are skipped, and it gets no deploys.
+  `app2it enable` brings it back as it was. The console has both, on the Settings tab.
+- **`app2it check`** reads your app's files and says what would stop a deploy, such as a start command that app2it can't run or a
+  missing lockfile. It runs none of your code. `app2it init` shows the same.
+- **`app2it skill install`** gives Claude Code and Codex the app2it instructions, so you no longer paste them into your repository.
+  See [deploying with your agent](https://app2it.com/docs/users/agents/).
 - **Each branch preview gets its own empty database,** so a branch can change tables without touching production. Deploy tasks run
   on it. Previews also get `APP2IT_PREVIEW`, so an app can load sample data. To keep using the production database in previews,
   set `preview = "shared"` under `[database]`. See the [previews guide](https://app2it.com/docs/users/previews/) and
@@ -30,6 +39,11 @@ to the version when releasing.
 ### For administrators
 - **Builds on disposable EC2 machines:** make a new build image with this release's `build-agent`, so secrets are hidden on the build
   machine too. With an older image, app2it still hides them in the logs it keeps.
+- **Apply Terraform for maintenance and disabling.** The CloudFront function changes. Until you apply it, an app in maintenance or
+  disabled answers "Application not found" instead of the new page.
+- **If a platform admin disables an app, its owner can't enable it.** The app inventory shows apps that are out of service, and flags
+  maintenance that is past the time given. The audit log records `project.disable`, `project.enable`, `project.maintenance.on` and
+  `project.maintenance.off`.
 - Preview databases are on the same Postgres server, with 5 connections each. A project can have 8 previews.
 - A push that arrived while its branch's old preview was being removed could lose the new preview. That is fixed.
 - **Deleting a project no longer deletes its logs.** App logs stay in CloudWatch until your retention ends, and build logs and

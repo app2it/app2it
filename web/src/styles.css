@@ -157,6 +157,7 @@ th[scope="row"] {font-weight:600;text-align:left;padding:.95rem 1.25rem;border-b
 .activity-mark .icon {width:.8125rem;height:.8125rem}
 .activity strong {font-size:.8125rem;font-weight:600}
 .card .activity p {font-size:.75rem;margin:.2rem 0 0;overflow-wrap:anywhere}
+form + h3, .form-actions + h3 {margin-top:1.75rem}
 .notice {display:flex;gap:.7rem;padding:.9rem 1.05rem;background:var(--soft);border:1px solid #dbe5ff;border-radius:8px;color:#36518f;font-size:.8125rem;margin:0 0 1.25rem}
 .notice.warn {background:#fff9ee;border-color:#f3e4c8;color:#6e4b10}
 .notice.good {background:#edf8f2;border-color:#cfe9db;color:#1d5a42}

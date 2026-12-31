@@ -211,13 +211,13 @@ func (s *Postgres) DeleteAPIToken(ctx context.Context, userID, id string) error 
 
 // owner_id is NULL for projects without an owner; the model uses "".
 const projectColumns = `id, COALESCE(owner_id, ''), org_id, slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at, verify_first, github_repo, github_installation_id, root_dir, github_confirmed,
-	deleted_at, deleted_by, delete_reason, deleted_slug, cleaned_at, public_allowed, public_reason, public_request, kind`
+	deleted_at, deleted_by, delete_reason, deleted_slug, cleaned_at, public_allowed, public_reason, public_request, kind, maintenance, disabled`
 
 func scanProject(row pgx.Row) (*models.Project, error) {
 	var p models.Project
 	err := row.Scan(&p.ID, &p.OwnerID, &p.OrgID, &p.Slug, &p.Name, &p.GitRepoPath, &p.DefaultBranch,
 		&p.DatabaseEnabled, &p.ManualDeploy, &p.CreatedAt, &p.UpdatedAt, &p.VerifyFirst, &p.GitHubRepo, &p.GitHubInstallationID, &p.RootDir, &p.GitHubConfirmed,
-		&p.DeletedAt, &p.DeletedBy, &p.DeleteReason, &p.DeletedSlug, &p.CleanedAt, &p.PublicAllowed, &p.PublicReason, &p.PublicRequest, &p.Kind)
+		&p.DeletedAt, &p.DeletedBy, &p.DeleteReason, &p.DeletedSlug, &p.CleanedAt, &p.PublicAllowed, &p.PublicReason, &p.PublicRequest, &p.Kind, &p.Maintenance, &p.Disabled)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -418,6 +418,16 @@ func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 }
 
 func (s *Postgres) CreateDeployment(ctx context.Context, d *models.Deployment) error {
+	// A deployment that slips in while the project is being disabled is
+	// stopped by the build worker.
+	var disabled bool
+	err := s.pool.QueryRow(ctx, `SELECT disabled IS NOT NULL FROM projects WHERE id = $1`, d.ProjectID).Scan(&disabled)
+	if err != nil {
+		return mapErr(err)
+	}
+	if disabled {
+		return ErrDisabled
+	}
 	return insertDeployment(ctx, s.pool, d)
 }
 
@@ -437,9 +447,12 @@ func insertDeployment(ctx context.Context, db interface {
 func (s *Postgres) QueueRollback(ctx context.Context, d *models.Deployment, ev *models.AuditEvent) (bool, error) {
 	paused := false
 	err := s.audited(ctx, ev, func(tx pgx.Tx) error {
-		var manual bool
-		if err := tx.QueryRow(ctx, `SELECT manual_deploy FROM projects WHERE id = $1 FOR UPDATE`, d.ProjectID).Scan(&manual); err != nil {
+		var manual, disabled bool
+		if err := tx.QueryRow(ctx, `SELECT manual_deploy, disabled IS NOT NULL FROM projects WHERE id = $1 FOR UPDATE`, d.ProjectID).Scan(&manual, &disabled); err != nil {
 			return mapErr(err)
+		}
+		if disabled {
+			return ErrDisabled
 		}
 		if !manual {
 			if _, err := tx.Exec(ctx, `UPDATE projects SET manual_deploy = true, updated_at = $2 WHERE id = $1`, d.ProjectID, now()); err != nil {
@@ -638,6 +651,30 @@ func (s *Postgres) SetProjectPublic(ctx context.Context, projectID string, allow
 			return ErrNotFound
 		}
 		return nil
+	})
+}
+
+// SetMaintenance puts a project in or out of maintenance, with ev.
+func (s *Postgres) SetMaintenance(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
+	return s.setOutage(ctx, `UPDATE projects SET maintenance = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`, projectID, o, ev)
+}
+
+// SetDisabled disables or enables a project, with ev.
+func (s *Postgres) SetDisabled(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
+	return s.setOutage(ctx, `UPDATE projects SET disabled = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`, projectID, o, ev)
+}
+
+func (s *Postgres) setOutage(ctx context.Context, update, projectID string, o *models.Outage, ev *models.AuditEvent) error {
+	var value any // NULL
+	if o != nil {
+		value = o
+	}
+	return s.audited(ctx, ev, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, update, projectID, value, now())
+		if err == nil && tag.RowsAffected() == 0 {
+			err = ErrNotFound
+		}
+		return err
 	})
 }
 

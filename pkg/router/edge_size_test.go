@@ -34,6 +34,33 @@ func maxAppDomain(t *testing.T) int {
 	return n
 }
 
+// edgeNoise is what Terraform takes out of edge.js: comments on their own
+// lines, blank lines and indentation.
+var edgeNoise = regexp.MustCompile(`(?m)^\s*(?://.*\n\s*)*`)
+
+// renderEdge is edge.js as Terraform publishes it.
+func renderEdge(t *testing.T, domain string) string {
+	t.Helper()
+	source, err := os.ReadFile("edge.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quoted, _ := json.Marshal(domain) // jsonencode(var.app_domain)
+	return strings.ReplaceAll(edgeNoise.ReplaceAllString(string(source), ""), domainPlaceholder, string(quoted))
+}
+
+// Terraform must take out the same text as these tests.
+func TestTerraformRendersTheEdgeFunctionAlike(t *testing.T) {
+	routing, err := os.ReadFile("../../infra/aws/routing.tf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"/` + strings.ReplaceAll(edgeNoise.String(), `\`, `\\`) + `/", "")`
+	if !strings.Contains(string(routing), want) {
+		t.Fatalf("infra/aws/routing.tf doesn't have %s", want)
+	}
+}
+
 // TestEdgeFunctionFitsCloudFront renders edge.js as Terraform does, with the
 // longest app_domain Terraform accepts, and checks it fits CloudFront's limit.
 // Terraform's own precondition counts characters, so the file must be ASCII
@@ -51,10 +78,9 @@ func TestEdgeFunctionFitsCloudFront(t *testing.T) {
 	if n := strings.Count(string(source), domainPlaceholder); n != 1 {
 		t.Fatalf("edge.js has %d %s placeholders, want 1", n, domainPlaceholder)
 	}
-	quoted, _ := json.Marshal(strings.Repeat("a", maxAppDomain(t))) // jsonencode(var.app_domain)
-	code := strings.ReplaceAll(string(source), domainPlaceholder, string(quoted))
+	code := renderEdge(t, strings.Repeat("a", maxAppDomain(t)))
 	if len(code) > cloudFrontFunctionLimit {
-		t.Fatalf("edge.js renders to %d bytes with the longest app_domain; CloudFront allows %d. Shrink pkg/router/edge.js (comments first)", len(code), cloudFrontFunctionLimit)
+		t.Fatalf("edge.js renders to %d bytes with the longest app_domain; CloudFront allows %d. Shrink pkg/router/edge.js", len(code), cloudFrontFunctionLimit)
 	}
 	t.Logf("edge.js: %d of %d bytes with the longest app_domain (%d bytes free)", len(code), cloudFrontFunctionLimit, cloudFrontFunctionLimit-len(code))
 }

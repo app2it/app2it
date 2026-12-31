@@ -361,7 +361,7 @@ func exists(dir, name string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// maxPortScanBytes bounds how much source mentionsPort reads.
+// maxPortScanBytes bounds how much source scanSource reads.
 const maxPortScanBytes = 32 << 20
 
 // mentionsPort reports whether any JavaScript or TypeScript source outside
@@ -369,34 +369,9 @@ const maxPortScanBytes = 32 << 20
 // will produce a false warning, which is why this only warns.
 func mentionsPort(dir string) bool {
 	found := false
-	var scanned int64
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || found {
-			return filepath.SkipAll
-		}
-		if d.IsDir() {
-			if d.Name() == "node_modules" || d.Name() == ".git" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		switch filepath.Ext(p) {
-		case ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts":
-		default:
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() {
-			return nil
-		}
-		if scanned += info.Size(); scanned > maxPortScanBytes {
-			return filepath.SkipAll
-		}
-		b, err := os.ReadFile(p)
-		if err == nil && (bytes.Contains(b, []byte("process.env.PORT")) || bytes.Contains(b, []byte(`process.env["PORT"]`))) {
-			found = true
-		}
-		return nil
+	scanSource(dir, func(_ string, source []byte) bool {
+		found = bytes.Contains(source, []byte("process.env.PORT")) || bytes.Contains(source, []byte(`process.env["PORT"]`))
+		return !found
 	})
 	return found
 }

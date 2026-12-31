@@ -203,6 +203,9 @@ type Project struct {
 	// PublicRequest is the reason its owner gave when asking a platform admin
 	// to make the app public, until that is answered.
 	PublicRequest string `json:"public_request,omitempty" db:"public_request"`
+	// Maintenance and Disabled are set while the app is out of service.
+	Maintenance *Outage `json:"maintenance,omitempty" db:"maintenance"`
+	Disabled    *Outage `json:"disabled,omitempty" db:"disabled"`
 	// DeletedAt, DeletedBy (a user ID), DeleteReason and DeletedSlug record a
 	// deleted project's tombstone; its Slug is then "<slug>--deleted-<id>",
 	// freeing the original. CleanedAt is set once its resources are gone.
@@ -842,6 +845,8 @@ type AppInventoryItem struct {
 	PublicRequest    string             `json:"public_request,omitempty"`
 	GitHubRepo       string             `json:"github_repo,omitempty"`
 	GitHubConfirmed  bool               `json:"github_confirmed,omitempty"`
+	Maintenance      *Outage            `json:"maintenance,omitempty"`
+	Disabled         *Outage            `json:"disabled,omitempty"`
 	LiveURL          string             `json:"live_url,omitempty"`
 	LiveSince        *time.Time         `json:"live_since,omitempty"`
 	Latest           *DeploymentSummary `json:"latest,omitempty"`

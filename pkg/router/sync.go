@@ -49,6 +49,7 @@ func (r *Router) pruneLabel(ctx context.Context, st store.Store, label string) e
 			return err
 		}
 		var used bool
+		current = inService(current)
 		if id, ok := routeOwner(current); ok {
 			used, err = ownsLabel(ctx, st, label, id)
 		} else if originPattern.MatchString(current) {
@@ -107,6 +108,7 @@ func ownsLabel(ctx context.Context, st store.Store, label, id string) (bool, err
 // project using app2it sign-in, or a page. It is false for other values and
 // for ones that aren't well formed.
 func routeOwner(value string) (string, bool) {
+	value = inService(value)
 	if id, ok := strings.CutPrefix(value, pagePrefix); ok {
 		return id, projectIDPattern.MatchString(id)
 	}

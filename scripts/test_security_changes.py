@@ -56,6 +56,15 @@ class SecurityChangesTest(unittest.TestCase):
         self.assertEqual((set(sc.RULES) | sc.IGNORED) - actions, set())
         self.assertFalse(set(sc.RULES) & sc.IGNORED)
 
+    def test_a_disabled_app_is_disabled_again(self):
+        now, also = split(
+            ("project.maintenance.on", "prj_1", {"slug": "shop", "reason": "Prices"}),
+            ("project.disable", "prj_1", {"slug": "shop", "reason": "leaks data"}),
+            ("project.disable", "prj_2", {"slug": "wiki", "reason": "review"}),
+            ("project.enable", "prj_2", {"slug": "wiki"}))
+        self.assertEqual(now, ["app2it disable --reason 'leaks data' --project shop"])
+        self.assertEqual(also, ["app2it enable --project wiki"])
+
     def test_removed_access_is_repeated(self):
         now, also = split(
             ("token.revoke", "tok_1", None),
