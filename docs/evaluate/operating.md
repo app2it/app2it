@@ -39,6 +39,7 @@ app2it runs in your account, so your team owns it. It's meant to be a small job,
 ## Limits to plan around
 
 - One control-plane host, with no high availability.
+- Hard limits of about 10,000 apps in an AWS account, or 80,000 pages in an installation. See [How far it scales](/docs/evaluate/scaling/).
 - Installations from v0.1.0 build on that host until you turn on CodeBuild or disposable EC2 builds.
 - A deleted project stays in backups for a time: 30 days for code and bundles, 7 days for databases. Deleted users keep their name and email address.
 - Support is limited. This is a small project, with no promised response times.

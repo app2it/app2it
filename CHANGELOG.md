@@ -11,7 +11,9 @@ to the version when releasing.
 - A page's address now ends in `-pg`, such as `report-pg.<your domain>`, so you can tell a page from an app. app2it adds
   the ending. App names can't end in `-pg`. A page published with v0.4.0 keeps its address but can't be updated: publish
   it again, share the new address, and delete the old page.
-- `app2it publish` waits until a new address works reliably before it says the page is published.
+- `app2it publish` waits until a new address works reliably for up to a minute. The page is saved before that, so you can stop
+  waiting with Ctrl+C.
+- A new evaluation guide, "How far it scales", covers how many apps and pages fit and how to go beyond that.
 
 ## v0.4.0 — 2026-12-31
 

@@ -187,8 +187,9 @@ are already right makes 2, where it used to make about 480.
 
 **Limits:**
 
-- **Addresses:** the route store holds 5 MB, and an entry is about 65 bytes. Plan for 30,000 addresses until a test shows
-  how much is overhead. The console should warn administrators at 80%.
+- **Addresses:** the route store holds 5 MB. On a real installation, 9 entries counted as 673 bytes, which is their names
+  and values with nothing added. A private page takes about 60 bytes, so about 80,000 fit. The console should warn
+  administrators at 80%. See [How far it scales](../evaluate/scaling.md) for the other limits.
 - **Many new pages at once:** the route store accepts one change at a time. The control plane queues changes, and
   retries an address that failed. It adds about 165 a minute ([load test](#results-of-the-load-test)). Updates don't use the route store.
 

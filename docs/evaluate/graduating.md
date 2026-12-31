@@ -2,7 +2,7 @@
 title: Moving an app off app2it
 description: When an app outgrows the platform, what moves easily and what needs work.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 An app that takes off can move to dedicated infrastructure. It's an ordinary Node server in your own Git repository, so there's no proprietary runtime to untangle. Some parts do need work. We haven't run this move end to end yet, so treat this page as a checklist.
