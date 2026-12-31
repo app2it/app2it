@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -85,6 +86,7 @@ type fakeFunctions struct {
 	fail    bool
 	missing bool
 	domains map[string]string
+	gone    map[string]bool // functions that don't exist
 }
 
 func (f *fakeFunctions) PutResourcePolicy(_ context.Context, in *lambdaweb.PutResourcePolicyInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.PutResourcePolicyOutput, error) {
@@ -99,7 +101,7 @@ func (f *fakeFunctions) PutResourcePolicy(_ context.Context, in *lambdaweb.PutRe
 func (f *fakeFunctions) GetWebFunctionEndpoint(_ context.Context, in *lambdaweb.GetWebFunctionEndpointInput, _ ...func(*lambdaweb.Options)) (*lambdaweb.GetWebFunctionEndpointOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.missing {
+	if f.missing || f.gone[aws.ToString(in.FunctionName)] {
 		return nil, &types.ResourceNotFoundException{}
 	}
 	domain := "id.shard.lambda-web.us-east-1.on.aws"
@@ -117,7 +119,7 @@ func (f *fakeFunctions) UpdateWebFunctionEndpoint(_ context.Context, in *lambdaw
 func fixture() (*Router, *fakeKeys, *fakeFunctions) {
 	keys := &fakeKeys{values: map[string]string{}}
 	functions := &fakeFunctions{auth: types.AuthTypeApplicationManaged}
-	return &Router{Keys: keys, Functions: functions, KVSARN: "arn:kvs", DistributionARN: "arn:distribution", Domain: "example.test"}, keys, functions
+	return &Router{Keys: keys, Functions: functions, KVSARN: "arn:kvs", DistributionARN: "arn:distribution", Domain: "example.test", PollInterval: time.Millisecond}, keys, functions
 }
 func TestPublishProtectsOriginAndRetriesConflicts(t *testing.T) {
 	r, keys, functions := fixture()
@@ -389,7 +391,7 @@ func TestRenameRemovesOldAliasAndPreservesReclaimedSlug(t *testing.T) {
 		t.Fatal("reclaimed slug disturbed", keys.values)
 	}
 	// A stale listing followed by a newer valid publication must preserve it.
-	if err := r.prune(ctx, st); err != nil {
+	if err := r.prune(ctx, st, maps.Clone(keys.values), nil); err != nil {
 		t.Fatal(err)
 	}
 	if keys.values["old"] != "b.shard.lambda-web.us-east-1.on.aws" {
@@ -448,7 +450,7 @@ func TestPruneRetriesWhenSlugIsReclaimedDuringDeletion(t *testing.T) {
 		k.values["reused"] = newOrigin
 		k.tag++
 	}
-	if err := r.prune(ctx, st); err != nil {
+	if err := r.prune(ctx, st, maps.Clone(keys.values), nil); err != nil {
 		t.Fatal(err)
 	}
 	if keys.values["reused"] != newOrigin {

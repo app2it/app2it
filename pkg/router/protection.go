@@ -76,8 +76,9 @@ func (r *Router) ApplyProtection(ctx context.Context, p *models.Project) error {
 // applyProtectionKnown is ApplyProtection with the route store's current
 // values already listed (nil if not). A host whose listed value is already
 // right costs no API call; the rest are rewritten as ApplyProtection does.
-// Route store API calls are billed per call, so the periodic sweep lists
-// the store once instead of reading every host.
+// Route store API calls are billed per call, so the startup backfill and the
+// periodic sweep list the store once instead of reading every host. known is
+// updated with what is written.
 func (r *Router) applyProtectionKnown(ctx context.Context, p *models.Project, known map[string]string) error {
 	err := r.applyProtection(ctx, p, known)
 	r.setPending(p.ID, err != nil)
@@ -113,15 +114,9 @@ func (r *Router) applyProtection(ctx context.Context, p *models.Project, known m
 	if r.Protections == nil {
 		return nil
 	}
-	previews, err := r.Protections.ListPreviews(ctx, p.ID)
+	labels, err := r.projectLabels(ctx, p)
 	if err != nil {
-		return fmt.Errorf("list previews of %s: %w", p.Slug, err)
-	}
-	labels := []string{p.Slug, models.NextLabel(p.Slug)}
-	for _, pv := range previews {
-		if pv.Label != "" {
-			labels = append(labels, pv.Label)
-		}
+		return err
 	}
 	for _, label := range labels {
 		if known != nil {
@@ -148,6 +143,9 @@ func (r *Router) applyProtection(ctx context.Context, p *models.Project, known m
 				return err
 			}
 			_, err = r.Keys.PutKey(ctx, &cloudfrontkeyvaluestore.PutKeyInput{KvsARN: aws.String(r.KVSARN), IfMatch: tag, Key: aws.String(label), Value: aws.String(want)})
+			if err == nil && known != nil {
+				known[label] = want
+			}
 			return err
 		})
 		if err != nil {
@@ -155,6 +153,24 @@ func (r *Router) applyProtection(ctx context.Context, p *models.Project, known m
 		}
 	}
 	return nil
+}
+
+// projectLabels are the hosts a project can have: live, next and previews.
+func (r *Router) projectLabels(ctx context.Context, p *models.Project) ([]string, error) {
+	labels := []string{p.Slug, models.NextLabel(p.Slug)}
+	if r.Protections == nil {
+		return labels, nil
+	}
+	previews, err := r.Protections.ListPreviews(ctx, p.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list previews of %s: %w", p.Slug, err)
+	}
+	for _, pv := range previews {
+		if pv.Label != "" {
+			labels = append(labels, pv.Label)
+		}
+	}
+	return labels, nil
 }
 
 // routeDomain is the origin domain of a route value of any form.
