@@ -1,7 +1,6 @@
 package pages
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,12 +10,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/app2it/app2it/internal/ids"
 	"github.com/app2it/app2it/pkg/checks"
+	"github.com/app2it/app2it/pkg/logger"
 	"github.com/app2it/app2it/pkg/models"
 )
 
@@ -84,43 +84,66 @@ type BlockedError struct{ Outcome checks.Outcome }
 
 func (e *BlockedError) Error() string { return e.Outcome.Summary() }
 
-// Page is a file that passed the checks of its content. Close it.
+// Page is one attempt to publish a file, with a report of what happened to it.
+// Close it.
 type Page struct {
 	dir     string
 	sum     string
 	results []models.CheckResult
+	log     strings.Builder
 }
 
 // Close removes the page's temporary copy.
-func (p *Page) Close() error { return os.RemoveAll(p.dir) }
+func (p *Page) Close() error {
+	if p.dir == "" {
+		return nil
+	}
+	return os.RemoveAll(p.dir)
+}
+
+// report adds a line, in the form of a build log.
+func (p *Page) report(format string, args ...any) {
+	fmt.Fprintf(&p.log, "%s %s\n", time.Now().UTC().Format(logger.StampLayout), fmt.Sprintf(format, args...))
+}
 
 func (p *Page) file() string { return filepath.Join(p.dir, "page.html") }
 
 // Prepare saves an uploaded page and runs the checks that need no project, so
 // that a refused file never creates one. The page stays on disk, not in memory.
-func (p *Publisher) Prepare(ctx context.Context, upload io.Reader) (*Page, error) {
-	dir, err := os.MkdirTemp(p.WorkDir, "app2it-page-")
+// size is what the caller announced, or -1. On an error, the page that Prepare
+// returns holds only the report, for Refuse.
+func (p *Publisher) Prepare(ctx context.Context, upload io.Reader, size int64) (*Page, error) {
+	page := &Page{}
+	err := p.prepare(ctx, upload, size, page)
 	if err != nil {
-		return nil, fmt.Errorf("save page: %w", err)
-	}
-	page := &Page{dir: dir}
-	if err := p.prepare(ctx, upload, page); err != nil {
 		_ = page.Close()
-		return nil, err
+		page.dir = ""
 	}
-	return page, nil
+	return page, err
 }
 
-func (p *Publisher) prepare(ctx context.Context, upload io.Reader, page *Page) error {
+func (p *Publisher) prepare(ctx context.Context, upload io.Reader, size int64, page *Page) error {
+	if over := TooLarge(size); over != "" {
+		return &InvalidError{"the file " + over}
+	}
+	dir, err := os.MkdirTemp(p.WorkDir, "app2it-page-")
+	if err != nil {
+		return fmt.Errorf("save page: %w", err)
+	}
+	page.dir = dir
 	file, err := os.OpenFile(page.file(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("save page: %w", err)
 	}
 	sum := sha256.New()
-	_, err = io.Copy(io.MultiWriter(file, sum), io.LimitReader(upload, MaxBytes+1))
+	n, err := io.Copy(io.MultiWriter(file, sum), io.LimitReader(upload, MaxBytes+1))
 	if err := errors.Join(err, file.Close()); err != nil {
 		return fmt.Errorf("save page: %w", err)
 	}
+	if n > MaxBytes {
+		return &InvalidError{"the file is over the 10 MB limit"}
+	}
+	page.report("# received %s", sizeText(n))
 	page.sum = hex.EncodeToString(sum.Sum(nil))
 
 	p.once.Do(func() { p.scans = make(chan struct{}, scansAtOnce) })
@@ -134,39 +157,106 @@ func (p *Publisher) prepare(ctx context.Context, upload io.Reader, page *Page) e
 	if err != nil {
 		return fmt.Errorf("check page: %w", err)
 	}
-	if err := validate(body); err != nil {
+	if err := Validate(body); err != nil {
 		return err
 	}
-	outcome := p.Checks.Secrets(ctx, page.dir)
+	page.report("# it looks like HTML")
+	if files := LocalFiles(body); len(files) > 0 {
+		page.report("# warning: this page uses files that aren't included: %s", strings.Join(files, ", "))
+	}
+	return page.checked(p.Checks.Secrets(ctx, page.dir))
+}
+
+// checked reports the results of checks, and refuses the page if one blocks it.
+func (p *Page) checked(outcome checks.Outcome) error {
+	for _, line := range outcome.Lines() {
+		p.report("%s", line)
+	}
+	p.results = append(p.results, outcome.Results...)
 	if outcome.Blocked() {
 		return &BlockedError{outcome}
 	}
-	page.results = outcome.Results
 	return nil
 }
 
-func validate(body []byte) error {
+func sizeText(n int64) string {
 	switch {
-	case len(body) > MaxBytes:
-		return &InvalidError{fmt.Sprintf("the page is larger than %d MB, the limit", MaxBytes/1_000_000)}
-	case !utf8.Valid(body) || bytes.IndexByte(body, 0) >= 0:
-		return &InvalidError{"the file isn't UTF-8 text; publish an HTML file"}
+	case n < 1000:
+		return fmt.Sprintf("%d bytes", n)
+	case n < 1_000_000:
+		return fmt.Sprintf("%d KB", n/1000)
 	}
-	if start := bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\ufeff"))); len(start) == 0 || start[0] != '<' {
-		return &InvalidError{"the file doesn't look like HTML: it should start with a tag, such as <!doctype html>"}
-	}
-	return nil
+	return fmt.Sprintf("%.1f MB", float64(n)/1e6)
 }
 
-// Publish makes page the project's live version.
+// Refuse records an attempt that published nothing, so that people can see why
+// later. It keeps the report and never the file, which may hold a secret.
+func (p *Publisher) Refuse(ctx context.Context, project *models.Project, page *Page, cause error, by string) (*models.Deployment, error) {
+	// A caller who hangs up is one of the reasons to record.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	now := time.Now().UTC()
+	dep := &models.Deployment{ID: ids.New("dep"), ProjectID: project.ID, CommitSHA: page.sum, Trigger: models.TriggerPublish, TriggeredBy: by,
+		Status: models.StatusFailed, ErrorMessage: refusal(cause), Checks: page.results, StartedAt: &now, CompletedAt: &now}
+	if blocked := (*BlockedError)(nil); errors.As(cause, &blocked) {
+		dep.Status = models.StatusChecksFailed
+	} else {
+		page.report("# %s", dep.ErrorMessage)
+	}
+	deps, err := p.Store.ListDeploymentsByProject(ctx, project.ID)
+	if err != nil {
+		return nil, fmt.Errorf("record refused page: %w", err)
+	}
+	if Live(deps) != nil {
+		page.report("# nothing was published; visitors still see the version from before")
+	} else {
+		page.report("# nothing was published")
+	}
+	dep.BuildLog = page.log.String()
+	if err := p.Store.CreateDeployment(ctx, dep); err != nil {
+		return nil, fmt.Errorf("record refused page: %w", err)
+	}
+	return dep, nil
+}
+
+// refusal is why nothing was published, without internal details.
+func refusal(err error) string {
+	var invalid *InvalidError
+	var blocked *BlockedError
+	switch {
+	case errors.As(err, &invalid):
+		return invalid.Reason
+	case errors.As(err, &blocked):
+		return blocked.Outcome.Summary()
+	case errors.Is(err, context.Canceled), errors.Is(err, io.ErrUnexpectedEOF):
+		return "the upload was interrupted"
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded):
+		return "the upload took too long"
+	}
+	return "app2it couldn't save the page; try again"
+}
+
+// Publish makes page the project's live version. It records its own failures,
+// except for a page that was deleted.
 func (p *Publisher) Publish(ctx context.Context, project *models.Project, page *Page, by string) (*models.Deployment, error) {
 	defer p.lock(project.ID)()
-	dep := &models.Deployment{ID: ids.New("dep"), ProjectID: project.ID, CommitSHA: page.sum, Trigger: models.TriggerPublish, TriggeredBy: by}
-	outcome := p.Checks.RunMetadata(ctx, project, dep)
-	if outcome.Blocked() {
-		return nil, &BlockedError{outcome}
+	dep, err := p.save(ctx, project, page, by)
+	if err != nil {
+		if _, e := p.Refuse(ctx, project, page, err, by); e != nil {
+			log.Printf("[pages] %s: %v", project.Slug, e)
+		}
+		return nil, err
 	}
-	dep.Checks = append(append([]models.CheckResult{}, page.results...), outcome.Results...)
+	return dep, p.release(ctx, project.ID, dep)
+}
+
+// save checks page for project and stores it as a version that isn't live yet.
+func (p *Publisher) save(ctx context.Context, project *models.Project, page *Page, by string) (*models.Deployment, error) {
+	dep := &models.Deployment{ID: ids.New("dep"), ProjectID: project.ID, CommitSHA: page.sum, Trigger: models.TriggerPublish, TriggeredBy: by}
+	if err := page.checked(p.Checks.RunMetadata(ctx, project, dep)); err != nil {
+		return nil, err
+	}
+	dep.Checks = page.results
 	dep.S3ArtifactKey = VersionKey(project.ID, dep.ID)
 	file, err := os.Open(page.file())
 	if err != nil {
@@ -176,7 +266,9 @@ func (p *Publisher) Publish(ctx context.Context, project *models.Project, page *
 	if err := p.Storage.PutVersion(ctx, dep.S3ArtifactKey, file); err != nil {
 		return nil, err
 	}
-	return dep, p.release(ctx, project.ID, dep)
+	page.report("# saved as a new version; making it live")
+	dep.BuildLog = page.log.String()
+	return dep, nil
 }
 
 // Restore makes an earlier version live again, as a new deployment.

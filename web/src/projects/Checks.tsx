@@ -25,15 +25,15 @@ export function checkName(check: string) {
 
 // DeploymentChecks shows each deploy check's result on one deployment, and lets
 // a platform admin run a deployment that checks stopped past them.
-export function DeploymentChecks({slug, deployment, isAdmin}: {slug: string; deployment: Deployment; isAdmin: boolean}) {
+export function DeploymentChecks({slug, deployment, isAdmin, page = false}: {slug: string; deployment: Deployment; isAdmin: boolean; page?: boolean}) {
   const checks = deployment.checks ?? [];
   const stopped = deployment.status === 'CHECKS_FAILED';
   if (checks.length === 0 && !deployment.checks_override) return null;
   return <section className="card" aria-labelledby="checks-title">
-    <div className="card-head"><h2 id="checks-title">Deploy checks</h2>{stopped && isAdmin ? <OverrideChecks slug={slug} deployment={deployment}/> : null}</div>
+    <div className="card-head"><h2 id="checks-title">{page ? 'Checks' : 'Deploy checks'}</h2>{stopped && isAdmin && !page ? <OverrideChecks slug={slug} deployment={deployment}/> : null}</div>
     <div className="card-body">
       {deployment.checks_override ? <p>An admin ran this deployment past failed checks: <q>{deployment.checks_override}</q></p> : null}
-      {stopped ? <p>Checks stopped this deployment. Fix what they found and push again{isAdmin ? ', or override them for this deployment' : ', or ask a platform admin to override them'}.</p> : null}
+      {stopped && page ? <p>Nothing was published. Fix what the checks found and publish the file again.</p> : stopped ? <p>Checks stopped this deployment. Fix what they found and push again{isAdmin ? ', or override them for this deployment' : ', or ask a platform admin to override them'}.</p> : null}
       {checks.length > 0 ? <div className="table-wrap"><table><caption className="sr-only">Deploy check results</caption>
         <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Details</th></tr></thead>
         <tbody>{checks.map(item => <CheckRow key={item.check} item={item}/>)}</tbody>

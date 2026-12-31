@@ -65,7 +65,7 @@ it('creates a project in the selected organization and keeps the typed name afte
  setCSRF('csrf-value');
  const assign=vi.spyOn(navigation,'assign').mockImplementation(()=>{});
  const fetcher=vi.fn(async(_path:string,init?:RequestInit)=>{
-  if(init?.method==='POST')return new Response(JSON.stringify({error:'slug "signal" is already taken; choose another with --slug'}),{status:409,headers:{'Content-Type':'application/json'}});
+  if(init?.method==='POST')return new Response(JSON.stringify({error:'slug "signal" is already taken; choose another (--slug in the CLI)'}),{status:409,headers:{'Content-Type':'application/json'}});
   return new Response('[]');
  });
  vi.stubGlobal('fetch',fetcher);

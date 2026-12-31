@@ -50,6 +50,12 @@ func (fixtureHistory) Read(_ context.Context, revisionARN, token string, _ time.
 	}}}, nil
 }
 
+// fixtureRoutes gives a page an address that leads nowhere.
+type fixtureRoutes struct{}
+
+func (fixtureRoutes) PublishPage(context.Context, *models.Project) error { return nil }
+func (fixtureRoutes) HostURL(slug string) string                         { return "https://" + slug + ".example.test" }
+
 // settleDeployments runs the real claim and finish store path for every
 // queued deployment. Promote and rollback keep the source artifact and revision
 // so a second promote is refused and rollback can tell the bundles apart.

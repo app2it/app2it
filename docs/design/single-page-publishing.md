@@ -1,8 +1,7 @@
 # Single-page publishing
 
 **Status:** approved December 30, 2026. The [AWS test](#results-of-the-aws-test) passed the same day, and changed the
-cache setting below. Storage, the API, the page routes and `app2it publish` are built; the console, the guides and the
-load test come next.
+cache setting below. Everything is built except the load test.
 
 ## Problem
 
@@ -108,6 +107,16 @@ are checked at a time, so many uploads can't exhaust a small server.
 S3 returns the new content as soon as a copy finishes. Files are stored with `max-age=1, must-revalidate`, so CloudFront
 and browsers hold a page for one second at most, and an unchanged page isn't sent again. `no-cache` looks like the
 obvious choice, but with it CloudFront sent the whole page on every visit.
+
+### Reports
+
+Every attempt to update an existing page is recorded as a deployment with a report in the form of a build log: the size,
+whether it looks like HTML, files it needs but doesn't include, and each check's result. A refused attempt is `FAILED`
+or `CHECKS_FAILED`, with who tried. It never becomes a version, can't be restored, and the refused file isn't kept,
+because it may hold a secret. For the same reason a stopped check can't be overridden for a page.
+
+A new page that is refused leaves no record, because no page was created. The CLI checks the size and the content first,
+so most wrong files are never uploaded.
 
 ### The address
 

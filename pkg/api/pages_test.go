@@ -106,9 +106,10 @@ func TestPublishRefusals(t *testing.T) {
 		"preview name":        {f.owner, "a--b", "<p>", http.StatusBadRequest, "reserved for preview"},
 		"other organization":  {f.owner, "new?org=nope", "<p>", http.StatusForbidden, "not found"},
 		"not HTML":            {f.owner, "new", "hello", http.StatusUnprocessableEntity, "look like HTML"},
-		"too large":           {f.owner, "new", "<" + strings.Repeat("a", pages.MaxBytes), http.StatusRequestEntityTooLarge, "10 MB"},
+		"too large":           {f.owner, "new", "<" + strings.Repeat("a", pages.MaxBytes), http.StatusUnprocessableEntity, "over the 10 MB limit"},
 		"secret":              {f.owner, "new", "<p>SECRET", http.StatusUnprocessableEntity, "possible secret at page.html:1"},
 		"private with public": {f.owner, "report?public=1", "<p>", http.StatusConflict, "protect off"},
+		"new but taken":       {f.owner, "report?new=1", "<p>", http.StatusConflict, "already have a page"},
 		"scoped token":        {ci, "new", "<p>", http.StatusForbidden, "unscoped token"},
 	} {
 		rec := do(c.h, http.MethodPut, "/api/pages/"+c.path, c.body)
@@ -166,6 +167,60 @@ func TestPublicPages(t *testing.T) {
 				t.Fatalf("protected = %v, request = %q", policy.Protected, p.PublicRequest)
 			}
 		})
+	}
+}
+
+// A refused update stays in the page's history, with the reason, who tried and
+// a report that never shows the secret or keeps the file.
+func TestRefusedUpdatesAreRecorded(t *testing.T) {
+	f := newPageFixture(t, checks.Report, true)
+	first := decode[models.PublishResponse](t, do(f.owner, http.MethodPut, "/api/pages/report", `<h1>one</h1><img src="chart.png">`), http.StatusCreated)
+	secret := "<p>SECRET-abc123</p>"
+	for _, c := range []struct {
+		body   string
+		status models.DeploymentStatus
+		err    string
+		report []string
+	}{
+		{"hello", models.StatusFailed, "look like HTML", []string{"received 5 bytes", "look like HTML"}},
+		{"<" + strings.Repeat("a", pages.MaxBytes), models.StatusFailed, "1 byte over the 10 MB limit", []string{"1 byte over"}},
+		{secret, models.StatusChecksFailed, "secrets", []string{"check failed: secrets: possible secret at page.html:1"}},
+	} {
+		if rec := do(f.owner, http.MethodPut, "/api/pages/report", c.body); rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%.10s: %d %s", c.body, rec.Code, rec.Body)
+		}
+		newest := decode[[]*models.Deployment](t, do(f.owner, http.MethodGet, "/api/projects/report/deployments", ""), http.StatusOK)[0]
+		dep := decode[models.Deployment](t, do(f.owner, http.MethodGet, "/api/projects/report/deployments/"+newest.ID, ""), http.StatusOK)
+		if dep.Status != c.status || !strings.Contains(dep.ErrorMessage, c.err) || dep.TriggeredBy == "" || dep.S3ArtifactKey != "" || dep.DeployedURL != "" {
+			t.Errorf("%.10s: recorded %+v", c.body, dep)
+		}
+		for _, line := range append(c.report, "visitors still see the version from before") {
+			if !strings.Contains(dep.BuildLog, line) {
+				t.Errorf("%.10s: the report lacks %q:\n%s", c.body, line, dep.BuildLog)
+			}
+		}
+		if strings.Contains(dep.BuildLog, "abc123") {
+			t.Error("the report shows the secret")
+		}
+		if rec := do(f.admin, http.MethodPost, "/api/projects/report/deployments/"+dep.ID+"/override-checks", `{"reason":"x"}`); rec.Code != http.StatusConflict {
+			t.Errorf("override: %d %s", rec.Code, rec.Body)
+		}
+		if rec := do(f.owner, http.MethodPost, "/api/projects/report/rollback", `{"deployment_id":"`+dep.ID+`"}`); rec.Code < 400 {
+			t.Errorf("rolled back to a refused file: %d", rec.Code)
+		}
+	}
+	if !strings.Contains(f.live(t, first.Project.ID), "one") {
+		t.Error("a refused update changed the live page")
+	}
+	published := decode[models.Deployment](t, do(f.owner, http.MethodGet, "/api/projects/report/deployments/"+first.Deployment.ID, ""), http.StatusOK)
+	for _, line := range []string{"it looks like HTML", "aren't included: chart.png", "check passed: secrets", "saved as a new version"} {
+		if !strings.Contains(published.BuildLog, line) {
+			t.Errorf("the first report lacks %q:\n%s", line, published.BuildLog)
+		}
+	}
+	// Refusals don't count as versions.
+	if again := decode[models.PublishResponse](t, do(f.owner, http.MethodPut, "/api/pages/report", "<p>two"), http.StatusOK); again.Version != 2 {
+		t.Errorf("version = %d, want 2", again.Version)
 	}
 }
 

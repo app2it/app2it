@@ -43,7 +43,8 @@ app2it tokens create my-agent --expires 24h
 ```
 
 A token with `--role` but no `--project` still counts as scoped: it works only inside projects that
-already exist, and `app2it init` refuses it.
+already exist, and `app2it init` refuses it. In the same way, a scoped token can update a
+[page](pages.md) but not create one.
 
 Then give the agent two environment variables, in the shell or tool you start it from. Don't paste the
 token into a file in the repository:
@@ -102,6 +103,14 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
   Tell the person the value must be rotated if it was ever shared. For a package, update it to the version the log
   names, or remove it if it is malicious, and commit the lockfile. Never try to get past a check:
   only a platform admin can override one.
+
+### Publish a single HTML file
+
+- For one self-contained HTML file, such as a report, a diagram or slides, don't create an app. Run
+  `app2it publish <file.html> --name <name>`. Run it again with the same name to update it.
+- Put styles, scripts and images inside the file, or load them from full `https://` addresses. The limit is 10 MB.
+- A new page is private to the token's owner. Don't add `--public` unless the person asks for it.
+- If it is refused, the message says why. Fix the file and publish again.
 
 ### Settings and data
 

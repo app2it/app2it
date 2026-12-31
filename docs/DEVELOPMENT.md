@@ -11,7 +11,12 @@ This file is for running and changing the app2it platform. To deploy an applicat
 ```bash
 make test    # go test -race ./...
 make build   # bin/app2it, bin/control-plane, bin/git-server
+make proof   # look for locks left held, files left open and similar mistakes
 ```
+
+`make proof` runs [Proof](https://github.com/mirendev/proof), a set of `go vet` checks, at a fixed version. Pull
+requests run it too, and it must find nothing. Fix what it finds. If the code is right but Proof can't
+tell, write it in a simpler way, because marking an exception would need Proof's package in `go.mod`.
 
 `make test` always passes without a container runtime: tests that need one skip themselves.
 

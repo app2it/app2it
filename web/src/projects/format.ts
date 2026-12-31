@@ -16,6 +16,8 @@ export function loadedCapabilities(value: unknown): Capabilities | undefined {
     preview_links: record.preview_links === true,
     jobs: record.jobs === true,
     runtime_history: record.runtime_history === true,
+    pages: record.pages === true,
+    public_needs_reason: record.public_needs_reason === true,
   };
 }
 

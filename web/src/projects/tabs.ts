@@ -17,6 +17,15 @@ export const projectTabs: {id: ProjectTab; label: string; icon: IconName}[] = [
   {id: 'settings', label: 'Settings', icon: 'settings'},
 ];
 
+// pageTabs are the sections of a single page, which has nothing to build or run.
+export const pageTabs: typeof projectTabs = [
+  {id: 'overview', label: 'Overview', icon: 'file'},
+  {id: 'deployments', label: 'Versions', icon: 'branch'},
+  {id: 'access', label: 'Access', icon: 'shield'},
+];
+
+export function tabsFor(kind?: string) { return kind === 'page' ? pageTabs : projectTabs; }
+
 export function projectHref(slug: string, tab: ProjectTab = 'overview') {
   return '/console/projects/' + encodeURIComponent(slug) + (tab === 'overview' ? '' : '/' + tab);
 }

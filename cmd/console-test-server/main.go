@@ -22,8 +22,10 @@ import (
 	"github.com/app2it/app2it/internal/ids"
 	"github.com/app2it/app2it/internal/testutil"
 	"github.com/app2it/app2it/pkg/api"
+	"github.com/app2it/app2it/pkg/checks"
 	"github.com/app2it/app2it/pkg/health"
 	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/pages"
 	"github.com/app2it/app2it/pkg/sso"
 	"github.com/app2it/app2it/pkg/store"
 	"github.com/app2it/app2it/pkg/usage"
@@ -113,12 +115,20 @@ func serve(addr string, ssoOn bool) error {
 	monitor := health.NewMonitor([]health.Check{health.API{Started: time.Now()}, health.Database{DB: st}})
 	go monitor.Run(context.Background())
 	mux.Handle("GET /readyz", api.NewReadyzHandler(monitor))
+	pageDir, err := os.MkdirTemp("", "app2it-console-pages-")
+	if err != nil {
+		return fmt.Errorf("pages: %w", err)
+	}
+	defer os.RemoveAll(pageDir)
+	publisher := &pages.Publisher{Store: st, Storage: &pages.Dir{Path: pageDir}, Routes: fixtureRoutes{}, WorkDir: pageDir,
+		Checks: &checks.Checker{Policy: checks.Policy{Secrets: checks.Off, SignIn: checks.Off, Owner: checks.Report}, Store: st}}
 	mux.Handle("/api/", api.NewHandler(st, fixtureResolver{}, publicURL,
 		api.WithHealth(monitor),
 		api.WithBrowserSessions(browser),
 		api.WithIdentity(identity),
 		api.WithLogHistory(fixtureHistory{}),
 		api.WithLiveChecks(),
+		api.WithPages(publisher),
 		api.WithUsage(&usage.Service{Metrics: fixtureMetrics{}, Store: st}),
 		api.WithOnQueued(func() { settleDeployments(st) }),
 	))

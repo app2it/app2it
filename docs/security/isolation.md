@@ -22,6 +22,16 @@ app2it adds these separations on top:
 | Token | The identity token an app receives is scoped to that project |
 | Network | Direct requests to a function's origin that aren't signed are refused |
 
+## Single pages
+
+A [page](../users/pages.md) is one HTML file in a private S3 bucket. Nothing runs on a server.
+
+- **Each page has its own address,** so browsers keep its data and sign-in apart from every other page and app. A page's scripts can't read the sign-in cookie.
+- **CloudFront checks sign-in before it reads the file,** in the same way as for an app. The bucket lets only this installation's app distribution read, and only each page's live file, so earlier versions can't be reached from the internet.
+- **A visitor can't choose which file is read.** The edge function builds the path from the route store, and removes the query string and cookies.
+- **Treat a page as untrusted code.** Its scripts run in the visitor's browser and can load scripts or send data to any site, as an app's can.
+- **Views aren't recorded one by one.** The audit log has sign-ins, access changes, and who published each version.
+
 ## The runtime role
 
 **Each app runs with its own AWS role,** which can only write that app's logs. The control plane creates it under a permissions boundary that it can't change, and removes it when the project is deleted. This has been tested on AWS: an app that tried to write to another app's logs was refused.

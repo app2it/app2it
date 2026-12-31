@@ -12,20 +12,26 @@ import (
 // InstallationCapabilities reports which optional subsystems this process
 // can actually perform. False means the corresponding operation is refused.
 type InstallationCapabilities struct {
-	Databases      bool `json:"databases"`
-	GitHub         bool `json:"github"`
-	PreviewLinks   bool `json:"preview_links"`
-	Jobs           bool `json:"jobs"`
-	RuntimeHistory bool `json:"runtime_history"`
+	Databases    bool `json:"databases"`
+	GitHub       bool `json:"github"`
+	PreviewLinks bool `json:"preview_links"`
+	// Pages is whether single pages can be published. PublicNeedsReason is
+	// whether a public one needs a reason and an admin's approval.
+	Pages             bool `json:"pages"`
+	PublicNeedsReason bool `json:"public_needs_reason"`
+	Jobs              bool `json:"jobs"`
+	RuntimeHistory    bool `json:"runtime_history"`
 }
 
 func (o options) capabilities() InstallationCapabilities {
 	return InstallationCapabilities{
-		Databases:      o.databases != nil,
-		GitHub:         o.github != nil,
-		PreviewLinks:   o.links != nil,
-		Jobs:           o.jobs != nil,
-		RuntimeHistory: o.history != nil,
+		Databases:         o.databases != nil,
+		GitHub:            o.github != nil,
+		PreviewLinks:      o.links != nil,
+		Pages:             o.pages != nil,
+		PublicNeedsReason: o.signInRequired,
+		Jobs:              o.jobs != nil,
+		RuntimeHistory:    o.history != nil,
 	}
 }
 
