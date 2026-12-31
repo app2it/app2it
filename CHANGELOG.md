@@ -13,8 +13,8 @@ to the version when releasing.
   [deploy tasks guide](https://app2it.com/docs/users/deploy-tasks/).
 - **Each branch preview gets its own empty database,** so a branch can change tables without touching production. Deploy tasks run
   on it. Previews also get `APP2IT_PREVIEW`, so an app can load sample data. To keep using the production database in previews,
-  set `preview = "shared"` under `[database]`. See the
-  [previews guide](https://app2it.com/docs/users/previews/).
+  set `preview = "shared"` under `[database]`. See the [previews guide](https://app2it.com/docs/users/previews/) and
+  [sample data for previews](https://app2it.com/docs/users/sample-data/).
 
 ### For administrators
 - Preview databases are on the same Postgres server, with 5 connections each. A project can have 8 previews.

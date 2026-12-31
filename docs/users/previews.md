@@ -43,11 +43,8 @@ preview.
 - It allows 5 connections, so keep your pool at 2.
 - `app2it preview list` shows which database each preview uses.
 
-To load sample data, check `APP2IT_PREVIEW`. It holds the branch's name, and the live app doesn't have it:
-
-```js
-if (process.env.APP2IT_PREVIEW) await loadSampleData(pool);
-```
+**To have something to look at,** let the app load [sample data](sample-data.md). Previews get `APP2IT_PREVIEW`, the branch's name, so
+the app knows when to do it. The live app doesn't have it.
 
 To use the production database in previews instead:
 
