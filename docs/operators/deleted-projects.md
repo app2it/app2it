@@ -15,6 +15,7 @@ description: See what was deleted, when its backups expire, and remove them soon
 | Code | Removed in minutes | Old backup versions in S3, 30 days |
 | Release bundles | Removed in minutes | Old versions in S3, 30 days |
 | Database | Removed by `app2it db destroy` | Aurora backups, 7 days |
+| Databases of its previews | Removed in minutes | Aurora backups, 7 days |
 | Environment variables, job schedules and access | Removed in minutes | Aurora backups, 7 days |
 | Name, dates, who deleted it and why | Kept | The audit log and its export |
 

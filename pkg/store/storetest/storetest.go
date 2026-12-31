@@ -30,6 +30,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"ChildrenRequireProject", testChildrenRequireProject},
 		{"EnvVars", testEnvVars},
 		{"DatabaseResource", testDatabaseResource},
+		{"PreviewDatabases", testPreviewDatabases},
 		{"ConcurrentWrites", testConcurrentWrites},
 		{"Users", testUsers},
 		{"APITokens", testAPITokens},
@@ -409,6 +410,39 @@ func testDatabaseResource(t *testing.T, s store.Store) {
 	if err := s.DeleteDatabaseResource(ctx, "proj_1"); err != nil {
 		t.Fatalf("deleting a missing resource must succeed: %v", err)
 	}
+}
+
+func testPreviewDatabases(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "app")
+	db := &models.DatabaseResource{ID: "db_1", ProjectID: "proj_1", Branch: "feature/x", Engine: "postgres", Host: "h", Port: 5432,
+		DBName: "d", DBUser: "u", ConnectionURL: "postgres://u:pw@h/d", CreatedAt: base}
+	other := *db
+	other.Branch = "a"
+	for _, d := range []*models.DatabaseResource{db, &other} {
+		if err := s.SavePreviewDatabase(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.GetPreviewDatabase(ctx, "proj_1", "feature/x"); err != nil || *got != *db {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
+	list, err := s.ListPreviewDatabases(ctx, "proj_1")
+	if err != nil || len(list) != 2 || list[0].Branch != "a" || list[0].ConnectionURL != "" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	// It doesn't count as the project's database.
+	_, err = s.GetDatabaseResourceByProject(ctx, "proj_1")
+	wantErr(t, err, store.ErrNotFound, "project database")
+	for range 2 {
+		if err := s.DeletePreviewDatabase(ctx, "proj_1", "a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = s.GetPreviewDatabase(ctx, "proj_1", "a")
+	wantErr(t, err, store.ErrNotFound, "deleted preview database")
+	ghost := *db
+	ghost.ProjectID = "ghost"
+	wantErr(t, s.SavePreviewDatabase(ctx, &ghost), store.ErrNotFound, "unknown project")
 }
 
 func testConcurrentWrites(t *testing.T, s store.Store) {
@@ -1001,10 +1035,10 @@ func testPreviews(t *testing.T, s store.Store) {
 	_, err = s.TouchPreview(ctx, "proj_x", "x", "b", base)
 	wantErr(t, err, store.ErrNotFound, "preview of unknown project")
 
-	if err := s.SetPreviewDeployment(ctx, "proj_1", "feature/Login", "dep_1", "abc", "https://shop--feature-login.example.com"); err != nil {
+	if err := s.SetPreviewDeployment(ctx, "proj_1", "feature/Login", "dep_1", "abc", "https://shop--feature-login.example.com", models.PreviewDatabaseOwn); err != nil {
 		t.Fatal(err)
 	}
-	wantErr(t, s.SetPreviewDeployment(ctx, "proj_1", "nope", "d", "c", "u"), store.ErrNotFound, "deployment of missing preview")
+	wantErr(t, s.SetPreviewDeployment(ctx, "proj_1", "nope", "d", "c", "u", ""), store.ErrNotFound, "deployment of missing preview")
 	if err := s.RequestPreviewRemoval(ctx, "proj_1", "feature/Login"); err != nil {
 		t.Fatal(err)
 	}
@@ -1015,7 +1049,7 @@ func testPreviews(t *testing.T, s store.Store) {
 		t.Fatalf("touched preview = %+v, %v", again, err)
 	}
 	got, err := s.GetPreview(ctx, "proj_1", "feature/Login")
-	if err != nil || got.DeploymentID != "dep_1" || got.URL == "" || got.RemoveRequested {
+	if err != nil || got.DeploymentID != "dep_1" || got.URL == "" || got.RemoveRequested || got.Database != models.PreviewDatabaseOwn {
 		t.Fatalf("get = %+v, %v", got, err)
 	}
 
@@ -1030,10 +1064,15 @@ func testPreviews(t *testing.T, s store.Store) {
 	if err != nil || len(expired) != 2 || expired[0].Branch != "feature-login" || expired[1].Branch != "taken" {
 		t.Fatalf("expired = %+v, %v", expired, err)
 	}
-	if err := s.DeletePreview(ctx, "proj_1", "taken"); err != nil {
-		t.Fatal(err)
+	// A push since the list was read keeps the preview.
+	wantErr(t, s.DeletePreview(ctx, "proj_1", "feature/Login", base.Add(time.Hour)), store.ErrNotFound, "delete a revived preview")
+	if err := s.DeletePreview(ctx, "proj_1", "feature-login", base.Add(time.Hour)); err != nil {
+		t.Fatalf("delete an idle preview: %v", err)
 	}
-	wantErr(t, s.DeletePreview(ctx, "proj_1", "taken"), store.ErrNotFound, "delete twice")
+	if err := s.DeletePreview(ctx, "proj_1", "taken", base.Add(-time.Hour)); err != nil {
+		t.Fatalf("delete a preview whose removal was requested: %v", err)
+	}
+	wantErr(t, s.DeletePreview(ctx, "proj_1", "taken", base.Add(time.Hour)), store.ErrNotFound, "delete twice")
 	_, err = s.GetPreview(ctx, "proj_1", "taken")
 	wantErr(t, err, store.ErrNotFound, "deleted preview")
 	wantErr(t, s.RequestPreviewRemoval(ctx, "proj_1", "taken"), store.ErrNotFound, "remove missing")

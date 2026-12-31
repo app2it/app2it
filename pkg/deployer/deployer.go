@@ -223,8 +223,8 @@ type Request struct {
 	// FirstLive means no earlier live release exists, so a failed live switch
 	// has nothing to restore (the endpoint may hold a preview's revision).
 	FirstLive bool
-	// Tasks, when set, runs the release's deploy tasks once the next endpoint
-	// serves it at url. An error keeps the release from going live.
+	// Tasks, when set, runs the release's deploy tasks once its private
+	// endpoint serves it at url. An error keeps the release from going live.
 	Tasks func(ctx context.Context, endpoint, url string) error
 }
 
@@ -426,10 +426,13 @@ func (d *Deployer) route(ctx context.Context, req Request, name string, res *Res
 			return nil, errors.New("a preview needs a host label and an endpoint")
 		}
 		res.URL, res.FirstResponse, err = d.serve(ctx, req, name, res, req.Endpoint, req.Label, true, false, log)
+		if err == nil {
+			err = d.runTasks(ctx, req, name, res, req.Endpoint, res.URL, log)
+		}
 	case models.TargetNext:
 		res.URL, res.FirstResponse, err = d.serve(ctx, req, name, res, NextEndpointName, models.NextLabel(req.ProjectSlug), true, false, log)
 		if err == nil {
-			err = d.runTasks(ctx, req, name, res, res.URL, log)
+			err = d.runTasks(ctx, req, name, res, NextEndpointName, res.URL, log)
 		}
 	case "", models.TargetLive:
 		if req.RevisionID == "" && (req.Tasks != nil || d.Routes != nil && !req.FirstLive) {
@@ -437,7 +440,7 @@ func (d *Deployer) route(ctx context.Context, req Request, name string, res *Res
 			var url string
 			url, res.ColdResponse, err = d.serve(ctx, req, name, res, NextEndpointName, models.NextLabel(req.ProjectSlug), true, false, log)
 			if err == nil {
-				err = d.runTasks(ctx, req, name, res, url, log)
+				err = d.runTasks(ctx, req, name, res, NextEndpointName, url, log)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("%w; live traffic was not moved", err)
@@ -472,21 +475,22 @@ func (d *Deployer) firstEndpoint(req Request) string {
 	return d.endpoint()
 }
 
-// runTasks runs the release's deploy tasks at the next endpoint. If one fails,
-// that endpoint gets back the release it had, which may be awaiting promote.
-func (d *Deployer) runTasks(ctx context.Context, req Request, name string, res *Result, url string, log io.Writer) error {
+// runTasks runs the release's deploy tasks at endpoint, the next one or a
+// preview's. If one fails, that endpoint gets back the release it had, which
+// may be awaiting promote.
+func (d *Deployer) runTasks(ctx context.Context, req Request, name string, res *Result, endpoint, url string, log io.Writer) error {
 	if req.Tasks == nil {
 		return nil
 	}
-	failure := req.Tasks(ctx, NextEndpointName, url)
+	failure := req.Tasks(ctx, endpoint, url)
 	if failure == nil || len(res.replaced) == 0 {
 		return failure
 	}
-	fmt.Fprintf(log, "# restoring the previous release at the %s endpoint\n", NextEndpointName)
+	fmt.Fprintf(log, "# restoring the previous release at the %s endpoint\n", endpoint)
 	restoreCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
-	if _, _, err := d.setWeights(restoreCtx, name, NextEndpointName, res.replaced, log); err != nil {
-		return fmt.Errorf("%w; restoring the previous release at %s also failed: %v", failure, NextEndpointName, err)
+	if _, _, err := d.setWeights(restoreCtx, name, endpoint, res.replaced, log); err != nil {
+		return fmt.Errorf("%w; restoring the previous release at %s also failed: %v", failure, endpoint, err)
 	}
 	return failure
 }

@@ -67,6 +67,9 @@ type Plan struct {
 	// Database is true when app2it.toml enables a database ([database]
 	// enabled = true); the pool provisions it on first build.
 	Database bool `json:"database,omitempty"`
+	// SharedPreviews is true when app2it.toml lets branch previews use the
+	// production database ([database] preview = "shared").
+	SharedPreviews bool `json:"shared_previews,omitempty"`
 	// Warnings are surfaced in the build log but do not fail the build.
 	Warnings []string `json:"warnings,omitempty"`
 }
@@ -106,10 +109,16 @@ func Detect(dir string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	switch manifest.Database.Preview {
+	case "", "separate", "shared":
+	default:
+		return nil, fmt.Errorf("app2it.toml: [database] preview is %q; use \"separate\" (the default) or \"shared\"", manifest.Database.Preview)
+	}
 	plan, err := detect(dir, manifest)
 	if err != nil {
 		return nil, err
 	}
+	plan.SharedPreviews = manifest.Database.Preview == "shared"
 	if len(tasks) > 0 && plan.StaticDir != "" {
 		return nil, errStaticTasks
 	}

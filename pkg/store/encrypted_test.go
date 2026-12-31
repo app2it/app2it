@@ -118,3 +118,41 @@ func TestEncryptedAppAuthKeys(t *testing.T) {
 		t.Fatalf("decrypted keys: %+v, %v", keys, err)
 	}
 }
+
+func TestPreviewDatabaseURLIsBoundToItsBranch(t *testing.T) {
+	ctx := context.Background()
+	inner := store.NewMemStore()
+	s := store.NewEncrypted(inner, testCipher(t))
+	if err := s.CreateProject(ctx, &models.Project{ID: "prj_1", Slug: "app"}); err != nil {
+		t.Fatal(err)
+	}
+	db := &models.DatabaseResource{ID: "db_1", ProjectID: "prj_1", Branch: "a", ConnectionURL: "postgres://u:hunter2@h/d"}
+	if err := s.SavePreviewDatabase(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := inner.GetPreviewDatabase(ctx, "prj_1", "a")
+	if strings.Contains(raw.ConnectionURL, "hunter2") {
+		t.Fatal("stored in plain text")
+	}
+	if got, err := s.GetPreviewDatabase(ctx, "prj_1", "a"); err != nil || got.ConnectionURL != db.ConnectionURL {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
+	raw.Branch = "b"
+	if err := inner.SavePreviewDatabase(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetPreviewDatabase(ctx, "prj_1", "b"); err == nil {
+		t.Fatal("another branch's row decrypted")
+	}
+	// A URL stored before encryption was turned on gets encrypted.
+	plain := *db
+	plain.Branch = "c"
+	_ = inner.SavePreviewDatabase(ctx, &plain)
+	_ = inner.DeletePreviewDatabase(ctx, "prj_1", "b")
+	if n, err := s.ReencryptPlaintext(ctx); err != nil || n != 1 {
+		t.Fatalf("encrypted %d, %v", n, err)
+	}
+	if got, err := s.GetPreviewDatabase(ctx, "prj_1", "c"); err != nil || got.ConnectionURL != db.ConnectionURL {
+		t.Fatalf("after encrypting: %+v, %v", got, err)
+	}
+}

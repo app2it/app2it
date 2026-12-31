@@ -122,6 +122,8 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
   `app2it.toml`, and a `POST` route at that path that checks the signature with the app2it SDK's `verifyJob` (or
   `verify_job`), runs the migrations and then answers 200. It must be safe to run twice. Its answer appears in the deploy
   log, so never put a secret in it. Keep the old release working with the new tables.
+- To try a database change safely, push it to a branch first. The branch's preview has its own empty database, and deploy
+  tasks run on it. Load sample data only when `APP2IT_PREVIEW` is set.
 - Don't turn sign-in on or off, or change access. Ask the person.
 ````
 

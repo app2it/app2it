@@ -31,6 +31,9 @@ func NewEncrypted(inner Store, c Cipher) *Encrypted {
 // Each value is bound to its row, so ciphertext copied elsewhere won't decrypt.
 func envAAD(projectID, key string) string { return "env:" + projectID + ":" + key }
 func dbAAD(projectID string) string       { return "db:" + projectID }
+func previewDBAAD(projectID, branch string) string {
+	return "previewdb:" + projectID + ":" + branch
+}
 
 func (e *Encrypted) SetEnvVar(ctx context.Context, ev *models.EnvVar) error {
 	enc, err := e.cipher.Encrypt(ctx, ev.Value, envAAD(ev.ProjectID, ev.Key))
@@ -76,6 +79,27 @@ func (e *Encrypted) GetDatabaseResourceByProject(ctx context.Context, projectID 
 	return db, nil
 }
 
+func (e *Encrypted) SavePreviewDatabase(ctx context.Context, db *models.DatabaseResource) error {
+	enc, err := e.cipher.Encrypt(ctx, db.ConnectionURL, previewDBAAD(db.ProjectID, db.Branch))
+	if err != nil {
+		return fmt.Errorf("encrypt connection URL: %w", err)
+	}
+	cp := *db
+	cp.ConnectionURL = enc
+	return e.Store.SavePreviewDatabase(ctx, &cp)
+}
+
+func (e *Encrypted) GetPreviewDatabase(ctx context.Context, projectID, branch string) (*models.DatabaseResource, error) {
+	db, err := e.Store.GetPreviewDatabase(ctx, projectID, branch)
+	if err != nil {
+		return nil, err
+	}
+	if db.ConnectionURL, err = e.cipher.Decrypt(ctx, db.ConnectionURL, previewDBAAD(projectID, branch)); err != nil {
+		return nil, fmt.Errorf("decrypt connection URL: %w", err)
+	}
+	return db, nil
+}
+
 // ReencryptPlaintext encrypts values written before encryption was enabled.
 // It is idempotent and returns how many values it encrypted.
 func (e *Encrypted) ReencryptPlaintext(ctx context.Context) (int, error) {
@@ -105,6 +129,26 @@ func (e *Encrypted) ReencryptPlaintext(ctx context.Context) (int, error) {
 			return n, err
 		case !secrets.IsEncrypted(db.ConnectionURL):
 			if err := e.SaveDatabaseResource(ctx, db); err != nil {
+				return n, err
+			}
+			n++
+		}
+		previews, err := e.Store.ListPreviewDatabases(ctx, p.ID)
+		if err != nil {
+			return n, err
+		}
+		for _, pv := range previews {
+			db, err := e.Store.GetPreviewDatabase(ctx, p.ID, pv.Branch) // raw value
+			if err == ErrNotFound {
+				continue
+			}
+			if err != nil {
+				return n, err
+			}
+			if secrets.IsEncrypted(db.ConnectionURL) {
+				continue
+			}
+			if err := e.SavePreviewDatabase(ctx, db); err != nil {
 				return n, err
 			}
 			n++

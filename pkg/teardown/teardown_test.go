@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/app2it/app2it/pkg/dbprov"
 	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
 )
@@ -27,6 +28,16 @@ func (r *recorder) do(call string) error {
 func (r *recorder) Remove(_ context.Context, label string) error     { return r.do("route " + label) }
 func (r *recorder) DeleteProject(_ context.Context, id string) error { return r.do("delete " + id) }
 func (r *recorder) DeleteRepo(_ context.Context, slug string) error  { return r.do("repo " + slug) }
+
+// databases drops preview databases only.
+type databases struct {
+	dbprov.Manager
+	r *recorder
+}
+
+func (d databases) DestroyPreview(_ context.Context, id, branch string) error {
+	return d.r.do("database " + id + " " + branch)
+}
 
 type bundles struct{ r *recorder }
 
@@ -65,6 +76,9 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if _, err := st.TouchPreview(ctx, "prj_1", "shop", "feature", time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.SavePreviewDatabase(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "prj_1", Branch: "feature"}); err != nil {
+		t.Fatal(err)
+	}
 	building := &models.Deployment{ID: "dep_1", ProjectID: "prj_1", Status: models.StatusBuilding, CreatedAt: time.Now()}
 	if err := st.CreateDeployment(ctx, building); err != nil {
 		t.Fatal(err)
@@ -79,7 +93,7 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if err := recent.Sweep(ctx); err != nil || len(rec.calls) != 0 {
 		t.Fatalf("swept a just-deleted project: %v %v", rec.calls, err)
 	}
-	c := &Cleaner{Store: st, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, MinAge: time.Nanosecond}
+	c := &Cleaner{Store: st, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, Databases: databases{r: rec}, MinAge: time.Nanosecond}
 
 	// A build in progress finishes first.
 	if err := c.Sweep(ctx); err != nil || len(rec.calls) != 0 {
@@ -101,7 +115,7 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if err := c.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"route shop", "route shop--next", "route shop--feature", "delete prj_1", "bundles prj_1", "repo shop"}
+	want := []string{"route shop", "route shop--next", "route shop--feature", "delete prj_1", "bundles prj_1", "repo shop", "database prj_1 feature"}
 	if strings.Join(rec.calls, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls = %v\nwant    %v", rec.calls, want)
 	}

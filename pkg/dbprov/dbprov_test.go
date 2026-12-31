@@ -240,6 +240,63 @@ func TestName(t *testing.T) {
 	}
 }
 
+func TestPreviewName(t *testing.T) {
+	a, err := PreviewName("", "prj_1f2e3d4c5b6a7980", "feature/login")
+	b, _ := PreviewName("", "prj_1f2e3d4c5b6a7980", "feature/search")
+	if err != nil || !strings.HasPrefix(a, "app2it_prj_1f2e3d4c5b6a7980_pv_") || a == b {
+		t.Fatalf("names = %q, %q, %v", a, b, err)
+	}
+}
+
+// A preview and production can't open each other's database.
+func TestPreviewDatabaseIsSeparate(t *testing.T) {
+	p, adminURL := newProvisioner(t)
+	id, productionURL := create(t, p)
+	res, err := p.CreatePreview(ctx, id, "feature/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.DestroyPreview(context.Background(), id, "feature/login") })
+	if _, err := p.CreatePreview(ctx, id, "feature/login"); !errors.Is(err, ErrExists) {
+		t.Fatalf("second create = %v", err)
+	}
+	into := func(from, to string) string {
+		u, _ := url.Parse(from)
+		v, _ := url.Parse(to)
+		u.Path = v.Path
+		return u.String()
+	}
+	for name, u := range map[string]string{"preview into production": into(res.ConnectionURL, productionURL), "production into preview": into(productionURL, res.ConnectionURL)} {
+		if conn, err := pgx.Connect(ctx, u); err == nil {
+			conn.Close(ctx)
+			t.Errorf("%s: connected", name)
+		}
+	}
+	conn, err := pgx.Connect(ctx, res.ConnectionURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, "CREATE TABLE only_here (id int)"); err != nil {
+		t.Fatal(err)
+	}
+	var limit int
+	if err := adminConn(t, adminURL).QueryRow(ctx, "SELECT rolconnlimit FROM pg_roles WHERE rolname = $1", res.DBUser).Scan(&limit); err != nil || limit != PreviewConnectionLimit {
+		t.Fatalf("connection limit = %d, %v", limit, err)
+	}
+	// Dropping it, even while in use, leaves production alone.
+	for range 2 {
+		if err := p.DestroyPreview(ctx, id, "feature/login"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if conn, err := pgx.Connect(ctx, productionURL); err != nil {
+		t.Fatalf("production after the preview went: %v", err)
+	} else {
+		conn.Close(ctx)
+	}
+}
+
 // TestNonSuperuserAdmin provisions as an admin with only CREATEROLE and
 // CREATEDB, like Aurora's master user (rds_superuser, not a superuser).
 func TestNonSuperuserAdmin(t *testing.T) {
@@ -287,6 +344,12 @@ func TestNonSuperuserAdmin(t *testing.T) {
 	}
 	if err := p.Destroy(ctx, id); err != nil {
 		t.Fatalf("destroy as non-superuser admin: %v", err)
+	}
+	if _, err := p.CreatePreview(ctx, id, "b"); err != nil {
+		t.Fatalf("create a preview database as non-superuser admin: %v", err)
+	}
+	if err := p.DestroyPreview(ctx, id, "b"); err != nil {
+		t.Fatalf("destroy a preview database as non-superuser admin: %v", err)
 	}
 }
 

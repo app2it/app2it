@@ -143,7 +143,7 @@ func TestGitHubConnectAndWebhooks(t *testing.T) {
 
 	// A pull request opened after its preview deployed gets the comment;
 	// forks never do.
-	if err := f.st.SetPreviewDeployment(ctx, "prj_1", "feature/x", "dep_p", testSHA, "https://x"); err != nil {
+	if err := f.st.SetPreviewDeployment(ctx, "prj_1", "feature/x", "dep_p", testSHA, "https://x", ""); err != nil {
 		t.Fatal(err)
 	}
 	pr := func(head string) string {

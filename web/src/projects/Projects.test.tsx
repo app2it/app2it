@@ -117,7 +117,7 @@ function ownerPage(url:string,project=ownerProject,deployments:unknown[]=[]){
  if(url.endsWith('/app-auth'))return json({protected:false,available:true,grants:[]});
  if(url.endsWith('/access'))return json([{team:'viewers',role:'viewer'}]);
  if(url.endsWith('/teams'))return json([{id:'team_viewers',slug:'viewers',name:'Viewers'}]);
- if(url.endsWith('/previews'))return json([]);
+ if(url.endsWith('/previews'))return json([{branch:'feature/login',database:'own'}]);
  if(url.endsWith('/jobs'))return json({jobs:[],runs:[]});
  return json(project);
 }
@@ -147,6 +147,7 @@ it('deploys one no-traffic commit and keeps a refused deploy on the page',async(
  expect(screen.queryByRole('button',{name:'Connect GitHub'})).toBeNull();
  await tab('previews','Private links are not available on this installation.');
  expect(screen.queryByRole('button',{name:'Create preview link'})).toBeNull();
+ expect(screen.getByText('feature/login · own database')).toBeTruthy();
  await tab('jobs','This installation does not run jobs.');
  expect(screen.queryByRole('button',{name:'Run job'})).toBeNull();
  await tab('environment','Hidden');

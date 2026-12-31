@@ -74,15 +74,50 @@ func Name(prefix, projectID string) (string, error) {
 	return name, nil
 }
 
+// PreviewConnectionLimit caps a preview database's connections, below the
+// project's own limit.
+const PreviewConnectionLimit = 5
+
+// PreviewName is the role and database name of a branch preview's own
+// database: the project's name, "_pv_" and a hash of the branch.
+func PreviewName(prefix, projectID, branch string) (string, error) {
+	return Name(prefix, projectID+"_"+strings.Replace(models.PreviewEndpoint(branch), "-", "_", 1))
+}
+
 // Create provisions the project's role and database and returns the
 // resource, including a DATABASE_URL with a newly generated password. The
 // password is sent to Postgres only as a SCRAM-SHA-256 verifier. On failure,
 // anything already created is removed.
-func (p *Provisioner) Create(ctx context.Context, projectID string) (res *models.DatabaseResource, err error) {
+func (p *Provisioner) Create(ctx context.Context, projectID string) (*models.DatabaseResource, error) {
 	name, err := Name(p.Prefix, projectID)
 	if err != nil {
 		return nil, err
 	}
+	return p.create(ctx, projectID, name, p.connectionLimit())
+}
+
+// CreatePreview is Create for a branch preview's own database.
+func (p *Provisioner) CreatePreview(ctx context.Context, projectID, branch string) (*models.DatabaseResource, error) {
+	name, err := PreviewName(p.Prefix, projectID, branch)
+	if err != nil {
+		return nil, err
+	}
+	res, err := p.create(ctx, projectID, name, min(p.connectionLimit(), PreviewConnectionLimit))
+	if err != nil {
+		return nil, err
+	}
+	res.Branch = branch
+	return res, nil
+}
+
+func (p *Provisioner) connectionLimit() int {
+	if p.ConnectionLimit <= 0 {
+		return 20
+	}
+	return p.ConnectionLimit
+}
+
+func (p *Provisioner) create(ctx context.Context, projectID, name string, limit int) (res *models.DatabaseResource, err error) {
 	password, err := newPassword()
 	if err != nil {
 		return nil, err
@@ -119,10 +154,6 @@ func (p *Provisioner) Create(ctx context.Context, projectID string) (res *models
 		}
 	}()
 
-	limit := p.ConnectionLimit
-	if limit <= 0 {
-		limit = 20
-	}
 	_, err = admin.Exec(ctx, fmt.Sprintf(`CREATE ROLE %s LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT %d PASSWORD %s`,
 		ident, limit, quoteLiteral(verifier)))
 	if isDuplicate(err) {
@@ -186,6 +217,19 @@ func (p *Provisioner) Destroy(ctx context.Context, projectID string) error {
 	if err != nil {
 		return err
 	}
+	return p.destroy(ctx, name)
+}
+
+// DestroyPreview is Destroy for a branch preview's own database.
+func (p *Provisioner) DestroyPreview(ctx context.Context, projectID, branch string) error {
+	name, err := PreviewName(p.Prefix, projectID, branch)
+	if err != nil {
+		return err
+	}
+	return p.destroy(ctx, name)
+}
+
+func (p *Provisioner) destroy(ctx context.Context, name string) error {
 	admin, _, err := p.connect(ctx)
 	if err != nil {
 		return err

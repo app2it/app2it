@@ -60,6 +60,11 @@ const pool = new Pool({
 
 `max: 2` matters. The role allows 20 connections for the whole project, or 10 on a small installation, and more than one copy of the app can be warm at once. A default pool of 10 on two copies uses the whole budget, and the next connection fails.
 
+## Previews
+
+Each [branch preview](previews.md#what-a-preview-shares-with-the-live-app) gets its own empty database, unless `preview = "shared"`
+is set under `[database]`.
+
 ## Migrate with a deploy task
 
 Run migrations in a [deploy task](deploy-tasks.md). app2it calls it on the new release before visitors reach it, and keeps the old

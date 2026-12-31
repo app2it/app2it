@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/app2it/app2it/internal/ids"
+	"github.com/app2it/app2it/pkg/dbprov"
 	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
 )
@@ -51,7 +52,8 @@ type Cleaner struct {
 	Bundles   Bundles
 	Pages     Pages
 	Repos     Repos
-	Interval  time.Duration // default one minute
+	Databases dbprov.Manager // drops the previews' databases
+	Interval  time.Duration  // default one minute
 	// MinAge delays teardown after deletion (default 2 minutes): longer than
 	// the git server's 30-second authorization cache, so a push accepted just
 	// before deletion cannot recreate the repository after it is removed.
@@ -168,6 +170,17 @@ func (c *Cleaner) remove(ctx context.Context, p *models.Project) error {
 		}
 		if err := s.run(); err != nil {
 			return fmt.Errorf("%s: %w", s.name, err)
+		}
+	}
+	// A project with a database can't be deleted, but its previews' databases
+	// are copies for testing and go with it.
+	databases, err := c.Store.ListPreviewDatabases(ctx, p.ID)
+	if err != nil {
+		return fmt.Errorf("list preview databases: %w", err)
+	}
+	for _, db := range databases {
+		if err := dbprov.RemovePreview(ctx, c.Store, c.Databases, p.ID, db.Branch); err != nil {
+			return err
 		}
 	}
 	return nil

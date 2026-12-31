@@ -313,10 +313,12 @@ type Store interface {
 	TouchPreview(ctx context.Context, projectID, slug, branch string, at time.Time) (*models.Preview, error)
 	GetPreview(ctx context.Context, projectID, branch string) (*models.Preview, error)
 	ListPreviews(ctx context.Context, projectID string) ([]*models.Preview, error) // by branch
-	SetPreviewDeployment(ctx context.Context, projectID, branch, deploymentID, commitSHA, url string) error
+	SetPreviewDeployment(ctx context.Context, projectID, branch, deploymentID, commitSHA, url, database string) error
 	RequestPreviewRemoval(ctx context.Context, projectID, branch string) error
 	ListExpiredPreviews(ctx context.Context, idleBefore time.Time) ([]*models.Preview, error)
-	DeletePreview(ctx context.Context, projectID, branch string) error
+	// DeletePreview forgets a preview that ListExpiredPreviews(idleBefore)
+	// would return. It returns ErrNotFound if a push has revived it since.
+	DeletePreview(ctx context.Context, projectID, branch string, idleBefore time.Time) error
 
 	// Scheduled jobs. SetJobs replaces the project's jobs with jobs,
 	// keeping NextRun of a job whose schedule did not change. ClaimJob moves a
@@ -356,6 +358,14 @@ type Store interface {
 	SaveDatabaseResource(ctx context.Context, db *models.DatabaseResource) error
 	GetDatabaseResourceByProject(ctx context.Context, projectID string) (*models.DatabaseResource, error)
 	DeleteDatabaseResource(ctx context.Context, projectID string) error
+
+	// Preview databases: a branch preview's own database (db.Branch is set).
+	SavePreviewDatabase(ctx context.Context, db *models.DatabaseResource) error
+	GetPreviewDatabase(ctx context.Context, projectID, branch string) (*models.DatabaseResource, error)
+	// ListPreviewDatabases returns a project's preview databases by branch,
+	// without their ConnectionURL.
+	ListPreviewDatabases(ctx context.Context, projectID string) ([]*models.DatabaseResource, error)
+	DeletePreviewDatabase(ctx context.Context, projectID, branch string) error
 
 	// Close cleanly terminates connections
 	Close() error

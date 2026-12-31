@@ -4,11 +4,14 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/app2it/app2it/pkg/dbprov"
 	"github.com/app2it/app2it/pkg/jobs"
 	"github.com/app2it/app2it/pkg/models"
 )
@@ -124,5 +127,100 @@ func TestARollbackThatRebuildsRunsNoTasks(t *testing.T) {
 	var log strings.Builder
 	if got := f.pool.deployTasks(&models.Deployment{Trigger: models.TriggerRollback}, art, &log); got != nil || !strings.Contains(log.String(), "a rollback doesn't run deploy tasks") {
 		t.Fatalf("tasks = %+v, log %q", got, log.String())
+	}
+}
+
+func TestPoolGivesPreviewsTheirOwnDatabase(t *testing.T) {
+	for name, c := range map[string]struct {
+		manifest string
+		own      bool
+	}{
+		"by default":                {"[database]\nenabled = true\n", true},
+		"made with the CLI":         {"", true},
+		"sharing is asked for":      {"[database]\nenabled = true\npreview = \"shared\"\n", false},
+		"no database, nothing made": {"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			files := map[string]string{"app2it.toml": c.manifest + taskManifest}
+			for k, v := range nodeApp {
+				files[k] = v
+			}
+			f := newPool(t, files)
+			rel, dbs := &fakeReleaser{}, &fakeDatabases{}
+			f.pool.Releaser, f.pool.Databases = rel, dbs
+			f.pool.JobKeys = &jobs.Keys{Store: f.st}
+			f.pool.Tasks = &jobs.Tasks{Store: f.st, Keys: f.pool.JobKeys}
+			if name == "made with the CLI" {
+				p, _ := f.st.GetProjectByID(ctx, "prj_1")
+				if _, _, err := dbprov.Ensure(ctx, f.st, dbs, p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			production := dbs.creates
+			if _, err := f.st.TouchPreview(ctx, "prj_1", "demo", "b", time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			f.start(t)
+			var last *models.Deployment
+			for _, id := range []string{"dep_1", "dep_2"} {
+				if err := f.st.CreateDeployment(ctx, &models.Deployment{ID: id, ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40), Branch: "b",
+					Trigger: models.TriggerPush, Target: models.TargetPreview, Status: models.StatusQueued, CreatedAt: time.Now()}); err != nil {
+					t.Fatal(err)
+				}
+				f.pool.Notify()
+				if last = f.waitFor(t, id); last.Status != models.StatusReady {
+					t.Fatalf("%s: %s", id, last.BuildLog)
+				}
+			}
+			pv, err := f.st.GetPreview(ctx, "prj_1", "b")
+			if err != nil {
+				t.Fatal(err)
+			}
+			env := rel.reqs[1].Env
+			if env[PreviewEnv] != "b" {
+				t.Errorf("%s = %q", PreviewEnv, env[PreviewEnv])
+			}
+			if (rel.reqs[1].Tasks != nil) != c.own {
+				t.Errorf("has tasks = %v", rel.reqs[1].Tasks != nil)
+			}
+			switch {
+			case c.own:
+				if env["DATABASE_URL"] != "postgres://pv/b" || dbs.previews != 1 || dbs.creates != production || pv.Database != models.PreviewDatabaseOwn {
+					t.Errorf("url %q, %d preview and %d production databases, recorded %q", env["DATABASE_URL"], dbs.previews, dbs.creates, pv.Database)
+				}
+			case c.manifest != "":
+				if !strings.Contains(env["DATABASE_URL"], "app2it_prj_1") || dbs.previews != 0 || pv.Database != models.PreviewDatabaseProduction ||
+					!strings.Contains(last.BuildLog, "uses the production database") {
+					t.Errorf("url %q, %d preview databases, recorded %q", env["DATABASE_URL"], dbs.previews, pv.Database)
+				}
+			default:
+				if env["DATABASE_URL"] != "" || dbs.previews+dbs.creates != 0 || pv.Database != "" {
+					t.Errorf("url %q, recorded %q", env["DATABASE_URL"], pv.Database)
+				}
+			}
+		})
+	}
+}
+
+func TestLiveReleasesAreNotToldTheyArePreviews(t *testing.T) {
+	f, rel := taskPool(t)
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.waitFor(t, "dep_1")
+	if _, set := rel.reqs[0].Env[PreviewEnv]; set {
+		t.Fatal("a live release has APP2IT_PREVIEW")
+	}
+}
+
+func TestDetectChecksThePreviewSetting(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"index.html": "hi", "app2it.toml": "[database]\nenabled = true\npreview = \"copy\"\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Detect(dir); err == nil || !strings.Contains(err.Error(), `preview is "copy"`) {
+		t.Fatalf("err = %v", err)
 	}
 }

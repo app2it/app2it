@@ -847,6 +847,24 @@ func TestTasksRunBeforeLiveTrafficMoves(t *testing.T) {
 	}
 }
 
+func TestTasksRunAtThePreviewsEndpoint(t *testing.T) {
+	d, api, _ := deployedOnce(t, ok)
+	const endpoint = "pv-0123456789"
+	req := request()
+	req.ProjectSlug, req.Target, req.Label, req.Endpoint = "shop", models.TargetPreview, "shop--b", endpoint
+	var failure error
+	ran := ""
+	req.Tasks = func(_ context.Context, at, _ string) error { ran = at; return failure }
+	if _, err := d.Deploy(context.Background(), req, io.Discard); err != nil || ran != endpoint {
+		t.Fatalf("err = %v, ran at %q", err, ran)
+	}
+	good := api.weightsOf(endpoint)
+	failure = errors.New("task migrate failed")
+	if _, err := d.Deploy(context.Background(), req, io.Discard); !errors.Is(err, failure) || api.weightsOf(endpoint) != good || api.weights() != "rev-1=100" {
+		t.Fatalf("after a failure: %v, preview=%s live=%s", err, api.weightsOf(endpoint), api.weights())
+	}
+}
+
 func TestAFirstReleaseHasNoLiveEndpointUntilItsTasksSucceed(t *testing.T) {
 	d, api := newDeployer(t, ok)
 	routes := &testRoutes{}

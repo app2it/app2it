@@ -11,7 +11,7 @@ export interface LiveFinding extends CheckFinding {found_at:string}
 export interface LiveCheck {status:'off'|'not_live'|'waiting'|'passed'|'failed'|'not_run'|string;deployment_id?:string;commit_sha?:string;checked_at?:string;message?:string;findings?:LiveFinding[];overdue_since?:string}
 export interface Capabilities {databases:boolean;github:boolean;preview_links:boolean;jobs:boolean;runtime_history:boolean;pages?:boolean;public_needs_reason?:boolean}
 export interface PublishResponse {project:Project;deployment:Deployment;url:string;version:number;created:boolean}
-export interface Preview {branch:string;commit_sha?:string;url?:string}
+export interface Preview {branch:string;commit_sha?:string;url?:string;database?:'own'|'production'}
 export interface Job {name:string;schedule:string;path:string;timeout_seconds:number;next_run:string}
 export interface JobRun {id:string;job:string;trigger:string;started_at:string;finished_at?:string;http_status?:number;error?:string}
 export interface JobsInfo {jobs:Job[];runs:JobRun[];latest?:JobRun[]}

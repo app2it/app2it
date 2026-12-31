@@ -44,7 +44,7 @@ app2it db destroy --project my-app --confirm my-app   # first, if it has a datab
 app2it projects delete my-app --confirm my-app --reason "replaced by my-app-v2"
 ```
 
-The app stops being served, and within about 10 minutes app2it removes its previews, scheduled jobs, environment variables, release bundles, git repository and access lists. After that the name can be used again.
+The app stops being served, and within about 10 minutes app2it removes its previews and their databases, scheduled jobs, environment variables, release bundles, git repository and access lists. After that the name can be used again.
 
 **Logs are kept.** Your platform team can still read the app's logs until they expire, 90 days by default, and app2it keeps the build logs and run history.
 

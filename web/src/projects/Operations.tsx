@@ -232,7 +232,7 @@ export function Previews({slug, canLink}: {slug: string; canLink: boolean}) {
   }
   return <section className="card card-body">
     <h2>Previews</h2>
-    {previews.length === 0 ? <p>No previews.</p> : <ul>{previews.map(preview => <li key={preview.branch}>{preview.branch}</li>)}</ul>}
+    {previews.length === 0 ? <p>No previews.</p> : <ul>{previews.map(preview => <li key={preview.branch}>{preview.branch}{preview.database === 'own' ? ' · own database' : preview.database === 'production' ? ' · production database' : ''}</li>)}</ul>}
     {canLink ? <form aria-label="Create a preview link" className="form" onSubmit={event => { void create(event); }}>
       {message ? <p role="alert">{message}</p> : null}
       <label htmlFor="preview-branch">Preview branch</label>

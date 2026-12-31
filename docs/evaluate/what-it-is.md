@@ -13,7 +13,7 @@ It's free and open source under Apache-2.0: [read the source](https://github.com
 
 - **Deploys apps.** A builder pushes to Git, or deploys from the command line. The platform runs its checks, builds the app, and serves it at its own HTTPS address.
 - **Puts sign-in in front of apps.** You connect your identity provider once. Turning sign-in on for an app takes one command, with no new identity provider app for each tool.
-- **Gives each project what it needs.** That means an optional PostgreSQL database, encrypted settings, scheduled jobs, migrations that run before a release goes live, private previews, and rollback to an earlier release.
+- **Gives each project what it needs.** That means an optional PostgreSQL database, encrypted settings, scheduled jobs, migrations that run before a release goes live, private previews with their own databases, and rollback to an earlier release.
 - **Keeps a record.** Usage for each app, deployment history, and an append-only audit log of admin and builder actions.
 
 ## What it isn't

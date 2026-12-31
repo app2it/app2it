@@ -65,7 +65,7 @@ TLS 1.2 or later at the load balancer and CloudFront, TLS to Aurora with verific
 ## Things reviewers should know
 
 - **Secrets reach the running app as Lambda environment variables.** They're encrypted with a key that only app2it and Lambda may use, so permission to read a function doesn't show them. An AWS administrator could change that key's policy, which CloudTrail records.
-- **Previews use production data.** A preview shares its project's database and settings.
+- **Previews share the project's settings,** secrets included. Each gets its own empty database, unless the project chooses to share the production one.
 - **Audit events and logs hold no secret values, tokens or database URLs.** Settings changes record key names only.
 - **Deleted projects stay in backups for a while:** 30 days for code and release bundles, and 7 days for databases. An administrator can remove the first two sooner. See [Deleted projects](../operators/deleted-projects.md).
 - **Deleted users keep their name and email address until an administrator [erases them](../operators/users.md#erasing-personal-data).** The audit log names people by ID, so it stays complete.

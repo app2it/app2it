@@ -18,7 +18,7 @@ import (
 const emptyBodySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 // DirectRequest readdresses a bodyless request for one of the project's hosts
-// to its live or next endpoint ("" is live) and signs it as the control
+// to one of its endpoints ("" is the live one) and signs it as the control
 // plane. The request skips the edge, so it has no sign-in and may run as long
 // as the release allows. Publish grants the permission. Lambda removes the signature before the app
 // sees the request (docs/design/long-jobs.md).

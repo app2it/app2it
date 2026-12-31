@@ -1,6 +1,6 @@
 # Preview databases
 
-**Status:** proposed December 31, 2026. Nothing is built.
+**Status:** approved December 31, 2026, with the recommended decisions. Built; not yet tested on a real installation.
 
 ## Problem
 
@@ -62,6 +62,7 @@ preview fails until it does one or the other. The deploy log says that the datab
   push, because they can already deploy to production.
 - **Failed tasks.** A preview has one address, so the new release is already there when its tasks run. If one fails, the
   address goes back to the release it had.
+- **Waiting.** A project makes one release at a time, so a preview's tasks can hold up its live release for up to 5 minutes.
 - **Task calls.** They are signed and skip the preview's sign-in, as for the live app. The app's access policy, which now names the
   `production` and `next` addresses, also gets `pv-*`. Only the control plane's role is allowed.
 - **Isolation.** `dbprov.Provisioner` already makes a role that can open only its own database and closes that database to
@@ -73,7 +74,7 @@ preview fails until it does one or the other. The deploy log says that the datab
   it starts, and wait while that branch is building. This fixes an existing bug as well.
 - **Deleting a project** also drops its previews' databases, without asking separately: they are copies for testing.
   `app2it db destroy` removes only the production database.
-- **Showing it.** `app2it preview list` and the console say `own database` or `production database`.
+- **Showing it.** `app2it preview list` and the console say which database each preview uses.
 - **Audit.** `database.create` and `database.delete` events, with the branch.
 
 ## What stays shared
@@ -88,9 +89,23 @@ with the same keys. The guide must say this first. Separate settings for preview
 - An idle preview holds no connections, because its app isn't running.
 - Aurora's backups include them for 7 days, like any database.
 
+## Later: a copy of production data
+
+An empty database shows that a change works, but not what it does to real data. A builder may want to see that before promoting. The
+setting has room for it: `preview = "copy"`. It isn't built, and needs its own design. The questions to settle:
+
+- **Who may turn it on.** A copy puts real people's data behind preview links. It should need an administrator's permission, or at
+  least a project maintainer, and be in the audit log. It can't be only a line that any branch can change.
+- **Which data.** Everything, or without the columns that a project lists as private.
+- **How.** A dump and restore works everywhere, but is slow and doubles the storage. An Aurora clone is fast for any size, but
+  copies the whole server, with every project's data, so it needs a separate server and more care.
+- **How long.** A copy should expire sooner than 7 days, and refresh only when asked.
+- **Side effects.** Real email addresses with the live app's email key means a preview can write to real customers. Separate preview
+  settings should come first.
+
 ## Not included
 
-- Copying production data, or a masked copy of it.
+- Copying production data, for now.
 - Separate settings and secrets for previews.
 - A database for the verify-first address. It is the next production release, so it uses the production database.
 - `app2it db info` for a preview's database.

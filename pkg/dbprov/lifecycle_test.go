@@ -13,6 +13,7 @@ import (
 
 type fakeManager struct {
 	creates, destroys atomic.Int32
+	leftover          bool // CreatePreview finds an unrecorded database once
 	fail              error
 }
 
@@ -26,6 +27,20 @@ func (f *fakeManager) Create(_ context.Context, id string) (*models.DatabaseReso
 
 func (f *fakeManager) Destroy(context.Context, string) error {
 	f.destroys.Add(1)
+	return nil
+}
+
+func (f *fakeManager) CreatePreview(_ context.Context, id, branch string) (*models.DatabaseResource, error) {
+	f.creates.Add(1)
+	if f.leftover {
+		return nil, ErrExists
+	}
+	return &models.DatabaseResource{ID: "db_pv", ProjectID: id, Branch: branch, DBName: "pv", ConnectionURL: "postgres://pv"}, nil
+}
+
+func (f *fakeManager) DestroyPreview(context.Context, string, string) error {
+	f.destroys.Add(1)
+	f.leftover = false
 	return nil
 }
 
@@ -98,5 +113,36 @@ func TestRemove(t *testing.T) {
 	}
 	if got, _ := st.GetProjectByID(ctx, "prj_1"); got.DatabaseEnabled || mgr.destroys.Load() != 1 {
 		t.Fatalf("after remove: enabled=%v destroys=%d", got.DatabaseEnabled, mgr.destroys.Load())
+	}
+}
+
+func TestPreviewDatabaseLifecycle(t *testing.T) {
+	st, p := newLifecycleStore(t)
+	mgr := &fakeManager{leftover: true}
+	db, created, err := EnsurePreview(ctx, st, mgr, p.ID, "feature")
+	if err != nil || !created || db.Branch != "feature" || mgr.destroys.Load() != 1 {
+		t.Fatalf("over a leftover database: %+v, %v, %v, %d destroyed", db, created, err, mgr.destroys.Load())
+	}
+	if _, created, err := EnsurePreview(ctx, st, mgr, p.ID, "feature"); err != nil || created || mgr.creates.Load() != 2 {
+		t.Fatalf("second push: created %v, %v", created, err)
+	}
+	// It isn't the project's database.
+	if got, _ := st.GetProjectByID(ctx, p.ID); got.DatabaseEnabled {
+		t.Error("the project was marked as having a database")
+	}
+	if err := RemovePreview(ctx, st, nil, p.ID, "feature"); err == nil {
+		t.Error("forgot a database it could not drop")
+	}
+	for range 2 { // the second finds nothing
+		if err := RemovePreview(ctx, st, mgr, p.ID, "feature"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.GetPreviewDatabase(ctx, p.ID, "feature"); !errors.Is(err, store.ErrNotFound) || mgr.destroys.Load() != 2 {
+		t.Fatalf("after removal: %v, %d destroyed", err, mgr.destroys.Load())
+	}
+	events, _ := st.ListAuditEvents(ctx, 0, 10)
+	if len(events) != 2 || events[0].Action != models.AuditDatabaseCreate || events[1].Action != models.AuditDatabaseDelete || events[1].Detail["branch"] != "feature" {
+		t.Fatalf("audit = %+v", events)
 	}
 }

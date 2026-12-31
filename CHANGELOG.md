@@ -11,8 +11,14 @@ to the version when releasing.
 - **Deploy tasks** run a database migration, or other work, on a new release before visitors reach it. If a task fails, the
   old release keeps serving. Declare `[[tasks]]` in `app2it.toml`. See the
   [deploy tasks guide](https://app2it.com/docs/users/deploy-tasks/).
+- **Each branch preview gets its own empty database,** so a branch can change tables without touching production. Deploy tasks run
+  on it. Previews also get `APP2IT_PREVIEW`, so an app can load sample data. To keep using the production database in previews,
+  set `preview = "shared"` under `[database]`. See the
+  [previews guide](https://app2it.com/docs/users/previews/).
 
 ### For administrators
+- Preview databases are on the same Postgres server, with 5 connections each. A project can have 8 previews.
+- A push that arrived while its branch's old preview was being removed could lose the new preview. That is fixed.
 - **Deleting a project no longer deletes its logs.** App logs stay in CloudWatch until your retention ends, and build logs and
   run records stay in app2it's database. The control plane loses its permission to delete log groups, so apply Terraform after
   you upgrade.
