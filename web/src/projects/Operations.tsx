@@ -1,5 +1,5 @@
 import {useRef, useState, type FormEvent, type ReactNode} from 'react';
-import type {AccessEntry, Capabilities, DatabaseInfo, Deployment, EnvVar, Preview, Project, TeamInfo} from '../api/types';
+import type {AccessEntry, Capabilities, DatabaseInfo, Deployment, EnvTarget, EnvVar, Preview, Project, TeamInfo} from '../api/types';
 import {APIError, request} from '../api/client';
 import {reloadPage} from '../shared/navigation';
 import {Loading, Problem, useResource} from '../shared/Resource';
@@ -98,16 +98,20 @@ export function EnvironmentSection({slug, role}: {slug: string; role?: string}) 
   if (!data) return <Loading/>;
   return <section className="card">
     <div className="card-head"><h2>Environment</h2></div>
-    {data.length === 0 ? <div className="card-body"><h2>No environment variables</h2><p>Variables added here or with the CLI are injected on the next deployment.</p></div> : <div className="table-wrap"><table><caption className="sr-only">Environment variables</caption><thead><tr><th scope="col">Key</th><th scope="col">Value</th></tr></thead><tbody>{data.map(variable => <tr key={variable.key}><td><code>{variable.key}</code></td><td>{variable.secret ? 'Hidden' : variable.value}</td></tr>)}</tbody></table></div>}
+    {data.length === 0 ? <div className="card-body"><h2>No environment variables</h2><p>Variables added here or with the CLI are injected on the next deployment.</p></div> : <div className="table-wrap"><table><caption className="sr-only">Environment variables</caption><thead><tr><th scope="col">Key</th><th scope="col">Value</th><th scope="col">Used by</th></tr></thead><tbody>{data.map(variable => <tr key={variable.key}><td><code>{variable.key}</code></td><td>{variable.secret ? 'Hidden' : variable.value}</td><td>{targetNames[variable.for]}</td></tr>)}</tbody></table></div>}
     <p className="card-body">Secret values stay on the server. Changes apply on the next deployment.</p>
-    {canEdit ? <EnvEditor slug={slug}/> : null}
+    {canEdit ? <EnvEditor slug={slug} variables={data}/> : null}
   </section>;
 }
 
-function EnvEditor({slug}: {slug: string}) {
+const targetNames: Record<EnvTarget, string> = {both: 'Build and app', app: 'App only', build: 'Build only'};
+
+function EnvEditor({slug, variables}: {slug: string; variables: EnvVar[]}) {
   const [key, setKey] = useState('');
   const [value, setValue] = useState('');
   const [secret, setSecret] = useState(false);
+  const [chosen, setChosen] = useState<EnvTarget>();
+  const target = chosen ?? variables.find(variable => variable.key === key.trim())?.for ?? (secret ? 'app' : 'both');
   const [message, setMessage] = useState('');
   const lock = useLock();
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -115,7 +119,7 @@ function EnvEditor({slug}: {slug: string}) {
     if (!lock.begin()) return;
     setMessage('');
     try {
-      await request('/api/projects/' + encodeURIComponent(slug) + '/env', {method: 'POST', body: [{key: key.trim(), value, secret}]});
+      await request('/api/projects/' + encodeURIComponent(slug) + '/env', {method: 'POST', body: [{key: key.trim(), value, secret, for: target}]});
       reloadPage();
     } catch (error) {
       setMessage(failure(error));
@@ -129,6 +133,11 @@ function EnvEditor({slug}: {slug: string}) {
     <label htmlFor="env-value">Value</label>
     <input id="env-value" type={secret ? 'password' : 'text'} value={value} autoComplete="off" onChange={event => setValue(event.target.value)}/>
     <label className="check"><input type="checkbox" checked={secret} onChange={event => setSecret(event.target.checked)}/> Secret</label>
+    <label htmlFor="env-target">Used by</label>
+    <select id="env-target" value={target} onChange={event => setChosen(event.target.value as EnvTarget)} aria-describedby="env-target-hint">
+      {(['both', 'app', 'build'] as const).map(name => <option key={name} value={name}>{targetNames[name]}</option>)}
+    </select>
+    <p id="env-target-hint">Choose Build only for a token that just installs packages, so the running app never has it.</p>
     <div className="form-actions"><button type="submit" className="button primary" disabled={lock.pending}>{lock.pending ? 'Saving…' : 'Save variable'}</button></div>
   </form>;
 }

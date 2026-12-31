@@ -39,7 +39,7 @@ func TestCommandSurface(t *testing.T) {
 		"logs":                   {"follow", "source", "project"},
 		"env list":               {"project"},
 		"env ls":                 {"project"},
-		"env set":                {"secret", "project"},
+		"env set":                {"secret", "for", "project"},
 		"env unset":              {"project"},
 		"env rm":                 {"project"},
 		"db create":              {"project"},

@@ -2,6 +2,7 @@ package builder
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,6 +19,7 @@ type BuildSpec struct {
 	Dir          string   // source directory, also the working directory
 	Steps        []Step   // run in order; the first failure stops the build
 	Env          []string // project environment variables, "KEY=value"
+	Secrets      []string // names in Env whose values stay out of the log
 }
 
 // Executor runs build steps. Implementations decide where and how isolated.
@@ -44,6 +46,13 @@ func (e *LocalExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writer) 
 	}
 	defer os.RemoveAll(home)
 
+	// Here, not only in the control plane: a hosted build's output is also
+	// kept in the AWS account's own logs.
+	if mask := newSecretMask(log, spec.Env, spec.Secrets); len(mask.patterns) > 0 {
+		defer mask.Flush()
+		log = mask
+	}
+
 	// Project variables come first so the build's own settings win.
 	env := append([]string{}, spec.Env...)
 	env = append(env, "PATH="+os.Getenv("PATH"), "HOME="+home, "CI=true", "npm_config_update_notifier=false")
@@ -61,7 +70,9 @@ func (e *LocalExecutor) Run(ctx context.Context, spec BuildSpec, log io.Writer) 
 		cmd.Stderr = log
 		cmd.WaitDelay = 5 * time.Second
 		killProcessGroupOnCancel(cmd)
-		if err := cmd.Run(); err != nil {
+		// ErrWaitDelay: the step succeeded, and something it left running still
+		// holds the log.
+		if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 			if ctx.Err() != nil {
 				return fmt.Errorf("%s: %w", step.Name, ctx.Err())
 			}

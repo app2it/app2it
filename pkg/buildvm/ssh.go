@@ -189,7 +189,7 @@ func (r SSHRemote) Build(ctx context.Context, address string, c Credentials, spe
 		// Also stops an agent from before Job.Node, which would ignore it.
 		steps = append([]builder.Step{builder.CheckNodeStep(node)}, steps...)
 	}
-	job := Job{Steps: steps, Node: node, Env: append([]string{}, spec.Env...), Timeout: time.Until(deadline), Limit: limit}
+	job := Job{Steps: steps, Node: node, Env: append([]string{}, spec.Env...), Secrets: spec.Secrets, Timeout: time.Until(deadline), Limit: limit}
 	// A project cannot bypass the mandatory proxy by overriding these vars.
 	job.Env = append(job.Env, "HTTP_PROXY="+proxy, "HTTPS_PROXY="+proxy, "http_proxy="+proxy, "https_proxy="+proxy, "NO_PROXY=", "no_proxy=", "npm_config_proxy="+proxy, "npm_config_https_proxy="+proxy)
 	sent := make(chan error, 1)

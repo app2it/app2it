@@ -641,6 +641,9 @@ func (s *MemStore) SetEnvVar(_ context.Context, ev *models.EnvVar) error {
 		s.envVars[ev.ProjectID] = make(map[string]*models.EnvVar)
 	}
 	evCopy := *ev
+	if evCopy.Target == "" {
+		evCopy.Target = models.EnvForBoth
+	}
 	s.envVars[ev.ProjectID][ev.Key] = &evCopy
 	return nil
 }

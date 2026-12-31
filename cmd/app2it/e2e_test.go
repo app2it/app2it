@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -236,7 +237,15 @@ func TestInitAndPushEndToEnd(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("env set from prompt: %v\n%s", err, out)
 	}
+	alice.run(repo, "app2it", "env", "set", "--secret", "--for", "build", "NPM_TOKEN=tok-abcabcab")
+	if out := alice.run(repo, "app2it", "env", "set", "--for", "both", "STRIPE_KEY"); strings.Contains(out, "sk_live_abc") {
+		t.Fatalf("moving a secret showed it:\n%s", out)
+	}
 	out = alice.run(repo, "app2it", "env", "list")
+	if !regexp.MustCompile(`NPM_TOKEN +\(secret\) +build\nSTRIPE_KEY +\(secret\) +both`).MatchString(out) {
+		t.Fatalf("env list doesn't show where variables go:\n%s", out)
+	}
+	alice.run(repo, "app2it", "env", "unset", "NPM_TOKEN")
 	for _, want := range []string{"API_URL", "https://api.example.com", "STRIPE_KEY", "DB_PASSWORD", "(secret)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("env list missing %q:\n%s", want, out)

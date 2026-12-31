@@ -34,6 +34,7 @@ type ProjectExport struct {
 type ExportVariable struct {
 	Key    string `json:"key"`
 	Secret bool   `json:"secret"`
+	For    string `json:"for"` // "build", "app" or "both"
 }
 
 // ExportJob is a scheduled job of the live release.

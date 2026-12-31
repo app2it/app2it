@@ -119,7 +119,7 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	files := map[string]string{
 		"package.json":      `{"name":"database-deploy","version":"1.0.0","scripts":{"build":"node build.js","start":"node server.js"}}`,
 		"package-lock.json": `{"name":"database-deploy","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"database-deploy","version":"1.0.0"}}}`,
-		"build.js":          `if (process.env.DATABASE_URL !== undefined) throw Error('managed DATABASE_URL reached the build'); if(process.env.BUILD_SECRET !== 'secret-value') throw Error('project secret missing');`,
+		"build.js":          `if (process.env.DATABASE_URL !== undefined) throw Error('managed DATABASE_URL reached the build'); if(process.env.BUILD_SECRET !== 'secret'+'-value') throw Error('build secret missing'); if(process.env.APP_SECRET !== undefined) throw Error('app secret reached the build'); console.log('token is', process.env.BUILD_SECRET);`,
 		"server.js":         `require('http').createServer((req,res)=>res.end('ok')).listen(process.env.PORT)`,
 		"app2it.toml":       "[database]\nenabled = true\n",
 	}
@@ -131,7 +131,8 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	dev.run(repo, "git", "add", ".")
 	dev.run(repo, "git", "commit", "-qm", "Enable database")
 	dev.run(repo, "app2it", "init")
-	dev.run(repo, "app2it", "env", "set", "--secret", "BUILD_SECRET=secret-value")
+	dev.run(repo, "app2it", "env", "set", "--secret", "--for", "build", "BUILD_SECRET=secret-value")
+	dev.run(repo, "app2it", "env", "set", "--secret", "APP_SECRET=for-the-app")
 	project, err := st.GetProjectBySlug(ctx, "database-deploy")
 	if err != nil {
 		t.Fatal(err)
@@ -169,8 +170,14 @@ func TestDatabaseDeployEndToEnd(t *testing.T) {
 	first := wait(1)
 	firstRequest := <-rel.requests
 	connectionURL := strings.TrimSpace(dev.run(repo, "app2it", "db", "info", "--url"))
-	if firstRequest.Env["DATABASE_URL"] != connectionURL || firstRequest.Env["BUILD_SECRET"] != "secret-value" {
+	if firstRequest.Env["DATABASE_URL"] != connectionURL || firstRequest.Env["APP_SECRET"] != "for-the-app" {
 		t.Fatal("release did not receive project and database environment")
+	}
+	if _, leaked := firstRequest.Env["BUILD_SECRET"]; leaked {
+		t.Fatal("the running app got a build-only secret")
+	}
+	if !strings.Contains(first.BuildLog, "token is [BUILD_SECRET]") || strings.Contains(first.BuildLog, "secret-value") {
+		t.Fatalf("the build log shows the secret:\n%s", first.BuildLog)
 	}
 	if !strings.Contains(first.BuildLog, "provisioned database") || !strings.Contains(first.BuildLog, "tenant connection succeeded") || strings.Contains(first.BuildLog, connectionURL) {
 		t.Fatalf("first deployment log: %s", first.BuildLog)

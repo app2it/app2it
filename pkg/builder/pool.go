@@ -618,7 +618,9 @@ const PreviewEnv = "APP2IT_PREVIEW"
 func (p *Pool) releaseEnv(ctx context.Context, dep *models.Deployment, db *models.DatabaseResource, runtime string, vars []*models.EnvVar, logw io.Writer) (map[string]string, error) {
 	vals := make(map[string]string, len(vars)+5)
 	for _, v := range vars {
-		vals[v.Key] = v.Value
+		if v.ForApp() {
+			vals[v.Key] = v.Value
+		}
 	}
 	if p.JobKeys != nil {
 		secret, err := p.JobKeys.ProjectSecret(ctx, dep.ProjectID)
@@ -707,6 +709,25 @@ func (p *Pool) auditChecks(ctx context.Context, dep *models.Deployment, action s
 	}
 }
 
+// requireSecrets fails when the build wouldn't get a variable that app2it.toml
+// says it needs.
+func requireSecrets(project *models.Project, names []string, vars []*models.EnvVar) error {
+	byKey := make(map[string]*models.EnvVar, len(vars))
+	for _, v := range vars {
+		byKey[v.Key] = v
+	}
+	for _, name := range names {
+		v := byKey[name]
+		if v == nil {
+			return fmt.Errorf("%s says the build needs %s, and it isn't set. Run: app2it env set --secret --for build %s --project %s", ManifestFile, name, name, project.Slug)
+		}
+		if !v.ForBuild() {
+			return fmt.Errorf("%s says the build needs %s, which is set for the running app only. Run: app2it env set --for both %s --project %s", ManifestFile, name, name, project.Slug)
+		}
+	}
+	return nil
+}
+
 func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Writer, results *[]models.CheckResult) (*Artifact, error) {
 	project, err := p.Store.GetProjectByID(ctx, dep.ProjectID)
 	if err != nil {
@@ -764,6 +785,9 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		plan.Warnings = append(plan.Warnings, fmt.Sprintf("AWS calls the %s runtime a preview: it has no support or uptime commitment and can change", plan.LambdaRuntime))
 	}
 	fmt.Fprintf(logw, "# detected %s app (%s); entry file: %s; runtime: %s\n", plan.Runtime, plan.PackageManager, plan.Entry, plan.LambdaRuntime)
+	if err := requireSecrets(project, plan.Secrets, vars); err != nil {
+		return nil, err
+	}
 	if len(plan.Tasks) > 0 && p.Tasks == nil {
 		return nil, errors.New("app2it.toml declares deploy tasks, but this app2it server doesn't run them")
 	}
@@ -791,9 +815,24 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		fmt.Fprintf(logw, "# warning: %s\n", w)
 	}
 
-	env := make([]string, 0, len(vars))
+	var env, secrets, buildOnly, withheld []string
 	for _, v := range vars {
+		if !v.ForBuild() {
+			if v.IsSecret {
+				withheld = append(withheld, v.Key)
+			}
+			continue
+		}
 		env = append(env, v.Key+"="+v.Value)
+		if v.IsSecret {
+			secrets = append(secrets, v.Key)
+			if !v.ForApp() {
+				buildOnly = append(buildOnly, v.Key)
+			}
+		}
+	}
+	if len(withheld) > 0 && len(plan.Steps) > 0 {
+		fmt.Fprintf(logw, "# secrets the build doesn't get: %s. If it needs one, run app2it env set --for both and its name\n", strings.Join(withheld, ", "))
 	}
 	buildCtx, stopBuild := context.WithCancelCause(ctx)
 	watched := make(chan struct{})
@@ -809,7 +848,9 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		// A plain static site: nothing to install or build, so no sandbox.
 		fmt.Fprintf(logw, "# nothing to build\n")
 	} else {
-		err = p.Executor.Run(buildCtx, BuildSpec{ProjectID: project.ID, DeploymentID: dep.ID, Runtime: plan.LambdaRuntime, Dir: app, Steps: plan.Steps, Env: env}, logw)
+		mask := newSecretMask(logw, env, secrets)
+		err = p.Executor.Run(buildCtx, BuildSpec{ProjectID: project.ID, DeploymentID: dep.ID, Runtime: plan.LambdaRuntime, Dir: app, Steps: plan.Steps, Env: env, Secrets: secrets}, mask)
+		mask.Flush()
 	}
 	cause := context.Cause(buildCtx)
 	stopBuild(nil)
@@ -847,6 +888,10 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		if err := writeBuildFile(app, DatabaseCAPath, p.DatabaseCA); err != nil {
 			return nil, err
 		}
+	}
+
+	if err := checkRelease(app, env, buildOnly); err != nil {
+		return nil, err
 	}
 
 	key := fmt.Sprintf("%s/%s.zip", project.ID, dep.ID)

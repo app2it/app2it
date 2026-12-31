@@ -195,6 +195,17 @@ dependencies = [{ name = "itsdangerous" }]
 	for name, files := range map[string]map[string]string{
 		"requirements": {"requirements.txt": "itsdangerous==2.2.0\n", "main.py": app},
 		"uv.lock":      {"pyproject.toml": project, "uv.lock": lock, "main.py": app},
+		// Only the named index has the package: the default one doesn't answer.
+		"explicit index": {"pyproject.toml": project + `[[tool.uv.index]]
+name = "acme"
+url = "https://pypi.org/simple"
+explicit = true
+[[tool.uv.index]]
+url = "http://127.0.0.1:1/simple"
+default = true
+[tool.uv.sources]
+itsdangerous = { index = "acme" }
+`, "uv.lock": lock, "main.py": app},
 		"src layout": {"pyproject.toml": project + "[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n",
 			"src/shop/__init__.py": app, "app2it.toml": "[run]\nentry = \"shop:app\"\n[build]\ncommand = \"python3 -c 'import shop, itsdangerous'\"\n"},
 	} {

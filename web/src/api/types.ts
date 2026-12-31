@@ -33,7 +33,8 @@ export type HealthState = 'healthy'|'degraded'|'unknown';
 export interface Observation {component:string;name:string;state:HealthState;reason?:string;detail?:Record<string,string>;checked_at:string}
 export interface PlatformStatus extends Capabilities {checked_at:string;components:Observation[];ready:boolean}
 export interface DatabaseInfo {engine:string;host:string;port:number;db_name:string;db_user:string;connection_url?:string}
-export interface EnvVar {key:string;value?:string;secret:boolean}
+export type EnvTarget = 'build'|'app'|'both';
+export interface EnvVar {key:string;value?:string;secret:boolean;for:EnvTarget}
 export interface LogEvent {id:number;time:string;source:string;message:string}
 export interface LogHistory {events:LogEvent[];next_token?:string}
 

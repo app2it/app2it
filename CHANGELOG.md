@@ -15,8 +15,18 @@ to the version when releasing.
   on it. Previews also get `APP2IT_PREVIEW`, so an app can load sample data. To keep using the production database in previews,
   set `preview = "shared"` under `[database]`. See the [previews guide](https://app2it.com/docs/users/previews/) and
   [sample data for previews](https://app2it.com/docs/users/sample-data/).
+- **Secrets for the build only:** `app2it env set --secret --for build NPM_TOKEN` keeps a token out of the running app. See
+  [private packages](https://app2it.com/docs/users/private-packages/).
+- **New secrets now go only to the running app,** so packages' install scripts can't read them. For one that the build needs too,
+  use `--for both`. Variables you already set still go to both.
+- Build logs show `[NAME]` instead of a secret's value, and a deploy stops if a build-only secret is in the release's files.
+- `[build] secrets` in `app2it.toml` stops a build early when a variable it needs is missing.
+- Python apps can install from a private index marked `explicit` in `uv.lock`. Before, the build looked for those packages on the
+  public index and failed.
 
 ### For administrators
+- **Builds on disposable EC2 machines:** make a new build image with this release's `build-agent`, so secrets are hidden on the build
+  machine too. With an older image, app2it still hides them in the logs it keeps.
 - Preview databases are on the same Postgres server, with 5 connections each. A project can have 8 previews.
 - A push that arrived while its branch's old preview was being removed could lose the new preview. That is fixed.
 - **Deleting a project no longer deletes its logs.** App logs stay in CloudWatch until your retention ends, and build logs and

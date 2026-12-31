@@ -335,7 +335,27 @@ type EnvVar struct {
 	Key       string `json:"key" db:"key"`
 	Value     string `json:"value" db:"value"`
 	IsSecret  bool   `json:"is_secret" db:"is_secret"`
+	// Target is where the variable goes: EnvForBuild, EnvForApp or EnvForBoth.
+	// Empty means both.
+	Target string `json:"target" db:"target"`
 }
+
+// Where a variable goes.
+const (
+	EnvForBuild = "build" // the build only
+	EnvForApp   = "app"   // the running app only
+	EnvForBoth  = "both"
+)
+
+// MinHiddenSecret is the shortest secret value that app2it hides in build
+// logs and looks for in releases. Shorter ones would match ordinary text.
+const MinHiddenSecret = 8
+
+// ForBuild reports whether builds get the variable.
+func (v *EnvVar) ForBuild() bool { return v.Target != EnvForApp }
+
+// ForApp reports whether the running app gets the variable.
+func (v *EnvVar) ForApp() bool { return v.Target != EnvForBuild }
 
 // DatabaseResource represents a logical database provisioned in Amazon Aurora Serverless v2.
 type DatabaseResource struct {
@@ -475,6 +495,11 @@ type EnvVarInput struct {
 	Key    string `json:"key"`
 	Value  string `json:"value"`
 	Secret bool   `json:"secret,omitempty"`
+	// For is "build", "app" or "both". Empty keeps an existing variable's
+	// place; a new secret then goes to the app, and a new plain one to both.
+	For string `json:"for,omitempty"`
+	// KeepValue changes only where an existing variable goes.
+	KeepValue bool `json:"keep_value,omitempty"`
 }
 
 // EnvVarView is how the API shows a variable: secret values are never
@@ -483,6 +508,7 @@ type EnvVarView struct {
 	Key    string `json:"key"`
 	Value  string `json:"value,omitempty"`
 	Secret bool   `json:"secret"`
+	For    string `json:"for"` // "build", "app" or "both"
 }
 
 // DatabaseInfo describes a project's database. ConnectionURL (which holds
@@ -583,6 +609,9 @@ type App2itManifest struct {
 	} `toml:"project"`
 	Build struct {
 		Command string `toml:"command"` // replaces the package manager's "run build"
+		// Secrets are variables the build can't do without. It stops before
+		// installing when one is missing.
+		Secrets []string `toml:"secrets"`
 	} `toml:"build"`
 	Run struct {
 		Entry string `toml:"entry"` // file the runtime imports, or module:callable for Python

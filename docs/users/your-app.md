@@ -121,6 +121,7 @@ name = "hello"                 # label only; it does not rename the project
 
 [build]
 command = "npm run compile"    # used instead of "<package manager> run build"
+secrets = ["NPM_TOKEN"]        # stop early if the build wouldn't get these variables
 
 [run]
 entry = "dist/server.js"       # file the platform imports

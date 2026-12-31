@@ -17,6 +17,7 @@ These pages are for people who deploy applications. They assume someone else run
 | [Your app](your-app.md) | The Node server the platform runs, `package.json`, and `app2it.toml` |
 | [Databases](databases.md) | The project Postgres database, TLS, and how to migrate and seed |
 | [Configuration](configuration.md) | Environment variables, tokens, and when a push deploys |
+| [Private packages](private-packages.md) | Installing from a private npm or Python registry, with a token that only the build gets |
 | [Previews](previews.md) | Branch previews, private links, and verify-before-switch with `app2it promote` |
 | [Sample data for previews](sample-data.md) | Filling a branch preview's empty database with made-up data |
 | [Cold starts and cost](cold-starts.md) | What happens to a quiet app, the cold and warm timings app2it reports, and idle cost |

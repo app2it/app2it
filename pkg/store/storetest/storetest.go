@@ -349,7 +349,7 @@ func testEnvVars(t *testing.T, s store.Store) {
 		}
 	}
 	// Setting an existing key replaces it.
-	if err := s.SetEnvVar(ctx, &models.EnvVar{ID: "ev_3", ProjectID: "proj_1", Key: "API_KEY", Value: "new", IsSecret: true}); err != nil {
+	if err := s.SetEnvVar(ctx, &models.EnvVar{ID: "ev_3", ProjectID: "proj_1", Key: "API_KEY", Value: "new", IsSecret: true, Target: models.EnvForBuild}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -357,7 +357,8 @@ func testEnvVars(t *testing.T, s store.Store) {
 	if err != nil || len(vars) != 2 {
 		t.Fatalf("got %+v, %v", vars, err)
 	}
-	if vars[0].Key != "API_KEY" || vars[0].Value != "new" || vars[0].ID != "ev_3" || !vars[0].IsSecret || vars[1].Key != "NODE_ENV" {
+	if vars[0].Key != "API_KEY" || vars[0].Value != "new" || vars[0].ID != "ev_3" || !vars[0].IsSecret || vars[1].Key != "NODE_ENV" ||
+		vars[0].Target != models.EnvForBuild || vars[1].Target != models.EnvForBoth {
 		t.Fatalf("expected sorted, replaced vars, got %+v %+v", *vars[0], *vars[1])
 	}
 

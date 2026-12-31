@@ -1,6 +1,6 @@
 # Build-only secrets
 
-**Status:** proposed December 31, 2026. Not approved and not built. The registry recipes below were tested on a Mac against small
+**Status:** approved December 31, 2026, with the recommended decisions. Built; not yet tested on a real installation. The registry recipes below were tested on a Mac against small
 test registries, not on AWS.
 
 ## Problem
@@ -26,7 +26,8 @@ app2it env set --secret --for build NPM_TOKEN
 | `app` | No | Yes | New secrets |
 | `both` | Yes | Yes | Plain variables, such as `VITE_API_URL` |
 
-- **Existing variables stay `both`,** so nothing that runs today changes. Setting a variable again without `--for` keeps its place.
+- **Existing variables stay `both`,** so nothing that runs today changes. Setting a variable again without `--for` keeps its place, and
+  `env set --for both NAME` moves one without needing its value.
 - `app2it env list`, the console, the export and the audit log show where each variable goes. Secret values stay hidden.
 - **The build log names the secrets that the build didn't get.** Some frameworks check settings while building and fail without
   them. The line ends with the fix: `--for both`.
@@ -44,7 +45,8 @@ only `401 Unauthorized`. It's optional.
 ### Keep the value out of sight
 
 1. **Build log:** each secret value given to the build is replaced with `[NPM_TOKEN]`, also when it's split across writes. Values
-   shorter than 8 characters aren't replaced, because that would garble ordinary text; `env set` warns about those.
+   shorter than 8 characters aren't replaced, because that would garble ordinary text; `env set` warns about those. This
+   happens on the build machine, because CodeBuild also keeps the output in the account's own logs, and again in the control plane.
 2. **Release:** before uploading, app2it searches the release's files for each build-only secret. If it finds one, the build fails and
    names the file and the variable, not the value. A bundler can copy a value into browser code this way.
 
@@ -81,8 +83,8 @@ unless its network is private.
 
 - **Store:** a `target` column on `env_vars`, `both` for existing rows.
 - **API and CLI:** `for` on each variable, checked against the three values.
-- **Builder:** separate lists for the build and the release, the required-secret check, the log filter and the release search. All
-  build types already receive one list, so CodeBuild, EC2 and containers need no change.
+- **Builder and build agent:** separate lists for the build and the release, the required-secret check, the log filter and the release search. All
+  build types already receive one list of variables. The agent also gets the names to hide.
 - **Console:** a "Used by" choice on the variable form, and a column in the list.
 - **Guides:** a private packages guide, and the configuration and agent guides.
 

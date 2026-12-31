@@ -73,7 +73,7 @@ app2it installs with [uv](https://docs.astral.sh/uv/), from the first of these i
 
 | File | What is installed |
 | --- | --- |
-| `uv.lock`, with `pyproject.toml` | Exactly the locked versions, without development groups |
+| `uv.lock`, with `pyproject.toml` | Exactly the locked versions, without development groups. [Private indexes](private-packages.md#python) work too |
 | `requirements.txt` | What it lists |
 | `pyproject.toml` | Its `dependencies`, with a warning that versions aren't pinned |
 

@@ -240,7 +240,7 @@ func (e *Executor) upload(ctx context.Context, session Session, key string, cont
 	if node := builder.AlternateNode(spec.Runtime); node != "" {
 		steps = append([]builder.Step{builder.CheckNodeStep(node)}, steps...)
 	}
-	job := buildvm.Job{Steps: steps, Env: spec.Env, Timeout: time.Until(deadline), Limit: e.Config.WorkspaceLimit}
+	job := buildvm.Job{Steps: steps, Env: spec.Env, Secrets: spec.Secrets, Timeout: time.Until(deadline), Limit: e.Config.WorkspaceLimit}
 	pr, pw := io.Pipe()
 	sent := make(chan struct{})
 	go func() {
