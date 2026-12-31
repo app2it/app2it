@@ -13,7 +13,7 @@ An address costs very little. One wildcard domain, such as `*.apps.example.com`,
 
 ## What we've tested
 
-| | Tested |
+| What | Tested |
 |---|---|
 | Pages | 1,000 on a [small installation](/docs/evaluate/cost/#keeping-it-down), with 200 people publishing at once and 200 opening pages at once. Nothing failed |
 | Apps | A handful at a time |
