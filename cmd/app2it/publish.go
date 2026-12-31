@@ -82,10 +82,9 @@ func runPublish(file, name string, opts client.PublishOptions, out io.Writer) er
 		fmt.Fprintf(out, "Updated %s (version %d)\n", resp.URL, resp.Version)
 		return nil
 	}
-	fmt.Fprintln(out, "Waiting for the new address to work...")
-	ready := waitForPage(ctx, resp.URL, time.Minute, 300*time.Millisecond)
 	fmt.Fprintf(out, "Published %s\n", resp.URL)
-	if !ready {
+	fmt.Fprintln(out, "Waiting up to a minute until the new address works everywhere. The page is saved, so you can press Ctrl+C.")
+	if !waitForPage(ctx, resp.URL, time.Minute, 300*time.Millisecond) {
 		fmt.Fprintln(out, "The address is still reaching all of CloudFront, so it can say \"Application not found\" for another minute.")
 	}
 	slug := resp.Project.Slug

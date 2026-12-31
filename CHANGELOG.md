@@ -7,11 +7,23 @@ to the version when releasing.
 
 ## Unreleased
 
+## v0.4.1 — 2026-12-31
+
+Marks page addresses with `-pg`, and shows a new page's address without waiting.
+
+**Administrators:** upgrade the server. There's no Terraform change since v0.4.0. If you have v0.3.1 or earlier, follow the
+steps for v0.4.0 first.
+
 ### For builders
 - A page's address now ends in `-pg`, such as `report-pg.<your domain>`, so you can tell a page from an app. app2it adds
   the ending. App names can't end in `-pg`. A page published with v0.4.0 keeps its address but can't be updated: publish
   it again, share the new address, and delete the old page.
-- `app2it publish` waits until a new address works reliably before it says the page is published.
+- `app2it publish` shows a new page's address at once, then waits up to a minute until it works everywhere. The page is
+  already saved, so you can stop waiting with Ctrl+C.
+
+### For administrators
+- A new guide, [How far it scales](https://app2it.com/docs/evaluate/scaling/), lists the hard limits on apps and pages, the
+  limits you can raise, and how to run several installations.
 
 ## v0.4.0 — 2026-12-31
 

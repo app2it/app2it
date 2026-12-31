@@ -37,7 +37,7 @@ A name can have up to 60 characters. Only one page on an installation can use it
 
 ## Update a page
 
-Run the same command again with the same name. The address stays the same, and visitors see the new version within a second or two. A new address can take up to a minute to work, so the command waits for it.
+Run the same command again with the same name. The address stays the same, and visitors see the new version within a second or two. A new address can take up to a minute to work, so the command waits for it. The page is already saved, so you can stop waiting with Ctrl+C.
 
 To put an earlier version back:
 

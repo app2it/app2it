@@ -66,4 +66,5 @@ The [known limits](/docs/security/limits/) page has the full list.
 
 - [Architecture](/docs/evaluate/architecture/): what runs where.
 - [Cost](/docs/evaluate/cost/): what drives the bill.
+- [How far it scales](/docs/evaluate/scaling/): how many apps and pages fit, and what to do beyond that.
 - [Security](/docs/security/data-flows/): the pages for your security team.
