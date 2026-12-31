@@ -4,6 +4,26 @@
     {
       "Effect": "Allow",
       "Action": [
+        "rds:AddTagsToResource",
+        "rds:RemoveTagsFromResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*",
+        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:app2it-acc-aurora-*",
+        "arn:aws:rds:us-east-1:123456789012:cluster:app2it-acc-aurora",
+        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer",
+        "arn:aws:rds:us-east-1:123456789012:subgrp:app2it-acc-aurora"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "ec2:RunInstances"
       ],
       "Resource": [
@@ -45,6 +65,50 @@
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
           "aws:ResourceTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:UpdateStack"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-pages-oac/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-network/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-oac/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
+        },
+        "Null": {
+          "cloudformation:RoleArn": "true",
+          "cloudformation:TemplateUrl": "true",
+          "cloudformation:StackPolicyUrl": "true"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:CreateStack"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-pages-oac/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-network/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-oac/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        },
+        "Null": {
+          "cloudformation:RoleArn": "true",
+          "cloudformation:TemplateUrl": "true",
+          "cloudformation:StackPolicyUrl": "true"
         }
       }
     },
@@ -177,84 +241,24 @@
       }
     },
     {
-      "Effect": "Deny",
-      "Action": [
-        "iam:DeleteRolePermissionsBoundary",
-        "iam:PutRolePermissionsBoundary"
-      ],
-      "Resource": [
-        "arn:aws:iam::123456789012:role/app2it-acc-aurora-test",
-        "arn:aws:iam::123456789012:role/app2it-acc-control-plane-host",
-        "arn:aws:iam::123456789012:role/app2it-acc-log-forwarder",
-        "arn:aws:iam::123456789012:role/app2it-acc-network-connector",
-        "arn:aws:iam::123456789012:role/app2it-acc-webfunction-execution",
-        "arn:aws:iam::123456789012:role/app2it/app2it-acc-runtime-*"
-      ]
-    },
-    {
       "Effect": "Allow",
       "Action": [
-        "cloudformation:DescribeStackEvents",
-        "cloudformation:DescribeStacks",
-        "cloudformation:GetTemplate",
-        "cloudformation:TagResource",
-        "cloudformation:UntagResource"
+        "kms:CreateKey"
       ],
       "Resource": [
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-network/*",
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-oac/*"
+        "*"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "elasticloadbalancing:CreateListener"
-      ],
-      "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/app2it-acc-api/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/app2it:installation": "app2it-acc",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
+          "aws:RequestTag/app2it:installation": "app2it-acc",
+          "kms:KeySpec": "SYMMETRIC_DEFAULT",
+          "kms:KeyUsage": "ENCRYPT_DECRYPT",
+          "kms:KeyOrigin": "AWS_KMS"
         },
-        "ForAllValues:StringEquals": {
-          "elasticloadbalancing:ListenerProtocol": [
-            "HTTP"
-          ]
-        },
-        "Null": {
-          "elasticloadbalancing:ListenerProtocol": "false"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "logs:AssociateKmsKey",
-        "logs:DeleteMetricFilter",
-        "logs:DeleteRetentionPolicy",
-        "logs:DescribeMetricFilters",
-        "logs:ListTagsForResource",
-        "logs:PutMetricFilter",
-        "logs:PutRetentionPolicy",
-        "logs:TagResource",
-        "logs:UntagResource"
-      ],
-      "Resource": [
-        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit",
-        "arn:aws:logs:us-east-1:123456789012:log-group:/app2it-acc/audit:*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
+        "Bool": {
+          "kms:MultiRegion": "false",
+          "kms:BypassPolicyLockoutSafetyCheck": "false"
         }
       }
     }

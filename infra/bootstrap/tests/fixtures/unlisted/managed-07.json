@@ -4,6 +4,60 @@
     {
       "Effect": "Allow",
       "Action": [
+        "cloudfront:DeleteFunction",
+        "cloudfront:DescribeFunction",
+        "cloudfront:GetFunction",
+        "cloudfront:PublishFunction",
+        "cloudfront:UpdateFunction"
+      ],
+      "Resource": [
+        "arn:aws:cloudfront::123456789012:function/app2it-acc-route"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:AbortMultipartUpload",
+        "s3:GetObject",
+        "s3:ListMultipartUploadParts",
+        "s3:PutObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::app2it-acc-bundles-*/releases/control-plane/*.tar.gz",
+        "arn:aws:s3:::app2it-acc-bundles-*/releases/installer/*.sh"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "123456789012",
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:secretsmanager:us-east-1:123456789012:secret:app2it-acc-host-config-??????",
+        "arn:aws:secretsmanager:us-east-1:123456789012:secret:app2it-acc-log-ingest-??????"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "ec2:CreateTags",
         "ec2:DeleteTags"
       ],
@@ -19,28 +73,6 @@
             "control-plane",
             "build-proxy"
           ]
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "kms:CreateKey"
-      ],
-      "Resource": [
-        "*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc",
-          "kms:KeySpec": "SYMMETRIC_DEFAULT",
-          "kms:KeyUsage": "ENCRYPT_DECRYPT",
-          "kms:KeyOrigin": "AWS_KMS"
-        },
-        "Bool": {
-          "kms:MultiRegion": "false",
-          "kms:BypassPolicyLockoutSafetyCheck": "false"
         }
       }
     },
@@ -279,48 +311,15 @@
     {
       "Effect": "Allow",
       "Action": [
-        "elasticloadbalancing:DeleteListener",
-        "elasticloadbalancing:ModifyListenerAttributes"
+        "ec2:ModifySecurityGroupRules"
       ],
       "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*"
+        "arn:aws:ec2:us-east-1:123456789012:security-group-rule/*"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "elasticloadbalancing:CreateRule"
-      ],
-      "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/app2it:installation": "app2it-acc",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "elasticloadbalancing:DeleteRule",
-        "elasticloadbalancing:ModifyRule"
-      ],
-      "Resource": [
-        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/app2it:installation": "app2it-acc"
+          "ec2:ResourceTag/app2it:installation": "app2it-acc"
         }
       }
     }

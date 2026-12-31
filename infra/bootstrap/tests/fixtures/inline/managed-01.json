@@ -90,6 +90,7 @@
       ],
       "Resource": [
         "arn:aws:s3:::app2it-acc-bundles-*",
+        "arn:aws:s3:::app2it-acc-pages-*",
         "arn:aws:s3:::app2it-acc-repos-*"
       ],
       "Condition": {

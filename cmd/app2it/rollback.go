@@ -86,6 +86,10 @@ func runRollback(project, id string, yes, wait, interactive bool, in io.Reader) 
 	if err != nil {
 		return err
 	}
+	if resp.Deployment.Status == models.StatusReady { // a page, which has nothing to build
+		fmt.Printf("%s is back to %s: %s\n", slug, describeRelease(resp.Target), resp.Deployment.DeployedURL)
+		return nil
+	}
 	fmt.Printf("Rollback %s queued for %s: restoring %s\n", resp.Deployment.ID, slug, describeRelease(resp.Target))
 	if resp.AutoDeployPaused {
 		fmt.Println("Auto-deploy is now off, so pushes won't redeploy. Turn it back on with: app2it auto-deploy on")

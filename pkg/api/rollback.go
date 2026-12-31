@@ -40,6 +40,10 @@ func (h *handler) rollback(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, models.RollbackResponse{Target: target})
 		return
 	}
+	if p.IsPage() {
+		h.restorePage(w, r, p, target)
+		return
+	}
 	dep := &models.Deployment{
 		ID:                 ids.New("dep"),
 		ProjectID:          p.ID,

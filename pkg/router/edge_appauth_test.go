@@ -42,6 +42,7 @@ func TestEdgeAppAuth(t *testing.T) {
 		"KEY": keys.Current, "PREV": previous.Current,
 		"VALID_JWT": valid,
 		"VALID":     sealed,
+		"PAGE":      appauth.Seal(keys, "report.example.test", jwt("report.example.test", "prj_1", now.Add(10*time.Minute), "Zoë")),
 		"OLDKEY":    appauth.Seal(previous, host, valid),
 		"RENEW":     appauth.Seal(keys, host, jwt(host, "prj_1", now.Add(2*time.Minute), "Ada", now.Add(-13*time.Minute))),
 		// Issued just now but capped near the session's end: never renewed.

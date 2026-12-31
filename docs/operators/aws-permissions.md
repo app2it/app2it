@@ -645,9 +645,9 @@ python3 scripts/installer-service-policy.py \
 ```
 
 Use `--name-prefix` when installation names differ from `app2it`. By default,
-storage covers the Terraform-generated `<prefix>-<env>-bundles-*` and
-`<prefix>-<env>-repos-*` bucket names. Once known, pass `--artifact-bucket`
-and `--backup-bucket` to bind the policy to the exact names; replacements then
+storage covers the Terraform-generated `<prefix>-<env>-bundles-*`,
+`<prefix>-<env>-repos-*` and `<prefix>-<env>-pages-*` bucket names. Once known,
+pass `--artifact-bucket`, `--backup-bucket` and `--pages-bucket` to bind the policy to the exact names; replacements then
 require a policy review. Bucket creation uses `s3:LocationConstraint` to
 restrict placement, including its absence for us-east-1, and requires the
 configured caller account. Existing bucket

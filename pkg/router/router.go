@@ -56,6 +56,10 @@ type Router struct {
 	keys        keyCache
 	sealKeys    sealKeyCache
 
+	// writing queues route store changes, which the store accepts one at a
+	// time. mutate's retries are left for writers outside this process.
+	writing sync.Mutex
+
 	// pending holds the IDs of projects whose last ApplyProtection failed;
 	// Run retries them every tick.
 	pendingMu sync.Mutex
@@ -108,6 +112,9 @@ func (r *Router) Backfill(ctx context.Context, st store.Store) error {
 // syncLive publishes a project's live endpoint, if it has one, and returns
 // its domain. known holds the values already read from the route store.
 func (r *Router) syncLive(ctx context.Context, st store.Store, p *models.Project, known map[string]string) (string, error) {
+	if p.IsPage() {
+		return r.syncPage(ctx, st, p, known)
+	}
 	ep, err := r.liveEndpoint(ctx, p.ID)
 	if err != nil || ep == nil {
 		return "", err
@@ -266,7 +273,11 @@ func (r *Router) Remove(ctx context.Context, slug string) error {
 		return err
 	})
 }
+
+// mutate changes the route store. mutation must not call it again.
 func (r *Router) mutate(ctx context.Context, mutation func(*string) error) error {
+	r.writing.Lock()
+	defer r.writing.Unlock()
 	for attempt := 0; attempt < 5; attempt++ {
 		state, err := r.Keys.DescribeKeyValueStore(ctx, &cloudfrontkeyvaluestore.DescribeKeyValueStoreInput{KvsARN: aws.String(r.KVSARN)})
 		if err != nil {

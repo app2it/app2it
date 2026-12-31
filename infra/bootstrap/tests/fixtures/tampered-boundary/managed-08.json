@@ -4,6 +4,38 @@
     {
       "Effect": "Allow",
       "Action": [
+        "elasticloadbalancing:DeleteListener",
+        "elasticloadbalancing:ModifyListenerAttributes"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:CreateRule"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "lambda:UpdateFunctionConfiguration"
       ],
       "Resource": [
@@ -51,6 +83,22 @@
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:DeleteRule",
+        "elasticloadbalancing:ModifyRule"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener-rule/app/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
         }
       }
     },
@@ -163,23 +211,6 @@
       }
     },
     {
-      "Effect": "Deny",
-      "Action": [
-        "cloudformation:UntagResource"
-      ],
-      "Resource": [
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-network/*",
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-oac/*"
-      ],
-      "Condition": {
-        "ForAnyValue:StringEquals": {
-          "aws:TagKeys": [
-            "app2it:installation"
-          ]
-        }
-      }
-    },
-    {
       "Effect": "Allow",
       "Action": [
         "ec2:AttachInternetGateway",
@@ -209,6 +240,23 @@
           "aws:RequestedRegion": "us-east-1",
           "aws:RequestTag/app2it:installation": "app2it-acc",
           "ec2:VpceServiceName": "com.amazonaws.us-east-1.secretsmanager"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "lambda:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder",
+        "arn:aws:lambda:us-east-1:123456789012:function:app2it-acc-log-forwarder:*"
+      ],
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
         }
       }
     },
@@ -288,65 +336,15 @@
     {
       "Effect": "Allow",
       "Action": [
-        "iam:AddRoleToInstanceProfile",
-        "iam:CreateInstanceProfile",
-        "iam:GetInstanceProfile",
-        "iam:RemoveRoleFromInstanceProfile",
-        "iam:TagInstanceProfile",
-        "iam:UntagInstanceProfile"
+        "ec2:CreateRouteTable"
       ],
       "Resource": [
-        "arn:aws:iam::123456789012:instance-profile/app2it-acc-control-plane-host"
-      ]
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "ec2:AuthorizeSecurityGroupEgress",
-        "ec2:AuthorizeSecurityGroupIngress"
-      ],
-      "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:security-group-rule/*"
+        "arn:aws:ec2:us-east-1:123456789012:route-table/*"
       ],
       "Condition": {
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
           "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "rds:CreateDBInstance"
-      ],
-      "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        },
-        "Bool": {
-          "rds:PubliclyAccessible": "false"
-        }
-      }
-    },
-    {
-      "Effect": "Deny",
-      "Action": [
-        "wafv2:UntagResource"
-      ],
-      "Resource": [
-        "arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-acc-apps/*",
-        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/app2it-acc-api/*"
-      ],
-      "Condition": {
-        "ForAnyValue:StringEquals": {
-          "aws:TagKeys": [
-            "app2it:installation"
-          ]
         }
       }
     }

@@ -26,6 +26,7 @@ const (
 	AuditProjectExport    = "project.export"
 	AuditDeployRequest    = "deploy.request"
 	AuditDeployRollback   = "deploy.rollback"
+	AuditPagePublish      = "page.publish"
 	AuditDeployPromote    = "deploy.promote"
 	AuditPreviewLink      = "preview.link"
 	AuditPreviewRemove    = "preview.remove"

@@ -41,6 +41,7 @@ func NewHandler(st store.Store, commits CommitResolver, gitPublicURL string, opt
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/projects", h.createProject)
 	mux.HandleFunc("GET /api/projects", h.listProjects)
+	mux.HandleFunc("PUT /api/pages/{name}", h.publishPage)
 	mux.HandleFunc("GET /api/projects/{slug}", h.getProject)
 	mux.HandleFunc("GET /api/projects/{slug}/usage", h.projectUsage)
 	mux.HandleFunc("GET /api/admin/usage", h.adminUsage)
@@ -145,7 +146,11 @@ type handler struct {
 }
 
 func (h *handler) info(p *models.Project, role models.ProjectRole) models.ProjectInfo {
-	return models.ProjectInfo{Project: *p, GitURL: h.gitURL + "/git/" + p.Slug + ".git", Role: role.String()}
+	info := models.ProjectInfo{Project: *p, Role: role.String()}
+	if !p.IsPage() {
+		info.GitURL = h.gitURL + "/git/" + p.Slug + ".git"
+	}
+	return info
 }
 
 // projectOrg resolves the organization a new project goes into: the
@@ -188,18 +193,12 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 	if slug == "" {
 		slug = models.DeriveSlug(name)
 	}
-	switch {
-	case name == "":
+	if name == "" {
 		writeJSON(w, http.StatusBadRequest, apiError{"project name is required"})
 		return
-	case !models.ValidSlug(slug):
-		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("invalid slug %q: use 1-63 lowercase letters, digits, or dashes, not starting or ending with a dash", slug)})
-		return
-	case strings.Contains(slug, "--"):
-		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("invalid slug %q: \"--\" is reserved for preview hostnames", slug)})
-		return
-	case models.IsReservedSlug(slug):
-		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("slug %q is reserved; choose another with --slug", slug)})
+	}
+	if problem := slugProblem(slug, "--slug"); problem != "" {
+		writeJSON(w, http.StatusBadRequest, apiError{problem})
 		return
 	}
 
@@ -226,27 +225,8 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 		DefaultBranch: "main",
 		RootDir:       rootDir,
 	}
-	err = h.store.CreateProject(r.Context(), p)
-	if writeQuotaError(w, err) {
-		return
-	}
-	if errors.Is(err, store.ErrAlreadyExists) {
-		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("slug %q is already taken; choose another with --slug", slug)})
-		return
-	}
-	if errors.Is(err, store.ErrNameInCleanup) {
-		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("a deleted project named %q is still being cleaned up, usually for about 10 minutes; try again later or choose another with --slug. If it stays like this, ask an administrator", slug)})
-		return
-	}
-	if err != nil {
-		log.Printf("[api] create project %q: %v", slug, err)
-		writeJSON(w, http.StatusInternalServerError, apiError{"failed to create project"})
-		return
-	}
-	created, err := h.store.GetProjectByID(r.Context(), p.ID)
-	if err != nil {
-		log.Printf("[api] read created project %q: %v", slug, err)
-		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
+	created := h.addProject(w, r, p, "--slug")
+	if created == nil {
 		return
 	}
 	log.Printf("[api] %s created project %s", CurrentUser(r.Context()).ID, slug)
@@ -259,6 +239,47 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, info)
+}
+
+// slugProblem says why slug can't name a new project, or is "". flag is the
+// CLI option that chooses another.
+func slugProblem(slug, flag string) string {
+	switch {
+	case !models.ValidSlug(slug):
+		return fmt.Sprintf("invalid name %q: use 1-63 lowercase letters, digits, or dashes, not starting or ending with a dash", slug)
+	case strings.Contains(slug, "--"):
+		return fmt.Sprintf("invalid name %q: \"--\" is reserved for preview hostnames", slug)
+	case models.IsReservedSlug(slug):
+		return fmt.Sprintf("the name %q is reserved; choose another with %s", slug, flag)
+	}
+	return ""
+}
+
+// addProject stores p and returns it as stored, or answers the request and
+// returns nil.
+func (h *handler) addProject(w http.ResponseWriter, r *http.Request, p *models.Project, flag string) *models.Project {
+	err := h.store.CreateProject(r.Context(), p)
+	if writeQuotaError(w, err) {
+		return nil
+	}
+	if errors.Is(err, store.ErrAlreadyExists) {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("the name %q is already taken; choose another with %s", p.Slug, flag)})
+		return nil
+	}
+	if errors.Is(err, store.ErrNameInCleanup) {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("something deleted that was named %q is still being cleaned up, usually for about 10 minutes; try again later or choose another with %s. If it stays like this, ask an administrator", p.Slug, flag)})
+		return nil
+	}
+	if err != nil {
+		internalError(w, "create project "+p.Slug, err)
+		return nil
+	}
+	created, err := h.store.GetProjectByID(r.Context(), p.ID)
+	if err != nil {
+		internalError(w, "read created project "+p.Slug, err)
+		return nil
+	}
+	return created
 }
 
 // protectNewProject turns on app sign-in for a project just created, so only
@@ -373,6 +394,16 @@ func (h *handler) projectAs(w http.ResponseWriter, r *http.Request, min models.P
 	return p
 }
 
+// appAs is projectAs for what only apps have, which a page is refused.
+func (h *handler) appAs(w http.ResponseWriter, r *http.Request, min models.ProjectRole) *models.Project {
+	p := h.projectAs(w, r, min)
+	if p != nil && p.IsPage() {
+		writeJSON(w, http.StatusConflict, apiError{p.Slug + " is a page, which is one HTML file; this works only on apps"})
+		return nil
+	}
+	return p
+}
+
 // maxBodyBytes bounds public API request bodies; it leaves room for a full
 // set of environment variables (maxEnvTotalBytes) plus JSON overhead.
 const maxBodyBytes = 256 << 10
@@ -388,7 +419,7 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 
 func (h *handler) updateProject(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleMaintainer)
+	p := h.appAs(w, r, models.RoleMaintainer)
 	if p == nil {
 		return
 	}
@@ -424,7 +455,7 @@ func (h *handler) updateProject(w http.ResponseWriter, r *http.Request) {
 // auto-deploy setting. It serves `app2it deploy`, redeploys after config
 // changes, and rollbacks to an earlier commit.
 func (h *handler) createDeployment(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleBuilder)
+	p := h.appAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}

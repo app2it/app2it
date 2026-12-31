@@ -232,8 +232,11 @@ func (s *MemStore) CreateProject(_ context.Context, p *models.Project) error {
 	if _, ok := s.org().orgs[pCopy.OrgID]; !ok {
 		return ErrNotFound
 	}
-	if err := s.admitProject(pCopy.OrgID, p.OwnerID, "", true); err != nil {
+	if err := s.admitProject(pCopy.OrgID, p.OwnerID, "", p.Kind, true); err != nil {
 		return err
+	}
+	if pCopy.Kind == "" {
+		pCopy.Kind = models.KindApp
 	}
 	pCopy.CreatedAt = timestamp(p.CreatedAt)
 	pCopy.UpdatedAt = pCopy.CreatedAt

@@ -52,7 +52,7 @@ type GitHubConnectRequest struct {
 }
 
 func (h *handler) connectGitHub(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleMaintainer)
+	p := h.appAs(w, r, models.RoleMaintainer)
 	if p == nil {
 		return
 	}
@@ -106,7 +106,7 @@ func (h *handler) connectGitHub(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) disconnectGitHub(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleMaintainer)
+	p := h.appAs(w, r, models.RoleMaintainer)
 	if p == nil {
 		return
 	}

@@ -89,6 +89,61 @@ run "defaults" {
     error_message = "The sign-in paths keep the control plane's own headers."
   }
 }
+run "pages" {
+  command = plan
+  assert {
+    condition     = length([for o in aws_cloudfront_distribution.apps[0].origin : o if o.origin_id == "pages" && length(o.custom_origin_config) == 0 && length(o.vpc_origin_config) == 0]) == 1
+    error_message = "The route function selects the pages origin by this ID."
+  }
+  assert {
+    condition = (
+      aws_s3_bucket_public_access_block.pages[0].block_public_acls && aws_s3_bucket_public_access_block.pages[0].block_public_policy &&
+      aws_s3_bucket_public_access_block.pages[0].ignore_public_acls && aws_s3_bucket_public_access_block.pages[0].restrict_public_buckets
+    )
+    error_message = "The pages bucket must be private."
+  }
+  assert {
+    condition     = jsondecode(aws_cloudformation_stack.pages_oac[0].template_body).Resources.OAC.Properties.OriginAccessControlConfig == { Name = "app2it-dev-pages", OriginAccessControlOriginType = "s3", SigningBehavior = "always", SigningProtocol = "sigv4" }
+    error_message = "CloudFront must sign every request to the bucket."
+  }
+}
+run "page_permissions" {
+  command = plan
+  override_resource {
+    target          = aws_s3_bucket.pages[0]
+    override_during = plan
+    values          = { id = "pages", bucket = "pages", arn = "arn:aws:s3:::pages" }
+  }
+  override_resource {
+    target          = aws_cloudfront_distribution.apps[0]
+    override_during = plan
+    values          = { arn = "arn:aws:cloudfront::123456789012:distribution/EAPPS" }
+  }
+  assert {
+    condition = [for s in jsondecode(aws_s3_bucket_policy.pages[0].policy).Statement : [s.Principal, s.Action, s.Resource, s.Condition] if s.Effect == "Allow"] == [
+      [{ Service = "cloudfront.amazonaws.com" }, "s3:GetObject", "arn:aws:s3:::pages/*/live.html", { StringEquals = { "aws:SourceArn" = "arn:aws:cloudfront::123456789012:distribution/EAPPS" } }],
+    ]
+    error_message = "Only this distribution may read, and only live pages."
+  }
+  assert {
+    condition = [for s in jsondecode(aws_iam_role_policy.control_plane_pages[0].policy).Statement : [s.Action, s.Resource]] == [
+      [["s3:PutObject", "s3:GetObject", "s3:DeleteObject"], "arn:aws:s3:::pages/prj_*"],
+      ["s3:ListBucket", "arn:aws:s3:::pages"],
+    ]
+    error_message = "The control plane may use the pages bucket, but not purge versions or change its settings."
+  }
+}
+run "no_pages_without_routing" {
+  command = plan
+  variables {
+    enable_routing            = false
+    enable_control_plane_host = false
+  }
+  assert {
+    condition     = length(aws_s3_bucket.pages) + length(aws_cloudformation_stack.pages_oac) + length(aws_iam_role_policy.control_plane_pages) == 0
+    error_message = "Pages need CloudFront."
+  }
+}
 run "apps_key" {
   command = plan
   assert {

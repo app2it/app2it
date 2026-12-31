@@ -33,6 +33,28 @@ type bundles struct{ r *recorder }
 
 func (b bundles) DeleteProject(_ context.Context, id string) error { return b.r.do("bundles " + id) }
 
+// A page has only an address and files, and no logs to wait for.
+func TestSweepRemovesDeletedPages(t *testing.T) {
+	ctx := context.Background()
+	st, rec := store.NewMemStore(), &recorder{}
+	if err := st.CreateProject(ctx, &models.Project{ID: "prj_1", Slug: "report", Kind: models.KindPage}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "done", nil); err != nil {
+		t.Fatal(err)
+	}
+	c := &Cleaner{Store: st, Routes: rec, Functions: rec, LogGroups: rec, Bundles: bundles{rec}, Repos: rec, Pages: rec, MinAge: time.Nanosecond}
+	if err := c.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(rec.calls, ", "), "route report, route report--next, delete prj_1"; got != want {
+		t.Fatalf("calls = %s, want %s", got, want)
+	}
+	if pending, _ := st.ListDeletedProjects(ctx); len(pending) != 0 {
+		t.Fatalf("still pending: %+v", pending)
+	}
+}
+
 func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewMemStore()

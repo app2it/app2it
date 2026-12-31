@@ -70,6 +70,9 @@ func (h *handler) writeOverview(w http.ResponseWriter, r *http.Request, scope st
 	}
 	req := usage.OverviewRequest{Scope: scope, Range: rng, ByOrg: byOrg}
 	for _, p := range projects {
+		if p.IsPage() {
+			continue // it has no function to measure
+		}
 		req.Projects = append(req.Projects, usage.OverviewProject{ID: p.ID, Slug: p.Slug, Name: p.Name, OrgID: p.OrgID,
 			OrgName: orgNames[p.OrgID], Function: deployer.FunctionName(p.ID), Protected: protected[p.ID]})
 	}

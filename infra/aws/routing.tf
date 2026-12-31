@@ -161,6 +161,15 @@ resource "aws_cloudfront_distribution" "apps" {
       }
     }
   }
+  dynamic "origin" {
+    for_each = local.pages ? [1] : []
+    content {
+      # The route function selects it by this ID (pkg/router/edge.js).
+      domain_name              = aws_s3_bucket.pages[0].bucket_regional_domain_name
+      origin_id                = "pages"
+      origin_access_control_id = aws_cloudformation_stack.pages_oac[0].outputs["Id"]
+    }
+  }
   default_cache_behavior {
     allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
     cached_methods           = ["GET", "HEAD"]

@@ -57,6 +57,7 @@ func TestCommandSurface(t *testing.T) {
 		"admin audit":            {"after", "limit", "json", "verify"},
 		"admin scim-token":       {"revoke"},
 		"projects":               {"all"},
+		"publish":                {"name", "org", "public", "reason"},
 		"orgs":                   nil,
 		"org create":             {"name"},
 		"org show":               nil,

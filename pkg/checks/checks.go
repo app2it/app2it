@@ -128,6 +128,29 @@ func (c *Checker) Run(ctx context.Context, p *models.Project, d *models.Deployme
 	return c.metadata(ctx, p, d, o)
 }
 
+// Secrets runs only the secrets check, for a page: one file, whose project may
+// not exist yet.
+func (c *Checker) Secrets(ctx context.Context, dir string) Outcome {
+	if c.Policy.Secrets == Off {
+		return Outcome{}
+	}
+	r := c.secrets(ctx, dir)
+	if len(r.Findings) > 0 {
+		r.Message = found(r.Findings) + ". Remove it from the page, rotate it if it was ever shared, and publish again."
+	}
+	return Outcome{Results: []models.CheckResult{r}}
+}
+
+// found describes secrets without their values.
+func found(findings []models.CheckFinding) string {
+	first := findings[0]
+	msg := fmt.Sprintf("possible secret at %s:%d (rule %s)", first.File, first.Line, first.Rule)
+	if len(findings) > 1 {
+		msg += fmt.Sprintf(" and %d more", len(findings)-1)
+	}
+	return msg
+}
+
 // RunMetadata runs the checks that need no source, for a deployment that
 // reuses an existing bundle. A promotion must not get past the sign-in check
 // that a direct live deploy would meet.
@@ -180,12 +203,7 @@ func (c *Checker) secrets(ctx context.Context, dir string) models.CheckResult {
 	if len(findings) == 0 {
 		return result(models.CheckSecrets, c.Policy.Secrets, "", nil)
 	}
-	first := findings[0]
-	msg := fmt.Sprintf("possible secret at %s:%d (rule %s)", first.File, first.Line, first.Rule)
-	if len(findings) > 1 {
-		msg += fmt.Sprintf(" and %d more", len(findings)-1)
-	}
-	msg += ". Remove it from the code, set it with app2it env set --secret, rotate it if it was ever shared, and push again."
+	msg := found(findings) + ". Remove it from the code, set it with app2it env set --secret, rotate it if it was ever shared, and push again."
 	return result(models.CheckSecrets, c.Policy.Secrets, msg, findings)
 }
 

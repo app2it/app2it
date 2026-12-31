@@ -13,6 +13,7 @@ import {failure, useLock} from '../shared/operations';
 export const quotaKinds: {kind: QuotaKind; label: string; unlimited: boolean}[] = [
   {kind: 'org_projects', label: 'Projects in the organization', unlimited: true},
   {kind: 'user_projects', label: 'Projects each member may own', unlimited: false},
+  {kind: 'user_pages', label: 'Pages each member may own', unlimited: false},
   {kind: 'org_builds', label: 'Builds running at once', unlimited: true},
   {kind: 'project_builds', label: 'Builds at once per project', unlimited: false},
 ];
@@ -82,7 +83,7 @@ export function UsagePage({slug}: {slug: string}) {
   if (result.error) return <Problem error={result.error}/>;
   if (!result.data || !result.data.effective) return <Loading/>;
   const quota = result.data;
-  const used: Record<QuotaKind, string> = {org_projects: String(quota.usage.projects), user_projects: 'Per member', org_builds: String(quota.usage.active_builds), project_builds: 'Per project'};
+  const used: Record<QuotaKind, string> = {org_projects: String(quota.usage.projects), user_projects: 'Per member', user_pages: 'Per member', org_builds: String(quota.usage.active_builds), project_builds: 'Per project'};
   return <>
     {back}
     <div className="pagehead"><div><div className="eyebrow">{quota.org.slug} / Organization</div><h1>Usage &amp; limits</h1><p>Stay within the platform ceilings for {quota.org.name}.</p></div></div>
@@ -178,7 +179,7 @@ function QuotaField({id, label, value, hint, onChange}: {id: string; label: stri
 }
 
 function overrides(o: QuotaOverrides | undefined): QuotaOverrides {
-  return {org_projects: o?.org_projects ?? null, user_projects: o?.user_projects ?? null, org_builds: o?.org_builds ?? null, project_builds: o?.project_builds ?? null};
+  return {org_projects: o?.org_projects ?? null, user_projects: o?.user_projects ?? null, user_pages: o?.user_pages ?? null, org_builds: o?.org_builds ?? null, project_builds: o?.project_builds ?? null};
 }
 
 function MemberLimits({quota}: {quota: OrgQuota}) {
@@ -231,7 +232,7 @@ export function AdminQuotaPage() {
 }
 
 function AdminQuotaEditor({all}: {all: AdminQuotas}) {
-  const [values, setValues] = useState<Record<QuotaKind, string>>({org_projects: asText(all.defaults.org_projects), user_projects: asText(all.defaults.user_projects), org_builds: asText(all.defaults.org_builds), project_builds: asText(all.defaults.project_builds)});
+  const [values, setValues] = useState<Record<QuotaKind, string>>({org_projects: asText(all.defaults.org_projects), user_projects: asText(all.defaults.user_projects), user_pages: asText(all.defaults.user_pages), org_builds: asText(all.defaults.org_builds), project_builds: asText(all.defaults.project_builds)});
   const [message, setMessage] = useState('');
   const lock = useLock();
   async function save(event: FormEvent<HTMLFormElement>) {

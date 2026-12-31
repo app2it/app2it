@@ -122,6 +122,8 @@ func setValue(v *models.QuotaValues, k models.QuotaKind, n int) {
 		v.OrgProjects = n
 	case models.QuotaUserProjects:
 		v.UserProjects = n
+	case models.QuotaUserPages:
+		v.UserPages = n
 	case models.QuotaOrgBuilds:
 		v.OrgBuilds = n
 	default:

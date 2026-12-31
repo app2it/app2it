@@ -8,11 +8,18 @@ to the version when releasing.
 ## Unreleased
 
 ### For builders
+- `app2it publish page.html` puts one HTML file of up to 10 MB online at its own address, without Git or a build. Run it
+  again to update the page. Only you can open a new page until you share it, and `app2it rollback` puts an earlier
+  version back. The console can't create pages yet.
 - A new app's first deploy waits until its address answers reliably, so fewer visitors see "Application not found".
 - `app2it init` says when an app will be public because the installation has no single sign-on.
 - The getting-started guide shows how to clone an existing project.
 
 ### For administrators
+- Single pages need a new private S3 bucket and a second CloudFront origin. When you upgrade, first create the restricted
+  installer's policies again and apply Terraform, then run `scripts/configure.sh` and upgrade the server. Until then,
+  publishing a page is refused.
+- Each member may own 100 pages, counted apart from projects. Change it with the `user_pages` limit.
 - The restricted installer guide covers small installations, and names every setting each step needs.
 - The guides say plainly that every app is public until you connect single sign-on, and that older apps stay public after.
 - `scripts/install.sh <env> --check` no longer reports the host as done before it exists.

@@ -41,7 +41,7 @@ Take the ID from `app2it admin projects --deleted`. You need:
 
 - `app2it` signed in as a platform admin;
 - a checkout with your installation's Terraform settings, as for `scripts/configure.sh`;
-- AWS credentials with `s3:ListBucketVersions` and `s3:DeleteObjectVersion` on the bundle and repository backup buckets. The restricted installer role doesn't have them.
+- AWS credentials with `s3:ListBucketVersions` and `s3:DeleteObjectVersion` on the bundle, page and repository backup buckets. The restricted installer role doesn't have them.
 
 **This can't be undone.** The script refuses a project that isn't deleted, or whose cleanup hasn't finished. app2it doesn't log it, so keep the output with your request; CloudTrail records it only if you log S3 data events.
 

@@ -191,6 +191,31 @@ func testProjectQuotas(t *testing.T, s store.Store) {
 	if err := s.TransferProject(ctx, "a3", "usr_2", event(models.AuditProjectTransfer, "project", "a3")); err != nil {
 		t.Fatalf("transfer to an owner under their limit: %v", err)
 	}
+
+	// Pages have their own limit, and don't use up projects.
+	setOrgQuota(t, s, "org_pay", func(q *models.OrgQuota) { q.Limits.OrgProjects, q.Limits.UserPages = intp(4), intp(2) })
+	page := func(id, owner string) error {
+		return s.CreateProject(ctx, &models.Project{ID: id, Slug: id, Name: id, OrgID: "org_pay", OwnerID: owner, Kind: models.KindPage})
+	}
+	for _, id := range []string{"p1", "p2"} {
+		if err := page(id, "usr_1"); err != nil {
+			t.Fatalf("page %s with the organization's projects full: %v", id, err)
+		}
+	}
+	wantQuota(t, page("p3", "usr_1"), models.QuotaUserPages, "third page")
+	if err := page("p3", "usr_2"); err != nil {
+		t.Fatal(err)
+	}
+	wantQuota(t, s.TransferProject(ctx, "p3", "usr_1", event(models.AuditProjectTransfer, "project", "p3")), models.QuotaUserPages, "transfer of a page")
+	if p, err := s.GetProjectBySlug(ctx, "p1"); err != nil || !p.IsPage() {
+		t.Fatalf("page = %+v, %v", p, err)
+	}
+	if p, err := s.GetProjectByID(ctx, "a1"); err != nil || p.Kind != models.KindApp {
+		t.Fatalf("project = %+v, %v", p, err)
+	}
+	if u, _ := s.GetQuotaUsage(ctx, "org_pay"); u.Projects != 4 {
+		t.Fatalf("usage counts pages as projects: %+v", u)
+	}
 }
 
 func testConcurrentProjectQuota(t *testing.T, s store.Store) {

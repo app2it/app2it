@@ -256,6 +256,10 @@ func (h *internalHandler) authorize(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("your role on %s is %s; pushing needs builder", req.Slug, role)})
 		return
 	}
+	if err == nil && project.IsPage() {
+		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("%s is a page, which has no repository; update it with: app2it publish <file> --name %s", req.Slug, req.Slug)})
+		return
+	}
 	if err == nil && req.Action == models.GitWrite && project.GitHubRepo != "" {
 		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("%s deploys from GitHub (%s); push there instead", req.Slug, project.GitHubRepo)})
 		return

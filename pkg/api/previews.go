@@ -13,7 +13,7 @@ import (
 )
 
 func (h *handler) listPreviews(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleViewer)
+	p := h.appAs(w, r, models.RoleViewer)
 	if p == nil {
 		return
 	}
@@ -32,7 +32,7 @@ func (h *handler) listPreviews(w http.ResponseWriter, r *http.Request) {
 // previewLink signs a time-limited link to a branch preview or the next host.
 // Links are audited: they grant access to unreleased code.
 func (h *handler) previewLink(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleViewer)
+	p := h.appAs(w, r, models.RoleViewer)
 	if p == nil {
 		return
 	}
@@ -92,7 +92,7 @@ func (h *handler) previewLink(w http.ResponseWriter, r *http.Request) {
 
 // removePreview asks the reaper to tear a branch's preview down.
 func (h *handler) removePreview(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleBuilder)
+	p := h.appAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}
@@ -113,7 +113,7 @@ func (h *handler) removePreview(w http.ResponseWriter, r *http.Request) {
 // promote moves live traffic to the release waiting at the next host: the
 // exact revision that was tested there, without rebuilding.
 func (h *handler) promote(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleBuilder)
+	p := h.appAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}

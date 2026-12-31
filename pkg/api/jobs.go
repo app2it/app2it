@@ -20,7 +20,7 @@ type JobRunner interface {
 func WithJobs(r JobRunner) Option { return func(o *options) { o.jobs = r } }
 
 func (h *handler) listJobs(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleViewer)
+	p := h.appAs(w, r, models.RoleViewer)
 	if p == nil {
 		return
 	}
@@ -53,7 +53,7 @@ func (h *handler) listJobs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) runJob(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleBuilder)
+	p := h.appAs(w, r, models.RoleBuilder)
 	if p == nil {
 		return
 	}

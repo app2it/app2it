@@ -21,8 +21,8 @@ func (s *Postgres) GetQuotaDefaults(ctx context.Context) (models.QuotaValues, er
 
 func quotaDefaults(ctx context.Context, q querier) (models.QuotaValues, error) {
 	var v models.QuotaValues
-	err := q.QueryRow(ctx, `SELECT org_projects, user_projects, org_builds, project_builds FROM quota_defaults`).
-		Scan(&v.OrgProjects, &v.UserProjects, &v.OrgBuilds, &v.ProjectBuilds)
+	err := q.QueryRow(ctx, `SELECT org_projects, user_projects, user_pages, org_builds, project_builds FROM quota_defaults`).
+		Scan(&v.OrgProjects, &v.UserProjects, &v.UserPages, &v.OrgBuilds, &v.ProjectBuilds)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return models.DefaultQuotas, nil
 	}
@@ -34,17 +34,17 @@ func (s *Postgres) SetQuotaDefaults(ctx context.Context, v models.QuotaValues, e
 		return err
 	}
 	return s.audited(ctx, ev, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO quota_defaults (singleton, org_projects, user_projects, org_builds, project_builds, updated_at)
-			VALUES (true, $1, $2, $3, $4, $5)
+		_, err := tx.Exec(ctx, `INSERT INTO quota_defaults (singleton, org_projects, user_projects, org_builds, project_builds, updated_at, user_pages)
+			VALUES (true, $1, $2, $3, $4, $5, $6)
 			ON CONFLICT (singleton) DO UPDATE SET org_projects = $1, user_projects = $2, org_builds = $3,
-				project_builds = $4, updated_at = $5`,
-			v.OrgProjects, v.UserProjects, v.OrgBuilds, v.ProjectBuilds, now())
+				project_builds = $4, updated_at = $5, user_pages = $6`,
+			v.OrgProjects, v.UserProjects, v.OrgBuilds, v.ProjectBuilds, now(), v.UserPages)
 		return err
 	})
 }
 
 const orgQuotaColumns = `org_id, ceiling_org_projects, ceiling_user_projects, ceiling_org_builds, ceiling_project_builds,
-	limit_org_projects, limit_user_projects, limit_org_builds, limit_project_builds, updated_at`
+	limit_org_projects, limit_user_projects, limit_org_builds, limit_project_builds, updated_at, ceiling_user_pages, limit_user_pages`
 
 func (s *Postgres) GetOrgQuota(ctx context.Context, orgID string) (*models.OrgQuota, error) {
 	var exists bool
@@ -63,7 +63,7 @@ func orgQuota(ctx context.Context, q querier, orgID string) (*models.OrgQuota, e
 	c, l := &o.Ceilings, &o.Limits
 	err := q.QueryRow(ctx, `SELECT `+orgQuotaColumns+` FROM org_quotas WHERE org_id = $1`, orgID).Scan(&o.OrgID,
 		&c.OrgProjects, &c.UserProjects, &c.OrgBuilds, &c.ProjectBuilds,
-		&l.OrgProjects, &l.UserProjects, &l.OrgBuilds, &l.ProjectBuilds, &o.UpdatedAt)
+		&l.OrgProjects, &l.UserProjects, &l.OrgBuilds, &l.ProjectBuilds, &o.UpdatedAt, &c.UserPages, &l.UserPages)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &models.OrgQuota{OrgID: orgID}, nil
 	}
@@ -80,12 +80,13 @@ func (s *Postgres) SetOrgQuota(ctx context.Context, q *models.OrgQuota, ev *mode
 	c, l := q.Ceilings, q.Limits
 	return s.audited(ctx, ev, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO org_quotas (`+orgQuotaColumns+`)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 			ON CONFLICT (org_id) DO UPDATE SET ceiling_org_projects = $2, ceiling_user_projects = $3,
 				ceiling_org_builds = $4, ceiling_project_builds = $5, limit_org_projects = $6,
-				limit_user_projects = $7, limit_org_builds = $8, limit_project_builds = $9, updated_at = $10`,
+				limit_user_projects = $7, limit_org_builds = $8, limit_project_builds = $9, updated_at = $10,
+				ceiling_user_pages = $11, limit_user_pages = $12`,
 			q.OrgID, c.OrgProjects, c.UserProjects, c.OrgBuilds, c.ProjectBuilds,
-			l.OrgProjects, l.UserProjects, l.OrgBuilds, l.ProjectBuilds, now())
+			l.OrgProjects, l.UserProjects, l.OrgBuilds, l.ProjectBuilds, now(), c.UserPages, l.UserPages)
 		return mapErr(err)
 	})
 }
@@ -136,7 +137,7 @@ func (s *Postgres) GetQuotaUsage(ctx context.Context, orgID string) (*models.Quo
 	}
 	u := &models.QuotaUsage{OwnedByUser: map[string]int{}, BuildsByProject: map[string]int{}}
 	rows, err := s.pool.Query(ctx, `SELECT COALESCE(owner_id, ''), count(*) FROM projects
-		WHERE org_id = $1 AND deleted_at IS NULL GROUP BY owner_id`, orgID)
+		WHERE org_id = $1 AND deleted_at IS NULL AND kind <> 'page' GROUP BY owner_id`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -175,9 +176,9 @@ func lockOrg(ctx context.Context, tx pgx.Tx, orgID string) (slug string, err err
 }
 
 // admitProject returns a *models.QuotaError when one more project owned by
-// ownerID would exceed a limit. exclude is a project not to count (the one
-// being transferred). The caller holds the organization lock.
-func admitProject(ctx context.Context, tx pgx.Tx, orgID, orgSlug, ownerID, exclude string, countOrg bool) error {
+// ownerID would exceed a limit. Pages and other projects are counted apart.
+// exclude is a project not to count (the one being transferred). The caller holds the organization lock.
+func admitProject(ctx context.Context, tx pgx.Tx, orgID, orgSlug, ownerID, exclude string, kind models.ProjectKind, countOrg bool) error {
 	defaults, err := quotaDefaults(ctx, tx)
 	if err != nil {
 		return err
@@ -186,10 +187,17 @@ func admitProject(ctx context.Context, tx pgx.Tx, orgID, orgSlug, ownerID, exclu
 	if err != nil {
 		return err
 	}
+	page := kind == models.KindPage
 	var inOrg, owned int
 	if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE owner_id = $2) FROM projects
-		WHERE org_id = $1 AND deleted_at IS NULL AND id <> $3`, orgID, ownerID, exclude).Scan(&inOrg, &owned); err != nil {
+		WHERE org_id = $1 AND deleted_at IS NULL AND id <> $3 AND (kind = 'page') = $4`, orgID, ownerID, exclude, page).Scan(&inOrg, &owned); err != nil {
 		return err
+	}
+	if page {
+		if limit := q.Effective(defaults, models.QuotaUserPages); ownerID != "" && !models.AtMost(owned, limit) {
+			return &models.QuotaError{Kind: models.QuotaUserPages, Limit: limit, Used: owned, Scope: ownerEmail(ctx, tx, ownerID)}
+		}
+		return nil
 	}
 	if limit := q.Effective(defaults, models.QuotaOrgProjects); countOrg && !models.AtMost(inOrg, limit) {
 		return &models.QuotaError{Kind: models.QuotaOrgProjects, Limit: limit, Used: inOrg, Scope: orgSlug}
@@ -207,13 +215,18 @@ func admitProject(ctx context.Context, tx pgx.Tx, orgID, orgSlug, ownerID, exclu
 		return err
 	}
 	if limit := q.UserEffective(defaults, member); !models.AtMost(owned, limit) {
-		var email string
-		if err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, ownerID).Scan(&email); err != nil {
-			email = ownerID
-		}
-		return &models.QuotaError{Kind: models.QuotaUserProjects, Limit: limit, Used: owned, Scope: email}
+		return &models.QuotaError{Kind: models.QuotaUserProjects, Limit: limit, Used: owned, Scope: ownerEmail(ctx, tx, ownerID)}
 	}
 	return nil
+}
+
+// ownerEmail names an owner in a quota error.
+func ownerEmail(ctx context.Context, tx pgx.Tx, id string) string {
+	var email string
+	if err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, id).Scan(&email); err != nil {
+		return id
+	}
+	return email
 }
 
 func (s *Postgres) AcquireRelease(ctx context.Context, deploymentID string) (bool, error) {

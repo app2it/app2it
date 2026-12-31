@@ -1,0 +1,202 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/app2it/app2it/pkg/checks"
+	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/pages"
+)
+
+type pageRoutes struct{}
+
+func (pageRoutes) PublishPage(context.Context, *models.Project) error { return nil }
+func (pageRoutes) HostURL(slug string) string                         { return "https://" + slug + ".example.test" }
+
+type pageScanner struct{}
+
+func (pageScanner) Scan(_ context.Context, dir string) ([]models.CheckFinding, error) {
+	raw, err := os.ReadFile(dir + "/page.html")
+	if strings.Contains(string(raw), "SECRET") {
+		return []models.CheckFinding{{File: "page.html", Line: 1, Rule: "test-key"}}, nil
+	}
+	return nil, err
+}
+
+type pageFixture struct {
+	*apiFixture
+	files               string
+	handler             http.Handler
+	owner, other, admin http.Handler
+}
+
+func newPageFixture(t *testing.T, signIn checks.Mode, sso bool) *pageFixture {
+	t.Helper()
+	f := &pageFixture{apiFixture: newFixture(t, &fakeResolver{}), files: t.TempDir()}
+	publisher := &pages.Publisher{Store: f.st, Storage: &pages.Dir{Path: f.files}, Routes: pageRoutes{}, WorkDir: t.TempDir(),
+		Checks: &checks.Checker{Policy: checks.Policy{Secrets: checks.Block, SignIn: signIn, Owner: checks.Block}, Scanner: pageScanner{}, Store: f.st}}
+	h := NewHandler(f.st, &fakeResolver{}, "http://git.test", WithPages(publisher), WithTokenPolicy(TokenPolicy{SSO: sso}),
+		WithAppProtection(&fakeProtection{}), WithSignInRequired(signIn == checks.Block))
+	f.handler = h
+	f.owner, f.other, f.admin = withToken(h, f.apiFixture.owner), withToken(h, f.apiFixture.other), withToken(h, f.adminToken)
+	return f
+}
+
+func (f *pageFixture) live(t *testing.T, id string) string {
+	t.Helper()
+	raw, err := os.ReadFile(f.files + "/" + id + "/live.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestPublishUpdateAndRollBackAPage(t *testing.T) {
+	f := newPageFixture(t, checks.Block, true)
+	first := decode[models.PublishResponse](t, do(f.owner, http.MethodPut, "/api/pages/report", "<h1>one</h1>"), http.StatusCreated)
+	if !first.Created || first.Version != 1 || first.URL != "https://report.example.test" || !first.Project.AppProtected ||
+		first.Project.Kind != models.KindPage || first.Project.GitURL != "" {
+		t.Fatalf("first = %+v", first)
+	}
+	second := decode[models.PublishResponse](t, do(f.owner, http.MethodPut, "/api/pages/report", "<h1>two</h1>"), http.StatusOK)
+	if second.Created || second.Version != 2 || second.Project.ID != first.Project.ID || f.live(t, first.Project.ID) != "<h1>two</h1>" {
+		t.Fatalf("second = %+v", second)
+	}
+
+	plan := decode[models.RollbackResponse](t, do(f.owner, http.MethodPost, "/api/projects/report/rollback", `{"dry_run":true}`), http.StatusOK)
+	if plan.Target.ID != first.Deployment.ID || f.live(t, first.Project.ID) != "<h1>two</h1>" {
+		t.Fatalf("plan = %+v", plan)
+	}
+	back := decode[models.RollbackResponse](t, do(f.owner, http.MethodPost, "/api/projects/report/rollback", ""), http.StatusOK)
+	if back.Deployment.Status != models.StatusReady || back.AutoDeployPaused || f.live(t, first.Project.ID) != "<h1>one</h1>" {
+		t.Fatalf("rollback = %+v", back)
+	}
+	events, err := f.st.ListTargetAuditEvents(context.Background(), "project", first.Project.ID, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := map[string]int{}
+	for _, e := range events {
+		count[e.Action]++
+	}
+	if count[models.AuditProjectCreate] != 1 || count[models.AuditPagePublish] != 2 || count[models.AuditDeployRollback] != 1 || count[models.AuditAppProtect] != 1 {
+		t.Fatalf("audit = %v", count)
+	}
+}
+
+func TestPublishRefusals(t *testing.T) {
+	f := newPageFixture(t, checks.Report, true)
+	decode[models.PublishResponse](t, do(f.owner, http.MethodPut, "/api/pages/report", "<h1>one</h1>"), http.StatusCreated)
+	token := decode[models.CreateTokenResponse](t, do(f.owner, http.MethodPost, "/api/tokens", `{"name":"ci","role":"builder"}`), http.StatusCreated).Token
+	ci := withToken(f.handler, token)
+	for name, c := range map[string]struct {
+		h          http.Handler
+		path, body string
+		status     int
+		message    string
+	}{
+		"someone else's page": {f.other, "report", "<p>", http.StatusConflict, "already taken"},
+		"an app":              {f.owner, "demo", "<p>", http.StatusConflict, "is an app"},
+		"bad name":            {f.owner, "Bad_Name", "<p>", http.StatusBadRequest, "invalid name"},
+		"reserved name":       {f.owner, "api", "<p>", http.StatusBadRequest, "reserved"},
+		"preview name":        {f.owner, "a--b", "<p>", http.StatusBadRequest, "reserved for preview"},
+		"other organization":  {f.owner, "new?org=nope", "<p>", http.StatusForbidden, "not found"},
+		"not HTML":            {f.owner, "new", "hello", http.StatusUnprocessableEntity, "look like HTML"},
+		"too large":           {f.owner, "new", "<" + strings.Repeat("a", pages.MaxBytes), http.StatusRequestEntityTooLarge, "10 MB"},
+		"secret":              {f.owner, "new", "<p>SECRET", http.StatusUnprocessableEntity, "possible secret at page.html:1"},
+		"private with public": {f.owner, "report?public=1", "<p>", http.StatusConflict, "protect off"},
+		"scoped token":        {ci, "new", "<p>", http.StatusForbidden, "unscoped token"},
+	} {
+		rec := do(c.h, http.MethodPut, "/api/pages/"+c.path, c.body)
+		if rec.Code != c.status || !strings.Contains(rec.Body.String(), c.message) {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if _, err := f.st.GetProjectBySlug(context.Background(), "new"); err == nil {
+		t.Error("a refused file created a page")
+	}
+	// A token scoped to the caller's projects can still update a page.
+	if rec := do(ci, http.MethodPut, "/api/pages/report", "<p>ci"); rec.Code != http.StatusOK {
+		t.Errorf("scoped token update: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPublicPages(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name            string
+		signIn          checks.Mode
+		sso, admin      bool
+		query           string
+		status          int
+		protected, asks bool
+	}{
+		{"private by default", checks.Report, true, false, "", http.StatusCreated, true, false},
+		{"public", checks.Report, true, false, "?public=1", http.StatusCreated, false, false},
+		{"public without SSO", checks.Report, false, false, "?public=1", http.StatusCreated, false, false},
+		{"private without SSO", checks.Report, false, false, "", http.StatusConflict, false, false},
+		{"sign-in required, no reason", checks.Block, true, false, "?public=1", http.StatusBadRequest, false, false},
+		{"sign-in required, asks", checks.Block, true, false, "?public=1&reason=menu", http.StatusCreated, true, true},
+		{"sign-in required, admin", checks.Block, true, true, "?public=1&reason=menu", http.StatusCreated, false, false},
+		{"sign-in required, no SSO", checks.Block, false, false, "?public=1&reason=menu", http.StatusConflict, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newPageFixture(t, c.signIn, c.sso)
+			h := f.owner
+			if c.admin {
+				h = f.admin
+			}
+			rec := do(h, http.MethodPut, "/api/pages/menu"+c.query, "<h1>Menu</h1>")
+			if rec.Code != c.status {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			p, err := f.st.GetProjectBySlug(ctx, "menu")
+			if c.status != http.StatusCreated {
+				if err == nil {
+					t.Fatal("a refused request created a page")
+				}
+				return
+			}
+			policy, _ := f.st.GetAppAuthPolicy(ctx, p.ID)
+			if policy.Protected != c.protected || (p.PublicRequest != "") != c.asks {
+				t.Fatalf("protected = %v, request = %q", policy.Protected, p.PublicRequest)
+			}
+		})
+	}
+}
+
+// Everything that acts on an app's code, function or data refuses a page.
+func TestPagesRefuseAppFeatures(t *testing.T) {
+	f := newPageFixture(t, checks.Report, true)
+	dep := decode[models.PublishResponse](t, do(f.owner, http.MethodPut, "/api/pages/report", "<h1>one</h1>"), http.StatusCreated).Deployment
+	for _, call := range []string{
+		"PATCH ", "POST /deployments", "POST /promote", "GET /previews", "POST /previews/link", "DELETE /previews", "PUT /github", "DELETE /github",
+		"GET /jobs", "POST /jobs/x/run", "GET /checks", "GET /env", "POST /env", "DELETE /env/X", "POST /database", "GET /database",
+		"DELETE /database", "POST /database/export", "POST /export", "GET /usage",
+		"GET /deployments/" + dep.ID + "/logs", "GET /deployments/" + dep.ID + "/logs/history",
+	} {
+		method, path, _ := strings.Cut(call, " ")
+		rec := do(f.owner, method, "/api/projects/report"+path, `{}`)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "is a page") {
+			t.Errorf("%s: %d %s", call, rec.Code, rec.Body)
+		}
+	}
+	for _, path := range []string{"", "/deployments", "/activity", "/app-auth", "/access"} {
+		if rec := do(f.owner, http.MethodGet, "/api/projects/report"+path, ""); rec.Code != http.StatusOK {
+			t.Errorf("GET %s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	internal := NewInternalHandler(f.st, "internal")
+	git := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(InternalTokenHeader, "internal")
+		internal.ServeHTTP(w, r)
+	})
+	rec := do(git, http.MethodPost, "/internal/authorize", `{"slug":"report","action":"write","token":"`+f.apiFixture.owner+`"}`)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "app2it publish") {
+		t.Errorf("git push: %d %s", rec.Code, rec.Body)
+	}
+}

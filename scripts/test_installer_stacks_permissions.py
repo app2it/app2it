@@ -49,16 +49,17 @@ class StackPermissions(unittest.TestCase):
                             self.assertIn(canonical, supported, (action, arn, key))
 
     def test_names_and_types_match_terraform(self):
-        terraform = "".join((ROOT / f"infra/aws/{f}").read_text() for f in ("database.tf", "routing.tf", "logging.tf"))
+        terraform = "".join((ROOT / f"infra/aws/{f}").read_text() for f in ("database.tf", "routing.tf", "pages.tf", "logging.tf"))
         self.assertIn('function_name    = "${local.name}-log-forwarder"', terraform)
-        for resource_type, arn in module.stacks("123456789012", "us-west-2", "app2it-prod").items():
-            stack = arn.split("/")[1].removeprefix("app2it-prod")
-            self.assertIn(f'"${{local.name}}{stack}"', terraform)
+        for resource_type, arns in module.stacks("123456789012", "us-west-2", "app2it-prod").items():
+            for arn in arns:
+                stack = arn.split("/")[1].removeprefix("app2it-prod")
+                self.assertIn(f'"${{local.name}}{stack}"', terraform)
             self.assertIn(f'Type = "{resource_type}"', terraform)
-        self.assertTrue(module.stacks("1" * 12, "us-west-2", "x")["AWS::CloudFront::OriginAccessControl"].startswith(
-            "arn:aws:cloudformation:us-east-1:"))
+        for arn in module.stacks("1" * 12, "us-west-2", "x")["AWS::CloudFront::OriginAccessControl"]:
+            self.assertTrue(arn.startswith("arn:aws:cloudformation:us-east-1:"))
         for resource in ('resource "aws_lambda_function" "log_forwarder"', 'resource "aws_cloudformation_stack" "connector"',
-                         'resource "aws_cloudformation_stack" "oac"'):
+                         'resource "aws_cloudformation_stack" "oac"', 'resource "aws_cloudformation_stack" "pages_oac"'):
             body = terraform.split(resource, 1)[1].split("\nresource ", 1)[0]
             self.assertRegex(body, r"\n  tags\s+= local\.installation_tags\n", resource)
             self.assertNotIn("iam_role_arn", body)

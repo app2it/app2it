@@ -17,7 +17,7 @@ func TestQuotaEffectiveLimits(t *testing.T) {
 	q.Ceilings.Set(QuotaProjectBuilds, intp(Unlimited))
 	q.Limits.Set(QuotaProjectBuilds, intp(1))
 	got := q.EffectiveValues(d)
-	want := QuotaValues{OrgProjects: 50, UserProjects: 10, OrgBuilds: 3, ProjectBuilds: 1}
+	want := QuotaValues{OrgProjects: 50, UserProjects: 10, UserPages: DefaultUserPages, OrgBuilds: 3, ProjectBuilds: 1}
 	if got != want {
 		t.Fatalf("effective = %+v, want %+v", got, want)
 	}

@@ -44,6 +44,8 @@ output "control_plane_env" {
     "CLOUDFRONT_DISTRIBUTION_ARN=${aws_cloudfront_distribution.apps[0].arn}",
     "CLOUDFRONT_KEY_VALUE_STORE_ARN=${aws_cloudfront_key_value_store.routes[0].arn}",
     "CLOUDFRONT_WILDCARD_DOMAIN=${var.app_domain}",
+    ] : [], local.pages ? [
+    "AWS_PAGES_BUCKET=${aws_s3_bucket.pages[0].bucket}",
     ] : [], local.repository_backups ? [
     "GIT_BACKUP_BUCKET=${aws_s3_bucket.repo_backups[0].bucket}",
     ] : [], var.enable_control_plane_host ? [

@@ -152,7 +152,7 @@ func (s *MemStore) GetQuotaUsage(_ context.Context, orgID string) (*models.Quota
 	}
 	u := &models.QuotaUsage{OwnedByUser: map[string]int{}, BuildsByProject: map[string]int{}}
 	for _, p := range s.projects {
-		if p.DeletedAt != nil || projectOrg(p) != orgID {
+		if p.DeletedAt != nil || projectOrg(p) != orgID || p.IsPage() {
 			continue
 		}
 		u.Projects++
@@ -174,19 +174,31 @@ func active(d *models.Deployment) bool {
 }
 
 // admitProject returns a *models.QuotaError when one more project owned by
-// ownerID would exceed the organization's or the owner's limit. exclude is a
+// ownerID would exceed the organization's or the owner's limit. Pages and
+// other projects are counted apart. exclude is a
 // project already counted (a transfer's own project). Callers hold s.mu.
-func (s *MemStore) admitProject(orgID, ownerID, exclude string, countOrg bool) error {
+func (s *MemStore) admitProject(orgID, ownerID, exclude string, kind models.ProjectKind, countOrg bool) error {
 	q, defaults := s.orgQuota(orgID), s.quota().defaults
+	page := kind == models.KindPage
 	var inOrg, owned int
 	for _, p := range s.projects {
-		if p.DeletedAt != nil || projectOrg(p) != orgID || p.ID == exclude {
+		if p.DeletedAt != nil || projectOrg(p) != orgID || p.ID == exclude || p.IsPage() != page {
 			continue
 		}
 		inOrg++
 		if ownerID != "" && p.OwnerID == ownerID {
 			owned++
 		}
+	}
+	scope := ownerID
+	if u, ok := s.users[ownerID]; ok {
+		scope = u.Email
+	}
+	if page {
+		if limit := q.Effective(defaults, models.QuotaUserPages); ownerID != "" && !models.AtMost(owned, limit) {
+			return &models.QuotaError{Kind: models.QuotaUserPages, Limit: limit, Used: owned, Scope: scope}
+		}
+		return nil
 	}
 	slug := s.org().orgs[orgID].Slug
 	if limit := q.Effective(defaults, models.QuotaOrgProjects); countOrg && !models.AtMost(inOrg, limit) {
@@ -200,10 +212,6 @@ func (s *MemStore) admitProject(orgID, ownerID, exclude string, countOrg bool) e
 		member = &models.MemberQuota{Projects: n}
 	}
 	if limit := q.UserEffective(defaults, member); !models.AtMost(owned, limit) {
-		scope := ownerID
-		if u, ok := s.users[ownerID]; ok {
-			scope = u.Email
-		}
 		return &models.QuotaError{Kind: models.QuotaUserProjects, Limit: limit, Used: owned, Scope: scope}
 	}
 	return nil

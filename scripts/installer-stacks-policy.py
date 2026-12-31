@@ -2,7 +2,7 @@
 """Generate the Lambda and CloudFormation components of the installer identity grant.
 
 Generation is offline. --simulate uses only the read-only IAM policy simulator.
-The two stacks are limited to their single resource type, cannot use a service
+The stacks are limited to their single resource type, cannot use a service
 role, and are the only route to the resources they manage. This does not
 constitute a full installer policy.
 """
@@ -24,8 +24,9 @@ OAC_ACTIONS = ["GetOriginAccessControl", "GetOriginAccessControlConfig", "Update
 def stacks(account, region, name):
     # Stack ARNs end with a generated ID; the name is fixed by Terraform.
     return {
-        "AWS::Lambda::NetworkConnector": f"arn:aws:cloudformation:{region}:{account}:stack/{name}-web-network/*",
-        "AWS::CloudFront::OriginAccessControl": f"arn:aws:cloudformation:{EDGE_REGION}:{account}:stack/{name}-web-oac/*",
+        "AWS::Lambda::NetworkConnector": [f"arn:aws:cloudformation:{region}:{account}:stack/{name}-web-network/*"],
+        "AWS::CloudFront::OriginAccessControl": [f"arn:aws:cloudformation:{EDGE_REGION}:{account}:stack/{name}-{kind}-oac/*"
+                                                 for kind in ("web", "pages")],
     }
 
 
@@ -92,8 +93,8 @@ def generate(account, region, prefix, environment, component):
             [f"arn:aws:cloudfront::{account}:origin-access-control/*"], {"StringEquals": regional(EDGE_REGION, **VIA_STACKS)})
         guard_tags("Forwarder", ["lambda"], functions)
     else:
-        for resource_type, stack in stacks(account, region, name).items():
-            stack_region = stack.split(":")[3]
+        for resource_type, arns in stacks(account, region, name).items():
+            stack_region = arns[0].split(":")[3]
             label = resource_type.split("::")[-1]
             template = {"cloudformation:RoleArn": "true", "cloudformation:TemplateUrl": "true",
                         "cloudformation:StackPolicyUrl": "true"}
@@ -101,22 +102,22 @@ def generate(account, region, prefix, environment, component):
             # Terraform never sends (AWS acceptance, Oct 17), so template contents are not
             # IAM-enforceable here. With no service role, a stack acts with the installer's
             # own credentials and cannot exceed the installer's grant.
-            add(f"Create{label}Stack", ["cloudformation:CreateStack"], [stack],
+            add(f"Create{label}Stack", ["cloudformation:CreateStack"], arns,
                 {"StringEquals": regional(stack_region, **{f"aws:RequestTag/{OWNER}": name}), "Null": template})
-            add(f"Update{label}Stack", ["cloudformation:UpdateStack"], [stack],
+            add(f"Update{label}Stack", ["cloudformation:UpdateStack"], arns,
                 {"StringEquals": regional(stack_region, **{f"aws:ResourceTag/{OWNER}": name}), "Null": template})
             add(f"Manage{label}Stack",
                 ["cloudformation:DescribeStacks", "cloudformation:DescribeStackEvents", "cloudformation:GetTemplate",
                  "cloudformation:TagResource", "cloudformation:UntagResource"],
-                [stack], {"StringEquals": regional(stack_region, **{f"aws:ResourceTag/{OWNER}": name})})
-            add(f"Delete{label}Stack", ["cloudformation:DeleteStack"], [stack],
+                arns, {"StringEquals": regional(stack_region, **{f"aws:ResourceTag/{OWNER}": name})})
+            add(f"Delete{label}Stack", ["cloudformation:DeleteStack"], arns,
                 {"StringEquals": regional(stack_region, **{f"aws:ResourceTag/{OWNER}": name}),
                  "Null": {"cloudformation:RoleArn": "true"}})
-            add(f"Tag{label}StackOnCreate", ["cloudformation:TagResource"], [stack],
+            add(f"Tag{label}StackOnCreate", ["cloudformation:TagResource"], arns,
                 {"StringEquals": regional(stack_region, **{f"aws:RequestTag/{OWNER}": name,
                                                            "cloudformation:CreateAction": "CreateStack"})})
 
-        guard_tags("Stack", ["cloudformation"], list(stacks(account, region, name).values()))
+        guard_tags("Stack", ["cloudformation"], [arn for arns in stacks(account, region, name).values() for arn in arns])
     document = {"Version": "2012-10-17", "Statement": statements}
     if len(json.dumps(document, separators=(",", ":"))) > 6144:
         raise ValueError("component exceeds managed-policy size limit")
@@ -126,8 +127,8 @@ def generate(account, region, prefix, environment, component):
 def simulate(documents, account, region, prefix, environment):
     name = f"{prefix}-{environment}"
     other_region = "us-west-2" if region != "us-west-2" else "us-east-1"
-    stack = {t: arn.replace("/*", "/00000000-0000-0000-0000-000000000000") for t, arn in stacks(account, region, name).items()}
-    network, oac = stack["AWS::Lambda::NetworkConnector"], stack["AWS::CloudFront::OriginAccessControl"]
+    network, oac, pages_oac = (arn.replace("/*", "/00000000-0000-0000-0000-000000000000")
+                               for arns in stacks(account, region, name).values() for arn in arns)
     function = f"arn:aws:lambda:{region}:{account}:function:{name}-log-forwarder"
     connector = f"arn:aws:lambda:{region}:{account}:network-connector:nc-example"
     oac_arn = f"arn:aws:cloudfront::{account}:origin-access-control/E2EXAMPLE"
@@ -174,6 +175,7 @@ def simulate(documents, account, region, prefix, environment):
         ("reject-update-unowned-stack", "cloudformation:UpdateStack", network, home, "implicitDeny"),
         ("create-oac-stack", "cloudformation:CreateStack", oac,
          dict(edge_tagged, **{"cloudformation:ResourceTypes": ["AWS::CloudFront::OriginAccessControl"]}), "allowed"),
+        ("create-pages-oac-stack", "cloudformation:CreateStack", pages_oac, edge_tagged, "allowed"),
         ("tag-stack-on-create", "cloudformation:TagResource", network,
          dict(tagged, **{"cloudformation:CreateAction": "CreateStack"}), "allowed"),
         ("reject-stack-tag-adoption", "cloudformation:TagResource", network, tagged, "implicitDeny"),

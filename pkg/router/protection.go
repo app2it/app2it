@@ -45,7 +45,7 @@ func (r *Router) protected(ctx context.Context, projectID string) (bool, error) 
 
 // routeValue is the route-store value of a host: "a:<project ID>:<domain>"
 // when the project uses app2it sign-in, "p:<domain>" for a private
-// host, otherwise the domain. It also reports the protection it used.
+// host, otherwise the domain. A page has pageTarget in place of the domain. It also reports the protection it used.
 // Call it inside a mutation, after the store ETag is read, so a concurrent
 // write by ApplyProtection forces a retry. That does not cover a setting
 // that changes before ApplyProtection finds the host written: a caller
@@ -135,7 +135,7 @@ func (r *Router) applyProtection(ctx context.Context, p *models.Project, known m
 				return err
 			}
 			domain := routeDomain(current)
-			if !originPattern.MatchString(domain) {
+			if !originPattern.MatchString(domain) && domain != pageTarget(p.ID) {
 				return fmt.Errorf("route value %q is not an origin", current)
 			}
 			want, _, err := r.routeValue(ctx, deployer.RouteAccess{ProjectID: p.ID, Private: label != p.Slug}, domain)
@@ -155,8 +155,12 @@ func (r *Router) applyProtection(ctx context.Context, p *models.Project, known m
 	return nil
 }
 
-// projectLabels are the hosts a project can have: live, next and previews.
+// projectLabels are the hosts a project can have: live, next and previews. A
+// page has only its live host.
 func (r *Router) projectLabels(ctx context.Context, p *models.Project) ([]string, error) {
+	if p.IsPage() {
+		return []string{p.Slug}, nil
+	}
 	labels := []string{p.Slug, models.NextLabel(p.Slug)}
 	if r.Protections == nil {
 		return labels, nil
@@ -173,7 +177,7 @@ func (r *Router) projectLabels(ctx context.Context, p *models.Project) ([]string
 	return labels, nil
 }
 
-// routeDomain is the origin domain of a route value of any form.
+// routeDomain is the origin domain, or page target, of a route value of any form.
 func routeDomain(value string) string {
 	if rest, ok := strings.CutPrefix(value, "a:"); ok {
 		_, domain, _ := strings.Cut(rest, ":")

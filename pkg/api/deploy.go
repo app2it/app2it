@@ -12,6 +12,7 @@ import (
 	"github.com/app2it/app2it/pkg/dbprov"
 	"github.com/app2it/app2it/pkg/logger"
 	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/pages"
 	"github.com/app2it/app2it/pkg/store"
 	"github.com/app2it/app2it/pkg/usage"
 )
@@ -56,6 +57,7 @@ type options struct {
 	jobs       JobRunner
 	liveChecks bool
 	protection AppProtection
+	pages      *pages.Publisher
 	usage      *usage.Service
 	// signInRequired is the sign-in deploy check in block mode.
 	signInRequired bool
@@ -90,6 +92,9 @@ type AppProtection interface {
 // (no CloudFront routing, or no control-plane host at api.<domain>) the edge
 // can't enforce it, so turning it on is refused.
 func WithAppProtection(p AppProtection) Option { return func(o *options) { o.protection = p } }
+
+// WithPages enables publishing single pages.
+func WithPages(p *pages.Publisher) Option { return func(o *options) { o.pages = p } }
 
 // WithSignInRequired refuses turning off sign-in on an app without an
 // exemption, so it can't be turned off between deploys.

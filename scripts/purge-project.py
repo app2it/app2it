@@ -4,14 +4,14 @@
   APP2IT_ENV=prod scripts/purge-project.py prj_1a2b3c4d5e6f7a8b            # show what would go
   APP2IT_ENV=prod scripts/purge-project.py prj_1a2b3c4d5e6f7a8b --confirm  # remove it for good
 
-Deleting a project leaves old versions of its release bundles and repository
-backups in S3 for about 30 days. The control plane can't remove them, so that
+Deleting a project leaves old versions of its release bundles, page files and
+repository backups in S3 for about 30 days. The control plane can't remove them, so that
 someone who takes it over can't destroy backups. This script uses your own
 access instead:
 
 - `app2it`, signed in as a platform admin, to look the project up;
 - AWS credentials with s3:ListBucketVersions and s3:DeleteObjectVersion on the
-  installation's bundle and repository backup buckets.
+  installation's bundle, page and repository backup buckets.
 
 It can't touch Aurora's backups, which keep a deleted database for 7 days.
 """
@@ -72,12 +72,14 @@ def versions(bucket, prefix):
     return page.get("Versions") or [], page.get("DeleteMarkers") or []
 
 
-def select(project, bundle_bucket, backup_bucket):
+def select(project, env):
     """(bucket, versions, delete markers) of this project only."""
     out = []
     prefix = project["id"] + "/"
-    found, markers = versions(bundle_bucket, prefix)
-    out.append((bundle_bucket, [v for v in found if v["Key"].startswith(prefix)], [m for m in markers if m["Key"].startswith(prefix)]))
+    for bucket in filter(None, (env["AWS_ARTIFACT_BUCKET"], env.get("AWS_PAGES_BUCKET"))):
+        found, markers = versions(bucket, prefix)
+        out.append((bucket, [v for v in found if v["Key"].startswith(prefix)], [m for m in markers if m["Key"].startswith(prefix)]))
+    backup_bucket = env.get("GIT_BACKUP_BUCKET")
     if backup_bucket:
         key = f"repos/{project['slug']}.tar.gz"
         start, end = when(project["created_at"]), when(project["cleaned_at"])
@@ -120,7 +122,7 @@ def main():
     live = json.loads(run("app2it", "admin", "projects", "--json"))
     project = find_project(args.project_id, deleted, live)
     env = dict(line.split("=", 1) for line in tf_output("control_plane_env").splitlines() if "=" in line)
-    selected = select(project, env["AWS_ARTIFACT_BUCKET"], env.get("GIT_BACKUP_BUCKET"))
+    selected = select(project, env)
 
     print(f"{project['slug']} ({project['id']}), deleted {project['deleted_at'][:10]}:")
     for bucket, found, markers in selected:
@@ -136,7 +138,7 @@ def main():
         # Versions first: without its marker, a version would be current again.
         delete(bucket, found)
         delete(bucket, markers)
-    if any(found or markers for _, found, markers in select(project, env["AWS_ARTIFACT_BUCKET"], env.get("GIT_BACKUP_BUCKET"))):
+    if any(found or markers for _, found, markers in select(project, env)):
         fail("some versions are still there; run it again")
     print("Removed. Aurora's backups keep a deleted database for up to 7 days after it was destroyed.")
 

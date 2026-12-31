@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -28,9 +29,9 @@ func newProjectsCmd() *cobra.Command {
 					return err
 				}
 				tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-				fmt.Fprintln(tw, "PROJECT\tROLE\tCREATED")
+				fmt.Fprintln(tw, "PROJECT\tTYPE\tROLE\tCREATED")
 				for _, p := range projects {
-					fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Slug, p.Role, ago(p.CreatedAt))
+					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", p.Slug, cmp.Or(p.Kind, models.KindApp), p.Role, ago(p.CreatedAt))
 				}
 				return tw.Flush()
 			})

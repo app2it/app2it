@@ -21,7 +21,8 @@ class InstallerServicePermissions(unittest.TestCase):
         policy = generate()
         for statement in policy["Statement"]:
             self.assertTrue(all(action.startswith("s3:") and "*" not in action for action in statement["Action"]))
-            self.assertTrue(all(resource.startswith(("arn:aws:s3:::app2it-prod-bundles-", "arn:aws:s3:::app2it-prod-repos-"))
+            self.assertTrue(all(resource.startswith(("arn:aws:s3:::app2it-prod-bundles-", "arn:aws:s3:::app2it-prod-repos-",
+                                                     "arn:aws:s3:::app2it-prod-pages-"))
                                 for resource in statement["Resource"]))
             self.assertFalse(set(statement["Action"]) & {"s3:DeleteBucket", "s3:DeleteObject", "s3:DeleteObjectVersion"})
         uploads = [s for s in policy["Statement"] if "s3:PutObject" in s["Action"]]
@@ -46,7 +47,8 @@ class InstallerServicePermissions(unittest.TestCase):
                                  {"s3:ResourceAccount": "123456789012", "aws:RequestedRegion": region})
 
     def test_exact_bucket_mode(self):
-        policy = generate(artifact_bucket="app2it-prod-bundles-123", backup_bucket="app2it-prod-repos-456")
+        policy = generate(artifact_bucket="app2it-prod-bundles-123", backup_bucket="app2it-prod-repos-456",
+                          pages_bucket="app2it-prod-pages-789")
         resources = [resource for statement in policy["Statement"] for resource in statement["Resource"]]
         self.assertTrue(all("*" not in r.split("/")[0] for r in resources))
         self.assertIn("arn:aws:s3:::app2it-prod-repos-456", resources)

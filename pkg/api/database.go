@@ -32,7 +32,7 @@ func (h *handler) databasesConfigured(w http.ResponseWriter) bool {
 // createDatabase provisions the project's database, or returns the existing
 // one. DATABASE_URL is injected on the next deploy.
 func (h *handler) createDatabase(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleMaintainer)
+	p := h.appAs(w, r, models.RoleMaintainer)
 	if p == nil || !h.databasesConfigured(w) {
 		return
 	}
@@ -64,7 +64,7 @@ func (h *handler) getDatabase(w http.ResponseWriter, r *http.Request) {
 	if withURL {
 		min = models.RoleMaintainer
 	}
-	p := h.projectAs(w, r, min)
+	p := h.appAs(w, r, min)
 	if p == nil {
 		return
 	}
@@ -98,7 +98,7 @@ func (h *handler) getDatabase(w http.ResponseWriter, r *http.Request) {
 // deleteDatabase drops the project's database and all its data. The caller
 // must confirm with ?confirm=<slug>.
 func (h *handler) deleteDatabase(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleMaintainer)
+	p := h.appAs(w, r, models.RoleMaintainer)
 	if p == nil || !h.databasesConfigured(w) {
 		return
 	}
