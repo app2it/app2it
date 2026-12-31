@@ -214,6 +214,8 @@ type Store interface {
 	AppendAuditEvent(ctx context.Context, ev *models.AuditEvent) error // seals ev; ErrAlreadyExists on a duplicate ID
 	// ListAuditEvents returns up to limit events with Seq > afterSeq, ascending.
 	ListAuditEvents(ctx context.Context, afterSeq int64, limit int) ([]*models.AuditEvent, error)
+	// LatestAuditEvents returns the newest limit events, ascending.
+	LatestAuditEvents(ctx context.Context, limit int) ([]*models.AuditEvent, error)
 	// ListTargetAuditEvents returns the latest limit events about one target
 	// (such as "project", id), newest first.
 	ListTargetAuditEvents(ctx context.Context, targetType, targetID string, limit int) ([]*models.AuditEvent, error)
@@ -249,9 +251,9 @@ type Store interface {
 	ListDeletedProjects(ctx context.Context) ([]*models.Project, error)
 	// ListAllDeletedProjects returns every tombstone, latest deletion first.
 	ListAllDeletedProjects(ctx context.Context) ([]*models.Project, error)
-	// PurgeProjectData removes a tombstone's remaining rows (deployments,
-	// environment variables, previews, jobs, runs, access) and sets CleanedAt,
-	// which frees its slug.
+	// PurgeProjectData removes a tombstone's remaining rows (environment
+	// variables, previews, jobs, access) and sets CleanedAt, which frees its
+	// slug. Its logs stay: deployments, job and task runs, and app visits.
 	PurgeProjectData(ctx context.Context, id string) error
 
 	// Deployments

@@ -204,8 +204,9 @@ func TestPostgresPurgeCoversEveryProjectTable(t *testing.T) {
 		}
 	}
 	for _, table := range tables {
-		// A project with a database can't be deleted.
-		if table != "database_resources" && !slices.Contains(store.ProjectTables, table) {
+		// A project with a database can't be deleted, and logs stay.
+		kept := []string{"database_resources", "deployments", "job_runs", "task_runs", "app_visits"}
+		if !slices.Contains(kept, table) && !slices.Contains(store.ProjectTables, table) {
 			t.Errorf("PurgeProjectData leaves rows in %s", table)
 		}
 	}

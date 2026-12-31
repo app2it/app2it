@@ -245,6 +245,16 @@ func (s *MemStore) ListTargetAuditEvents(_ context.Context, targetType, targetID
 	return list, nil
 }
 
+func (s *MemStore) LatestAuditEvents(_ context.Context, limit int) ([]*models.AuditEvent, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var list []*models.AuditEvent
+	for _, e := range s.audit[max(0, len(s.audit)-limit):] {
+		list = append(list, copyEvent(e))
+	}
+	return list, nil
+}
+
 func (s *MemStore) ListAuditEvents(_ context.Context, afterSeq int64, limit int) ([]*models.AuditEvent, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

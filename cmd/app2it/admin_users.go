@@ -496,24 +496,36 @@ func newAdminAuditCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "audit",
 		Short: "Show the audit log (--verify checks its hash chain from the start)",
-		Long: `Show the append-only audit log, oldest first: who did what, to which user or
-project, and from which address.
+		Long: `Show the newest events of the append-only audit log, newest last: who did what,
+to which user or project, and from which address. --after reads on from an
+event instead, and --limit 0 shows the whole log.
 
 --verify reads the whole log and recomputes its hash chain, which detects any
 event that was changed, removed or reordered. --json prints one event per line
 (for a SIEM or archive), as stored: people are named by ID only, and
 "app2it admin users --all --json" says whose they are.`,
 		Args: cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			return adminCall(func(ctx context.Context, api *client.Client) error {
 				if verify {
 					return verifyAudit(ctx, api)
+				}
+				if limit > 0 && !cmd.Flags().Changed("after") {
+					// Sequence numbers have no gaps, so the newest one says
+					// where to start.
+					newest, err := api.LatestAuditEvents(ctx, 1)
+					if err != nil {
+						return err
+					}
+					if len(newest) > 0 {
+						after = max(0, newest[0].Seq-int64(limit))
+					}
 				}
 				return printAudit(ctx, api, after, limit, asJSON)
 			})
 		},
 	}
-	cmd.Flags().Int64Var(&after, "after", 0, "start after this sequence number")
+	cmd.Flags().Int64Var(&after, "after", 0, "show the events after this sequence number, not the newest")
 	cmd.Flags().IntVar(&limit, "limit", 100, "number of events to show (0 for all)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print events as JSON lines")
 	cmd.Flags().BoolVar(&verify, "verify", false, "verify the whole log's hash chain")

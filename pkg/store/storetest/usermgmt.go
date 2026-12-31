@@ -208,6 +208,16 @@ func testAuditLog(t *testing.T, s store.Store) {
 	}
 
 	// Pages continue after a sequence number and verify on their own.
+	all, err := s.ListAuditEvents(ctx, 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest, err := s.LatestAuditEvents(ctx, 2); err != nil || len(latest) != 2 || latest[0].Seq != all[len(all)-2].Seq || latest[1].Seq != all[len(all)-1].Seq {
+		t.Fatalf("latest events = %+v, %v", latest, err)
+	}
+	if latest, err := s.LatestAuditEvents(ctx, 1000); err != nil || len(latest) != len(all) || latest[0].Seq != all[0].Seq {
+		t.Fatalf("all as latest = %d of %d, %v", len(latest), len(all), err)
+	}
 	page, err := s.ListAuditEvents(ctx, 5, 10)
 	if err != nil || len(page) != 10 || page[0].Seq != 6 || page[9].Seq != 15 {
 		t.Fatalf("page after 5: %d events, %v", len(page), err)

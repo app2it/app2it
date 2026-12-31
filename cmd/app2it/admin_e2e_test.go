@@ -121,6 +121,10 @@ func TestAdminUserManagementEndToEnd(t *testing.T) {
 	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &e) != nil || e.Seq != 3 {
 		t.Fatalf("audit --json --after 2:\n%s", strings.Join(lines, "\n"))
 	}
+	newest := strings.TrimSpace(admin.run(dir, "app2it", "admin", "audit", "--json", "--limit", "1"))
+	if json.Unmarshal([]byte(newest), &e) != nil || e.Seq != 4 {
+		t.Fatalf("audit --limit 1 should show the newest event:\n%s", newest)
+	}
 	if out, err := leaverDev.try(dir, "app2it", "admin", "audit"); err == nil {
 		t.Fatalf("deleted non-admin read the audit log:\n%s", out)
 	}

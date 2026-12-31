@@ -126,8 +126,7 @@ An app without tasks behaves as it does today.
 - **Request limit.** A release's Lambda timeout covers its longest job. It must cover its longest task as well.
 - **Records.** A `task_runs` table holds the deployment, task, start, end, status, error and the first 2 KB of the answer.
   The deployment page shows each task's result, and `app2it deployments` names the tasks that ran. Each run is also an audit
-  event, without the answer. Like build logs and job runs, the table's rows go when a deleted project is cleaned up; the
-  audit events stay.
+  event, without the answer. Like build logs and job runs, the table's rows stay when the project is deleted.
 - **A project's first release.** app2it used to create the live address in AWS with a project's first release, even for one
   that waits for promotion. Route syncing could then publish it after a restart. The function is now created with the address
   where the release is served first, so a failed task or a waiting release has no live address.

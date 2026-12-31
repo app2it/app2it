@@ -354,7 +354,9 @@ func (s *Postgres) ListAllDeletedProjects(ctx context.Context) ([]*models.Projec
 
 // projectTables hold rows that belong to a project and go when it is purged.
 // database_resources isn't here: a project with a database can't be deleted.
-var projectTables = []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "task_runs", "project_grants", "app_visits",
+// Neither are logs, which app2it never deletes: deployments (build logs),
+// job_runs, task_runs and app_visits.
+var projectTables = []string{"env_vars", "previews", "jobs", "project_grants",
 	"app_protection", "app_grants", "app_auth_requests", "live_checks"}
 
 func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {

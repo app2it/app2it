@@ -811,12 +811,11 @@ It must permit the union of their necessary actions; each role's own policy
 is narrower. An existing role's effective permissions can be reduced when a
 boundary is attached, so review the upgrade plan and test first.
 
-Project deletion adds four controller actions the platform boundary
+Project deletion adds three controller actions the platform boundary
 must allow: `s3:DeleteObject` on the bundle bucket (`prj_*`) and on the
-repository backup bucket (`repos/*`), `logs:DeleteLogGroup` on
-`/aws/lambda/web/<function prefix>*`, and, with project execution roles,
+repository backup bucket (`repos/*`), and, with project execution roles,
 `iam:DeleteRolePolicy` and `iam:DeleteRole` on roles tagged with this
-installation's `app2it:role-prefix`. None of them can purge object versions:
+installation's `app2it:role-prefix`. None of them can delete logs or purge object versions:
 deleted bundles and repository snapshots stay recoverable until the buckets'
 noncurrent-version lifecycle (30 days) expires them. Without these actions a
 deleted project's tombstone stays pending and the control plane logs which

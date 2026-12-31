@@ -29,7 +29,7 @@ Security-critical changes write their event in the same transaction as the chang
 ## Using it
 
 ```text
-app2it admin audit                    # the first 100 events
+app2it admin audit                    # the newest 100 events
 app2it admin audit --json --limit 0   # every event, one JSON object per line
 app2it admin audit --verify           # check the hash chain
 app2it admin users --all --json       # whose ID is whose, for your SIEM

@@ -267,11 +267,6 @@ func main() {
 		pool.Releaser = d
 		reaper.Endpoints = d
 		cleaner.Functions = d
-		groups, err := logger.NewLogGroups(context.Background(), cfg.AWSRegion)
-		if err != nil {
-			log.Fatalf("[app2it-control-plane] Log groups: %v", err)
-		}
-		cleaner.LogGroups = groups
 		pool.DeployTimeout = cfg.DeployTimeout
 		log.Printf("[app2it-control-plane] Deploying to Lambda Web Functions in %s (bucket %s)", cfg.AWSRegion, cfg.AWSArtifactBucket)
 		if !deployer.LaunchRegion(cfg.AWSRegion) {

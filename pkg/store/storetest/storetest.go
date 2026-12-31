@@ -1181,6 +1181,12 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if err := s.SetJobs(ctx, "proj_1", []models.Job{{Name: "sync", Schedule: "@daily", Path: "/s", TimeoutSeconds: 60, NextRun: base}}); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.CreateJobRun(ctx, &models.JobRun{ID: "run_1", ProjectID: "proj_1", Job: "sync", Trigger: "schedule", StartedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateTaskRun(ctx, &models.TaskRun{ID: "trun_1", ProjectID: "proj_1", DeploymentID: "waiting", Task: "migrate", Trigger: "deploy", StartedAt: base}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "proj_1", DBName: "app2it_proj_1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -1233,8 +1239,18 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if err := s.PurgeProjectData(ctx, "proj_1"); err != nil {
 		t.Fatal(err)
 	}
-	if deps, _ := s.ListDeploymentsByProject(ctx, "proj_1"); len(deps) != 0 {
-		t.Fatalf("deployments survived: %d", len(deps))
+	// Logs are never deleted, so the builds and runs stay.
+	if deps, _ := s.ListDeploymentsByProject(ctx, "proj_1"); len(deps) == 0 {
+		t.Fatal("the purge deleted build logs")
+	}
+	if runs, err := s.ListJobRuns(ctx, "proj_1", "", 10); err != nil || len(runs) != 1 {
+		t.Fatalf("job runs after the purge = %+v, %v", runs, err)
+	}
+	if runs, err := s.ListTaskRuns(ctx, "proj_1", []string{"waiting"}); err != nil || len(runs) != 1 {
+		t.Fatalf("task runs after the purge = %+v, %v", runs, err)
+	}
+	if next, err := s.ClaimNextDeployment(ctx); err == nil && next != nil {
+		t.Fatalf("a deleted project's build started: %+v", next)
 	}
 	if vars, _ := s.GetEnvVarsByProject(ctx, "proj_1"); len(vars) != 0 {
 		t.Fatal("environment variables survived the purge")
@@ -1245,8 +1261,8 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if list, _ := s.ListJobs(ctx, "proj_1"); len(list) != 0 {
 		t.Fatal("jobs survived the purge")
 	}
-	if _, d, err := s.AppVisitCounts(ctx, "proj_1", base.AddDate(0, 0, -1), base.AddDate(0, 0, 2)); err != nil || d != 0 {
-		t.Fatalf("app visits survived the purge: %d, %v", d, err)
+	if _, d, err := s.AppVisitCounts(ctx, "proj_1", base.AddDate(0, 0, -1), base.AddDate(0, 0, 2)); err != nil || d != 1 {
+		t.Fatalf("app visits after the purge: %d, %v", d, err)
 	}
 	if list, err := s.ListLiveChecks(ctx); err != nil || len(list) != 0 {
 		t.Fatalf("live checks survived the purge: %+v, %v", list, err)

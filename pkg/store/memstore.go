@@ -1069,24 +1069,10 @@ func (s *MemStore) PurgeProjectData(_ context.Context, id string) error {
 	if p.DeletedAt == nil {
 		return errors.New("refusing to purge a project that is not deleted")
 	}
-	for depID, d := range s.deployments {
-		if d.ProjectID == id {
-			delete(s.deployments, depID)
-		}
-	}
 	delete(s.envVars, id)
 	delete(s.previews, id)
 	delete(s.jobs, id)
 	delete(s.liveChecks, id)
-	s.deleteAppVisits(id)
-	kept := s.jobRuns[:0]
-	for _, r := range s.jobRuns {
-		if r.ProjectID != id {
-			kept = append(kept, r)
-		}
-	}
-	s.jobRuns = kept
-	s.taskRuns = slices.DeleteFunc(s.taskRuns, func(r *models.TaskRun) bool { return r.ProjectID == id })
 	if s.orgData != nil {
 		delete(s.orgData.grants, id)
 	}

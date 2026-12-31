@@ -288,16 +288,6 @@ data "aws_iam_policy_document" "operator" {
     resources = ["${aws_s3_bucket.artifacts.arn}/prj_*"]
   }
 
-  # Deleting a project removes its runtime log groups.
-  statement {
-    sid     = "DeleteProjectLogGroups"
-    actions = ["logs:DeleteLogGroup"]
-    resources = [
-      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/${var.function_prefix}*",
-      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/web/${var.function_prefix}*:*",
-    ]
-  }
-
   # The opt-in test removes only its own versioned bundles. Production
   # artifacts retain their versions for rollback.
   statement {

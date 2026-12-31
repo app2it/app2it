@@ -13,7 +13,11 @@ to the version when releasing.
   [deploy tasks guide](https://app2it.com/docs/users/deploy-tasks/).
 
 ### For administrators
-- Upgrading the server is enough. app2it adds itself to the access policy of each app's private address when it starts.
+- **Deleting a project no longer deletes its logs.** App logs stay in CloudWatch until your retention ends, and build logs and
+  run records stay in app2it's database. The control plane loses its permission to delete log groups, so apply Terraform after
+  you upgrade.
+- `app2it admin audit` shows the newest 100 events, not the oldest.
+- Upgrading the server is enough for deploy tasks. app2it adds itself to the access policy of each app's private address when it starts.
 - A project's first release has no public address until it goes live. Before, a first release that waited for
   `app2it promote` could appear at its live address after the server restarted.
 - A release that waits for another release of its project no longer uses up its own time limit while it waits.
