@@ -38,7 +38,7 @@ Branch previews and releases awaiting `app2it promote` are served at `<project>-
 
 The signing key is 32 random bytes the control plane stores under `_key` in the routes CloudFront KeyValueStore, where the edge function reads it. Anyone who can read that store can mint links, so keep `cloudfront-keyvaluestore:*` read access as narrow as write access. To revoke every outstanding link, delete `_key`, then restart the control plane so it drops its cached key and creates a new one.
 
-Previews share the production database and settings, so a preview link grants the same data access as the live app.
+A preview has the live app's settings and secrets, and its own empty database. A project can choose to share the production database with its previews (`preview = "shared"` in `app2it.toml`). Then a preview link grants the same data access as the live app.
 
 ## Security alarms
 

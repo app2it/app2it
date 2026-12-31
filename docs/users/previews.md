@@ -28,10 +28,39 @@ app2it preview rm feature/login   # remove it now
 - A preview is removed when you delete the branch
   (`git push app2it :feature/login`), 7 days after its last push, or with
   `app2it preview rm`.
-- Previews use the project's environment variables and its **production
-  database**. A branch that runs migrations changes the production schema, so
-  keep migrations backward compatible: add columns and tables first, remove
-  old ones in a later release. [Deploy tasks](deploy-tasks.md) don't run on previews.
+
+### What a preview shares with the live app
+
+**A preview gets the project's environment variables, secrets included.** If the app sends email or takes payments, so does its
+preview.
+
+**It gets its own database.** The first push of a branch creates an empty one. Changes there never reach production.
+
+- It keeps its data across pushes, and is deleted with the preview. To start again with an empty one, run
+  `app2it preview rm <branch>`, wait until `app2it preview list` no longer shows it, and push again.
+- Create its tables with a [deploy task](deploy-tasks.md), which runs on each push, or when the app starts. An app that does neither
+  finds no tables.
+- It allows 5 connections, so keep your pool at 2.
+- `app2it preview list` shows which database each preview uses.
+
+To load sample data, check `APP2IT_PREVIEW`. It holds the branch's name, and the live app doesn't have it:
+
+```js
+if (process.env.APP2IT_PREVIEW) await loadSampleData(pool);
+```
+
+To use the production database in previews instead:
+
+```toml
+[database]
+enabled = true
+preview = "shared"
+```
+
+Then a branch's migrations change production, and anyone with a preview link can reach production data through the app. Deploy tasks
+don't run on these previews.
+
+If you set `DATABASE_URL` yourself, previews use that database too.
 
 ## Private links
 

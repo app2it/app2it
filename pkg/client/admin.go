@@ -146,6 +146,15 @@ func (c *Client) ListAuditEvents(ctx context.Context, after int64, limit int) ([
 	return events, nil
 }
 
+// LatestAuditEvents returns the newest limit events, oldest first.
+func (c *Client) LatestAuditEvents(ctx context.Context, limit int) ([]models.AuditEntry, error) {
+	var events []models.AuditEntry
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/admin/audit?latest=true&limit=%d", limit), nil, &events); err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
 // RotateSCIMToken creates the identity provider's SCIM token (shown once).
 // RotateSCIMToken creates a SCIM token lasting days (0 never expires).
 func (c *Client) RotateSCIMToken(ctx context.Context, days int) (*models.SCIMTokenResponse, error) {

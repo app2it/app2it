@@ -24,6 +24,7 @@ import (
 	"github.com/app2it/app2it/pkg/jobs"
 	"github.com/app2it/app2it/pkg/logger"
 	"github.com/app2it/app2it/pkg/models"
+	"github.com/app2it/app2it/pkg/previews"
 	"github.com/app2it/app2it/pkg/store"
 )
 
@@ -246,6 +247,11 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	}
 	log.Printf("[builder] building %s (%s)", dep.ID, shortSHA(dep.CommitSHA))
 
+	if dep.Target == models.TargetPreview {
+		// An earlier preview of the branch may still be going away.
+		previews.Lock(dep.ProjectID, dep.Branch)()
+	}
+
 	var art *Artifact
 	var err error
 	var checkResults []models.CheckResult
@@ -395,7 +401,7 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		}
 		res, err := p.Releaser.Deploy(deployCtx, req, logBuf)
 		if err == nil && dep.Target == models.TargetPreview {
-			if err := p.Store.SetPreviewDeployment(deployCtx, dep.ProjectID, dep.Branch, dep.ID, dep.CommitSHA, res.URL); err != nil {
+			if err := p.Store.SetPreviewDeployment(deployCtx, dep.ProjectID, dep.Branch, dep.ID, dep.CommitSHA, res.URL, art.Database); err != nil {
 				log.Printf("[builder] record preview of %s: %v", dep.ID, err)
 			}
 		}
@@ -442,8 +448,8 @@ func (p *Pool) deployTasks(dep *models.Deployment, art *Artifact, logw io.Writer
 	case dep.Trigger == models.TriggerRollback, dep.Trigger == models.TriggerPromote:
 		fmt.Fprintf(logw, "# a %s doesn't run deploy tasks\n", dep.Trigger)
 		return nil
-	case dep.Target == models.TargetPreview:
-		fmt.Fprintln(logw, "# not running deploy tasks: a preview uses the production database")
+	case dep.Target == models.TargetPreview && art.Database != models.PreviewDatabaseOwn:
+		fmt.Fprintln(logw, "# not running deploy tasks: they run only on previews with their own database")
 		return nil
 	}
 	return tasks
@@ -486,6 +492,8 @@ type Artifact struct {
 	Reused  bool              // an earlier deployment's bundle (rollback), not a new build
 	// RevisionID is set for a promote: the existing revision to move live.
 	RevisionID string
+	// Database is which database the release uses, as in models.Preview.
+	Database string
 }
 
 // firstLive reports whether no live release precedes dep, so a failed switch
@@ -531,50 +539,117 @@ func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer
 	if err != nil {
 		return nil, fmt.Errorf("load environment variables: %w", err)
 	}
-	env, _, err := p.releaseEnv(ctx, dep.ProjectID, source.Runtime, vars, logw)
+	db, err := p.releaseDatabase(ctx, dep, false)
+	if err != nil {
+		return nil, err
+	}
+	env, err := p.releaseEnv(ctx, dep, db, source.Runtime, vars, logw)
 	if err != nil {
 		return nil, err
 	}
 	return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, LambdaRuntime: source.Runtime, Jobs: source.Jobs}, Env: env, Reused: true}, nil
 }
 
+// usesOwnDatabase reports whether dep is a branch preview that gets a
+// database of its own: the default for a project with an app2it database.
+func usesOwnDatabase(dep *models.Deployment, project *models.Project, plan *Plan) bool {
+	return dep.Target == models.TargetPreview && !plan.SharedPreviews && plan.StaticDir == "" &&
+		(plan.Database || project.DatabaseEnabled)
+}
+
+// ensurePreviewDatabase creates the preview's own database on its first build.
+func (p *Pool) ensurePreviewDatabase(ctx context.Context, dep *models.Deployment, vars []*models.EnvVar, logw io.Writer) error {
+	if p.Databases == nil {
+		return errors.New("the project uses a database, but this app2it server has no database provisioner configured")
+	}
+	for _, v := range vars {
+		if v.Key == dbprov.EnvKey {
+			return dbprov.ErrEnvConflict
+		}
+	}
+	db, created, err := dbprov.EnsurePreview(ctx, p.Store, p.Databases, dep.ProjectID, dep.Branch)
+	if err != nil {
+		return err
+	}
+	if created {
+		fmt.Fprintf(logw, "# created database %s for this preview. It is empty: create its tables with a deploy task (https://app2it.com/docs/users/deploy-tasks/) or when the app starts\n", db.DBName)
+	}
+	return nil
+}
+
+// releaseDatabase is the database a release uses: the preview's own, the
+// project's, or nil.
+func (p *Pool) releaseDatabase(ctx context.Context, dep *models.Deployment, own bool) (*models.DatabaseResource, error) {
+	if own {
+		db, err := p.Store.GetPreviewDatabase(ctx, dep.ProjectID, dep.Branch)
+		if err != nil {
+			return nil, fmt.Errorf("load the preview's database: %w", err)
+		}
+		return db, nil
+	}
+	db, err := p.Store.GetDatabaseResourceByProject(ctx, dep.ProjectID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load database: %w", err)
+	}
+	return db, nil
+}
+
+func databaseKind(db *models.DatabaseResource) string {
+	switch {
+	case db == nil:
+		return ""
+	case db.Branch != "":
+		return models.PreviewDatabaseOwn
+	}
+	return models.PreviewDatabaseProduction
+}
+
+// PreviewEnv tells a branch preview's release which branch it is. Live
+// releases don't have it, so an app can load sample data only in a preview.
+const PreviewEnv = "APP2IT_PREVIEW"
+
 // releaseEnv is the environment a release runs with: the project's variables
 // plus DATABASE_URL and, with a CA bundle configured, the variables that
 // point common clients at it. The release (not the build) gets DATABASE_URL:
-// build containers can't reach the database's VPC in production. It
-// reports whether the project has a database.
-func (p *Pool) releaseEnv(ctx context.Context, projectID, runtime string, vars []*models.EnvVar, logw io.Writer) (map[string]string, bool, error) {
-	vals := make(map[string]string, len(vars)+4)
+// build containers can't reach the database's VPC in production.
+func (p *Pool) releaseEnv(ctx context.Context, dep *models.Deployment, db *models.DatabaseResource, runtime string, vars []*models.EnvVar, logw io.Writer) (map[string]string, error) {
+	vals := make(map[string]string, len(vars)+5)
 	for _, v := range vars {
 		vals[v.Key] = v.Value
 	}
 	if p.JobKeys != nil {
-		secret, err := p.JobKeys.ProjectSecret(ctx, projectID)
+		secret, err := p.JobKeys.ProjectSecret(ctx, dep.ProjectID)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		vals[jobs.SecretEnv] = secret // set after project variables: not overridable
 	}
-	db, err := p.Store.GetDatabaseResourceByProject(ctx, projectID)
-	switch {
-	case err == nil:
-		vals[dbprov.EnvKey] = db.ConnectionURL
-		fmt.Fprintf(logw, "# %s will be set for database %s\n", dbprov.EnvKey, db.DBName)
-		if len(p.DatabaseCA) > 0 {
-			// Point common clients at it unless the project chose its own.
-			for _, k := range []string{"NODE_EXTRA_CA_CERTS", "PGSSLROOTCERT"} {
-				if k == "NODE_EXTRA_CA_CERTS" && IsPython(runtime) {
-					continue
-				}
-				if _, set := vals[k]; !set {
-					vals[k] = ReleaseRoot + "/" + DatabaseCAPath
-				}
+	if dep.Target == models.TargetPreview {
+		vals[PreviewEnv] = dep.Branch
+	}
+	if db == nil {
+		return vals, nil
+	}
+	vals[dbprov.EnvKey] = db.ConnectionURL
+	fmt.Fprintf(logw, "# %s will be set for database %s\n", dbprov.EnvKey, db.DBName)
+	if dep.Target == models.TargetPreview && db.Branch == "" {
+		fmt.Fprintln(logw, "# warning: this preview uses the production database")
+	}
+	if len(p.DatabaseCA) > 0 {
+		// Point common clients at it unless the project chose its own.
+		for _, k := range []string{"NODE_EXTRA_CA_CERTS", "PGSSLROOTCERT"} {
+			if k == "NODE_EXTRA_CA_CERTS" && IsPython(runtime) {
+				continue
+			}
+			if _, set := vals[k]; !set {
+				vals[k] = ReleaseRoot + "/" + DatabaseCAPath
 			}
 		}
-	case !errors.Is(err, store.ErrNotFound):
-		return nil, false, fmt.Errorf("load database: %w", err)
 	}
-	return vals, err == nil, nil
+	return vals, nil
 }
 
 // errChecksFailed marks a build stopped by a deploy check.
@@ -696,6 +771,14 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		if p.Databases == nil {
 			return nil, errors.New("app2it.toml enables a database, but this app2it server has no database provisioner configured")
 		}
+	}
+	ownDatabase := usesOwnDatabase(dep, project, plan)
+	switch {
+	case ownDatabase:
+		if err := p.ensurePreviewDatabase(ctx, dep, vars, logw); err != nil {
+			return nil, err
+		}
+	case plan.Database:
 		db, created, err := dbprov.Ensure(ctx, p.Store, p.Databases, project)
 		if err != nil {
 			return nil, err
@@ -752,11 +835,15 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err := writeManifest(app, plan); err != nil {
 		return nil, err
 	}
-	vals, hasDB, err := p.releaseEnv(ctx, project.ID, plan.LambdaRuntime, vars, logw)
+	db, err := p.releaseDatabase(ctx, dep, ownDatabase)
 	if err != nil {
 		return nil, err
 	}
-	if hasDB && len(p.DatabaseCA) > 0 {
+	vals, err := p.releaseEnv(ctx, dep, db, plan.LambdaRuntime, vars, logw)
+	if err != nil {
+		return nil, err
+	}
+	if db != nil && len(p.DatabaseCA) > 0 {
 		if err := writeBuildFile(app, DatabaseCAPath, p.DatabaseCA); err != nil {
 			return nil, err
 		}
@@ -771,7 +858,7 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 	if err != nil {
 		return nil, fmt.Errorf("upload artifact: %w", err)
 	}
-	return &Artifact{Key: key, Version: version, Plan: plan, Env: vals}, nil
+	return &Artifact{Key: key, Version: version, Plan: plan, Env: vals, Database: databaseKind(db)}, nil
 }
 
 // sourcePackages is what the app in src installs, or nil when the source has a

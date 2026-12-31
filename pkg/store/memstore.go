@@ -24,9 +24,10 @@ type MemStore struct {
 	projects    map[string]*models.Project
 	slugToID    map[string]string
 	deployments map[string]*models.Deployment
-	envVars     map[string]map[string]*models.EnvVar // projectID -> key -> EnvVar
-	databases   map[string]*models.DatabaseResource  // projectID -> DatabaseResource
-	audit       []*models.AuditEvent                 // ascending Seq
+	envVars     map[string]map[string]*models.EnvVar   // projectID -> key -> EnvVar
+	databases   map[string]*models.DatabaseResource    // projectID -> DatabaseResource
+	previewDBs  map[[2]string]*models.DatabaseResource // projectID, branch
+	audit       []*models.AuditEvent                   // ascending Seq
 	ssoData     *ssoState
 	scimData    *scimState
 	orgData     *orgState
@@ -53,6 +54,7 @@ func NewMemStore() *MemStore {
 		deployments: make(map[string]*models.Deployment),
 		envVars:     make(map[string]map[string]*models.EnvVar),
 		databases:   make(map[string]*models.DatabaseResource),
+		previewDBs:  make(map[[2]string]*models.DatabaseResource),
 		auditIDs:    make(map[string]bool),
 		previews:    make(map[string]map[string]*models.Preview),
 		jobs:        make(map[string]map[string]models.Job),
@@ -346,6 +348,7 @@ func (s *MemStore) DeleteProject(_ context.Context, id string) error {
 	delete(s.projects, id)
 	delete(s.envVars, id)
 	delete(s.databases, id)
+	s.deletePreviewDBs(id)
 	delete(s.previews, id)
 	delete(s.jobs, id)
 	delete(s.liveChecks, id)
@@ -782,14 +785,14 @@ func sortedPreviews(branches map[string]*models.Preview, keep func(*models.Previ
 	return out
 }
 
-func (s *MemStore) SetPreviewDeployment(_ context.Context, projectID, branch, deploymentID, commitSHA, url string) error {
+func (s *MemStore) SetPreviewDeployment(_ context.Context, projectID, branch, deploymentID, commitSHA, url, database string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, ok := s.previews[projectID][branch]
 	if !ok {
 		return ErrNotFound
 	}
-	p.DeploymentID, p.CommitSHA, p.URL = deploymentID, commitSHA, url
+	p.DeploymentID, p.CommitSHA, p.URL, p.Database = deploymentID, commitSHA, url, database
 	return nil
 }
 
@@ -821,10 +824,11 @@ func (s *MemStore) ListExpiredPreviews(_ context.Context, idleBefore time.Time) 
 	return out, nil
 }
 
-func (s *MemStore) DeletePreview(_ context.Context, projectID, branch string) error {
+func (s *MemStore) DeletePreview(_ context.Context, projectID, branch string, idleBefore time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.previews[projectID][branch]; !ok {
+	p, ok := s.previews[projectID][branch]
+	if !ok || !p.RemoveRequested && !p.LastPushAt.Before(idleBefore) {
 		return ErrNotFound
 	}
 	delete(s.previews[projectID], branch)
@@ -1069,24 +1073,11 @@ func (s *MemStore) PurgeProjectData(_ context.Context, id string) error {
 	if p.DeletedAt == nil {
 		return errors.New("refusing to purge a project that is not deleted")
 	}
-	for depID, d := range s.deployments {
-		if d.ProjectID == id {
-			delete(s.deployments, depID)
-		}
-	}
 	delete(s.envVars, id)
 	delete(s.previews, id)
+	s.deletePreviewDBs(id)
 	delete(s.jobs, id)
 	delete(s.liveChecks, id)
-	s.deleteAppVisits(id)
-	kept := s.jobRuns[:0]
-	for _, r := range s.jobRuns {
-		if r.ProjectID != id {
-			kept = append(kept, r)
-		}
-	}
-	s.jobRuns = kept
-	s.taskRuns = slices.DeleteFunc(s.taskRuns, func(r *models.TaskRun) bool { return r.ProjectID == id })
 	if s.orgData != nil {
 		delete(s.orgData.grants, id)
 	}

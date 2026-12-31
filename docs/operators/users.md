@@ -116,8 +116,8 @@ source is `git-server`: the Git server does not pass on the pusher's address
 yet.
 
 ```bash
-app2it admin audit                    # the first 100 events, oldest first
-app2it admin audit --after 2400       # events after sequence number 2400
+app2it admin audit                    # the newest 100 events, newest last
+app2it admin audit --after 2400       # 100 events after sequence number 2400
 app2it admin audit --limit 0          # everything
 app2it admin audit --json --limit 0   # one JSON event per line, for a SIEM or archive
 app2it admin users --all --json       # whose ID is whose

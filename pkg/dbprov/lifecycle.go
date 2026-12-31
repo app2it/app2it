@@ -21,6 +21,8 @@ var ErrEnvConflict = errors.New("the project already sets DATABASE_URL; remove i
 type Manager interface {
 	Create(ctx context.Context, projectID string) (*models.DatabaseResource, error)
 	Destroy(ctx context.Context, projectID string) error
+	CreatePreview(ctx context.Context, projectID, branch string) (*models.DatabaseResource, error)
+	DestroyPreview(ctx context.Context, projectID, branch string) error
 }
 
 // projectLocks serializes database lifecycle operations per project, so an

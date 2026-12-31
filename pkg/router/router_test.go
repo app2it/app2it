@@ -505,9 +505,9 @@ func TestDirectRequestsSkipTheEdge(t *testing.T) {
 	if err := json.Unmarshal([]byte(functions.policy), &policy); err != nil {
 		t.Fatal(err)
 	}
-	// Only the live and next endpoints, and only for the control plane's role.
+	// Only the live, next and preview endpoints, and only for the control plane's role.
 	if len(policy.Statement) != 2 || policy.Statement[1].Principal["AWS"] != "arn:aws:iam::000000000000:role/app2it-host" ||
-		fmt.Sprint(policy.Statement[1].Resource) != "[arn:fn/endpoint/production arn:fn/endpoint/next]" || policy.Statement[1].Action != "lambda:InvokeWebFunctionEndpoint" {
+		fmt.Sprint(policy.Statement[1].Resource) != "[arn:fn/endpoint/production arn:fn/endpoint/next arn:fn/endpoint/pv-*]" || policy.Statement[1].Action != "lambda:InvokeWebFunctionEndpoint" {
 		t.Fatalf("policy = %s", functions.policy)
 	}
 

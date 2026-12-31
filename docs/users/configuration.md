@@ -24,7 +24,7 @@ Names are letters, digits, and underscores, and cannot start with a digit. Limit
 
 `PORT` is reserved. The platform sets it to `3000`. Names that start with `AWS_` are reserved for Lambda.
 
-Names that start with `APP2IT_` are reserved too. app2it sets `APP2IT_PROJECT_ID`, `APP2IT_ISSUER` and `APP2IT_JWKS_URL` on every deployment, so an app using [app2it sign-in](app-sign-in.md) needs no configuration.
+Names that start with `APP2IT_` are reserved too. app2it sets `APP2IT_PROJECT_ID`, `APP2IT_ISSUER` and `APP2IT_JWKS_URL` on every deployment, so an app using [app2it sign-in](app-sign-in.md) needs no configuration. A [branch preview](previews.md) also gets `APP2IT_PREVIEW`, the name of its branch.
 
 `NODE_ENV` is set to `production` for you. Set it yourself only when you want a different value. That value replaces the default.
 

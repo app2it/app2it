@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -92,7 +93,7 @@ func previewList(project string) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "BRANCH\tHOST\tCOMMIT\tLAST PUSH\tSTATE")
+	fmt.Fprintln(tw, "BRANCH\tHOST\tCOMMIT\tLAST PUSH\tDATABASE\tSTATE")
 	for _, p := range previews {
 		state := "ready"
 		switch {
@@ -105,7 +106,7 @@ func previewList(project string) error {
 		if len(commit) > 7 {
 			commit = commit[:7]
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", p.Branch, p.Host, commit, ago(p.LastPushAt), state)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", p.Branch, p.Host, commit, ago(p.LastPushAt), cmp.Or(p.Database, "-"), state)
 	}
 	tw.Flush()
 	fmt.Println("\nOpen one with: app2it preview url <branch>")

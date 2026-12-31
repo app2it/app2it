@@ -354,7 +354,9 @@ func (s *Postgres) ListAllDeletedProjects(ctx context.Context) ([]*models.Projec
 
 // projectTables hold rows that belong to a project and go when it is purged.
 // database_resources isn't here: a project with a database can't be deleted.
-var projectTables = []string{"deployments", "env_vars", "previews", "jobs", "job_runs", "task_runs", "project_grants", "app_visits",
+// Neither are logs, which app2it never deletes: deployments (build logs),
+// job_runs, task_runs and app_visits.
+var projectTables = []string{"env_vars", "previews", "preview_databases", "jobs", "project_grants",
 	"app_protection", "app_grants", "app_auth_requests", "live_checks"}
 
 func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
@@ -728,6 +730,46 @@ func (s *Postgres) DeleteDatabaseResource(ctx context.Context, projectID string)
 	return err
 }
 
+const previewDatabaseColumns = `id, project_id, branch, engine, host, port, db_name, db_user, connection_url, created_at`
+
+func scanPreviewDatabase(row pgx.Row) (*models.DatabaseResource, error) {
+	var db models.DatabaseResource
+	if err := row.Scan(&db.ID, &db.ProjectID, &db.Branch, &db.Engine, &db.Host, &db.Port, &db.DBName, &db.DBUser, &db.ConnectionURL, &db.CreatedAt); err != nil {
+		return nil, mapErr(err)
+	}
+	db.CreatedAt = db.CreatedAt.UTC()
+	return &db, nil
+}
+
+func (s *Postgres) SavePreviewDatabase(ctx context.Context, db *models.DatabaseResource) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO preview_databases (`+previewDatabaseColumns+`)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		ON CONFLICT (project_id, branch) DO UPDATE SET id = EXCLUDED.id, engine = EXCLUDED.engine, host = EXCLUDED.host,
+			port = EXCLUDED.port, db_name = EXCLUDED.db_name, db_user = EXCLUDED.db_user,
+			connection_url = EXCLUDED.connection_url, created_at = EXCLUDED.created_at`,
+		db.ID, db.ProjectID, db.Branch, db.Engine, db.Host, db.Port, db.DBName, db.DBUser, db.ConnectionURL, timestamp(db.CreatedAt))
+	return mapErr(err)
+}
+
+func (s *Postgres) GetPreviewDatabase(ctx context.Context, projectID, branch string) (*models.DatabaseResource, error) {
+	return scanPreviewDatabase(s.pool.QueryRow(ctx, `SELECT `+previewDatabaseColumns+` FROM preview_databases
+		WHERE project_id = $1 AND branch = $2`, projectID, branch))
+}
+
+func (s *Postgres) ListPreviewDatabases(ctx context.Context, projectID string) ([]*models.DatabaseResource, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, project_id, branch, engine, host, port, db_name, db_user, '', created_at
+		FROM preview_databases WHERE project_id = $1 ORDER BY branch`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, scanPreviewDatabase)
+}
+
+func (s *Postgres) DeletePreviewDatabase(ctx context.Context, projectID, branch string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM preview_databases WHERE project_id = $1 AND branch = $2`, projectID, branch)
+	return err
+}
+
 func utcPtr(t *time.Time) *time.Time {
 	if t == nil {
 		return nil
@@ -776,12 +818,12 @@ func (s *Postgres) ReconcileDeploymentURLs(ctx context.Context, projectID, url s
 
 // Previews
 
-const previewColumns = `project_id, branch, label, endpoint, deployment_id, commit_sha, url, last_push_at, created_at, remove_requested`
+const previewColumns = `project_id, branch, label, endpoint, deployment_id, commit_sha, url, last_push_at, created_at, remove_requested, database`
 
 func scanPreview(row pgx.Row) (*models.Preview, error) {
 	var p models.Preview
 	err := row.Scan(&p.ProjectID, &p.Branch, &p.Label, &p.Endpoint, &p.DeploymentID, &p.CommitSHA, &p.URL,
-		&p.LastPushAt, &p.CreatedAt, &p.RemoveRequested)
+		&p.LastPushAt, &p.CreatedAt, &p.RemoveRequested, &p.Database)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -817,7 +859,7 @@ func (s *Postgres) TouchPreview(ctx context.Context, projectID, slug, branch str
 		}
 		p := &models.Preview{ProjectID: projectID, Branch: branch, Label: label, Endpoint: models.PreviewEndpoint(branch),
 			LastPushAt: timestamp(at), CreatedAt: timestamp(at)}
-		if _, err := tx.Exec(ctx, `INSERT INTO previews (`+previewColumns+`) VALUES ($1, $2, $3, $4, '', '', '', $5, $6, false)`,
+		if _, err := tx.Exec(ctx, `INSERT INTO previews (`+previewColumns+`) VALUES ($1, $2, $3, $4, '', '', '', $5, $6, false, '')`,
 			p.ProjectID, p.Branch, p.Label, p.Endpoint, p.LastPushAt, p.CreatedAt); err != nil {
 			return mapErr(err)
 		}
@@ -839,9 +881,9 @@ func (s *Postgres) ListPreviews(ctx context.Context, projectID string) ([]*model
 	return collect(rows, scanPreview)
 }
 
-func (s *Postgres) SetPreviewDeployment(ctx context.Context, projectID, branch, deploymentID, commitSHA, url string) error {
-	return s.execOne(ctx, `UPDATE previews SET deployment_id = $3, commit_sha = $4, url = $5
-		WHERE project_id = $1 AND branch = $2`, projectID, branch, deploymentID, commitSHA, url)
+func (s *Postgres) SetPreviewDeployment(ctx context.Context, projectID, branch, deploymentID, commitSHA, url, database string) error {
+	return s.execOne(ctx, `UPDATE previews SET deployment_id = $3, commit_sha = $4, url = $5, database = $6
+		WHERE project_id = $1 AND branch = $2`, projectID, branch, deploymentID, commitSHA, url, database)
 }
 
 func (s *Postgres) RequestPreviewRemoval(ctx context.Context, projectID, branch string) error {
@@ -857,8 +899,9 @@ func (s *Postgres) ListExpiredPreviews(ctx context.Context, idleBefore time.Time
 	return collect(rows, scanPreview)
 }
 
-func (s *Postgres) DeletePreview(ctx context.Context, projectID, branch string) error {
-	return s.execOne(ctx, `DELETE FROM previews WHERE project_id = $1 AND branch = $2`, projectID, branch)
+func (s *Postgres) DeletePreview(ctx context.Context, projectID, branch string, idleBefore time.Time) error {
+	return s.execOne(ctx, `DELETE FROM previews WHERE project_id = $1 AND branch = $2
+		AND (remove_requested OR last_push_at < $3)`, projectID, branch, idleBefore)
 }
 
 // Scheduled jobs

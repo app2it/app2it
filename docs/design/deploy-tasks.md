@@ -1,6 +1,7 @@
 # Deploy tasks
 
-**Status:** approved December 31, 2026, with the recommended decisions. Built; not yet tested on a real installation.
+**Status:** approved December 31, 2026, with the recommended decisions. Built, and tested on a real
+installation the same day ([results](#results-on-aws)).
 
 ## Problem
 
@@ -125,8 +126,7 @@ An app without tasks behaves as it does today.
 - **Request limit.** A release's Lambda timeout covers its longest job. It must cover its longest task as well.
 - **Records.** A `task_runs` table holds the deployment, task, start, end, status, error and the first 2 KB of the answer.
   The deployment page shows each task's result, and `app2it deployments` names the tasks that ran. Each run is also an audit
-  event, without the answer. Like build logs and job runs, the table's rows go when a deleted project is cleaned up; the
-  audit events stay.
+  event, without the answer. Like build logs and job runs, the table's rows stay when the project is deleted.
 - **A project's first release.** app2it used to create the live address in AWS with a project's first release, even for one
   that waits for promotion. Route syncing could then publish it after a restart. The function is now created with the address
   where the release is served first, so a failed task or a waiting release has no live address.
@@ -154,3 +154,24 @@ An app without tasks behaves as it does today.
 - Tasks on previews, until a preview can have its own database.
 - Cancelling a running task, or undoing a migration.
 - A task that runs after visitors move.
+
+## Results on AWS
+
+Tested December 31, 2026, on a small installation, with temporary Node and Python apps that were deleted afterwards.
+
+| Case | Result |
+|---|---|
+| First deploy, migration fails | Deploy failed with the app's error in the log. No live address was created: the app's public address answered 404 |
+| Next deploy, migration succeeds | Ran in 0.1 s, then the live address was created |
+| Migration fails over a live release | The live address kept its revision, and the private address got back the one it had |
+| Verify-first, then promote | The task ran at the private address. Promotion moved the same revision and ran no task |
+| Rollback | Ran no task |
+| A task that takes 4 minutes | Succeeded after 4m0s, so the release's request limit was raised for it |
+| Preview as a project's first deploy | Ran no task, and created only the preview's address |
+| Remove that only preview, then push the default branch | Lambda allows a function with no endpoints. The private and live addresses were created and the task ran |
+| Unsigned calls | 401 from the app at its public address, and 403 from AWS at the endpoints' own addresses |
+| App sign-in on | Visitors got 401 and the task still ran |
+| Audit log | One event for each of the 8 runs, without the app's answer |
+
+The app sees two leftover signing headers, `x-amz-date` and `x-amz-content-sha256`. AWS removes `Authorization`, and neither header is
+secret. Upgrading added the private address to the access policy of each existing app.

@@ -501,7 +501,12 @@ func (h *handler) listAudit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	events, err := h.store.ListAuditEvents(r.Context(), after, limit)
+	var events []*models.AuditEvent
+	if q.Get("latest") == "true" {
+		events, err = h.store.LatestAuditEvents(r.Context(), limit)
+	} else {
+		events, err = h.store.ListAuditEvents(r.Context(), after, limit)
+	}
 	if err != nil {
 		internalError(w, "list audit events", err)
 		return

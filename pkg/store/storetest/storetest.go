@@ -30,6 +30,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		{"ChildrenRequireProject", testChildrenRequireProject},
 		{"EnvVars", testEnvVars},
 		{"DatabaseResource", testDatabaseResource},
+		{"PreviewDatabases", testPreviewDatabases},
 		{"ConcurrentWrites", testConcurrentWrites},
 		{"Users", testUsers},
 		{"APITokens", testAPITokens},
@@ -409,6 +410,39 @@ func testDatabaseResource(t *testing.T, s store.Store) {
 	if err := s.DeleteDatabaseResource(ctx, "proj_1"); err != nil {
 		t.Fatalf("deleting a missing resource must succeed: %v", err)
 	}
+}
+
+func testPreviewDatabases(t *testing.T, s store.Store) {
+	mustCreateProject(t, s, "proj_1", "app")
+	db := &models.DatabaseResource{ID: "db_1", ProjectID: "proj_1", Branch: "feature/x", Engine: "postgres", Host: "h", Port: 5432,
+		DBName: "d", DBUser: "u", ConnectionURL: "postgres://u:pw@h/d", CreatedAt: base}
+	other := *db
+	other.Branch = "a"
+	for _, d := range []*models.DatabaseResource{db, &other} {
+		if err := s.SavePreviewDatabase(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.GetPreviewDatabase(ctx, "proj_1", "feature/x"); err != nil || *got != *db {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
+	list, err := s.ListPreviewDatabases(ctx, "proj_1")
+	if err != nil || len(list) != 2 || list[0].Branch != "a" || list[0].ConnectionURL != "" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	// It doesn't count as the project's database.
+	_, err = s.GetDatabaseResourceByProject(ctx, "proj_1")
+	wantErr(t, err, store.ErrNotFound, "project database")
+	for range 2 {
+		if err := s.DeletePreviewDatabase(ctx, "proj_1", "a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = s.GetPreviewDatabase(ctx, "proj_1", "a")
+	wantErr(t, err, store.ErrNotFound, "deleted preview database")
+	ghost := *db
+	ghost.ProjectID = "ghost"
+	wantErr(t, s.SavePreviewDatabase(ctx, &ghost), store.ErrNotFound, "unknown project")
 }
 
 func testConcurrentWrites(t *testing.T, s store.Store) {
@@ -1001,10 +1035,10 @@ func testPreviews(t *testing.T, s store.Store) {
 	_, err = s.TouchPreview(ctx, "proj_x", "x", "b", base)
 	wantErr(t, err, store.ErrNotFound, "preview of unknown project")
 
-	if err := s.SetPreviewDeployment(ctx, "proj_1", "feature/Login", "dep_1", "abc", "https://shop--feature-login.example.com"); err != nil {
+	if err := s.SetPreviewDeployment(ctx, "proj_1", "feature/Login", "dep_1", "abc", "https://shop--feature-login.example.com", models.PreviewDatabaseOwn); err != nil {
 		t.Fatal(err)
 	}
-	wantErr(t, s.SetPreviewDeployment(ctx, "proj_1", "nope", "d", "c", "u"), store.ErrNotFound, "deployment of missing preview")
+	wantErr(t, s.SetPreviewDeployment(ctx, "proj_1", "nope", "d", "c", "u", ""), store.ErrNotFound, "deployment of missing preview")
 	if err := s.RequestPreviewRemoval(ctx, "proj_1", "feature/Login"); err != nil {
 		t.Fatal(err)
 	}
@@ -1015,7 +1049,7 @@ func testPreviews(t *testing.T, s store.Store) {
 		t.Fatalf("touched preview = %+v, %v", again, err)
 	}
 	got, err := s.GetPreview(ctx, "proj_1", "feature/Login")
-	if err != nil || got.DeploymentID != "dep_1" || got.URL == "" || got.RemoveRequested {
+	if err != nil || got.DeploymentID != "dep_1" || got.URL == "" || got.RemoveRequested || got.Database != models.PreviewDatabaseOwn {
 		t.Fatalf("get = %+v, %v", got, err)
 	}
 
@@ -1030,10 +1064,15 @@ func testPreviews(t *testing.T, s store.Store) {
 	if err != nil || len(expired) != 2 || expired[0].Branch != "feature-login" || expired[1].Branch != "taken" {
 		t.Fatalf("expired = %+v, %v", expired, err)
 	}
-	if err := s.DeletePreview(ctx, "proj_1", "taken"); err != nil {
-		t.Fatal(err)
+	// A push since the list was read keeps the preview.
+	wantErr(t, s.DeletePreview(ctx, "proj_1", "feature/Login", base.Add(time.Hour)), store.ErrNotFound, "delete a revived preview")
+	if err := s.DeletePreview(ctx, "proj_1", "feature-login", base.Add(time.Hour)); err != nil {
+		t.Fatalf("delete an idle preview: %v", err)
 	}
-	wantErr(t, s.DeletePreview(ctx, "proj_1", "taken"), store.ErrNotFound, "delete twice")
+	if err := s.DeletePreview(ctx, "proj_1", "taken", base.Add(-time.Hour)); err != nil {
+		t.Fatalf("delete a preview whose removal was requested: %v", err)
+	}
+	wantErr(t, s.DeletePreview(ctx, "proj_1", "taken", base.Add(time.Hour)), store.ErrNotFound, "delete twice")
 	_, err = s.GetPreview(ctx, "proj_1", "taken")
 	wantErr(t, err, store.ErrNotFound, "deleted preview")
 	wantErr(t, s.RequestPreviewRemoval(ctx, "proj_1", "taken"), store.ErrNotFound, "remove missing")
@@ -1181,6 +1220,12 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if err := s.SetJobs(ctx, "proj_1", []models.Job{{Name: "sync", Schedule: "@daily", Path: "/s", TimeoutSeconds: 60, NextRun: base}}); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.CreateJobRun(ctx, &models.JobRun{ID: "run_1", ProjectID: "proj_1", Job: "sync", Trigger: "schedule", StartedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateTaskRun(ctx, &models.TaskRun{ID: "trun_1", ProjectID: "proj_1", DeploymentID: "waiting", Task: "migrate", Trigger: "deploy", StartedAt: base}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "proj_1", DBName: "app2it_proj_1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -1233,8 +1278,18 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if err := s.PurgeProjectData(ctx, "proj_1"); err != nil {
 		t.Fatal(err)
 	}
-	if deps, _ := s.ListDeploymentsByProject(ctx, "proj_1"); len(deps) != 0 {
-		t.Fatalf("deployments survived: %d", len(deps))
+	// Logs are never deleted, so the builds and runs stay.
+	if deps, _ := s.ListDeploymentsByProject(ctx, "proj_1"); len(deps) == 0 {
+		t.Fatal("the purge deleted build logs")
+	}
+	if runs, err := s.ListJobRuns(ctx, "proj_1", "", 10); err != nil || len(runs) != 1 {
+		t.Fatalf("job runs after the purge = %+v, %v", runs, err)
+	}
+	if runs, err := s.ListTaskRuns(ctx, "proj_1", []string{"waiting"}); err != nil || len(runs) != 1 {
+		t.Fatalf("task runs after the purge = %+v, %v", runs, err)
+	}
+	if next, err := s.ClaimNextDeployment(ctx); err == nil && next != nil {
+		t.Fatalf("a deleted project's build started: %+v", next)
 	}
 	if vars, _ := s.GetEnvVarsByProject(ctx, "proj_1"); len(vars) != 0 {
 		t.Fatal("environment variables survived the purge")
@@ -1245,8 +1300,8 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if list, _ := s.ListJobs(ctx, "proj_1"); len(list) != 0 {
 		t.Fatal("jobs survived the purge")
 	}
-	if _, d, err := s.AppVisitCounts(ctx, "proj_1", base.AddDate(0, 0, -1), base.AddDate(0, 0, 2)); err != nil || d != 0 {
-		t.Fatalf("app visits survived the purge: %d, %v", d, err)
+	if _, d, err := s.AppVisitCounts(ctx, "proj_1", base.AddDate(0, 0, -1), base.AddDate(0, 0, 2)); err != nil || d != 1 {
+		t.Fatalf("app visits after the purge: %d, %v", d, err)
 	}
 	if list, err := s.ListLiveChecks(ctx); err != nil || len(list) != 0 {
 		t.Fatalf("live checks survived the purge: %+v, %v", list, err)

@@ -373,7 +373,7 @@ func TestPoolRecordsFailedRelease(t *testing.T) {
 	}
 }
 
-type fakeDatabases struct{ creates int }
+type fakeDatabases struct{ creates, previews int }
 
 func (f *fakeDatabases) Create(_ context.Context, id string) (*models.DatabaseResource, error) {
 	f.creates++
@@ -381,6 +381,13 @@ func (f *fakeDatabases) Create(_ context.Context, id string) (*models.DatabaseRe
 }
 
 func (f *fakeDatabases) Destroy(context.Context, string) error { return nil }
+
+func (f *fakeDatabases) CreatePreview(_ context.Context, id, branch string) (*models.DatabaseResource, error) {
+	f.previews++
+	return &models.DatabaseResource{ID: "db_2", ProjectID: id, Branch: branch, DBName: "pv", ConnectionURL: "postgres://pv/" + branch}, nil
+}
+
+func (f *fakeDatabases) DestroyPreview(context.Context, string, string) error { return nil }
 
 func TestPoolProvisionsDatabaseFromManifest(t *testing.T) {
 	files := map[string]string{"app2it.toml": "[database]\nenabled = true\n"}

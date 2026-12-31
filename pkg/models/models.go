@@ -317,7 +317,16 @@ type Preview struct {
 	// RemoveRequested marks a preview whose branch was deleted or that a user
 	// removed; the reaper tears it down.
 	RemoveRequested bool `json:"remove_requested,omitempty"`
+	// Database is the database its release uses: "", PreviewDatabaseOwn or
+	// PreviewDatabaseProduction.
+	Database string `json:"database,omitempty"`
 }
+
+// The values of Preview.Database.
+const (
+	PreviewDatabaseOwn        = "own"
+	PreviewDatabaseProduction = "production"
+)
 
 // EnvVar represents an environment variable attached to a project.
 type EnvVar struct {
@@ -330,8 +339,10 @@ type EnvVar struct {
 
 // DatabaseResource represents a logical database provisioned in Amazon Aurora Serverless v2.
 type DatabaseResource struct {
-	ID            string    `json:"id" db:"id"`
-	ProjectID     string    `json:"project_id" db:"project_id"`
+	ID        string `json:"id" db:"id"`
+	ProjectID string `json:"project_id" db:"project_id"`
+	// Branch is set for a branch preview's own database.
+	Branch        string    `json:"branch,omitempty" db:"branch"`
 	Engine        string    `json:"engine" db:"engine"` // "AURORA_POSTGRESQL"
 	Host          string    `json:"host" db:"host"`     // RDS Proxy endpoint
 	Port          int       `json:"port" db:"port"`
@@ -589,7 +600,10 @@ type App2itManifest struct {
 		SPA bool   `toml:"spa"` // serve index.html for unknown HTML paths
 	} `toml:"static"`
 	Database struct {
-		Enabled bool `toml:"enabled"` // Phase 5
+		Enabled bool `toml:"enabled"`
+		// Preview is "separate" (the default: each branch preview gets its own
+		// empty database) or "shared" (previews use the production database).
+		Preview string `toml:"preview"`
 	} `toml:"database"`
 	GitHub struct {
 		// Projects are the IDs of the projects that may deploy from this

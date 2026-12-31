@@ -126,4 +126,4 @@ new command, a button in the console, and the guides. No Terraform and no new AW
 
 1. **Audit log:** A, record IDs only and look names up.
 2. **When:** A, a separate step after deletion.
-3. **Never delete or change a log,** decided while building. The first draft also removed app visits.
+3. **Never delete or change a log,** decided while building. Since December 31, 2026, this covers deleted projects too. The first draft also removed app visits.

@@ -267,11 +267,6 @@ func main() {
 		pool.Releaser = d
 		reaper.Endpoints = d
 		cleaner.Functions = d
-		groups, err := logger.NewLogGroups(context.Background(), cfg.AWSRegion)
-		if err != nil {
-			log.Fatalf("[app2it-control-plane] Log groups: %v", err)
-		}
-		cleaner.LogGroups = groups
 		pool.DeployTimeout = cfg.DeployTimeout
 		log.Printf("[app2it-control-plane] Deploying to Lambda Web Functions in %s (bucket %s)", cfg.AWSRegion, cfg.AWSArtifactBucket)
 		if !deployer.LaunchRegion(cfg.AWSRegion) {
@@ -312,6 +307,21 @@ func main() {
 		pool.Events = (&github.Notifier{App: app, Store: st, HostURL: hostURL}).Deployment
 		log.Printf("[app2it-control-plane] GitHub App %d enabled (%s)", cfg.GitHubAppID, cfg.GitHubWebURL)
 	}
+	if cfg.TenantDBEnabled() {
+		prov, err := newProvisioner(cfg)
+		if err != nil {
+			log.Fatalf("[app2it-control-plane] Tenant databases: %v", err)
+		}
+		pool.Databases, reaper.Databases, cleaner.Databases = prov, prov, prov
+		if cfg.TenantDBSecretARN != "" {
+			// Let tenant clients verify Aurora's certificate.
+			pool.DatabaseCA = dbprov.RDSCABundle
+		}
+		apiOpts = append(apiOpts, api.WithDatabases(prov), api.WithDatabaseDumper(&dbprov.Dumper{Path: cfg.PgDumpPath}))
+		log.Printf("[app2it-control-plane] Tenant databases on %s:%d (sslmode=%s, %d connections per project)", prov.Host, prov.Port, prov.SSLMode, prov.ConnectionLimit)
+	} else {
+		log.Printf("[app2it-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or TENANT_DB_SECRET_ARN)")
+	}
 	jobKeys := &jobs.Keys{Store: st}
 	pool.JobKeys = jobKeys
 	pool.Tasks = &jobs.Tasks{Store: st, Keys: jobKeys, Direct: jobDirect}
@@ -337,21 +347,6 @@ func main() {
 		}
 		history = h
 		apiOpts = append(apiOpts, api.WithLogHistory(history))
-	}
-	if cfg.TenantDBEnabled() {
-		prov, err := newProvisioner(cfg)
-		if err != nil {
-			log.Fatalf("[app2it-control-plane] Tenant databases: %v", err)
-		}
-		pool.Databases = prov
-		if cfg.TenantDBSecretARN != "" {
-			// Let tenant clients verify Aurora's certificate.
-			pool.DatabaseCA = dbprov.RDSCABundle
-		}
-		apiOpts = append(apiOpts, api.WithDatabases(prov), api.WithDatabaseDumper(&dbprov.Dumper{Path: cfg.PgDumpPath}))
-		log.Printf("[app2it-control-plane] Tenant databases on %s:%d (sslmode=%s, %d connections per project)", prov.Host, prov.Port, prov.SSLMode, prov.ConnectionLimit)
-	} else {
-		log.Printf("[app2it-control-plane] Tenant databases disabled (set TENANT_DB_ADMIN_URL or TENANT_DB_SECRET_ARN)")
 	}
 	started := time.Now()
 	checks := []health.Check{

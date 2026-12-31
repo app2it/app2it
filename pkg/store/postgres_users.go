@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -180,6 +181,12 @@ const auditColumns = `seq, id, at, actor_id, actor_email, source, action,
 func (s *Postgres) ListAuditEvents(ctx context.Context, afterSeq int64, limit int) ([]*models.AuditEvent, error) {
 	return s.queryAudit(ctx, `SELECT `+auditColumns+` FROM audit_events
 		WHERE seq > $1 ORDER BY seq LIMIT $2`, afterSeq, limit)
+}
+
+func (s *Postgres) LatestAuditEvents(ctx context.Context, limit int) ([]*models.AuditEvent, error) {
+	list, err := s.queryAudit(ctx, `SELECT `+auditColumns+` FROM audit_events ORDER BY seq DESC LIMIT $1`, limit)
+	slices.Reverse(list)
+	return list, err
 }
 
 func (s *Postgres) ListTargetAuditEvents(ctx context.Context, targetType, targetID string, limit int) ([]*models.AuditEvent, error) {

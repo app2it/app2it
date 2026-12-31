@@ -19,6 +19,10 @@ func (f *fakeDBs) Create(_ context.Context, id string) (*models.DatabaseResource
 }
 
 func (f *fakeDBs) Destroy(context.Context, string) error { f.destroys++; return nil }
+func (f *fakeDBs) CreatePreview(_ context.Context, id, branch string) (*models.DatabaseResource, error) {
+	return &models.DatabaseResource{ID: "db_2", ProjectID: id, Branch: branch}, nil
+}
+func (f *fakeDBs) DestroyPreview(context.Context, string, string) error { return nil }
 
 func newDBFixture(t *testing.T) (*apiFixture, *fakeDBs) {
 	t.Helper()

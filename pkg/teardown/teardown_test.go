@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/app2it/app2it/pkg/dbprov"
 	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
 )
@@ -26,14 +27,23 @@ func (r *recorder) do(call string) error {
 }
 func (r *recorder) Remove(_ context.Context, label string) error     { return r.do("route " + label) }
 func (r *recorder) DeleteProject(_ context.Context, id string) error { return r.do("delete " + id) }
-func (r *recorder) Delete(_ context.Context, function string) error  { return r.do("logs " + function) }
 func (r *recorder) DeleteRepo(_ context.Context, slug string) error  { return r.do("repo " + slug) }
+
+// databases drops preview databases only.
+type databases struct {
+	dbprov.Manager
+	r *recorder
+}
+
+func (d databases) DestroyPreview(_ context.Context, id, branch string) error {
+	return d.r.do("database " + id + " " + branch)
+}
 
 type bundles struct{ r *recorder }
 
 func (b bundles) DeleteProject(_ context.Context, id string) error { return b.r.do("bundles " + id) }
 
-// A page has only an address and files, and no logs to wait for.
+// A page has only an address and files.
 func TestSweepRemovesDeletedPages(t *testing.T) {
 	ctx := context.Background()
 	st, rec := store.NewMemStore(), &recorder{}
@@ -43,7 +53,7 @@ func TestSweepRemovesDeletedPages(t *testing.T) {
 	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "done", nil); err != nil {
 		t.Fatal(err)
 	}
-	c := &Cleaner{Store: st, Routes: rec, Functions: rec, LogGroups: rec, Bundles: bundles{rec}, Repos: rec, Pages: rec, MinAge: time.Nanosecond}
+	c := &Cleaner{Store: st, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, Pages: rec, MinAge: time.Nanosecond}
 	if err := c.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +76,9 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if _, err := st.TouchPreview(ctx, "prj_1", "shop", "feature", time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.SavePreviewDatabase(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "prj_1", Branch: "feature"}); err != nil {
+		t.Fatal(err)
+	}
 	building := &models.Deployment{ID: "dep_1", ProjectID: "prj_1", Status: models.StatusBuilding, CreatedAt: time.Now()}
 	if err := st.CreateDeployment(ctx, building); err != nil {
 		t.Fatal(err)
@@ -80,7 +93,7 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if err := recent.Sweep(ctx); err != nil || len(rec.calls) != 0 {
 		t.Fatalf("swept a just-deleted project: %v %v", rec.calls, err)
 	}
-	c := &Cleaner{Store: st, Routes: rec, Functions: rec, LogGroups: rec, Bundles: bundles{rec}, Repos: rec, MinAge: time.Nanosecond, LogSettle: time.Nanosecond}
+	c := &Cleaner{Store: st, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, Databases: databases{r: rec}, MinAge: time.Nanosecond}
 
 	// A build in progress finishes first.
 	if err := c.Sweep(ctx); err != nil || len(rec.calls) != 0 {
@@ -102,38 +115,19 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if err := c.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"route shop", "route shop--next", "route shop--feature", "delete prj_1", "logs app2it-prj-1", "bundles prj_1", "repo shop"}
+	want := []string{"route shop", "route shop--next", "route shop--feature", "delete prj_1", "bundles prj_1", "repo shop", "database prj_1 feature"}
 	if strings.Join(rec.calls, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls = %v\nwant    %v", rec.calls, want)
 	}
 
-	// Lambda may recreate the log groups with late lines: the project stays
-	// pending until they have been deleted once more.
-	rec.calls = nil
-	c.LogSettle = time.Hour
-	if err := c.Sweep(ctx); err != nil || len(rec.calls) != 0 {
-		t.Fatalf("swept again before the logs settled: %v %v", rec.calls, err)
-	}
-	if pending, _ := st.ListDeletedProjects(ctx); len(pending) != 1 {
-		t.Fatal("finished before the logs settled")
-	}
-	c.LogSettle = time.Nanosecond
-	rec.fail = "logs"
-	if err := c.Sweep(ctx); err == nil {
-		t.Fatal("a failed log cleanup must be reported")
-	}
-	if pending, _ := st.ListDeletedProjects(ctx); len(pending) != 1 {
-		t.Fatal("a failed log cleanup must stay pending")
-	}
-	rec.calls = nil
-	if err := c.Sweep(ctx); err != nil || strings.Join(rec.calls, "|") != "logs app2it-prj-1" {
-		t.Fatalf("final sweep: %v %v", rec.calls, err)
-	}
 	if pending, _ := st.ListDeletedProjects(ctx); len(pending) != 0 {
 		t.Fatal("cleaned project still pending")
 	}
 	if previews, _ := st.ListPreviews(ctx, "prj_1"); len(previews) != 0 {
 		t.Fatal("preview records survived")
+	}
+	if deps, _ := st.ListDeploymentsByProject(ctx, "prj_1"); len(deps) != 1 {
+		t.Fatal("the build log was deleted")
 	}
 	// Nothing else was touched, and a further sweep does nothing.
 	rec.calls = nil

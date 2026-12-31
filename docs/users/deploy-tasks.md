@@ -82,7 +82,7 @@ for a job. Nobody is signed in during a task.
 | [Verify-first](previews.md), or `--no-traffic` | Run when the release reaches its private address. **They change the production database before you promote** |
 | `app2it promote` | Don't run again |
 | `app2it rollback` | Don't run. The database has already moved forward |
-| A branch preview | Don't run, because previews use the production database |
+| A branch preview | Run on the preview's own database, so you can test a migration there. They don't run if the preview [shares the production database](previews.md#what-a-preview-shares-with-the-live-app) or has none |
 
 ## Limits
 
@@ -93,6 +93,8 @@ for a job. Nobody is signed in during a task.
 - app2it doesn't try a failed task again. Deploy again with `app2it deploy`.
 
 ## If a task fails
+
+On a branch preview, the preview goes back to its previous release.
 
 `app2it deployments` shows the deployment as failed, and `app2it logs` shows why:
 

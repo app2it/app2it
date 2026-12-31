@@ -1,7 +1,8 @@
-// Package teardown removes what a deleted project leaves behind. Deleting a project in the API only turns it into a tombstone; Cleaner
-// then removes its routes, Web Function, logs, bundles and repository, and
-// finally its remaining rows. Every step tolerates "already gone", so a
-// failure part-way is finished on a later sweep.
+// Package teardown removes what a deleted project leaves behind. Deleting a
+// project in the API only turns it into a tombstone; Cleaner then removes its
+// routes, Web Function, bundles and repository, and finally its remaining
+// rows. Its logs and run records stay: app2it never deletes them. Every step
+// tolerates "already gone", so a failure part-way is finished on a later sweep.
 package teardown
 
 import (
@@ -12,7 +13,7 @@ import (
 	"time"
 
 	"github.com/app2it/app2it/internal/ids"
-	"github.com/app2it/app2it/pkg/deployer"
+	"github.com/app2it/app2it/pkg/dbprov"
 	"github.com/app2it/app2it/pkg/models"
 	"github.com/app2it/app2it/pkg/store"
 )
@@ -25,11 +26,6 @@ type Routes interface {
 // Functions deletes the project's Web Function and execution role (the deployer).
 type Functions interface {
 	DeleteProject(ctx context.Context, projectID string) error
-}
-
-// LogGroups deletes the function's runtime log groups.
-type LogGroups interface {
-	Delete(ctx context.Context, function string) error
 }
 
 // Bundles deletes the project's release bundles.
@@ -53,23 +49,15 @@ type Cleaner struct {
 	Store     store.Store
 	Routes    Routes
 	Functions Functions
-	LogGroups LogGroups
 	Bundles   Bundles
 	Pages     Pages
 	Repos     Repos
-	Interval  time.Duration // default one minute
+	Databases dbprov.Manager // drops the previews' databases
+	Interval  time.Duration  // default one minute
 	// MinAge delays teardown after deletion (default 2 minutes): longer than
 	// the git server's 30-second authorization cache, so a push accepted just
 	// before deletion cannot recreate the repository after it is removed.
 	MinAge time.Duration
-	// LogSettle is how long after removing the function its log groups are
-	// deleted a second time (default 5 minutes). Lambda delivers an app's last
-	// lines late, about 30 seconds in one test, which recreates the groups.
-	LogSettle time.Duration
-
-	// removed holds when each project's resources went. It is lost on a
-	// restart, which only repeats the removal and the wait. Sweep's only.
-	removed map[string]time.Time
 }
 
 // Sweep cleans every tombstone that has no build or release in progress.
@@ -91,14 +79,11 @@ func (c *Cleaner) Sweep(ctx context.Context) error {
 		if err != nil || busy {
 			continue // a running build finishes first; retry next sweep
 		}
-		done, err := c.clean(ctx, p)
-		if err != nil {
+		if err := c.clean(ctx, p); err != nil {
 			errs = append(errs, fmt.Errorf("project %s (%s): %w", p.DeletedSlug, p.ID, err))
 			continue
 		}
-		if done {
-			log.Printf("[teardown] finished project %s (%s)", p.DeletedSlug, p.ID)
-		}
+		log.Printf("[teardown] finished project %s (%s)", p.DeletedSlug, p.ID)
 	}
 	return errors.Join(errs...)
 }
@@ -116,44 +101,20 @@ func (c *Cleaner) busy(ctx context.Context, projectID string) (bool, error) {
 	return false, nil
 }
 
-// clean removes p's resources on one sweep and, once late logs have settled,
-// its log groups again and its rows on a later one. It reports whether p is done.
-func (c *Cleaner) clean(ctx context.Context, p *models.Project) (bool, error) {
-	at, ok := c.removed[p.ID]
-	if !ok {
-		if err := c.remove(ctx, p); err != nil {
-			return false, err
-		}
-		if c.LogGroups != nil && !p.IsPage() {
-			if c.removed == nil {
-				c.removed = map[string]time.Time{}
-			}
-			c.removed[p.ID] = time.Now()
-			log.Printf("[teardown] removed project %s (%s); its logs are checked once more", p.DeletedSlug, p.ID)
-			return false, nil
-		}
-	} else {
-		settle := c.LogSettle
-		if settle == 0 {
-			settle = 5 * time.Minute
-		}
-		if time.Since(at) < settle {
-			return false, nil
-		}
-		if err := c.LogGroups.Delete(ctx, deployer.FunctionName(p.ID)); err != nil {
-			return false, fmt.Errorf("log groups: %w", err)
-		}
+// clean removes p's resources and then its rows.
+func (c *Cleaner) clean(ctx context.Context, p *models.Project) error {
+	if err := c.remove(ctx, p); err != nil {
+		return err
 	}
 	if err := c.Store.PurgeProjectData(ctx, p.ID); err != nil {
-		return false, err
+		return err
 	}
-	delete(c.removed, p.ID)
 	ev := &models.AuditEvent{ID: ids.New("aud"), ActorID: "app2it", Action: models.AuditProjectRemoved, TargetType: "project", TargetID: p.ID,
 		Detail: map[string]string{"slug": p.DeletedSlug}}
 	if err := c.Store.AppendAuditEvent(ctx, ev); err != nil {
 		log.Printf("[teardown] ERROR: audit removal of %s: %v", p.ID, err)
 	}
-	return true, nil
+	return nil
 }
 
 func (c *Cleaner) remove(ctx context.Context, p *models.Project) error {
@@ -185,7 +146,7 @@ func (c *Cleaner) remove(ctx context.Context, p *models.Project) error {
 		}
 	}
 	if p.IsPage() {
-		// It never had a function, logs, bundles or a repository.
+		// It never had a function, bundles or a repository.
 		if c.Pages == nil {
 			return errors.New("page files: this installation has no page storage")
 		}
@@ -200,7 +161,6 @@ func (c *Cleaner) remove(ctx context.Context, p *models.Project) error {
 		set  bool
 	}{
 		{"web function", func() error { return c.Functions.DeleteProject(ctx, p.ID) }, c.Functions != nil},
-		{"log groups", func() error { return c.LogGroups.Delete(ctx, deployer.FunctionName(p.ID)) }, c.LogGroups != nil},
 		{"bundles", func() error { return c.Bundles.DeleteProject(ctx, p.ID) }, c.Bundles != nil},
 		{"repository", func() error { return c.Repos.DeleteRepo(ctx, slug) }, c.Repos != nil && !reused},
 	}
@@ -210,6 +170,17 @@ func (c *Cleaner) remove(ctx context.Context, p *models.Project) error {
 		}
 		if err := s.run(); err != nil {
 			return fmt.Errorf("%s: %w", s.name, err)
+		}
+	}
+	// A project with a database can't be deleted, but its previews' databases
+	// are copies for testing and go with it.
+	databases, err := c.Store.ListPreviewDatabases(ctx, p.ID)
+	if err != nil {
+		return fmt.Errorf("list preview databases: %w", err)
+	}
+	for _, db := range databases {
+		if err := dbprov.RemovePreview(ctx, c.Store, c.Databases, p.ID, db.Branch); err != nil {
+			return err
 		}
 	}
 	return nil
