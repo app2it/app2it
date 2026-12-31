@@ -108,7 +108,7 @@ app2it init
 
 `app2it init` creates the project, adds a remote named `app2it`, and points git at the credential helper for that host. The slug comes from the directory name. Override it with `--name` and `--slug`.
 
-A slug is the subdomain. It is lowercase letters, digits, and hyphens, from 1 to 63 characters, and cannot start or end with a hyphen. `app2it init` rejects an empty slug, a slug that does not match that pattern, and these reserved names: `www`, `api`, `app`, `git`, `admin`, `dashboard`, `docs`, `status`, `mail`, `static`, `assets`, `cdn`, `internal`.
+A slug is the subdomain. It is lowercase letters, digits, and hyphens, from 1 to 63 characters, and cannot start or end with a hyphen. `app2it init` rejects an empty slug, a slug that does not match that pattern, and these reserved names: `www`, `api`, `app`, `git`, `admin`, `dashboard`, `docs`, `status`, `mail`, `static`, `assets`, `cdn`, `internal`. It also rejects a slug that ends in `-pg`, which is for [single pages](pages.md).
 
 The project's default branch is `main`.
 

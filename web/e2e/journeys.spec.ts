@@ -471,13 +471,15 @@ test('owner publishes a page, sees why a bad file was refused, and restores a ve
   const form = page.getByRole('form', { name: 'New page' });
   await form.getByLabel('HTML file').setInputFiles(html('<h1>One</h1><img src="map.png">'));
   await expect(form.getByLabel('Name')).toHaveValue('trip-plan');
+  await expect(form.getByText('starts with trip-plan-pg.')).toBeVisible();
   // This server can't check who opens a page, so it refuses a private one.
   await form.getByRole('button', { name: 'Publish page' }).click();
   await expect(form.getByRole('alert')).toContainText('publish it as public');
   await form.getByLabel('Anyone with the link can open it').check();
   await form.getByRole('button', { name: 'Publish page' }).click();
   await expect(page.getByRole('heading', { name: 'trip-plan', level: 1 })).toBeVisible();
-  const sections = page.getByRole('navigation', { name: 'trip-plan' });
+  await expect(page.getByText('This address is new.')).toBeVisible();
+  const sections = page.getByRole('navigation', { name: 'trip-plan-pg' });
   await expect(sections.getByRole('link')).toHaveText(['Overview', 'Versions', 'Access']);
 
   const update = page.getByRole('form', { name: 'Publish a new version' });

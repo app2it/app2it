@@ -23,7 +23,8 @@ const (
 	pageCheckTime  = 100 * time.Second
 )
 
-// publishPage is PUT /api/pages/{name}, whose body is an HTML file. It updates
+// publishPage is PUT /api/pages/{name}, whose body is an HTML file. The page's
+// slug is the name with models.PageSuffix, which the caller may leave out. It updates
 // the caller's page of that name, or creates it. For a new page, ?org names
 // its organization, ?new=1 refuses to update a page, and ?public=1 with an optional ?reason publishes it for
 // anyone instead of only its owner.
@@ -32,7 +33,7 @@ func (h *handler) publishPage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{"this installation can't publish pages; ask a platform admin to upgrade its AWS resources"})
 		return
 	}
-	name, query := r.PathValue("name"), r.URL.Query()
+	name, query := models.PageSlug(r.PathValue("name")), r.URL.Query()
 	public := query.Get("public") == "1"
 	p := h.pageNamed(w, r, name)
 	if p == nil {
@@ -90,11 +91,20 @@ func (h *handler) publishPage(w http.ResponseWriter, r *http.Request) {
 func (h *handler) pageNamed(w http.ResponseWriter, r *http.Request, name string) *models.Project {
 	p, err := h.store.GetProjectBySlug(r.Context(), name)
 	if errors.Is(err, store.ErrNotFound) {
-		if problem := slugProblem(name, "--name"); problem != "" {
+		short := strings.TrimSuffix(name, models.PageSuffix)
+		if len(short) > models.MaxPageName {
+			writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("the name %q is too long; a page's name can have up to %d characters", short, models.MaxPageName)})
+			return nil
+		}
+		problem := slugProblem(name, "--name")
+		if !models.ValidSlug(short) {
+			problem = slugProblem(short, "--name")
+		}
+		if problem != "" {
 			writeJSON(w, http.StatusBadRequest, apiError{problem})
 			return nil
 		}
-		return &models.Project{Slug: name, Name: name, Kind: models.KindPage}
+		return &models.Project{Slug: name, Name: short, Kind: models.KindPage}
 	}
 	if err != nil {
 		internalError(w, "look up page", err)

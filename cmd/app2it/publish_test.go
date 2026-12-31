@@ -33,19 +33,20 @@ func TestPageName(t *testing.T) {
 func TestWaitForPage(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if calls.Add(1) < 3 {
+		// The address works, then another server doesn't know it yet.
+		if n := calls.Add(1); n == 1 || n == 4 {
 			http.NotFound(w, r)
 			return
 		}
 		http.Redirect(w, r, "/_app2it/start", http.StatusFound)
 	}))
 	defer server.Close()
-	if !waitForPage(context.Background(), http.DefaultTransport, server.URL, 10*time.Second, time.Millisecond) || calls.Load() != 3 {
-		t.Fatalf("ready after %d calls, want 3", calls.Load())
+	if !waitForPage(context.Background(), server.URL, 10*time.Second, time.Millisecond) || calls.Load() != 4+pageAnswers {
+		t.Fatalf("ready after %d calls, want %d", calls.Load(), 4+pageAnswers)
 	}
 	missing := httptest.NewServer(http.NotFoundHandler())
 	defer missing.Close()
-	if waitForPage(context.Background(), http.DefaultTransport, missing.URL, 50*time.Millisecond, 10*time.Millisecond) {
+	if waitForPage(context.Background(), missing.URL, 50*time.Millisecond, 10*time.Millisecond) {
 		t.Fatal("a missing page was reported as ready")
 	}
 }
@@ -99,7 +100,7 @@ func TestPublishEndToEnd(t *testing.T) {
 	}
 	live := func(want string) {
 		t.Helper()
-		p, err := st.GetProjectBySlug(ctx, "sales-report")
+		p, err := st.GetProjectBySlug(ctx, "sales-report-pg")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,18 +110,18 @@ func TestPublishEndToEnd(t *testing.T) {
 	}
 
 	write("Sales Report.html", "<h1>one</h1>")
-	expect(alice.run(dir, "app2it", "publish", "Sales Report.html"), "Published "+server.URL+"/page/sales-report", "Only you can open it", "protect grant --project sales-report")
+	expect(alice.run(dir, "app2it", "publish", "Sales Report.html"), "Published "+server.URL+"/page/sales-report-pg", "Only you can open it", "protect grant --project sales-report-pg")
 	write("Sales Report.html", "<h1>two</h1>")
-	expect(alice.run(dir, "app2it", "publish", "Sales Report.html"), "Updated "+server.URL+"/page/sales-report (version 2)")
+	expect(alice.run(dir, "app2it", "publish", "Sales Report.html"), "Updated "+server.URL+"/page/sales-report-pg (version 2)")
 	live("<h1>two</h1>")
-	expect(alice.run(dir, "app2it", "rollback", "--yes", "--project", "sales-report"), "sales-report is back to")
+	expect(alice.run(dir, "app2it", "rollback", "--yes", "--project", "sales-report-pg"), "sales-report-pg is back to")
 	live("<h1>one</h1>")
 	expect(alice.run(dir, "app2it", "projects"), "TYPE", "page")
 	expect(alice.run(dir, "app2it", "publish", "Sales Report.html", "--name", "menu", "--public"), "Anyone with the link can open it")
 
 	write("chart.html", `<img src="chart.png"><link href="https://example.com/a.css">`)
 	expect(alice.run(dir, "app2it", "publish", "chart.html"), "Warning: this page uses files that aren't included: chart.png\n", "Published ")
-	expect(alice.run(dir, "app2it", "logs", "--project", "chart"), "# it looks like HTML", "aren't included: chart.png", "# saved as a new version")
+	expect(alice.run(dir, "app2it", "logs", "--project", "chart-pg"), "# it looks like HTML", "aren't included: chart.png", "# saved as a new version")
 
 	write("notes.html", "just text")
 	write("big.html", "<"+strings.Repeat("a", pages.MaxBytes))
@@ -140,7 +141,7 @@ func TestPublishEndToEnd(t *testing.T) {
 			t.Errorf("publish %v: %v\n%s", c.args, err, out)
 		}
 	}
-	if out, err := alice.try(dir, "app2it", "env", "list", "--project", "sales-report"); err == nil || !strings.Contains(out, "is a page") {
+	if out, err := alice.try(dir, "app2it", "env", "list", "--project", "sales-report-pg"); err == nil || !strings.Contains(out, "is a page") {
 		t.Errorf("env on a page: %v\n%s", err, out)
 	}
 }

@@ -15,7 +15,7 @@ export const maxPageBytes = 10_000_000;
 
 // pageName is the name a file suggests, as the CLI derives it.
 export function pageName(file: string) {
-  return file.replace(/\.[^.]*$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 63).replace(/^-+|-+$/g, '');
+  return file.replace(/\.[^.]*$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
 }
 
 function sizeProblem(file: File) {
@@ -70,7 +70,7 @@ export function NewPage({organizations, organization, needsReason, onClose}: {or
     }}/>
     <label htmlFor="page-name">Name</label>
     <input id="page-name" value={name} required autoComplete="off" spellCheck={false} aria-describedby="page-name-hint" onChange={event => { setName(event.target.value); setNamed(true); }}/>
-    <p id="page-name-hint">Used in the page's address. Use lowercase letters, digits, and dashes.</p>
+    <p id="page-name-hint">Use lowercase letters, digits, and dashes. The page's address starts with {(name.trim() || 'name').replace(/-pg$/, '') + '-pg'}.</p>
     {selected ? <p>Organization: {selected.name}</p> : <><label htmlFor="page-org">Page organization</label><select id="page-org" required value={orgSlug} onChange={event => setOrgSlug(event.target.value)}><option value="">Choose an organization</option>{organizations.map(item => <option key={item.id} value={item.slug}>{item.name}</option>)}</select></>}
     <label className="check"><input type="checkbox" checked={open} onChange={event => setOpen(event.target.checked)}/> Anyone with the link can open it</label>
     <p>{open ? needsReason ? 'A platform admin must approve it. Until then, only you can open the page.' : 'No one needs to sign in to see this page.' : 'Only you can open it at first. Share it from its Access tab.'}</p>
@@ -157,12 +157,15 @@ export function PageVersions({project, data, error, limit}: {project: Project; d
 export function PageOverview({project, deployments, error}: {project: Project; deployments?: Deployment[]; error?: Error}) {
   const live = deployments?.find(item => item.status === 'READY');
   const url = project.live_url || live?.deployed_url;
+  // CloudFront's servers learn a new address one by one.
+  const fresh = live && deployments?.length === 1 && Date.now() - Date.parse(live.created_at) < 120_000;
   return <>
     <section className="card"><div className="card-head"><h2>Page</h2></div><dl className="card-body details">
       <div><dt>Address</dt><dd>{url ? <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a> : 'Not published yet'}</dd></div>
       <div><dt>Who can open it</dt><dd>{project.app_protected ? 'People who sign in and have access' : 'Anyone with the link'} · <a href={projectHref(project.slug, 'access')}>Access</a></dd></div>
       <div><dt>Last published</dt><dd>{live ? ago(live.created_at) + (live.triggered_by_email ? ' by ' + live.triggered_by_email : '') : '—'}</dd></div>
     </dl></section>
+    {fresh ? <p role="status">This address is new. It can say “Application not found” for up to a minute, so wait before you share it.</p> : null}
     {roleAtLeast(project.role, 'builder') ? <UpdatePage slug={project.slug}/> : null}
     <PageVersions project={project} data={deployments} error={error} limit={5}/>
     <section className="card card-body"><h2>Publish with the CLI</h2><p>You or an AI assistant can update this page from a terminal.</p><pre className="codebox">app2it publish page.html --name {project.slug}</pre></section>

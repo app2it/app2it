@@ -201,6 +201,10 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, apiError{problem})
 		return
 	}
+	if models.IsPageSlug(slug) {
+		writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("invalid name %q: only pages can have a name that ends in %q; choose another (--slug in the CLI)", slug, models.PageSuffix)})
+		return
+	}
 
 	rootDir, err := models.CleanRootDir(req.RootDir)
 	if err != nil {

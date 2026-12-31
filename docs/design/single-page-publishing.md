@@ -13,8 +13,8 @@ The aim is one command, for a person or an assistant:
 
 ```text
 $ app2it publish architecture.html
-Published https://architecture.example.com
-Only you can open it. Share it with: app2it protect grant --project architecture --user <email>
+Published https://architecture-pg.example.com
+Only you can open it. Share it with: app2it protect grant --project architecture-pg --user <email>
 ```
 
 Publishing the same name again updates the page and keeps its address.
@@ -26,7 +26,7 @@ function and no cold start.
 
 ```text
 Publish:  app2it publish ──► control plane (checks the file) ──► private S3 bucket
-View:     architecture.example.com ──► CloudFront (checks sign-in) ──► private S3 bucket
+View:     architecture-pg.example.com ──► CloudFront (checks sign-in) ──► private S3 bucket
 ```
 
 CloudFront already looks up every address and checks sign-in before it contacts an app. For a page, it then reads the
@@ -119,6 +119,14 @@ A new page that is refused leaves no record, because no page was created. The CL
 so most wrong files are never uploaded.
 
 ### The address
+
+**Every page's address ends in `-pg`,** and no app's can, so an address shows which of the two it is. The page
+`architecture` has the project slug `architecture-pg`. The server adds the ending, so the CLI, the console and the API
+agree. An app and a page can share a name, and a page can use names that apps can't, such as `docs`. This came after
+v0.4.0, before anyone else had published pages, so older addresses aren't redirected.
+
+CloudFront's servers learn a new address one by one, which took up to 22 seconds in three tries. `app2it publish` waits
+for ten good answers in a row, each on a new connection. The console says that the address is new.
 
 The route store gets a new kind of value. The edge function builds the file's path from it, so a visitor can never
 choose a file:

@@ -40,6 +40,24 @@ func DeriveSlug(name string) string {
 	return s
 }
 
+// PageSuffix ends the slug of every page and of no app, so an address shows
+// which of the two it is.
+const PageSuffix = "-pg"
+
+// MaxPageName is how long a page's name can be without PageSuffix.
+const MaxPageName = 63 - len(PageSuffix)
+
+// IsPageSlug reports whether slug is reserved for pages.
+func IsPageSlug(slug string) bool { return strings.HasSuffix(slug, PageSuffix) }
+
+// PageSlug is the slug of the page called name, which may already have the suffix.
+func PageSlug(name string) string {
+	if IsPageSlug(name) {
+		return name
+	}
+	return name + PageSuffix
+}
+
 // TombstoneSlug is the slug a deleted project keeps, freeing the original. It
 // contains "--", which new project slugs may not, so it never collides.
 func TombstoneSlug(slug, projectID string) string {

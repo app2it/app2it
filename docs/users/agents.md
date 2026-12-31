@@ -108,6 +108,7 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
 
 - For one self-contained HTML file, such as a report, a diagram or slides, don't create an app. Run
   `app2it publish <file.html> --name <name>`. Run it again with the same name to update it.
+  Its address ends in `-pg`, and other commands need that full name, such as `--project <name>-pg`.
 - Put styles, scripts and images inside the file, or load them from full `https://` addresses. The limit is 10 MB.
 - A new page is private to the token's owner. Don't add `--public` unless the person asks for it.
 - If it is refused, the message says why. Fix the file and publish again.
