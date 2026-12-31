@@ -1,7 +1,7 @@
 # Single-page publishing
 
-**Status:** approved December 30, 2026. The [AWS test](#results-of-the-aws-test) passed the same day, and changed three
-details below. The product code isn't written yet.
+**Status:** approved December 30, 2026. The [AWS test](#results-of-the-aws-test) passed the same day, and changed the
+cache setting below. The product code isn't written yet.
 
 ## Problem
 
@@ -50,7 +50,7 @@ commands answer "this project is a page".
 | | Recommended | Instead of | Why |
 |---|---|---|---|
 | 1. Where it lives | Part of app2it | A separate app that stores pages in Postgres | Each page gets its own address and its own sharing. Pages can't affect the database that every app shares |
-| 2. What it accepts | One HTML file, up to 50 MB | Folders of files | Covers the common case, with images inside the file. Folders already work as [static sites](../users/your-app.md#static-sites) |
+| 2. What it accepts | One HTML file, up to 10 MB | Folders, or larger files | Covers the common case. Folders already work as [static sites](../users/your-app.md#static-sites). CloudFront compresses files up to 10 MB. [Larger pages](#larger-pages-later) could come later |
 | 3. Updating | Replace one "live" file | Point the address at a new file | Updates and rollbacks show at once. Changing an address can take over a minute to reach every location, and costs money at scale |
 | 4. Old versions | Keep them all | Delete after a number or an age | Storage is cheap, and it matches app bundles. Deleting a page deletes its versions |
 | 5. Limits | 100 pages per person, counted apart from projects | Share the limit of 10 projects | Pages cost far less than apps. Administrators can change it |
@@ -94,37 +94,17 @@ and write the bucket. Apps can't reach it.
 
 1. checks the caller's role, the size, and that the file is UTF-8 HTML;
 2. runs the deploy checks that apply: secrets, sign-in and owner;
-3. compresses the file, saves it as a version, and records a deployment;
+3. saves the version, and records a deployment;
 4. copies it to `live.html`;
 5. for a new page, adds its address and waits until it answers, as a first deploy does.
 
 Publishing takes a lock for each page, so two updates can't cross. A crash between steps 3 and 4 leaves a deployment
-that isn't finished; the control plane repeats the copy when it starts.
+that isn't finished; the control plane repeats the copy when it starts. Uploads go to disk, not memory, and at most two
+are checked at a time, so many uploads can't exhaust a small server.
 
 S3 returns the new content as soon as a copy finishes. Files are stored with `max-age=1, must-revalidate`, so CloudFront
 and browsers hold a page for one second at most, and an unchanged page isn't sent again. `no-cache` looks like the
 obvious choice, but with it CloudFront sent the whole page on every visit.
-
-### Large files
-
-CloudFront compresses files only up to 10 MB, so app2it compresses each page itself when it's published. Every current
-browser accepts that. Command-line tools need an option such as `curl --compressed`.
-
-**The secrets check is the slow part.** Measured on a laptop with a made-up 50 MB page, half of it an embedded image:
-
-| Page | Time to check | Memory |
-|---|---|---|
-| Whole file | 38 seconds | 55 MB |
-| Without the content of embedded images and fonts | 5 seconds | - |
-| One 49 MB line of random text, the worst case tried | 54 seconds | 55 MB |
-
-So the check skips the content of `data:...;base64` images, fonts, audio and video, and checks everything else. A secret
-hidden inside an image isn't found, which is already true of image files in a repository. An embedded script, style
-sheet or other text is still checked.
-
-A small server is slower than a laptop. Uploads go to disk, not memory, and at most two are checked at a time. A page
-that can't be checked within 60 seconds is refused where the check is set to block, as for apps, and the message says to
-make it smaller. The load test must measure this on a small installation.
 
 ### The address
 
@@ -167,8 +147,7 @@ The audit log is kept.
 ## Scale and cost
 
 **1,000 people with 10 pages each,** at 100 KB a page and 5 versions, need about 5 GB: roughly 12 cents a month in S3.
-Views add small CloudFront and S3 request charges. A large page costs more to send: a 50 MB page that compresses to
-22 MB uses 22 GB for each 1,000 first visits.
+Views add small CloudFront and S3 request charges.
 
 **One existing behavior has to change first.** Reading or changing the route store through its API costs $1 per 1,000
 calls. Today, adding a project or changing its sign-in makes the control plane recheck every project. A temporary test
@@ -232,7 +211,7 @@ them.
 | A visitor's `Authorization` header | Ignored |
 | A visitor's `x-amz-*` headers | Three made S3 return an error to that visitor. No other visitor got the error, in 8 tries each |
 | Updating a page | Seen after 0.3 to 0.4 seconds, 3 times |
-| A 50 MB page, compressed to 22 MB | Returned exactly, in 1.9 seconds. Nothing is sent again if it hasn't changed |
+| A 50 MB page, compressed to 22 MB before the upload | Returned exactly, in 1.9 seconds. Nothing is sent again if it hasn't changed |
 | Changing a public address to a private one | Still mixed answers after 51 seconds |
 
 **Not tested:** a real sign-in through a provider, a real browser, and how fast the route store accepts many changes.
@@ -245,8 +224,31 @@ Those come with the build.
 3. Storage, API, edge function and `app2it publish`.
 4. The console, guides and load test.
 
+## Larger pages, later
+
+The limit is 10 MB for every page. A larger one would be an exception for a named page, not a higher limit for everyone:
+
+- An administrator allows it for one page, with a size and a reason, as they do for public apps. It's recorded in the
+  audit log and can be withdrawn. Withdrawing it stops new versions; the live page stays.
+- The person publishing sees "this page is 32 MB; the limit is 10 MB" and how to ask.
+
+| Needed for | 50 MB | 100 MB |
+|---|---|---|
+| **Compression** | app2it must compress the page when it's published, because CloudFront stops at 10 MB. Tested: 50 MB became 22 MB and loaded in 1.9 seconds | The same. Not tested |
+| **Secrets check** | 38 seconds on a laptop, and 54 in the worst case tried. The limit is 60 seconds, and a small server is slower. Skipping the content of embedded images cut 38 seconds to 5 | About twice as long, so it needs both the skipping and a longer time limit, or a check that runs after the upload returns |
+| **Upload** | 22 MB took 37 seconds to reach AWS on a home connection, so the command needs progress and a retry | About twice as long. Uploading straight to S3 would keep it off the server |
+| **Sending it to visitors** | About 22 GB for each 1,000 first visits | About 44 GB |
+| **Server disk and memory** | The check used 55 MB of memory | Measure on a small installation first |
+
+Skipping embedded images means that a secret hidden inside one isn't found, which is already true of image files in a
+repository. Embedded scripts and other text would still be checked.
+
+The figures for 50 MB come from one made-up page, half of it an embedded image. Those for 100 MB are estimates from it.
+Pages this large are often better as an app or a static site.
+
 ## Not in the first version
 
+- Pages over 10 MB, as above.
 - Folders and extra files such as images. Put images inside the HTML, or use a static site.
 - Comments, review and presenting.
 - Private links for people without an account, and links that expire.
