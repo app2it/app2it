@@ -183,7 +183,7 @@ func protectStatus(ctx context.Context, api *client.Client, slug string, out io.
 func printProtectionChange(out io.Writer, slug string, a *client.AppAuth) {
 	printAppAuth(out, slug, a)
 	if a.PublicRequest == "" {
-		fmt.Fprintln(out, "It can take about a minute to reach every visitor.")
+		fmt.Fprintln(out, "It can take a minute or two to reach every visitor.")
 	}
 }
 

@@ -64,6 +64,9 @@ func runPublish(file, name string, opts client.PublishOptions, out io.Writer) er
 	if err != nil {
 		return err
 	}
+	if files := pages.LocalFiles(html); len(files) > 0 {
+		fmt.Fprintf(out, "Warning: this page uses files that aren't included: %s\nPut them inside the HTML file, or use full web addresses.\n\n", strings.Join(files, ", "))
+	}
 	ctx := context.Background()
 	resp, err := api.Publish(ctx, name, html, opts)
 	if err != nil {
@@ -97,7 +100,8 @@ func runPublish(file, name string, opts client.PublishOptions, out io.Writer) er
 	return nil
 }
 
-// readPage checks the size before reading, so that a wrong file is refused at once.
+// readPage reads a page and refuses a wrong file before anything is uploaded.
+// The server checks it again.
 func readPage(file string) ([]byte, error) {
 	info, err := os.Stat(file)
 	if err != nil {
@@ -106,10 +110,17 @@ func readPage(file string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s isn't a file; give one HTML file, such as index.html", file)
 	}
-	if info.Size() > pages.MaxBytes {
-		return nil, fmt.Errorf("%s is %.1f MB; a page can be up to %d MB", file, float64(info.Size())/1e6, pages.MaxBytes/1_000_000)
+	if over := pages.TooLarge(info.Size()); over != "" {
+		return nil, fmt.Errorf("%s %s", file, over)
 	}
-	return os.ReadFile(file)
+	html, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	if err := pages.Validate(html); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return html, nil
 }
 
 // pageName is the file's name without its extension, or its folder's name for index.html.

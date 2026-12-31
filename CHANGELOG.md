@@ -10,7 +10,10 @@ to the version when releasing.
 ### For builders
 - `app2it publish page.html` puts one HTML file of up to 10 MB online at its own address, without Git or a build. Run it
   again to update the page. Only you can open a new page until you share it, and `app2it rollback` puts an earlier
-  version back. The console can't create pages yet.
+  version back. In the console, choose **New page**.
+- Every attempt to update a page has a report, with the reason if it was refused: `app2it logs --project <name>`, or the
+  page's Versions tab. The CLI refuses a wrong file before uploading it, and warns about images, styles and scripts that
+  the page needs but doesn't include.
 - A new app's first deploy waits until its address answers reliably, so fewer visitors see "Application not found".
 - `app2it init` says when an app will be public because the installation has no single sign-on.
 - The getting-started guide shows how to clone an existing project.

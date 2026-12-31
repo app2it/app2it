@@ -23,6 +23,7 @@ Select the diagram to open it full size.
 | CloudFront | The app's function | The request, plus who the visitor is | Signed by CloudFront; identity token signed with ES256, lasting at most 15 minutes |
 | Your identity provider | The control plane | Sign-in results and SCIM changes | OIDC with PKCE and a nonce; SCIM with an expiring bearer token |
 | The control plane | Aurora | Platform data | TLS with certificate verification; settings envelope-encrypted with KMS; tokens stored as hashes |
+| The control plane, then CloudFront | S3, then the visitor | [Single pages](../users/pages.md) | HTTPS; a private bucket encrypted with SSE-S3; CloudFront signs each request and may read only live files |
 | The control plane | Lambda | The bundle, settings and database URL | AWS APIs over HTTPS |
 | The control plane | The live app's function | [Scheduled job](../users/jobs.md) calls | HTTPS, signed with the control plane's AWS role; each call also carries a signature the app checks |
 | Apps | Their own database | Queries | TLS with certificate verification; one database role per project |

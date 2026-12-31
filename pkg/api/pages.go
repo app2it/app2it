@@ -25,7 +25,7 @@ const (
 
 // publishPage is PUT /api/pages/{name}, whose body is an HTML file. It updates
 // the caller's page of that name, or creates it. For a new page, ?org names
-// its organization, and ?public=1 with an optional ?reason publishes it for
+// its organization, ?new=1 refuses to update a page, and ?public=1 with an optional ?reason publishes it for
 // anyone instead of only its owner.
 func (h *handler) publishPage(w http.ResponseWriter, r *http.Request) {
 	if h.opts.pages == nil {
@@ -39,16 +39,17 @@ func (h *handler) publishPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isNew := p.ID == ""
+	if query.Get("new") == "1" && !isNew {
+		// The console's "New page" must not replace a page by accident.
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("you already have a page named %s; choose another name, or open that page to update it", name)})
+		return
+	}
 	var plan pagePlan
 	if isNew {
 		if plan = h.planPage(w, r, p, public, strings.TrimSpace(query.Get("reason"))); !plan.ok {
 			return
 		}
 	} else if public && !h.isPublic(w, r, p) {
-		return
-	}
-	if r.ContentLength > pages.MaxBytes {
-		writeJSON(w, http.StatusRequestEntityTooLarge, apiError{fmt.Sprintf("the page is larger than %d MB, the limit", pages.MaxBytes/1_000_000)})
 		return
 	}
 
@@ -58,11 +59,17 @@ func (h *handler) publishPage(w http.ResponseWriter, r *http.Request) {
 	_ = controller.SetWriteDeadline(time.Now().Add(pageUploadTime + pageCheckTime))
 	ctx, cancel := context.WithTimeout(r.Context(), pageUploadTime+pageCheckTime-5*time.Second)
 	defer cancel()
-	page, err := h.opts.pages.Prepare(ctx, r.Body)
+	page, err := h.opts.pages.Prepare(ctx, r.Body, r.ContentLength)
+	defer page.Close()
+	if err != nil && !isNew {
+		// A new page has nothing to attach the attempt to.
+		if _, e := h.opts.pages.Refuse(ctx, p, page, err, CurrentUser(r.Context()).ID); e != nil {
+			log.Printf("[api] %s: %v", p.Slug, e)
+		}
+	}
 	if h.pageRefused(w, r, p, err) {
 		return
 	}
-	defer page.Close()
 
 	if isNew {
 		if p = h.createPage(w, r, p, plan); p == nil {
@@ -98,9 +105,9 @@ func (h *handler) pageNamed(w http.ResponseWriter, r *http.Request, name string)
 	case err != nil:
 		internalError(w, "resolve project role", err)
 	case role == models.RoleNone:
-		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("the name %q is already taken; choose another with --name", name)})
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("the name %q is already taken; choose another (--name in the CLI)", name)})
 	case !p.IsPage():
-		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s is an app, not a page; choose another name with --name", name)})
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s is an app, not a page; choose another name (--name in the CLI)", name)})
 	case role < models.RoleBuilder:
 		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("your role on %s is %s; publishing needs builder", name, role)})
 	default:
@@ -155,7 +162,7 @@ func (h *handler) planPage(w http.ResponseWriter, r *http.Request, p *models.Pro
 	if public && h.opts.signInRequired {
 		switch {
 		case reason == "":
-			writeJSON(w, http.StatusBadRequest, apiError{"this installation requires sign-in, so a public page needs a reason: add --reason \"why it should be public\""})
+			writeJSON(w, http.StatusBadRequest, apiError{"this installation requires sign-in, so a public page needs a reason (--reason in the CLI)"})
 			return pagePlan{}
 		case len(reason) > maxPublicReason:
 			writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("keep the reason under %d characters", maxPublicReason)})
@@ -167,7 +174,7 @@ func (h *handler) planPage(w http.ResponseWriter, r *http.Request, p *models.Pro
 		}
 	}
 	if plan.protect && !canProtect {
-		msg := "pages are private by default, but this installation has no single sign-on to check who opens them. To let anyone with the address open it, add --public"
+		msg := "pages are private by default, but this installation has no single sign-on to check who opens them. To let anyone with the link open it, publish it as public (--public in the CLI)"
 		if plan.request {
 			msg = "this installation requires sign-in but has no single sign-on, so only a platform admin can publish a page here"
 		}

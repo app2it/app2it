@@ -463,3 +463,38 @@ async function sessionDeadlines(page: import('@playwright/test').Page): Promise<
   const body = await response.json();
   return { idle: body.idle_expires_at, absolute: body.expires_at };
 }
+
+test('owner publishes a page, sees why a bad file was refused, and restores a version', async ({ page }) => {
+  await signIn(page, fixtures, 'owner');
+  const html = (text: string) => ({ name: 'Trip Plan.html', mimeType: 'text/html', buffer: Buffer.from(text) });
+  await page.getByRole('button', { name: 'New page' }).click();
+  const form = page.getByRole('form', { name: 'New page' });
+  await form.getByLabel('HTML file').setInputFiles(html('<h1>One</h1><img src="map.png">'));
+  await expect(form.getByLabel('Name')).toHaveValue('trip-plan');
+  // This server can't check who opens a page, so it refuses a private one.
+  await form.getByRole('button', { name: 'Publish page' }).click();
+  await expect(form.getByRole('alert')).toContainText('publish it as public');
+  await form.getByLabel('Anyone with the link can open it').check();
+  await form.getByRole('button', { name: 'Publish page' }).click();
+  await expect(page.getByRole('heading', { name: 'trip-plan', level: 1 })).toBeVisible();
+  const sections = page.getByRole('navigation', { name: 'trip-plan' });
+  await expect(sections.getByRole('link')).toHaveText(['Overview', 'Versions', 'Access']);
+
+  const update = page.getByRole('form', { name: 'Publish a new version' });
+  await update.getByLabel('HTML file').setInputFiles(html('<h1>Two</h1>'));
+  await update.getByRole('button', { name: 'Publish new version' }).click();
+  await expect(page.getByText('Earlier version')).toHaveCount(1);
+  await update.getByLabel('HTML file').setInputFiles(html('not a page'));
+  await update.getByRole('button', { name: 'Publish new version' }).click();
+  await expect(update.getByRole('alert')).toContainText("doesn't look like HTML");
+
+  await sections.getByRole('link', { name: 'Versions' }).click();
+  await expect(page.getByRole('row').nth(1)).toContainText('Not published');
+  await expect(page.getByRole('row').nth(1)).toContainText("doesn't look like HTML");
+  await page.getByRole('button', { name: /^Restore the version/ }).click();
+  await page.getByRole('button', { name: 'Restore version' }).click();
+  await expect(page.getByRole('row').nth(1)).toContainText('Restored');
+  await page.getByRole('row').nth(4).getByRole('link').click();
+  await expect(page.getByRole('heading', { name: 'Report' })).toBeVisible();
+  await expect(page.getByText(/aren't included: map\.png/)).toBeVisible();
+});

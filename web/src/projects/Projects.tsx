@@ -15,7 +15,8 @@ import {RoutedUsage} from './Usage';
 import {DeploymentChecks} from './Checks';
 import {LiveCheckNotice, LiveCheckSummary, useLiveCheck} from './LiveCheck';
 import {useSession} from '../auth/session';
-import {projectHref, projectTabs, type ProjectTab} from './tabs';
+import {canPublishPages, NewPage, PageOverview, PageVersions, UpdatePage} from './Pages';
+import {pageTabs, projectHref, tabsFor, type ProjectTab} from './tabs';
 
 export {navigation};
 export {deploymentTarget, loadedCapabilities, roleAtLeast, shortCommit};
@@ -99,13 +100,16 @@ function AllowanceStats({organization}: {organization: Organization}) {
 
 export function Projects({organization, organizations = [], admin = false, userID}: {organization: string; organizations?: Organization[]; admin?: boolean; userID?: string}) {
   const [search, setSearch] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<'project' | 'page' | null>(null);
   const [transfer, setTransfer] = useState<AdminProject | null>(null);
   const createButton = useRef<HTMLButtonElement>(null);
-  const wasCreating = useRef(false);
+  const pageButton = useRef<HTMLButtonElement>(null);
+  const wasCreating = useRef<'project' | 'page' | null>(null);
   const {data, error} = useResource<AdminProject[]>(admin ? '/api/admin/projects' : '/api/projects');
+  const capabilities = useResource<unknown>('/api/capabilities');
+  const caps = loadedCapabilities(capabilities.data);
   const canCreate = !admin && organizations.length > 0;
-  useEffect(() => { if (wasCreating.current && !creating) createButton.current?.focus(); wasCreating.current = creating; }, [creating]);
+  useEffect(() => { if (wasCreating.current && !creating) (wasCreating.current === 'page' ? pageButton : createButton).current?.focus(); wasCreating.current = creating; }, [creating]);
   if (error) return <Problem error={error}/>;
   if (!data) return <Loading/>;
   const authorized = organization ? data.filter(project => project.org_id === organization) : data;
@@ -113,15 +117,16 @@ export function Projects({organization, organizations = [], admin = false, userI
   const projects = authorized.filter(project => (project.name + ' ' + project.slug).toLocaleLowerCase().includes(query));
   const selected = organizations.find(item => item.id === organization);
   return <>
-    <div className="pagehead"><div><div className="eyebrow">{admin ? 'Platform administration' : (selected?.name ?? 'All organizations') + ' / Workspace'}</div><h1>{admin ? 'All projects' : 'Projects'}</h1><p>{admin ? 'Every project on this installation, with its owner.' : 'Your applications and deployment configuration.'}</p></div>{canCreate ? <button type="button" className="button primary" ref={createButton} hidden={creating} onClick={() => setCreating(true)}><Icon name="plus"/>Create project</button> : null}</div>
+    <div className="pagehead"><div><div className="eyebrow">{admin ? 'Platform administration' : (selected?.name ?? 'All organizations') + ' / Workspace'}</div><h1>{admin ? 'All projects' : 'Projects'}</h1><p>{admin ? 'Every project on this installation, with its owner.' : 'Your applications and pages.'}</p></div>{canCreate ? <div className="actions">{canPublishPages(caps) ? <button type="button" className="button" ref={pageButton} hidden={creating !== null} onClick={() => setCreating('page')}><Icon name="file"/>New page</button> : null}<button type="button" className="button primary" ref={createButton} hidden={creating !== null} onClick={() => setCreating('project')}><Icon name="plus"/>Create project</button></div> : null}</div>
     {!admin ? <ProjectStats projects={authorized} organization={selected} userID={userID}/> : null}
-    {creating ? <CreateProject organizations={organizations} organization={organization} onClose={() => setCreating(false)}/> : null}
+    {creating === 'project' ? <CreateProject organizations={organizations} organization={organization} onClose={() => setCreating(null)}/> : null}
+    {creating === 'page' ? <NewPage organizations={organizations} organization={organization} needsReason={caps?.public_needs_reason === true} onClose={() => setCreating(null)}/> : null}
     <div className="toolbar"><label htmlFor="project-search">Search projects</label><input id="project-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or slug"/></div>
     {projects.length === 0 ? <section className="card empty"><h2>{query ? 'No matching projects' : 'No projects yet'}</h2>{query ? <p>Try another name or slug.</p> : <><p>{canCreate ? 'Create a project, then push your code with the CLI.' : 'Create a project from your local application using the app2it CLI.'}</p><pre className="codebox">app2it init<br/>git push app2it main</pre></>}</section> : <section className="card"><div className="card-head"><h2>Projects</h2></div><div className="table-wrap"><table><caption className="sr-only">Projects</caption><thead><tr><th scope="col">Project</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Latest deployment</th><th scope="col">{admin ? 'Owner' : 'Your role'}</th>{admin ? <th scope="col">Transfer</th> : null}</tr></thead><tbody>{projects.map(project => <tr key={project.id}>
       <td><a className="table-link" href={projectHref(project.slug)}>{project.name}</a><small>{project.slug} · <ProtectionBadge protected={project.app_protected}/></small></td>
-      <td>{project.github_repo ? 'GitHub · ' : 'Git · '}{project.default_branch}</td>
+      <td>{project.kind === 'page' ? 'Page' : (project.github_repo ? 'GitHub · ' : 'Git · ') + project.default_branch}</td>
       <td><StatusBadge status={project.latest?.status}/></td>
-      <td>{project.latest ? <>{shortCommit(project.latest.commit_sha)} · <time dateTime={project.latest.created_at}>{ago(project.latest.created_at)}</time></> : '—'}</td>
+      <td>{project.latest ? <>{project.kind === 'page' ? '' : shortCommit(project.latest.commit_sha) + ' · '}<time dateTime={project.latest.created_at}>{ago(project.latest.created_at)}</time></> : '—'}</td>
       <td>{admin ? project.owner_email || '—' : project.role || 'Platform admin'}</td>
       {admin ? <td><button type="button" onClick={() => setTransfer(project)}>Transfer {project.name}</button></td> : null}
     </tr>)}</tbody></table></div></section>}
@@ -149,18 +154,19 @@ function RuntimeLogs({path}: {path: string}) {
 // ProjectHeader is the shared head of every project page: name, live state,
 // actions and the section tabs (approved mockup).
 function ProjectHeader({project, tab}: {project: Project; tab: ProjectTab}) {
+  const page = project.kind === 'page';
   const builder = roleAtLeast(project.role, 'builder');
   return <>
     <header className="pagehead">
-      <div><div className="eyebrow">{project.slug} / {project.role || 'Platform admin'}</div><h1>{project.name}</h1><p>{project.slug}</p></div>
+      <div><div className="eyebrow">{page ? 'Page' : project.slug} / {project.role || 'Platform admin'}</div><h1>{project.name}</h1><p>{project.slug}</p></div>
       <div className="actions">
         <ProtectionBadge protected={project.app_protected}/>
         {project.live_url ? <span className="badge good"><span className="dot" aria-hidden="true"/>Live</span> : <span className="badge"><span className="dot" aria-hidden="true"/>Not live</span>}
-        {project.live_url ? <a className="button" href={project.live_url} target="_blank" rel="noreferrer">Visit app <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a> : null}
-        {builder && tab !== 'deployments' ? <a className="button primary" href={projectHref(project.slug, 'deployments') + '#deploy'}>Deploy</a> : null}
+        {project.live_url ? <a className="button" href={project.live_url} target="_blank" rel="noreferrer">{page ? 'Open page' : 'Visit app'} <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a> : null}
+        {builder && !page && tab !== 'deployments' ? <a className="button primary" href={projectHref(project.slug, 'deployments') + '#deploy'}>Deploy</a> : null}
       </div>
     </header>
-    <nav className="tabs" aria-label="Project sections">{projectTabs.map(item => <a key={item.id} href={projectHref(project.slug, item.id)} aria-current={item.id === tab ? 'page' : undefined} className={item.id === tab ? 'selected' : ''}>{item.label}</a>)}</nav>
+    <nav className="tabs" aria-label="Project sections">{tabsFor(project.kind).map(item => <a key={item.id} href={projectHref(project.slug, item.id)} aria-current={item.id === tab ? 'page' : undefined} className={item.id === tab ? 'selected' : ''}>{item.label}</a>)}</nav>
   </>;
 }
 
@@ -171,20 +177,27 @@ function OtherOrganization({what}: {what: string}) {
 // AccessCards loads the organization list once for both access cards. An
 // owner outside the project's organization cannot list its teams, so both
 // cards then grant without teams.
-function AccessCards({slug, orgID, onChange}: {slug: string; orgID: string; onChange: (protectedNow: boolean) => void}) {
+function AccessCards({slug, orgID, noun, onChange}: {slug: string; orgID: string; noun: 'app' | 'page'; onChange: (protectedNow: boolean) => void}) {
   const orgs = useResource<{id: string; slug: string}[]>('/api/orgs');
   const org = Array.isArray(orgs.data) ? orgs.data.find(item => item.id === orgID) : undefined;
   return <>
     <AccessGrants slug={slug} orgSlug={org?.slug}/>
-    {orgs.error ? <Problem error={orgs.error}/> : !Array.isArray(orgs.data) ? <Loading/> : <AppSignIn key={slug} slug={slug} orgSlug={org?.slug} onChange={onChange}/>}
+    {orgs.error ? <Problem error={orgs.error}/> : !Array.isArray(orgs.data) ? <Loading/> : <AppSignIn key={slug} slug={slug} noun={noun} orgSlug={org?.slug} onChange={onChange}/>}
   </>;
 }
 
-export function ProjectPage({slug, tab, organization}: {slug: string; tab: ProjectTab; organization: string}) {
+// useKind tells the shell what kind of project loaded.
+function useKind(project: Project | undefined, onKind?: (slug: string, kind: string) => void) {
+  const slug = project?.slug, kind = project?.kind ?? 'app';
+  useEffect(() => { if (slug) onKind?.(slug, kind); }, [slug, kind, onKind]);
+}
+
+export function ProjectPage({slug, tab, organization, onKind}: {slug: string; tab: ProjectTab; organization: string; onKind?: (slug: string, kind: string) => void}) {
   const base = '/api/projects/' + encodeURIComponent(slug);
   const project = useResource<Project>(base);
   const deployments = useResource<Deployment[]>(base + '/deployments');
   const capabilities = useResource<unknown>('/api/capabilities');
+  useKind(project.data, onKind);
   // App sign-in changes protection after the project loaded; keep the header in step.
   const [protection, setProtection] = useState<{slug: string; protected: boolean}>();
   if (project.error) return <Problem error={project.error}/>;
@@ -193,8 +206,12 @@ export function ProjectPage({slug, tab, organization}: {slug: string; tab: Proje
   if (organization && current.org_id !== organization) return <OtherOrganization what="project"/>;
   const caps = loadedCapabilities(capabilities.data);
   const role = current.role;
+  const page = current.kind === 'page';
   let body: ReactNode;
-  switch (tab) {
+  if (page && !pageTabs.some(item => item.id === tab)) body = <section className="card card-body"><h2>Not available for pages</h2><p>{current.slug} is a page, which is one HTML file. This section is for apps.</p></section>;
+  else if (page && tab === 'overview') body = <PageOverview project={current} deployments={deployments.data} error={deployments.error}/>;
+  else if (page && tab === 'deployments') body = <>{roleAtLeast(role, 'builder') ? <UpdatePage slug={current.slug}/> : null}<PageVersions project={current} data={deployments.data} error={deployments.error}/></>;
+  else switch (tab) {
     case 'overview': body = <Overview project={current} deployments={deployments.data} error={deployments.error}/>; break;
     case 'deployments': body = <>
       {roleAtLeast(role, 'builder') ? <div id="deploy"><DeployForm slug={current.slug}/></div> : null}
@@ -208,8 +225,8 @@ export function ProjectPage({slug, tab, organization}: {slug: string; tab: Proje
     case 'database': body = caps ? <DatabasePanel slug={current.slug} role={role} enabled={caps.databases}/> : <Loading/>; break;
     case 'jobs': body = caps ? <JobsPanel slug={current.slug} role={role} canRun={caps.jobs}/> : <Loading/>; break;
     case 'access': body = roleAtLeast(role, 'owner') ? <>
-      <AccessCards slug={current.slug} orgID={current.org_id} onChange={protectedNow => setProtection({slug: current.slug, protected: protectedNow})}/>
-    </> : <section className="card card-body"><h2>Access</h2><p>This app is {current.app_protected ? 'protected: visitors must sign in with app2it' : 'public'}. Only project owners, organization owners and platform admins manage access.</p></section>; break;
+      <AccessCards slug={current.slug} noun={page ? 'page' : 'app'} orgID={current.org_id} onChange={protectedNow => setProtection({slug: current.slug, protected: protectedNow})}/>
+    </> : <section className="card card-body"><h2>Access</h2><p>This {page ? 'page' : 'app'} is {current.app_protected ? 'protected: visitors must sign in with app2it' : 'public'}. Only project owners, organization owners and platform admins manage access.</p></section>; break;
     case 'settings': body = <>
       {roleAtLeast(role, 'maintainer') ? <SettingsForm project={current}/> : <section className="card card-body"><h2>Settings</h2><p>Maintainers and owners change project settings.</p></section>}
       {caps ? <GitHubPanel project={current} enabled={caps.github}/> : null}
@@ -276,24 +293,26 @@ function LogsFor({slug, id}: {slug: string; id: string}) {
   </>;
 }
 
-export function DeploymentDetail({slug, id, organization}: {slug: string; id: string; organization: string}) {
+export function DeploymentDetail({slug, id, organization, onKind}: {slug: string; id: string; organization: string; onKind?: (slug: string, kind: string) => void}) {
   const base = '/api/projects/' + encodeURIComponent(slug);
   const project = useResource<Project>(base);
   const deployment = useResource<Deployment>(base + '/deployments/' + encodeURIComponent(id));
   const {state} = useSession();
+  useKind(project.data, onKind);
   const isAdmin = state.kind === 'ready' && state.session.user.is_admin;
   if (project.error) return <Problem error={project.error}/>;
   if (deployment.error) return <Problem error={deployment.error}/>;
   if (!project.data || !deployment.data) return <Loading/>;
   const current = project.data;
   const item = deployment.data;
+  const page = current.kind === 'page';
   if (organization && current.org_id !== organization) return <OtherOrganization what="deployment"/>;
   return <>
     <ProjectHeader project={current} tab="deployments"/>
-    <div className="pagehead"><div><h2>Deployment {shortCommit(item.commit_sha)}</h2><p><span className={item.status === 'READY' ? 'badge good' : 'badge'}>{item.status}</span> {item.trigger}{startedBy(item) ? ' by ' + startedBy(item) : ''} · {deploymentTarget(item.target)}{item.wait_reason ? ' · ' + item.wait_reason : ''}</p></div></div>
+    <div className="pagehead"><div><h2>{page ? 'Version from ' + createdLabel(item.created_at) : 'Deployment ' + shortCommit(item.commit_sha)}</h2><p><span className={item.status === 'READY' ? 'badge good' : 'badge'}>{item.status}</span> {item.trigger}{startedBy(item) ? ' by ' + startedBy(item) : ''}{page ? '' : ' · ' + deploymentTarget(item.target)}{item.wait_reason ? ' · ' + item.wait_reason : ''}</p></div></div>
     {item.error_message ? <section className="card card-body" role="alert"><h2>Failure</h2><p>{item.error_message}</p></section> : null}
-    <DeploymentChecks slug={slug} deployment={item} isAdmin={isAdmin}/>
-    <section className="card"><div className="card-head"><h2>Build log</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{localTimes(item.build_log)}</pre> : <p>This deployment has no build log.</p>}</div></section>
-    <RuntimeLogs path={base + '/deployments/' + encodeURIComponent(id) + '/logs/history'}/>
+    <DeploymentChecks page={page} slug={slug} deployment={item} isAdmin={isAdmin}/>
+    <section className="card"><div className="card-head"><h2>{page ? 'Report' : 'Build log'}</h2></div><div className="card-body">{item.build_log ? <pre className="codebox">{localTimes(item.build_log)}</pre> : <p>{page ? 'There is no report for this version.' : 'This deployment has no build log.'}</p>}</div></section>
+    {page ? null : <RuntimeLogs path={base + '/deployments/' + encodeURIComponent(id) + '/logs/history'}/>}
   </>;
 }

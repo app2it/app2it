@@ -48,7 +48,7 @@ AWS [changes WAF's prices](https://aws.amazon.com/waf/pricing/) on February 1, 2
 | NAT gateway data | Packages downloaded by builds, and other outbound traffic | $0.045 per GB |
 | CloudWatch Logs ingestion | Log volume from apps, builds and the audit export | $0.50 per GB |
 | CloudWatch Logs storage | Logs kept | $0.03 per GB a month |
-| S3 storage | Bundles and repository backups | $0.023 per GB a month |
+| S3 storage | Bundles, single pages and repository backups | $0.023 per GB a month |
 
 ## Optional features
 

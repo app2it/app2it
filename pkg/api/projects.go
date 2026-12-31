@@ -250,7 +250,7 @@ func slugProblem(slug, flag string) string {
 	case strings.Contains(slug, "--"):
 		return fmt.Sprintf("invalid name %q: \"--\" is reserved for preview hostnames", slug)
 	case models.IsReservedSlug(slug):
-		return fmt.Sprintf("the name %q is reserved; choose another with %s", slug, flag)
+		return fmt.Sprintf("the name %q is reserved; choose another (%s in the CLI)", slug, flag)
 	}
 	return ""
 }
@@ -263,11 +263,11 @@ func (h *handler) addProject(w http.ResponseWriter, r *http.Request, p *models.P
 		return nil
 	}
 	if errors.Is(err, store.ErrAlreadyExists) {
-		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("the name %q is already taken; choose another with %s", p.Slug, flag)})
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("the name %q is already taken; choose another (%s in the CLI)", p.Slug, flag)})
 		return nil
 	}
 	if errors.Is(err, store.ErrNameInCleanup) {
-		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("something deleted that was named %q is still being cleaned up, usually for about 10 minutes; try again later or choose another with %s. If it stays like this, ask an administrator", p.Slug, flag)})
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("something deleted that was named %q is still being cleaned up, usually for about 10 minutes; try again later or choose another name (%s in the CLI). If it stays like this, ask an administrator", p.Slug, flag)})
 		return nil
 	}
 	if err != nil {

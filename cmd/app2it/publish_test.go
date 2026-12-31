@@ -118,6 +118,11 @@ func TestPublishEndToEnd(t *testing.T) {
 	expect(alice.run(dir, "app2it", "projects"), "TYPE", "page")
 	expect(alice.run(dir, "app2it", "publish", "Sales Report.html", "--name", "menu", "--public"), "Anyone with the link can open it")
 
+	write("chart.html", `<img src="chart.png"><link href="https://example.com/a.css">`)
+	expect(alice.run(dir, "app2it", "publish", "chart.html"), "Warning: this page uses files that aren't included: chart.png\n", "Published ")
+	expect(alice.run(dir, "app2it", "logs", "--project", "chart"), "# it looks like HTML", "aren't included: chart.png", "# saved as a new version")
+
+	write("notes.html", "just text")
 	write("big.html", "<"+strings.Repeat("a", pages.MaxBytes))
 	for _, c := range []struct {
 		who  *builder
@@ -125,7 +130,8 @@ func TestPublishEndToEnd(t *testing.T) {
 		want string
 	}{
 		{bob, []string{"Sales Report.html"}, "already taken"},
-		{alice, []string{"big.html"}, "up to 10 MB"},
+		{alice, []string{"big.html"}, "big.html is 1 byte over the 10 MB limit"},
+		{alice, []string{"notes.html"}, "notes.html: the file doesn't look like HTML"},
 		{alice, []string{"."}, "isn't a file"},
 		{alice, []string{"Sales Report.html", "--reason", "x"}, "--reason is for --public"},
 		{alice, []string{"Sales Report.html", "--public"}, "protect off"},

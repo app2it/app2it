@@ -1,4 +1,4 @@
-.PHONY: all build test terraform-test web-build web-test sdk-test installer-policies clean run-control-plane run-git-server
+.PHONY: proof all build test terraform-test web-build web-test sdk-test installer-policies clean run-control-plane run-git-server
 
 all: build test
 
@@ -33,6 +33,14 @@ terraform-test:
 	terraform -chdir=infra/bootstrap fmt -check -recursive
 	terraform -chdir=infra/bootstrap validate
 	terraform -chdir=infra/bootstrap test
+
+# Proof (https://github.com/mirendev/proof) looks for locks, files and errors that
+# code mishandles. It is a tool only: go.mod doesn't need it. Raise the version on
+# purpose, after reading what changed, because new versions add findings.
+PROOF_VERSION := v1.1.0
+proof:
+	GOBIN=$(CURDIR)/bin go install miren.dev/proof/cmd/proofvet@$(PROOF_VERSION)
+	go vet -vettool=$(CURDIR)/bin/proofvet -release -locks -owner -fails -checked="$$(go list -m)/..." ./...
 
 test: web-test sdk-test terraform-test
 	python3 -m unittest discover -s scripts -p 'test_*.py'

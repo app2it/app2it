@@ -35,6 +35,9 @@ is set up at install, and in `report` otherwise; connecting single sign-on later
 APP2IT_ENV=prod scripts/configure.sh --check-signin block
 ```
 
+[Single pages](../users/pages.md) meet the secrets, sign-in and owner checks. A page that a check stops can't be overridden, because app2it
+doesn't keep the refused file. Publish a corrected one.
+
 Sign-in can only be `block` with single sign-on configured; `configure.sh` refuses otherwise.
 
 **Upgrades** keep what you have. With no setting, a check runs in `report`, so upgrading never

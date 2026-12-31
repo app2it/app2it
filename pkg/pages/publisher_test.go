@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 
 	"github.com/app2it/app2it/pkg/checks"
 	"github.com/app2it/app2it/pkg/models"
@@ -67,7 +69,7 @@ func newPublisher(t *testing.T) (*Publisher, *store.MemStore, *failing, *fakeRou
 
 func publish(t *testing.T, p *Publisher, project *models.Project, html string) *models.Deployment {
 	t.Helper()
-	page, err := p.Prepare(ctx, strings.NewReader(html))
+	page, err := p.Prepare(ctx, strings.NewReader(html), int64(len(html)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,16 +115,16 @@ func TestPrepareRefuses(t *testing.T) {
 		"too large": "<" + strings.Repeat("a", MaxBytes),
 	} {
 		var invalid *InvalidError
-		if _, err := p.Prepare(ctx, strings.NewReader(body)); !errors.As(err, &invalid) {
+		if _, err := p.Prepare(ctx, strings.NewReader(body), -1); !errors.As(err, &invalid) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
 	var blocked *BlockedError
-	if _, err := p.Prepare(ctx, strings.NewReader("<p>SECRET</p>")); !errors.As(err, &blocked) || !strings.Contains(blocked.Outcome.Results[0].Message, "Remove it from the page") {
+	if _, err := p.Prepare(ctx, strings.NewReader("<p>SECRET</p>"), -1); !errors.As(err, &blocked) || !strings.Contains(blocked.Outcome.Results[0].Message, "Remove it from the page") {
 		t.Errorf("secret: err = %v", err)
 	}
 	for name, body := range map[string]string{"byte order mark": "\ufeff\n<!doctype html>", "exact limit": "<" + strings.Repeat("a", MaxBytes-1)} {
-		page, err := p.Prepare(ctx, strings.NewReader(body))
+		page, err := p.Prepare(ctx, strings.NewReader(body), -1)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -138,7 +140,7 @@ func TestFailedCopyKeepsTheLivePage(t *testing.T) {
 	p, st, files, _, project := newPublisher(t)
 	first := publish(t, p, project, "<h1>one</h1>")
 	files.fail = true
-	page, err := p.Prepare(ctx, strings.NewReader("<h1>two</h1>"))
+	page, err := p.Prepare(ctx, strings.NewReader("<h1>two</h1>"), -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,12 +187,30 @@ func TestReconcileServesTheRecordedVersion(t *testing.T) {
 	}
 }
 
+// An upload that breaks off is recorded, though its request is over.
+func TestInterruptedUploadIsRecorded(t *testing.T) {
+	p, st, _, _, project := newPublisher(t)
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	page, err := p.Prepare(ctx, io.MultiReader(strings.NewReader("<p>"), iotest.ErrReader(io.ErrUnexpectedEOF)), -1)
+	if err == nil {
+		t.Fatal("half an upload was accepted")
+	}
+	dep, err := p.Refuse(canceled, project, page, err, "usr_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.GetDeploymentByID(ctx, dep.ID); err != nil || got.Status != models.StatusFailed || got.ErrorMessage != "the upload was interrupted" || !strings.HasSuffix(got.BuildLog, "# nothing was published\n") {
+		t.Fatalf("recorded %+v, %v", got, err)
+	}
+}
+
 func TestConcurrentPublishesAgreeWithTheRecord(t *testing.T) {
 	p, st, files, _, project := newPublisher(t)
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
-			page, err := p.Prepare(ctx, strings.NewReader(fmt.Sprintf("<h1>%d</h1>", i)))
+			page, err := p.Prepare(ctx, strings.NewReader(fmt.Sprintf("<h1>%d</h1>", i)), -1)
 			if err == nil {
 				_, err = p.Publish(ctx, project, page, "usr_1")
 				page.Close()
@@ -216,7 +236,7 @@ func TestDeletedPageIsNotPublished(t *testing.T) {
 	if _, err := st.SoftDeleteProject(ctx, project.ID, "usr_1", "test", nil); err != nil {
 		t.Fatal(err)
 	}
-	page, err := p.Prepare(ctx, strings.NewReader("<h1>one</h1>"))
+	page, err := p.Prepare(ctx, strings.NewReader("<h1>one</h1>"), -1)
 	if err != nil {
 		t.Fatal(err)
 	}

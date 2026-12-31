@@ -37,6 +37,10 @@ func (h *handler) overrideChecks(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "look up project", err)
 		return
 	}
+	if p.IsPage() {
+		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s is a page, and a refused file isn't kept, so there is nothing to override; publish a corrected file", p.Slug)})
+		return
+	}
 	source, err := h.store.GetDeploymentByID(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) || (err == nil && source.ProjectID != p.ID) {
 		writeJSON(w, http.StatusNotFound, apiError{"deployment not found in this project"})

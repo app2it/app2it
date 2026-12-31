@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import type {Session} from '../api/types';
 import {useSession} from '../auth/session';
 import {AccountPage, OrganizationPage, OrgList} from '../access/Accounts';
@@ -10,7 +10,7 @@ import {AdminStatus} from '../admin/Status';
 import {AdminIdentityPage} from '../admin/Identity';
 import {AdminInventory} from '../admin/Inventory';
 import {DeploymentDetail, ProjectPage, Projects} from '../projects/Projects';
-import {projectHref, projectTabs, type ProjectTab} from '../projects/tabs';
+import {projectHref, projectTabs, tabsFor, type ProjectTab} from '../projects/tabs';
 import {consoleLink, navigation as router, useRoute} from '../shared/navigation';
 import {Icon, type IconName} from '../shared/Icon';
 
@@ -114,6 +114,9 @@ export function Shell({session}: {session: Session}) {
   const trigger = useRef<HTMLButtonElement>(null);
   const {path, revision} = useRoute();
   const main = useRef<HTMLElement>(null);
+  // The project page reports what it loaded, so the sidebar can show a page's sections.
+  const [kinds, setKinds] = useState<Record<string, string>>({});
+  const onKind = useCallback((slug: string, kind: string) => setKinds(known => known[slug] === kind ? known : {...known, [slug]: kind}), []);
   const first = useRef(true);
   useEffect(() => { if (open) dialog.current?.showModal(); else dialog.current?.close(); }, [open]);
   useEffect(() => {
@@ -156,7 +159,7 @@ export function Shell({session}: {session: Session}) {
     </div>)}
     {route ? <div>
       <p className="nav-title" id="nav-project">{route.slug}</p>
-      <nav aria-labelledby="nav-project" className="nav-group">{projectTabs.map(tab => <a key={tab.id} href={projectHref(route.slug, tab.id)} aria-current={route.tab === tab.id && !route.deploymentID ? 'page' : undefined} className={route.tab === tab.id ? 'active' : ''}><Icon name={tab.icon}/>{tab.label}</a>)}</nav>
+      <nav aria-labelledby="nav-project" className="nav-group">{tabsFor(kinds[route.slug]).map(tab => <a key={tab.id} href={projectHref(route.slug, tab.id)} aria-current={route.tab === tab.id && !route.deploymentID ? 'page' : undefined} className={route.tab === tab.id ? 'active' : ''}><Icon name={tab.icon}/>{tab.label}</a>)}</nav>
     </div> : null}
     <div className="nav-tail"><div className="user"><span className="avatar" aria-hidden="true">{initials(user)}</span><div>{user}<small>{admin ? 'Platform admin' : session.user.email}</small></div></div><button type="button" onClick={() => void logout()}>Sign out</button></div>
   </>;
@@ -171,8 +174,8 @@ export function Shell({session}: {session: Session}) {
   else if (orgSlug) page = <OrganizationPage slug={orgSlug} canAdminister={admin}/>;
   else if (usageSlug) page = <UsagePage slug={usageSlug}/>;
   else if (adminKind) page = admin ? adminScreen(adminKind) : <AccessDenied/>;
-  else if (route?.deploymentID) page = <DeploymentDetail key={org + route.slug + route.deploymentID} slug={route.slug} id={route.deploymentID} organization={org}/>;
-  else if (route) page = <ProjectPage key={org + route.slug} slug={route.slug} tab={route.tab} organization={org}/>;
+  else if (route?.deploymentID) page = <DeploymentDetail key={org + route.slug + route.deploymentID} slug={route.slug} id={route.deploymentID} organization={org} onKind={onKind}/>;
+  else if (route) page = <ProjectPage key={org + route.slug} slug={route.slug} tab={route.tab} organization={org} onKind={onKind}/>;
   else page = <><h1>Page not found</h1><a href="/console/">Go to projects</a></>;
 
   return <><a className="skip" href="#main">Skip to content</a><div className="layout"><aside className="sidebar desktop">{nav}</aside><div className="shell">
