@@ -7,6 +7,12 @@ to the version when releasing.
 
 ## Unreleased
 
+### For builders
+- A page's address now ends in `-pg`, such as `report-pg.<your domain>`, so you can tell a page from an app. app2it adds
+  the ending. App names can't end in `-pg`. A page published with v0.4.0 keeps its address but can't be updated: publish
+  it again, share the new address, and delete the old page.
+- `app2it publish` waits until a new address works reliably before it says the page is published.
+
 ## v0.4.0 — 2026-12-31
 
 Puts a single HTML file online with one command, or from the console.

@@ -12,11 +12,11 @@ app2it publish architecture.html
 ```
 
 ```text
-Published https://architecture.apps.example.com
+Published https://architecture-pg.apps.example.com
 
 Only you can open it. To share it:
-  with a person or team:   app2it protect grant --project architecture --user <email> | --team <slug>
-  with anyone:             app2it protect off --project architecture --reason <text>
+  with a person or team:   app2it protect grant --project architecture-pg --user <email> | --team <slug>
+  with anyone:             app2it protect off --project architecture-pg --reason <text>
 ```
 
 In the console, choose **New page** on the Projects page.
@@ -28,19 +28,21 @@ Use an [app](your-app.md) instead if you need a server, a database, scheduled jo
 A page is named after its file, or after its folder if the file is `index.html`. Choose another name with `--name`:
 
 ```bash
-app2it publish architecture.html --name q1-plan    # https://q1-plan.apps.example.com
+app2it publish architecture.html --name q1-plan    # https://q1-plan-pg.apps.example.com
 ```
 
-Names are shared with apps, so a name can be used only once on an installation.
+**Every page's address ends in `-pg`,** so you can tell a page from an app. app2it adds it for you. Commands such as `rollback` and `protect` need the full name, `q1-plan-pg`.
+
+A name can have up to 60 characters. Only one page on an installation can use it.
 
 ## Update a page
 
-Run the same command again with the same name. The address stays the same, and visitors see the new version within a second or two. A new address can take up to a minute to work when many pages are published at once.
+Run the same command again with the same name. The address stays the same, and visitors see the new version within a second or two. A new address can take up to a minute to work, so the command waits for it.
 
 To put an earlier version back:
 
 ```bash
-app2it rollback --project q1-plan
+app2it rollback --project q1-plan-pg
 ```
 
 The console's **Versions** tab lists every version, with **Restore** next to the earlier ones.
@@ -57,8 +59,8 @@ The console's **Versions** tab lists every version, with **Restore** next to the
 A new page is private to you. Share it with people or teams, and they sign in with your organization's single sign-on:
 
 ```bash
-app2it protect grant --project q1-plan --user ada@example.com
-app2it protect --project q1-plan      # who has access
+app2it protect grant --project q1-plan-pg --user ada@example.com
+app2it protect --project q1-plan-pg      # who has access
 ```
 
 With `--public`, anyone with the link can open a new page. If your platform requires sign-in, add `--reason`. The page stays private until a platform admin approves it.
@@ -72,8 +74,8 @@ With `--public`, anyone with the link can open a new page. If your platform requ
 The terminal shows the reason at once, and visitors keep seeing the version from before. For a page that already exists, the attempt is also kept, so you or a teammate can look at it later:
 
 ```bash
-app2it deployments --project q1-plan   # every attempt, who made it, and why it failed
-app2it logs --project q1-plan          # the report of the latest one
+app2it deployments --project q1-plan-pg   # every attempt, who made it, and why it failed
+app2it logs --project q1-plan-pg          # the report of the latest one
 ```
 
 ```text
@@ -88,4 +90,4 @@ The report never shows the secret itself, and app2it doesn't keep the refused fi
 ## Limits
 
 - Each person may own 100 pages in an organization. They don't count as projects. An organization owner can change the limit.
-- To delete a page, run `app2it projects delete q1-plan --confirm q1-plan`. Its address usually stops working within about a minute, or a few minutes if many are deleted at once, and its versions are removed a few minutes later. Your platform team can recover them for 30 days.
+- To delete a page, run `app2it projects delete q1-plan-pg --confirm q1-plan-pg`. Its address usually stops working within about a minute, or a few minutes if many are deleted at once, and its versions are removed a few minutes later. Your platform team can recover them for 30 days.

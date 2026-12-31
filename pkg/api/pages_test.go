@@ -58,7 +58,7 @@ func (f *pageFixture) live(t *testing.T, id string) string {
 func TestPublishUpdateAndRollBackAPage(t *testing.T) {
 	f := newPageFixture(t, checks.Block, true)
 	first := decode[models.PublishResponse](t, do(f.owner, http.MethodPut, "/api/pages/report", "<h1>one</h1>"), http.StatusCreated)
-	if !first.Created || first.Version != 1 || first.URL != "https://report.example.test" || !first.Project.AppProtected ||
+	if !first.Created || first.Version != 1 || first.URL != "https://report-pg.example.test" || !first.Project.AppProtected ||
 		first.Project.Kind != models.KindPage || first.Project.GitURL != "" {
 		t.Fatalf("first = %+v", first)
 	}
@@ -67,11 +67,11 @@ func TestPublishUpdateAndRollBackAPage(t *testing.T) {
 		t.Fatalf("second = %+v", second)
 	}
 
-	plan := decode[models.RollbackResponse](t, do(f.owner, http.MethodPost, "/api/projects/report/rollback", `{"dry_run":true}`), http.StatusOK)
+	plan := decode[models.RollbackResponse](t, do(f.owner, http.MethodPost, "/api/projects/report-pg/rollback", `{"dry_run":true}`), http.StatusOK)
 	if plan.Target.ID != first.Deployment.ID || f.live(t, first.Project.ID) != "<h1>two</h1>" {
 		t.Fatalf("plan = %+v", plan)
 	}
-	back := decode[models.RollbackResponse](t, do(f.owner, http.MethodPost, "/api/projects/report/rollback", ""), http.StatusOK)
+	back := decode[models.RollbackResponse](t, do(f.owner, http.MethodPost, "/api/projects/report-pg/rollback", ""), http.StatusOK)
 	if back.Deployment.Status != models.StatusReady || back.AutoDeployPaused || f.live(t, first.Project.ID) != "<h1>one</h1>" {
 		t.Fatalf("rollback = %+v", back)
 	}
@@ -100,9 +100,10 @@ func TestPublishRefusals(t *testing.T) {
 		message    string
 	}{
 		"someone else's page": {f.other, "report", "<p>", http.StatusConflict, "already taken"},
-		"an app":              {f.owner, "demo", "<p>", http.StatusConflict, "is an app"},
-		"bad name":            {f.owner, "Bad_Name", "<p>", http.StatusBadRequest, "invalid name"},
-		"reserved name":       {f.owner, "api", "<p>", http.StatusBadRequest, "reserved"},
+		"bad name":            {f.owner, "Bad_Name", "<p>", http.StatusBadRequest, `invalid name \"Bad_Name\"`},
+		"only the suffix":     {f.owner, "-pg", "<p>", http.StatusBadRequest, "invalid name"},
+		"dash at the end":     {f.owner, "a-", "<p>", http.StatusBadRequest, "invalid name"},
+		"long name":           {f.owner, strings.Repeat("a", 61), "<p>", http.StatusBadRequest, "up to 60 characters"},
 		"preview name":        {f.owner, "a--b", "<p>", http.StatusBadRequest, "reserved for preview"},
 		"other organization":  {f.owner, "new?org=nope", "<p>", http.StatusForbidden, "not found"},
 		"not HTML":            {f.owner, "new", "hello", http.StatusUnprocessableEntity, "look like HTML"},
@@ -117,7 +118,7 @@ func TestPublishRefusals(t *testing.T) {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
 		}
 	}
-	if _, err := f.st.GetProjectBySlug(context.Background(), "new"); err == nil {
+	if _, err := f.st.GetProjectBySlug(context.Background(), "new-pg"); err == nil {
 		t.Error("a refused file created a page")
 	}
 	// A token scoped to the caller's projects can still update a page.
@@ -155,7 +156,7 @@ func TestPublicPages(t *testing.T) {
 			if rec.Code != c.status {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
-			p, err := f.st.GetProjectBySlug(ctx, "menu")
+			p, err := f.st.GetProjectBySlug(ctx, "menu-pg")
 			if c.status != http.StatusCreated {
 				if err == nil {
 					t.Fatal("a refused request created a page")
@@ -189,8 +190,8 @@ func TestRefusedUpdatesAreRecorded(t *testing.T) {
 		if rec := do(f.owner, http.MethodPut, "/api/pages/report", c.body); rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("%.10s: %d %s", c.body, rec.Code, rec.Body)
 		}
-		newest := decode[[]*models.Deployment](t, do(f.owner, http.MethodGet, "/api/projects/report/deployments", ""), http.StatusOK)[0]
-		dep := decode[models.Deployment](t, do(f.owner, http.MethodGet, "/api/projects/report/deployments/"+newest.ID, ""), http.StatusOK)
+		newest := decode[[]*models.Deployment](t, do(f.owner, http.MethodGet, "/api/projects/report-pg/deployments", ""), http.StatusOK)[0]
+		dep := decode[models.Deployment](t, do(f.owner, http.MethodGet, "/api/projects/report-pg/deployments/"+newest.ID, ""), http.StatusOK)
 		if dep.Status != c.status || !strings.Contains(dep.ErrorMessage, c.err) || dep.TriggeredBy == "" || dep.S3ArtifactKey != "" || dep.DeployedURL != "" {
 			t.Errorf("%.10s: recorded %+v", c.body, dep)
 		}
@@ -202,17 +203,17 @@ func TestRefusedUpdatesAreRecorded(t *testing.T) {
 		if strings.Contains(dep.BuildLog, "abc123") {
 			t.Error("the report shows the secret")
 		}
-		if rec := do(f.admin, http.MethodPost, "/api/projects/report/deployments/"+dep.ID+"/override-checks", `{"reason":"x"}`); rec.Code != http.StatusConflict {
+		if rec := do(f.admin, http.MethodPost, "/api/projects/report-pg/deployments/"+dep.ID+"/override-checks", `{"reason":"x"}`); rec.Code != http.StatusConflict {
 			t.Errorf("override: %d %s", rec.Code, rec.Body)
 		}
-		if rec := do(f.owner, http.MethodPost, "/api/projects/report/rollback", `{"deployment_id":"`+dep.ID+`"}`); rec.Code < 400 {
+		if rec := do(f.owner, http.MethodPost, "/api/projects/report-pg/rollback", `{"deployment_id":"`+dep.ID+`"}`); rec.Code < 400 {
 			t.Errorf("rolled back to a refused file: %d", rec.Code)
 		}
 	}
 	if !strings.Contains(f.live(t, first.Project.ID), "one") {
 		t.Error("a refused update changed the live page")
 	}
-	published := decode[models.Deployment](t, do(f.owner, http.MethodGet, "/api/projects/report/deployments/"+first.Deployment.ID, ""), http.StatusOK)
+	published := decode[models.Deployment](t, do(f.owner, http.MethodGet, "/api/projects/report-pg/deployments/"+first.Deployment.ID, ""), http.StatusOK)
 	for _, line := range []string{"it looks like HTML", "aren't included: chart.png", "check passed: secrets", "saved as a new version"} {
 		if !strings.Contains(published.BuildLog, line) {
 			t.Errorf("the first report lacks %q:\n%s", line, published.BuildLog)
@@ -235,13 +236,13 @@ func TestPagesRefuseAppFeatures(t *testing.T) {
 		"GET /deployments/" + dep.ID + "/logs", "GET /deployments/" + dep.ID + "/logs/history",
 	} {
 		method, path, _ := strings.Cut(call, " ")
-		rec := do(f.owner, method, "/api/projects/report"+path, `{}`)
+		rec := do(f.owner, method, "/api/projects/report-pg"+path, `{}`)
 		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "is a page") {
 			t.Errorf("%s: %d %s", call, rec.Code, rec.Body)
 		}
 	}
 	for _, path := range []string{"", "/deployments", "/activity", "/app-auth", "/access"} {
-		if rec := do(f.owner, http.MethodGet, "/api/projects/report"+path, ""); rec.Code != http.StatusOK {
+		if rec := do(f.owner, http.MethodGet, "/api/projects/report-pg"+path, ""); rec.Code != http.StatusOK {
 			t.Errorf("GET %s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
@@ -250,8 +251,26 @@ func TestPagesRefuseAppFeatures(t *testing.T) {
 		r.Header.Set(InternalTokenHeader, "internal")
 		internal.ServeHTTP(w, r)
 	})
-	rec := do(git, http.MethodPost, "/internal/authorize", `{"slug":"report","action":"write","token":"`+f.apiFixture.owner+`"}`)
+	rec := do(git, http.MethodPost, "/internal/authorize", `{"slug":"report-pg","action":"write","token":"`+f.apiFixture.owner+`"}`)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "app2it publish") {
 		t.Errorf("git push: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPageNamesAndAppNamesDontMeet(t *testing.T) {
+	f := newPageFixture(t, checks.Report, true)
+	// A page may share its name with an app, or use one that apps can't.
+	for _, name := range []string{"demo", "api", strings.Repeat("a", models.MaxPageName)} {
+		page := decode[models.PublishResponse](t, do(f.owner, http.MethodPut, "/api/pages/"+name, "<p>1"), http.StatusCreated)
+		if page.Project.Slug != name+"-pg" || page.Project.Name != name {
+			t.Errorf("%s: slug %q, name %q", name, page.Project.Slug, page.Project.Name)
+		}
+		if again := decode[models.PublishResponse](t, do(f.owner, http.MethodPut, "/api/pages/"+name+"-pg", "<p>2"), http.StatusOK); again.Version != 2 {
+			t.Errorf("%s-pg made another page", name)
+		}
+	}
+	rec := do(f.owner, http.MethodPost, "/api/projects", `{"name":"Sales","slug":"sales-pg"}`)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "only pages") {
+		t.Errorf("an app named like a page: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -27,9 +27,10 @@ func newPublishCmd() *cobra.Command {
 		Long: fmt.Sprintf(`Publishes a single HTML file of up to %d MB at its own address, without Git or
 a build. Put its styles, scripts and images inside the file.
 
-The page is named after the file, or after the folder for index.html. Publish
-again with the same name to update it; "app2it rollback --project <name>" puts
-the previous version back.
+The page is named after the file, or after the folder for index.html, and its
+address ends in "-pg": report.html is at report-pg.<your domain>. Publish again
+with the same name to update it; "app2it rollback --project report-pg" puts the
+previous version back.
 
 A new page can be opened only by you, until you share it with "app2it protect
 grant". With --public anyone with the link can open it; where every app must
@@ -81,20 +82,23 @@ func runPublish(file, name string, opts client.PublishOptions, out io.Writer) er
 		fmt.Fprintf(out, "Updated %s (version %d)\n", resp.URL, resp.Version)
 		return nil
 	}
+	fmt.Fprintln(out, "Waiting for the new address to work...")
+	ready := waitForPage(ctx, resp.URL, time.Minute, 300*time.Millisecond)
 	fmt.Fprintf(out, "Published %s\n", resp.URL)
-	if !waitForPage(ctx, http.DefaultTransport, resp.URL, time.Minute, 2*time.Second) {
-		fmt.Fprintln(out, "Its address isn't ready yet. New addresses usually work within a minute.")
+	if !ready {
+		fmt.Fprintln(out, "The address is still reaching all of CloudFront, so it can say \"Application not found\" for another minute.")
 	}
+	slug := resp.Project.Slug
 	switch {
 	case !resp.Project.AppProtected:
 		fmt.Fprintln(out, "\nAnyone with the link can open it.")
 	default:
 		fmt.Fprintln(out, "\nOnly you can open it. To share it:")
-		fmt.Fprintf(out, "  with a person or team:   app2it protect grant --project %s --user <email> | --team <slug>\n", name)
+		fmt.Fprintf(out, "  with a person or team:   app2it protect grant --project %s --user <email> | --team <slug>\n", slug)
 		if resp.Project.PublicRequest != "" {
 			fmt.Fprintln(out, "It becomes public when a platform admin approves your request.")
 		} else {
-			fmt.Fprintf(out, "  with anyone:             app2it protect off --project %s --reason <text>\n", name)
+			fmt.Fprintf(out, "  with anyone:             app2it protect off --project %s --reason <text>\n", slug)
 		}
 	}
 	return nil
@@ -134,25 +138,40 @@ func pageName(file string) (string, error) {
 		base = filepath.Base(filepath.Dir(path))
 	}
 	name := models.DeriveSlug(base)
+	if len(name) > models.MaxPageName {
+		name = strings.TrimRight(name[:models.MaxPageName], "-")
+	}
 	if name == "" {
 		return "", fmt.Errorf("%s doesn't give a usable name; choose one with --name", file)
 	}
 	return name, nil
 }
 
-// waitForPage waits until a new address leads to the page or to its sign-in.
-// CloudFront answers 404 until the address has reached the nearest location.
-func waitForPage(ctx context.Context, transport http.RoundTripper, url string, limit, every time.Duration) bool {
+// pageAnswers is how many good answers in a row show that a new address works.
+// CloudFront's servers learn it one by one, so for a while some requests find
+// the page and others get a 404.
+const pageAnswers = 10
+
+// waitForPage waits until a new address keeps leading to the page or to its
+// sign-in. Each request opens a new connection, to reach other servers.
+func waitForPage(ctx context.Context, url string, limit, every time.Duration) bool {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	for {
+	transport := &http.Transport{Proxy: http.ProxyFromEnvironment, DisableKeepAlives: true, ForceAttemptHTTP2: true}
+	for good := 0; ; {
 		if req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil); err == nil {
 			// RoundTrip doesn't follow the redirect to sign-in.
-			if resp, err := transport.RoundTrip(req); err == nil {
+			resp, err := transport.RoundTrip(req)
+			if err == nil {
 				resp.Body.Close()
-				if resp.StatusCode != http.StatusNotFound && resp.StatusCode < 500 {
-					return true
-				}
+			}
+			if err == nil && resp.StatusCode != http.StatusNotFound && resp.StatusCode < 500 {
+				good++
+			} else {
+				good = 0
+			}
+			if good == pageAnswers {
+				return true
 			}
 		}
 		select {
