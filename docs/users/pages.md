@@ -35,7 +35,7 @@ Names are shared with apps, so a name can be used only once on an installation.
 
 ## Update a page
 
-Run the same command again with the same name. The address stays the same, and visitors see the new version within a second or two.
+Run the same command again with the same name. The address stays the same, and visitors see the new version within a second or two. A new address can take up to a minute to work when many pages are published at once.
 
 To put an earlier version back:
 
@@ -88,4 +88,4 @@ The report never shows the secret itself, and app2it doesn't keep the refused fi
 ## Limits
 
 - Each person may own 100 pages in an organization. They don't count as projects. An organization owner can change the limit.
-- To delete a page, run `app2it projects delete q1-plan --confirm q1-plan`. Its address stops working within about a minute, and its versions are removed a few minutes later. Your platform team can recover them for 30 days.
+- To delete a page, run `app2it projects delete q1-plan --confirm q1-plan`. Its address usually stops working within about a minute, or a few minutes if many are deleted at once, and its versions are removed a few minutes later. Your platform team can recover them for 30 days.
