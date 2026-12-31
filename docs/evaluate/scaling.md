@@ -81,4 +81,10 @@ You can run as many installations as you like, in one AWS account or many. Commo
 - **Delete what nobody uses.** The [app inventory](/docs/administrators/app-inventory/) shows apps with few or no visitors. Deleting an app or page frees its address and role.
 - **Move your busiest app out.** See [Moving an app off app2it](/docs/evaluate/graduating/).
 
-Splitting one installation's addresses across several CloudFront distributions is also possible, because CloudFront sends a request to the most specific domain that matches. app2it doesn't do this today. We'd build it if someone came close to the limit.
+## What could change later
+
+A later version could raise some of these limits inside one installation. None of this is built or scheduled:
+
+- **Several control-plane servers,** mostly so that sign-in and deploys keep working when one fails.
+- **Apps in several AWS accounts,** behind one console and one sign-in. Each account has its own roles and traffic limits.
+- **Addresses in several CloudFront tables.** CloudFront sends a request to the most specific domain that matches, so one installation could use more than one.
