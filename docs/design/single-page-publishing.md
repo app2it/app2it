@@ -1,7 +1,7 @@
 # Single-page publishing
 
 **Status:** approved December 30, 2026. The [AWS test](#results-of-the-aws-test) passed the same day, and changed the
-cache setting below. Everything is built except the load test.
+cache setting below. Everything is built, and the [load test](#results-of-the-load-test) passed.
 
 ## Problem
 
@@ -182,7 +182,7 @@ are already right makes 2, where it used to make about 480.
 - **Addresses:** the route store holds 5 MB, and an entry is about 65 bytes. Plan for 30,000 addresses until a test shows
   how much is overhead. The console should warn administrators at 80%.
 - **Many new pages at once:** the route store accepts one change at a time. The control plane queues changes, and
-  retries an address that failed. How many it can add a minute needs a test. Updates don't use the route store.
+  retries an address that failed. It adds about 165 a minute ([load test](#results-of-the-load-test)). Updates don't use the route store.
 
 ## Changes needed
 
@@ -231,12 +231,33 @@ them.
 **Not tested:** a real sign-in through a provider, a real browser, and how fast the route store accepts many changes.
 Those come with the build.
 
+## Results of the load test
+
+On December 30, 2026, we published 1,000 pages of about 50 KB on a small installation (2 GB of memory), half of them
+private and half public, then opened and deleted them all. The other apps on it kept working throughout.
+
+| Tested | Result |
+|---|---|
+| 200 people publishing at once | All succeeded. Half waited over 40 seconds, and the last one 76 |
+| 700 more, 20 at once | All succeeded, at about 165 a minute. The route store's one change at a time sets that speed |
+| A new address, after many are added at once | "Application not found" for up to a minute, until CloudFront has every change |
+| Opening all 1,000, 200 at once | Every public page was the right one, and every private one asked for sign-in. Half answered within 0.9 seconds |
+| Listing the projects | 0.2 seconds with 100 pages, 0.6 with 1,000 |
+| Memory after publishing | About 240 MB in use on the server |
+| Restarting the control plane with 1,000 pages | 11 seconds until it answered |
+| Deleting all 1,000 | Every address stopped within about 2½ minutes, and every file was gone within 4½ |
+
+**Not tested:** 200 large files at once, or updating many pages at once.
+
+**Cost:** adding and deleting a page makes about a dozen calls to the route store, by reading the code. That is about one
+cent a page, and most of what a page costs.
+
 ## Build order
 
 1. The AWS test. Done.
 2. Route sync: update only what changed. Done; see [what it saves](#scale-and-cost).
 3. Storage, API, edge function and `app2it publish`.
-4. The console, guides and load test.
+4. The console, guides and load test. Done.
 
 ## Larger pages, later
 
