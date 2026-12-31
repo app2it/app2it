@@ -27,6 +27,7 @@ var nodeMajor = regexp.MustCompile(`^[0-9]{2}$`)
 type Job struct {
 	Steps   []builder.Step `json:"steps"`
 	Env     []string       `json:"env"`
+	Secrets []string       `json:"secrets,omitempty"` // names in Env to hide in the log
 	Timeout time.Duration  `json:"timeout"`
 	Limit   int64          `json:"limit"`
 	Node    string         `json:"node,omitempty"` // major version, when not the image's default
@@ -77,7 +78,7 @@ func RunAgent(ctx context.Context, in io.Reader, out, logs io.Writer, workDir st
 		return fmt.Errorf("receive source: %w", err)
 	}
 	executor := &builder.LocalExecutor{}
-	if err := executor.Run(ctx, builder.BuildSpec{Dir: dir, Steps: job.Steps, Env: job.Env}, logs); err != nil {
+	if err := executor.Run(ctx, builder.BuildSpec{Dir: dir, Steps: job.Steps, Env: job.Env, Secrets: job.Secrets}, logs); err != nil {
 		return err
 	}
 	return WriteArchive(dir, out, job.Limit)

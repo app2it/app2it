@@ -915,7 +915,12 @@ func TestPoolRegistersJobsOfLiveReleasesOnly(t *testing.T) {
 	if d := f.waitFor(t, "dep_1"); d.Status != models.StatusReady || len(d.Jobs) != 1 {
 		t.Fatalf("live deployment = %+v", d)
 	}
+	// The jobs are saved just after the deployment is marked ready.
 	list, _ := f.st.ListJobs(ctx, "prj_1")
+	for deadline := time.Now().Add(5 * time.Second); len(list) == 0 && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+		list, _ = f.st.ListJobs(ctx, "prj_1")
+	}
 	if len(list) != 1 || list[0].Name != "sync" || list[0].NextRun.Before(time.Now()) {
 		t.Fatalf("jobs = %+v", list)
 	}

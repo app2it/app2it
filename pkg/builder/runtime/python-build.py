@@ -78,8 +78,9 @@ def install(version, source):
                    UV_PYTHON=sys.executable, UV_PYTHON_DOWNLOADS="never", UV_NO_PROGRESS="1")
         into = [uv, "pip", "install", "--target", PACKAGES]
         if source == "uv.lock":
-            locked = os.path.join(tmp, "locked.txt")
-            run(uv, "export", "--quiet", "--frozen", "--no-dev", "--no-emit-project", "--output-file", locked, env=env)
+            # This format keeps which index each package comes from.
+            locked = os.path.join(tmp, "pylock.toml")
+            run(uv, "export", "--quiet", "--format", "pylock.toml", "--frozen", "--no-dev", "--no-emit-project", "--output-file", locked, env=env)
             run(*into, "-r", locked, env=env)
         else:
             run(*into, "-r", source, env=env)

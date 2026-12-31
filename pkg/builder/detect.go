@@ -70,6 +70,8 @@ type Plan struct {
 	// SharedPreviews is true when app2it.toml lets branch previews use the
 	// production database ([database] preview = "shared").
 	SharedPreviews bool `json:"shared_previews,omitempty"`
+	// Secrets are the variables the build requires ([build] secrets).
+	Secrets []string `json:"secrets,omitempty"`
 	// Warnings are surfaced in the build log but do not fail the build.
 	Warnings []string `json:"warnings,omitempty"`
 }
@@ -122,7 +124,7 @@ func Detect(dir string) (*Plan, error) {
 	if len(tasks) > 0 && plan.StaticDir != "" {
 		return nil, errStaticTasks
 	}
-	plan.Jobs, plan.Tasks = jobs, tasks
+	plan.Jobs, plan.Tasks, plan.Secrets = jobs, tasks, manifest.Build.Secrets
 	return plan, nil
 }
 

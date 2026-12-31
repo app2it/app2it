@@ -68,7 +68,7 @@ func (h *handler) projectExport(ctx context.Context, p *models.Project) (*models
 		return nil, fmt.Errorf("environment: %w", err)
 	}
 	for _, v := range vars {
-		out.Environment = append(out.Environment, models.ExportVariable{Key: v.Key, Secret: v.IsSecret})
+		out.Environment = append(out.Environment, models.ExportVariable{Key: v.Key, Secret: v.IsSecret, For: v.Target})
 	}
 	jobs, err := h.store.ListJobs(ctx, p.ID)
 	if err != nil {

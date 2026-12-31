@@ -16,7 +16,7 @@ it('shortens a commit and names deployment traffic',()=>{
 it('shows deployments from the API and hides build logs',async()=>{
  const project={id:'prj',name:'Lantern',slug:'lantern',org_id:'org',default_branch:'main',database_enabled:false,git_url:'https://git.example/lantern.git',role:'viewer',created_at:'2026-10-01T00:00:00Z'};
  const deployment={id:'dep_1',project_id:'prj',commit_sha:'abcdef1234567890',branch:'main',trigger:'push',status:'FAILED',target:'next',created_at:'2026-10-19T06:00:00Z',error_message:'build failed',build_log:'secret compiler output'};
- const variables=[{key:'PUBLIC_URL',value:'https://lantern.example',secret:false},{key:'DATABASE_URL',value:'postgres://secret',secret:true}];
+ const variables=[{key:'PUBLIC_URL',value:'https://lantern.example',secret:false,for:'both'},{key:'DATABASE_URL',value:'postgres://secret',secret:true}];
  vi.stubGlobal('fetch',vi.fn(async(path:string)=>{
   const url=String(path);
   if(url.endsWith('/deployments'))return new Response(JSON.stringify([deployment]));
@@ -111,7 +111,7 @@ const ownerProject={id:'prj',name:'Lantern',slug:'lantern',org_id:'org_harbor',d
 function json(body:unknown,status=200){return new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});}
 function ownerPage(url:string,project=ownerProject,deployments:unknown[]=[]){
  if(url.endsWith('/deployments'))return json(deployments);
- if(url.endsWith('/env'))return json([{key:'PUBLIC_URL',value:'https://lantern.example',secret:false},{key:'SECRET_TOKEN',value:'super-secret-value',secret:true}]);
+ if(url.endsWith('/env'))return json([{key:'PUBLIC_URL',value:'https://lantern.example',secret:false,for:'both'},{key:'SECRET_TOKEN',value:'super-secret-value',secret:true,for:'app'}]);
  if(url.endsWith('/capabilities'))return json({databases:false,github:false,preview_links:false,jobs:false,runtime_history:true});
  if(url.endsWith('/api/orgs'))return json([{id:'org_harbor',slug:'harbor',name:'Harbor',role:'owner'}]);
  if(url.endsWith('/app-auth'))return json({protected:false,available:true,grants:[]});
@@ -353,4 +353,28 @@ it('says what the repository must contain, and confirms an older GitHub connecti
  render(<ProjectPage slug="lantern" tab="settings" organization="org_harbor"/>);
  await screen.findByText('Connected repository: acme/old');
  expect(screen.queryByRole('form',{name:'Connect GitHub'})).toBeNull();
+});
+
+it('says where each variable goes and sends the choice',async()=>{
+ setCSRF('csrf-token');
+ const project={id:'prj',name:'Lantern',slug:'lantern',org_id:'org',default_branch:'main',database_enabled:false,git_url:'https://git.example/lantern.git',role:'builder',created_at:'2026-10-01T00:00:00Z'};
+ const sent:unknown[]=[];
+ vi.stubGlobal('fetch',vi.fn(async(path:string,init?:RequestInit)=>{
+  if(init?.method==='POST'){sent.push(JSON.parse(String(init.body)));return new Response(JSON.stringify({error:'stop here'}),{status:400});}
+  if(String(path).endsWith('/env'))return new Response(JSON.stringify([{key:'NPM_TOKEN',secret:true,for:'build'}]));
+  return new Response(JSON.stringify(project));
+ }));
+ render(<ProjectPage slug="lantern" tab="environment" organization="org"/>);
+ const target=await screen.findByLabelText('Used by') as HTMLSelectElement;
+ expect(within(screen.getByRole('table')).getByText('Build only')).toBeTruthy();
+ expect(target.value).toBe('both');
+ fireEvent.click(screen.getByLabelText('Secret'));
+ expect(target.value).toBe('app');
+ fireEvent.change(screen.getByLabelText('Key'),{target:{value:'NPM_TOKEN'}});
+ expect(target.value).toBe('build');
+ fireEvent.change(target,{target:{value:'both'}});
+ fireEvent.change(screen.getByLabelText('Value'),{target:{value:'x'}});
+ fireEvent.click(screen.getByRole('button',{name:'Save variable'}));
+ await waitFor(()=>expect(sent.length).toBe(1));
+ expect(sent).toEqual([[{key:'NPM_TOKEN',value:'x',secret:true,for:'both'}]]);
 });

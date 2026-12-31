@@ -670,22 +670,22 @@ func (s *Postgres) FailStaleBuilds(ctx context.Context, cutoff time.Time, errMsg
 
 func scanEnvVar(row pgx.Row) (*models.EnvVar, error) {
 	var ev models.EnvVar
-	if err := row.Scan(&ev.ID, &ev.ProjectID, &ev.Key, &ev.Value, &ev.IsSecret); err != nil {
+	if err := row.Scan(&ev.ID, &ev.ProjectID, &ev.Key, &ev.Value, &ev.IsSecret, &ev.Target); err != nil {
 		return nil, mapErr(err)
 	}
 	return &ev, nil
 }
 
 func (s *Postgres) SetEnvVar(ctx context.Context, ev *models.EnvVar) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO env_vars (id, project_id, key, value, is_secret)
-		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (project_id, key) DO UPDATE SET id = EXCLUDED.id, value = EXCLUDED.value, is_secret = EXCLUDED.is_secret`,
-		ev.ID, ev.ProjectID, ev.Key, ev.Value, ev.IsSecret)
+	_, err := s.pool.Exec(ctx, `INSERT INTO env_vars (id, project_id, key, value, is_secret, target)
+		VALUES ($1, $2, $3, $4, $5, COALESCE(NULLIF($6, ''), 'both'))
+		ON CONFLICT (project_id, key) DO UPDATE SET id = EXCLUDED.id, value = EXCLUDED.value, is_secret = EXCLUDED.is_secret, target = EXCLUDED.target`,
+		ev.ID, ev.ProjectID, ev.Key, ev.Value, ev.IsSecret, ev.Target)
 	return mapErr(err)
 }
 
 func (s *Postgres) GetEnvVarsByProject(ctx context.Context, projectID string) ([]*models.EnvVar, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, project_id, key, value, is_secret FROM env_vars
+	rows, err := s.pool.Query(ctx, `SELECT id, project_id, key, value, is_secret, target FROM env_vars
 		WHERE project_id = $1 ORDER BY key`, projectID)
 	if err != nil {
 		return nil, err

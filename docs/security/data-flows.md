@@ -40,7 +40,7 @@ Your identity provider and any registries or services you connect are outside th
 |---|---|---|
 | Source code | Git repositories on the host's encrypted disk; versioned S3 backups | The project's roles; the host |
 | Build bundles | Versioned S3 | Lambda; the control plane |
-| Settings and database URLs | Metadata database, envelope-encrypted | Project builders and up; secret values are write-only; the running app |
+| Settings and database URLs | Metadata database, envelope-encrypted | Project builders and up; secret values are write-only; the running app and the build, as set for each variable |
 | App databases | Aurora, one database and role per project | The app; maintainers through an audited command |
 | Users, tokens and sessions | Metadata database; tokens and session secrets only as SHA-256 hashes | Platform admins, without any secrets |
 | Audit log | Metadata database and CloudWatch Logs | Platform admins; your SIEM |

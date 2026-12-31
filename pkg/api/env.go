@@ -46,7 +46,7 @@ func validateEnvKey(key string) error {
 func envViews(vars []*models.EnvVar) []models.EnvVarView {
 	out := make([]models.EnvVarView, 0, len(vars))
 	for _, v := range vars {
-		view := models.EnvVarView{Key: v.Key, Secret: v.IsSecret}
+		view := models.EnvVarView{Key: v.Key, Secret: v.IsSecret, For: v.Target}
 		if !v.IsSecret {
 			view.Value = v.Value
 		}
@@ -94,13 +94,16 @@ func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	merged := make(map[string]int, len(existing)+len(req))
+	current := make(map[string]*models.EnvVar, len(existing))
 	for _, v := range existing {
+		current[v.Key] = v
 		merged[v.Key] = len(v.Key) + len(v.Value)
 	}
 	_, dbErr := h.store.GetDatabaseResourceByProject(r.Context(), p.ID)
 	hasDatabase := dbErr == nil
 	seen := make(map[string]bool, len(req))
-	for _, in := range req {
+	for i := range req {
+		in := &req[i]
 		if in.Key == dbprov.EnvKey && hasDatabase {
 			writeJSON(w, http.StatusConflict, apiError{"DATABASE_URL is set by app2it from this project's database; remove the database with `app2it db destroy` to use your own"})
 			return
@@ -114,6 +117,33 @@ func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		seen[in.Key] = true
+		old := current[in.Key]
+		if in.KeepValue {
+			if old == nil {
+				writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("%s is not set in %s, so give it a value", in.Key, p.Slug)})
+				return
+			}
+			if in.For == "" || in.Value != "" {
+				writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("%s: keep_value needs \"for\", and no value", in.Key)})
+				return
+			}
+			in.Value, in.Secret = old.Value, old.IsSecret
+		}
+		switch in.For {
+		case models.EnvForBuild, models.EnvForApp, models.EnvForBoth:
+		case "":
+			switch {
+			case old != nil:
+				in.For = old.Target
+			case in.Secret:
+				in.For = models.EnvForApp
+			default:
+				in.For = models.EnvForBoth
+			}
+		default:
+			writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("%s can't be for %q: use build, app or both", in.Key, in.For)})
+			return
+		}
 		if len(in.Value) > maxEnvValueBytes {
 			writeJSON(w, http.StatusBadRequest, apiError{fmt.Sprintf("%s is too large (%d bytes; limit %d)", in.Key, len(in.Value), maxEnvValueBytes)})
 			return
@@ -130,7 +160,7 @@ func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for _, in := range req {
-		ev := &models.EnvVar{ID: ids.New("env"), ProjectID: p.ID, Key: in.Key, Value: in.Value, IsSecret: in.Secret}
+		ev := &models.EnvVar{ID: ids.New("env"), ProjectID: p.ID, Key: in.Key, Value: in.Value, IsSecret: in.Secret, Target: in.For}
 		if err := h.store.SetEnvVar(r.Context(), ev); err != nil {
 			log.Printf("[api] set env %s for %s: %v", in.Key, p.Slug, err)
 			writeJSON(w, http.StatusInternalServerError, apiError{"failed to save variables"})
@@ -138,17 +168,26 @@ func (h *handler) setEnv(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Keys only: values, secret or not, never reach the audit log.
-	var keys, secretKeys []string
+	var keys, secretKeys, buildOnly, appOnly []string
 	for _, in := range req {
 		keys = append(keys, in.Key)
 		if in.Secret {
 			secretKeys = append(secretKeys, in.Key)
 		}
+		switch in.For {
+		case models.EnvForBuild:
+			buildOnly = append(buildOnly, in.Key)
+		case models.EnvForApp:
+			appOnly = append(appOnly, in.Key)
+		}
 	}
 	sort.Strings(keys)
 	sort.Strings(secretKeys)
+	sort.Strings(buildOnly)
+	sort.Strings(appOnly)
 	h.record(r, models.AuditEnvSet, "project", p.ID,
-		map[string]string{"slug": p.Slug, "keys": strings.Join(keys, ","), "secret_keys": strings.Join(secretKeys, ",")})
+		map[string]string{"slug": p.Slug, "keys": strings.Join(keys, ","), "secret_keys": strings.Join(secretKeys, ","),
+			"build_only_keys": strings.Join(buildOnly, ","), "app_only_keys": strings.Join(appOnly, ",")})
 	vars, err := h.store.GetEnvVarsByProject(r.Context(), p.ID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, apiError{"internal error"})
