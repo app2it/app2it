@@ -6,7 +6,7 @@ sidebar:
 ---
 
 An AI coding agent, such as Claude Code or Codex, can deploy to app2it with the same CLI you use. You
-do two things it can't: install the CLI, and give it a token. Then paste the instructions below into
+do two things it can't: install the CLI, and give it a token. Then add the app2it skill to
 your project, and ask it to deploy.
 
 These examples use the platform domain `apps.example.com`. Ask your platform team for yours.
@@ -56,83 +56,42 @@ export APP2IT_TOKEN=<the token>
 
 When you're done, revoke it: `app2it tokens list`, then `app2it tokens revoke <id>`.
 
-## 3. Add the instructions to your project
+## 3. Give the agent the app2it skill
 
-Agents read a file in the repository for standing instructions. Claude Code reads `CLAUDE.md`, and
-Codex and many others read `AGENTS.md`. Add this to whichever your agent uses, or both:
+A skill is a set of instructions that an agent reads when it needs them. In your repository, run:
 
-````markdown
-## Deploying to app2it
+```bash
+app2it skill install
+```
 
-Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL` and
-`APP2IT_TOKEN` are set. Never print, log or commit the token.
+It writes the same file for Claude Code (`.claude/skills/app2it/SKILL.md`) and for Codex (`.agents/skills/app2it/SKILL.md`).
+Commit both, so that your colleagues' agents have them too. To have it in all your projects instead, add `--user`. The skill holds
+no token. After you update the CLI, run the command again.
 
-### Make the app something app2it can run
+For an agent that reads another file, such as `AGENTS.md`, add the text there:
 
-- One Node server, on Node 24 or 26. `"start"` in `package.json` is exactly `node <file>`, or `app2it.toml`
-  sets `[run] entry` to a file the build creates, such as `dist/server.js`.
-- The entry calls `listen` while it is being imported, on `0.0.0.0` and `process.env.PORT`,
-  within about nine seconds. Keep the text `process.env.PORT` in a committed source file.
-  Open database connections after `listen` returns.
-- `/` returns a normal status, never 502 or 504.
-- Commit a lockfile. Use npm, pnpm, or yarn with `nodeLinker: node-modules`. Packages the
-  running server imports go in `dependencies`.
-- Read each request body to the end before writing the response. No WebSockets. A request
-  lasts 30 seconds.
-- Or one Python 3.15 app: FastAPI, Flask or Django, if the administrator allows Python. Put `app = ...`
-  at the top level of `main.py`, or set `[run] entry = "module:name"`. No start command, port or
-  `uvicorn`. Commit `uv.lock` with `pyproject.toml`, or `requirements.txt`. No Streamlit.
-- A static site (`index.html` at the root, or `[static] dir` in `app2it.toml`) also works.
+```bash
+app2it skill show >> AGENTS.md
+```
 
-### Deploy
+The skill covers what app2it can run, how to check and deploy an app, what to do when a deployment fails, single pages, databases
+and tasks. [Read it on GitHub](https://github.com/app2it/app2it/blob/main/cmd/app2it/skill/SKILL.md).
 
-1. If the repository has no `app2it` remote, create the project:
-   `app2it init --name "<Name>" --slug <slug>`. If the project exists, `app2it init` links it.
-2. Commit, then `git push app2it main`. The push queues a deployment.
-3. Run `app2it deployments --watch`. It follows the newest deployment until it's `READY`, and exits
-   non-zero if it ends `FAILED` or `CHECKS_FAILED`. A build and release usually take one to two minutes. Read the build log with `app2it logs <deployment-id>`.
-4. When it is `READY`, the URL is in `app2it deployments`. Request it once and confirm it answers.
+### Check before you deploy
 
-### When a deployment fails
+The skill tells the agent to run `app2it check` first. You can run it too:
 
-- `FAILED`: read `app2it logs <deployment-id>`. Fix the cause in the code, commit and push again.
-  The previous release keeps serving.
-- `CHECKS_FAILED`: a deploy check stopped it. The log's `# check` lines say which check, and
-  for a secret, the file, line and rule. Remove the value from the code, set it with
-  `app2it env set --secret NAME`, read it from `process.env.NAME` (or `os.environ["NAME"]`), commit and push again.
-  A secret goes only to the running app. For one that only installs packages, add `--for build`. If the build also needs a secret that
-  the app uses, run `app2it env set --for both NAME`.
-  Tell the person the value must be rotated if it was ever shared. For a package, update it to the version the log
-  names, or remove it if it is malicious, and commit the lockfile. Never try to get past a check:
-  only a platform admin can override one.
+```text
+$ app2it check
+Node.js app, entry server.js, runtime nodejs24.x, packages with pnpm
+problem: no pnpm-lock.yaml: the build installs exactly what the lockfile says. Run pnpm install and commit pnpm-lock.yaml
+warning: shop is public: anyone with the link can open it, without signing in
+app2it: this app can't deploy yet: 1 problem to fix
+```
 
-### Publish a single HTML file
-
-- For one self-contained HTML file, such as a report, a diagram or slides, don't create an app. Run
-  `app2it publish <file.html> --name <name>`. Run it again with the same name to update it.
-  Its address ends in `-pg`, and other commands need that full name, such as `--project <name>-pg`.
-- Put styles, scripts and images inside the file, or load them from full `https://` addresses. The limit is 10 MB.
-- A new page is private to the token's owner. Don't add `--public` unless the person asks for it.
-- If it is refused, the message says why. Fix the file and publish again.
-
-### Settings and data
-
-- Environment changes apply on the next deploy. `PORT` and names starting with `AWS_` are reserved.
-- For a database, add `[database]` with `enabled = true` to `app2it.toml` and read `DATABASE_URL`.
-  It is created once and kept across deploys.
-- To change the database's tables, declare a deploy task: `[[tasks]]` with `name`, `trigger = "deploy"` and `path` in
-  `app2it.toml`, and a `POST` route at that path that checks the signature with the app2it SDK's `verifyJob` (or
-  `verify_job`), runs the migrations and then answers 200. It must be safe to run twice. Its answer appears in the deploy
-  log, so never put a secret in it. Keep the old release working with the new tables.
-- To try a database change safely, push it to a branch first. The branch's preview has its own empty database, and deploy
-  tasks run on it. For sample data, keep a `sample-data.sql` with made-up rows in
-  the repository, and load it in the deploy task only when `APP2IT_PREVIEW` is set and the tables are empty.
-- For work that a person starts, such as a backfill, declare a task with `trigger = "manual"` and `progress = true`. Write a line
-  per batch, end with the line `done`, and stop when the response is closed. Make it safe to run twice. Ask the person before
-  you start it on the live app with `app2it tasks run`.
-- Don't turn sign-in on or off, or change access. Ask the person.
-````
-
+It reads the files, runs none of your code, and exits with an error if the app can't deploy. **It can't tell whether the build
+passes or the app starts.** Those happen when you deploy, and so do the [deploy checks](../operators/deploy-checks.md) for secrets and
+vulnerable packages. `app2it init` shows the same findings.
 ## 4. Ask it to deploy
 
 Start the agent in the app's folder, with the two variables set, and ask it plainly, for example:
@@ -157,8 +116,8 @@ the deployment without stopping.
 
 ## How we tested this
 
-On November 15, 2026, we gave Claude Code and Codex a small working Node app, the instructions above
-and a project token, each starting with no saved login or other context:
+On November 15, 2026, before the skill and `app2it check` existed, we gave Claude Code and Codex a small working Node app, an
+earlier version of these instructions and a project token, each starting with no saved login or other context:
 
 - **Both deployed the app** to a live address, Claude Code in about 6 minutes and Codex in about
   1½ minutes. Each changed the server to listen on `0.0.0.0` first.

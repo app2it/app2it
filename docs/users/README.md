@@ -10,7 +10,7 @@ These pages are for people who deploy applications. They assume someone else run
 | Guide | What it covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Install the CLI, log in, create a project, push, and open the app |
-| [Deploying with your agent](agents.md) | Letting an AI coding agent deploy with a token, the instructions to give it, and what it can't do |
+| [Deploying with your agent](agents.md) | Letting an AI coding agent deploy with a token, the app2it skill, checking an app before you deploy, and what an agent can't do |
 | [Web console](console.md) | Sign in with SSO and manage projects, deploys, access, and administration in the browser |
 | [Single pages](pages.md) | Putting one HTML file online with one command, without Git or a build |
 | [Python apps](python.md) | FastAPI, Flask and Django: entry point, packages and database |

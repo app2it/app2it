@@ -91,6 +91,10 @@ func runInit(name, slug *string, org, root string, force bool) error {
 		fmt.Println("\nThe app will be public: anyone with the link can open it. This installation can't")
 		fmt.Println("require sign-in until your platform team connects single sign-on.")
 	}
+	if found, err := inspectFolder(project.RootDir); err == nil && len(found.Problems)+len(found.Warnings) > 0 {
+		fmt.Println("\nBefore you deploy (app2it check shows this again):")
+		found.print(os.Stdout)
+	}
 	fmt.Println("\nDeploy with: git push app2it main")
 	return nil
 }

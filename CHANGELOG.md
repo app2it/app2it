@@ -14,6 +14,10 @@ to the version when releasing.
 - **One-off runs:** `app2it tasks run <task>` runs a backfill, an import or a repair on the live app or a preview, for up to
   15 minutes, and shows its lines as they arrive. Declare it with `trigger = "manual"`. The console's Jobs tab shows the runs
   too. See the [one-off runs guide](https://app2it.com/docs/users/one-off-runs/).
+- **`app2it check`** reads your app's files and says what would stop a deploy, such as a start command that app2it can't run or a
+  missing lockfile. It runs none of your code. `app2it init` shows the same.
+- **`app2it skill install`** gives Claude Code and Codex the app2it instructions, so you no longer paste them into your repository.
+  See [deploying with your agent](https://app2it.com/docs/users/agents/).
 - **Each branch preview gets its own empty database,** so a branch can change tables without touching production. Deploy tasks run
   on it. Previews also get `APP2IT_PREVIEW`, so an app can load sample data. To keep using the production database in previews,
   set `preview = "shared"` under `[database]`. See the [previews guide](https://app2it.com/docs/users/previews/) and
