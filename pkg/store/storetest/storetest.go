@@ -1157,11 +1157,14 @@ func testJobs(t *testing.T, s store.Store) {
 	// Deployments carry the jobs their build found.
 	queue(t, s, "proj_1", base, "push:d1")
 	claim(t, s)
-	if err := s.FinishBuild(ctx, "d1", models.BuildResult{Status: models.StatusBuilt, ArtifactKey: "k", Jobs: jobs}); err != nil {
+	if err := s.FinishBuild(ctx, "d1", models.BuildResult{Status: models.StatusBuilt, ArtifactKey: "k", Jobs: jobs,
+		Tasks: []models.Task{{Name: "backfill", Trigger: "manual", Path: "/b", TimeoutSeconds: 900, Progress: true}}}); err != nil {
 		t.Fatal(err)
 	}
 	if d := status(t, s, "d1"); len(d.Jobs) != 2 || d.Jobs[1].Path != "/jobs/sync" {
 		t.Fatalf("deployment jobs = %+v", d.Jobs)
+	} else if len(d.DeclaredTasks) != 1 || d.DeclaredTasks[0].TimeoutSeconds != 900 || !d.DeclaredTasks[0].Progress {
+		t.Fatalf("deployment tasks = %+v", d.DeclaredTasks)
 	}
 	if err := s.DeleteProject(ctx, "proj_1"); err != nil {
 		t.Fatal(err)
@@ -1182,10 +1185,10 @@ func testTaskRuns(t *testing.T, s store.Store) {
 		}
 	}
 	wantErr(t, s.CreateTaskRun(ctx, run("t1", "d1", base)), store.ErrAlreadyExists, "duplicate run")
-	if err := s.FinishTaskRun(ctx, "t1", base.Add(time.Second), 200, "", "applied 2"); err != nil {
+	if err := s.FinishTaskRun(ctx, "t1", base.Add(time.Second), 200, "", "applied 2", 0); err != nil {
 		t.Fatal(err)
 	}
-	wantErr(t, s.FinishTaskRun(ctx, "t1", base, 500, "again", ""), store.ErrNotFound, "finish twice")
+	wantErr(t, s.FinishTaskRun(ctx, "t1", base, 500, "again", "", 0), store.ErrNotFound, "finish twice")
 	runs, err := s.ListTaskRuns(ctx, "proj_1", []string{"d1", "d9"})
 	if err != nil || len(runs) != 2 || runs[0].ID != "t1" || runs[0].Output != "applied 2" || runs[0].HTTPStatus != 200 || runs[1].FinishedAt != nil {
 		t.Fatalf("runs = %+v, %v", runs, err)
@@ -1195,6 +1198,38 @@ func testTaskRuns(t *testing.T, s store.Store) {
 	}
 	if none, err := s.ListTaskRuns(ctx, "proj_1", nil); err != nil || len(none) != 0 {
 		t.Fatalf("runs of no deployments = %+v, %v", none, err)
+	}
+	manual := func(id, task, branch string, at time.Time) *models.TaskRun {
+		return &models.TaskRun{ID: id, ProjectID: "proj_1", DeploymentID: "d1", Task: task, Trigger: "manual", StartedBy: "usr_1", Branch: branch, StartedAt: at}
+	}
+	for _, r := range []*models.TaskRun{manual("m1", "backfill", "", base), manual("m2", "backfill", "fix", base.Add(time.Minute)), manual("m3", "report", "", base.Add(2*time.Minute))} {
+		if err := s.CreateTaskRun(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SaveTaskOutput(ctx, "m1", "line 9\n", 40); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.GetTaskRun(ctx, "proj_1", "m1"); err != nil || got.Output != "line 9\n" || got.OutputDropped != 40 || got.StartedBy != "usr_1" || got.FinishedAt != nil {
+		t.Fatalf("running run = %+v, %v", got, err)
+	}
+	if err := s.FinishTaskRun(ctx, "m1", base.Add(time.Hour), 200, "", "done\n", 47); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, s.SaveTaskOutput(ctx, "m1", "late", 0), store.ErrNotFound, "save after the end")
+	if got, err := s.GetTaskRun(ctx, "proj_1", "m1"); err != nil || got.Output != "done\n" || got.OutputDropped != 47 {
+		t.Fatalf("finished run = %+v, %v", got, err)
+	}
+	_, err = s.GetTaskRun(ctx, "proj_2", "m1")
+	wantErr(t, err, store.ErrNotFound, "another project's run")
+	if list, err := s.ListManualTaskRuns(ctx, "proj_1", "", 2); err != nil || len(list) != 2 || list[0].ID != "m3" || list[1].ID != "m2" || list[1].Branch != "fix" {
+		t.Fatalf("manual runs = %+v, %v", list, err)
+	}
+	if list, err := s.ListManualTaskRuns(ctx, "proj_1", "backfill", 10); err != nil || len(list) != 2 {
+		t.Fatalf("one task's runs = %+v, %v", list, err)
+	}
+	if runs, err := s.ListTaskRuns(ctx, "proj_1", []string{"d1"}); err != nil || len(runs) != 2 {
+		t.Fatalf("a deployment's runs include ones by hand: %+v, %v", runs, err)
 	}
 }
 

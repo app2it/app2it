@@ -338,9 +338,14 @@ type Store interface {
 	// Runs of deploy tasks, like job runs. ListTaskRuns returns the runs of
 	// the given deployments, oldest first.
 	CreateTaskRun(ctx context.Context, r *models.TaskRun) error
-	FinishTaskRun(ctx context.Context, id string, finished time.Time, status int, errMsg, output string) error
+	FinishTaskRun(ctx context.Context, id string, finished time.Time, status int, errMsg, output string, dropped int64) error
 	InterruptTaskRuns(ctx context.Context, at time.Time, errMsg string) (int, error)
 	ListTaskRuns(ctx context.Context, projectID string, deploymentIDs []string) ([]*models.TaskRun, error)
+	// Runs started by hand, newest first; task "" lists every task's.
+	ListManualTaskRuns(ctx context.Context, projectID, task string, limit int) ([]*models.TaskRun, error)
+	GetTaskRun(ctx context.Context, projectID, id string) (*models.TaskRun, error)
+	// SaveTaskOutput replaces the kept answer of a run that hasn't finished.
+	SaveTaskOutput(ctx context.Context, id, output string, dropped int64) error
 
 	// Daily dependency checks of live apps. ListLiveReleases names each
 	// project's live release. SaveLiveCheck replaces a project's check, except

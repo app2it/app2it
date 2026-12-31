@@ -271,7 +271,7 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 	}
 	var result models.BuildResult
 	if err == nil {
-		result = models.BuildResult{Status: models.StatusBuilt, ArtifactKey: art.Key, ArtifactVersion: art.Version, Entry: art.Plan.Entry, Runtime: art.Plan.LambdaRuntime, Jobs: art.Plan.Jobs}
+		result = models.BuildResult{Status: models.StatusBuilt, ArtifactKey: art.Key, ArtifactVersion: art.Version, Entry: art.Plan.Entry, Runtime: art.Plan.LambdaRuntime, Jobs: art.Plan.Jobs, Tasks: art.Plan.Tasks}
 		if p.Releaser != nil {
 			result.Status = models.StatusDeploying
 		}
@@ -378,7 +378,7 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		for _, j := range art.Plan.Jobs {
 			req.TimeoutSeconds = max(req.TimeoutSeconds, int32(j.TimeoutSeconds))
 		}
-		for _, t := range tasks {
+		for _, t := range art.Plan.Tasks { // manual ones too
 			req.TimeoutSeconds = max(req.TimeoutSeconds, int32(t.TimeoutSeconds))
 		}
 		if len(tasks) > 0 {
@@ -441,7 +441,12 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 // rollback runs none, because the database has already moved forward, and a
 // promoted release ran its own when it was deployed.
 func (p *Pool) deployTasks(dep *models.Deployment, art *Artifact, logw io.Writer) []models.Task {
-	tasks := art.Plan.Tasks
+	var tasks []models.Task
+	for _, t := range art.Plan.Tasks {
+		if t.Trigger == models.TaskTriggerDeploy {
+			tasks = append(tasks, t)
+		}
+	}
 	switch {
 	case len(tasks) == 0:
 		return nil
@@ -527,7 +532,7 @@ func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer
 			return nil, fmt.Errorf("deployment %s is not a release awaiting promote", source.ID)
 		}
 		fmt.Fprintf(logw, "# promoting %s: moving its revision %s live (no build)\n", source.ID, source.RevisionID)
-		return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, LambdaRuntime: source.Runtime, Jobs: source.Jobs},
+		return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, LambdaRuntime: source.Runtime, Jobs: source.Jobs, Tasks: source.DeclaredTasks},
 			Reused: true, RevisionID: source.RevisionID}, nil
 	}
 	if source.Entry == "" {
@@ -547,7 +552,7 @@ func (p *Pool) reuse(ctx context.Context, dep *models.Deployment, logw io.Writer
 	if err != nil {
 		return nil, err
 	}
-	return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, LambdaRuntime: source.Runtime, Jobs: source.Jobs}, Env: env, Reused: true}, nil
+	return &Artifact{Key: source.S3ArtifactKey, Version: source.ArtifactVersion, Plan: &Plan{Entry: source.Entry, LambdaRuntime: source.Runtime, Jobs: source.Jobs, Tasks: source.DeclaredTasks}, Env: env, Reused: true}, nil
 }
 
 // usesOwnDatabase reports whether dep is a branch preview that gets a
@@ -789,7 +794,7 @@ func (p *Pool) runBuild(ctx context.Context, dep *models.Deployment, logw io.Wri
 		return nil, err
 	}
 	if len(plan.Tasks) > 0 && p.Tasks == nil {
-		return nil, errors.New("app2it.toml declares deploy tasks, but this app2it server doesn't run them")
+		return nil, errors.New("app2it.toml declares tasks, but this app2it server doesn't run them")
 	}
 	if plan.Database {
 		if p.Databases == nil {

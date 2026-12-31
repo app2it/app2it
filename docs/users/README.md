@@ -22,6 +22,7 @@ These pages are for people who deploy applications. They assume someone else run
 | [Sample data for previews](sample-data.md) | Filling a branch preview's empty database with made-up data |
 | [Cold starts and cost](cold-starts.md) | What happens to a quiet app, the cold and warm timings app2it reports, and idle cost |
 | [Deploy tasks](deploy-tasks.md) | Running a migration on a new release before visitors reach it |
+| [One-off runs](one-off-runs.md) | Running a backfill or a repair by hand, and following it |
 | [Scheduled jobs](jobs.md) | Cron schedules that call your app, signature checks, and run history |
 | [GitHub](github.md) | Deploying from a connected GitHub repository, commit statuses and pull request comments |
 | [Replit](replit.md) | Building in Replit and publishing to app2it through GitHub |

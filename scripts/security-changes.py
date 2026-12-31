@@ -38,7 +38,7 @@ IGNORED = {
     "user.signin", "user.signin.refused", "device.approve", "device.deny", "project.removed", "project.export",
     "deploy.request", "deploy.rollback", "deploy.promote", "deploy.checks_failed", "deploy.checks_overridden",
     "page.publish",
-    "preview.link", "preview.remove", "job.run", "deploy.task", "git.push", "database.export", "database.credentials.read",
+    "preview.link", "preview.remove", "job.run", "task.run", "task.cancel", "task.finish", "deploy.task", "git.push", "database.export", "database.credentials.read",
     "app.signin", "app.signin.denied", "app.logout", "app.vulnerable", "app.vulnerable.cleared",
     "usage.prices", "usage.prices.reset", "project.public_request", "project.public_decline",
 }

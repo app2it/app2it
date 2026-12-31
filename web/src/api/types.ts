@@ -4,7 +4,9 @@ export interface Session {user:User;csrf_token:string;idle_expires_at:string;exp
 export interface DeploymentSummary {id:string;status:string;commit_sha:string;branch:string;target?:string;created_at:string}
 export interface Project {id:string;name:string;slug:string;org_id:string;default_branch:string;database_enabled:boolean;git_url:string;role?:string;created_at:string;manual_deploy?:boolean;verify_first?:boolean;root_dir?:string;github_repo?:string;github_confirmed?:boolean;kind?:'app'|'page';latest?:DeploymentSummary;live_url?:string;app_protected?:boolean;owner_id?:string}
 export interface Deployment {id:string;project_id:string;commit_sha:string;branch:string;trigger:string;triggered_by?:string;triggered_by_email?:string;status:string;target?:string;wait_reason?:string;created_at:string;started_at?:string;completed_at?:string;cold_response_ms?:number;warm_response_ms?:number;error_message?:string;deployed_url?:string;build_log?:string;revision_id?:string;source_deployment_id?:string;checks?:CheckResult[];checks_override?:string;tasks?:TaskRun[]}
-export interface TaskRun {id:string;task:string;started_at:string;finished_at?:string;http_status?:number;error?:string;output?:string}
+export interface TaskRun {id:string;task:string;trigger?:string;started_by?:string;started_by_email?:string;branch?:string;started_at:string;finished_at?:string;http_status?:number;error?:string;output?:string;output_dropped?:number}
+export interface Task {name:string;trigger:string;path:string;timeout_seconds:number;progress?:boolean}
+export interface TasksInfo {tasks:Task[];runs:TaskRun[];latest?:TaskRun[]}
 export interface CheckFinding {file:string;line:number;rule:string;package?:string;version?:string;severity?:string;fixed?:string;dev?:boolean}
 export interface CheckResult {check:string;result:'passed'|'failed'|'blocked'|'not_run'|string;message?:string;findings?:CheckFinding[]}
 export interface LiveFinding extends CheckFinding {found_at:string}

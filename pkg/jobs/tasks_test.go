@@ -128,7 +128,7 @@ func TestATaskCutShortByAShutdownIsRecorded(t *testing.T) {
 		t.Fatalf("err = %v, runs = %+v", err, runs)
 	}
 	// A crash leaves the run open; the next start closes it.
-	if err := tasks.Store.CreateTaskRun(context.Background(), &models.TaskRun{ID: "trun_x", ProjectID: "prj_1", DeploymentID: "dep_3", Task: "migrate", StartedAt: time.Now().Add(-time.Minute)}); err != nil {
+	if err := tasks.Store.CreateTaskRun(context.Background(), &models.TaskRun{ID: "trun_x", ProjectID: "prj_1", DeploymentID: "dep_3", Task: "migrate", Trigger: "deploy", StartedAt: time.Now().Add(-time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
 	tasks.Interrupted(context.Background())

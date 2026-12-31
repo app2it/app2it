@@ -22,6 +22,12 @@ func TestPlanTasks(t *testing.T) {
 	if err != nil || len(tasks) != 2 || tasks[0].TimeoutSeconds != 60 || tasks[1].TimeoutSeconds != 240 {
 		t.Fatalf("tasks = %+v, %v", tasks, err)
 	}
+	// Manual tasks have their own limit and don't count toward the deploy's.
+	backfill := models.TaskSpec{Name: "backfill", Trigger: "manual", Path: "/tasks/backfill", Timeout: "15m", Progress: true}
+	tasks, err = PlanTasks([]models.TaskSpec{ok, backfill}, nil)
+	if err != nil || len(tasks) != 2 || tasks[1].TimeoutSeconds != 900 || !tasks[1].Progress || tasks[1].Trigger != "manual" {
+		t.Fatalf("tasks = %+v, %v", tasks, err)
+	}
 	with := func(change func(*models.TaskSpec)) []models.TaskSpec {
 		s := ok
 		change(&s)
@@ -34,11 +40,12 @@ func TestPlanTasks(t *testing.T) {
 		"name":          {with(func(s *models.TaskSpec) { s.Name = "Migrate" }), "task name"},
 		"repeated":      {[]models.TaskSpec{ok, ok}, "differ from every other"},
 		"job's name":    {with(func(s *models.TaskSpec) { s.Name = "sync" }), "differ from every other"},
-		"no trigger":    {with(func(s *models.TaskSpec) { s.Trigger = "" }), `must be "deploy"`},
+		"no trigger":    {with(func(s *models.TaskSpec) { s.Trigger = "" }), `must be "deploy" or "manual"`},
 		"path":          {with(func(s *models.TaskSpec) { s.Path = "//evil.example" }), "absolute path"},
 		"timeout":       {with(func(s *models.TaskSpec) { s.Timeout = "6m" }), "between 1s and 5m"},
+		"manual limit":  {with(func(s *models.TaskSpec) { s.Trigger, s.Timeout = "manual", "16m" }), "between 1s and 15m"},
 		"total timeout": {[]models.TaskSpec{{Name: "a", Trigger: "deploy", Path: "/a", Timeout: "3m"}, {Name: "b", Trigger: "deploy", Path: "/b", Timeout: "3m"}}, "add up to 6m0s"},
-		"too many":      {make([]models.TaskSpec, MaxTasks+1), "at most 5"},
+		"too many":      {make([]models.TaskSpec, MaxTasks+1), "at most 10"},
 	} {
 		if _, err := PlanTasks(c.specs, []models.Job{{Name: "sync"}}); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v", name, err)
@@ -105,12 +112,45 @@ func TestPoolGivesTasksToReleasesThatGoLive(t *testing.T) {
 	}
 }
 
+func TestPoolKeepsManualTasksWithoutRunningThem(t *testing.T) {
+	files := map[string]string{"app2it.toml": "[[tasks]]\nname = \"backfill\"\ntrigger = \"manual\"\npath = \"/tasks/backfill\"\ntimeout = \"10m\"\nprogress = true\n"}
+	for k, v := range nodeApp {
+		files[k] = v
+	}
+	f := newPool(t, files)
+	rel := &fakeReleaser{}
+	f.pool.Releaser = rel
+	f.pool.JobKeys = &jobs.Keys{Store: f.st}
+	f.pool.Tasks = &jobs.Tasks{Store: f.st, Keys: f.pool.JobKeys}
+	f.start(t)
+	f.queue(t, "dep_1", models.TriggerPush, time.Now())
+	f.waitFor(t, "dep_1")
+	if err := f.st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_2", ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40),
+		Trigger: models.TriggerRollback, Status: models.StatusQueued, SourceDeploymentID: "dep_1", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	f.pool.Notify()
+	f.waitFor(t, "dep_2")
+	if len(rel.reqs) != 2 {
+		t.Fatalf("%d releases", len(rel.reqs))
+	}
+	for i, id := range []string{"dep_1", "dep_2"} {
+		d, err := f.st.GetDeploymentByID(context.Background(), id)
+		if err != nil || d.Status != models.StatusReady || len(d.DeclaredTasks) != 1 || d.DeclaredTasks[0].Name != "backfill" || !d.DeclaredTasks[0].Progress {
+			t.Errorf("%s = %+v, %v", id, d, err)
+		}
+		if r := rel.reqs[i]; r.Tasks != nil || r.TimeoutSeconds != 600 {
+			t.Errorf("%s: runs tasks = %v, request limit %d", id, r.Tasks != nil, r.TimeoutSeconds)
+		}
+	}
+}
+
 func TestPoolRefusesTasksItCannotRun(t *testing.T) {
 	f, _ := taskPool(t)
 	f.pool.Tasks = nil
 	f.start(t)
 	f.queue(t, "dep_1", models.TriggerPush, time.Now())
-	if d := f.waitFor(t, "dep_1"); d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "declares deploy tasks") {
+	if d := f.waitFor(t, "dep_1"); d.Status != models.StatusFailed || !strings.Contains(d.ErrorMessage, "declares tasks") {
 		t.Fatalf("deployment = %+v", d)
 	}
 	static := newPool(t, map[string]string{"index.html": "<h1>hi</h1>", "app2it.toml": taskManifest})
@@ -123,7 +163,7 @@ func TestPoolRefusesTasksItCannotRun(t *testing.T) {
 
 func TestARollbackThatRebuildsRunsNoTasks(t *testing.T) {
 	f, _ := taskPool(t)
-	art := &Artifact{Plan: &Plan{Tasks: []models.Task{{Name: "migrate", TimeoutSeconds: 60}}}}
+	art := &Artifact{Plan: &Plan{Tasks: []models.Task{{Name: "migrate", Trigger: "deploy", TimeoutSeconds: 60}}}}
 	var log strings.Builder
 	if got := f.pool.deployTasks(&models.Deployment{Trigger: models.TriggerRollback}, art, &log); got != nil || !strings.Contains(log.String(), "a rollback doesn't run deploy tasks") {
 		t.Fatalf("tasks = %+v, log %q", got, log.String())

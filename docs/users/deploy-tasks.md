@@ -30,6 +30,9 @@ The deploy log shows each task and the start of your app's answer:
 The console shows the same on the deployment's page. Everyone who can open the project sees the answer, so **don't put secrets
 or personal data in it**.
 
+To run a task again without a deploy, use [`app2it tasks run`](one-off-runs.md). For a slow one, `progress = true` shows its lines in
+the deploy log [as they arrive](one-off-runs.md#show-progress).
+
 ## Write the task
 
 A task is a route in your app. It is a public URL, so check that the call comes from app2it, in the same way as for a
@@ -94,8 +97,9 @@ above. Otherwise the deploy log shows only your framework's "Internal Server Err
 
 ## Limits
 
-- A project can have 5 tasks. They run in the order in the file, and the first failure stops the rest.
-- All tasks together may take 5 minutes. Add up their `timeout` values.
+- A project can have 10 tasks, including those you [run by hand](one-off-runs.md). Deploy tasks run in the order in the file, and
+  the first failure stops the rest.
+- All deploy tasks together may take 5 minutes. Add up their `timeout` values.
 - A task and a scheduled job can't have the same name.
 - Static sites can't have tasks.
 - app2it doesn't try a failed task again. Deploy again with `app2it deploy`.
@@ -111,4 +115,6 @@ On a branch preview, the preview goes back to its previous release.
 | `it refused the signature` | Pass the exact path from `app2it.toml` to the SDK's check |
 | `it has no POST route at the task's path` | Add the route, or correct `path` |
 | `the app answered 500` | Read the answer below the message, and the app's own log with `app2it logs --source runtime` |
+| `the answer's last line isn't "done"` | The task has `progress = true` and stopped halfway, or doesn't [end with `done`](one-off-runs.md#show-progress) |
+| `was started by hand and is still running` | Wait for that run, or cancel it, and deploy again |
 | `no answer within its timeout` | Raise `timeout`, or split the work. The task may still be running |

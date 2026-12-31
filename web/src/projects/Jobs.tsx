@@ -125,8 +125,8 @@ function took(run: JobRun) {
   return ms >= 0 && ms < 1000 ? ms + 'ms' : duration(run.started_at, run.finished_at) || '—';
 }
 
-// limit is a job's timeout, such as "45 seconds" or "5 minutes".
-function limit(seconds: number) {
+// limit is a job's or task's timeout, such as "45 seconds" or "5 minutes".
+export function limit(seconds: number) {
   const [n, unit] = seconds >= 60 && seconds % 60 === 0 ? [seconds / 60, 'minute'] : [seconds, 'second'];
   return n + ' ' + unit + (n === 1 ? '' : 's');
 }

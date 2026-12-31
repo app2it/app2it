@@ -55,6 +55,7 @@ type options struct {
 	github     *GitHubSettings
 	trees      TreeResolver
 	jobs       JobRunner
+	tasks      TaskRunner
 	liveChecks bool
 	protection AppProtection
 	pages      *pages.Publisher

@@ -119,6 +119,7 @@ function ownerPage(url:string,project=ownerProject,deployments:unknown[]=[]){
  if(url.endsWith('/teams'))return json([{id:'team_viewers',slug:'viewers',name:'Viewers'}]);
  if(url.endsWith('/previews'))return json([{branch:'feature/login',database:'own'}]);
  if(url.endsWith('/jobs'))return json({jobs:[],runs:[]});
+ if(url.endsWith('/tasks'))return json({tasks:[],runs:[]});
  return json(project);
 }
 

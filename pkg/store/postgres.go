@@ -382,14 +382,14 @@ func (s *Postgres) PurgeProjectData(ctx context.Context, id string) error {
 
 const deploymentColumns = `id, project_id, commit_sha, branch, trigger, status, build_log,
 	s3_artifact_key, artifact_version, function_arn, deployed_url, error_message, created_at, started_at, completed_at,
-	entry, source_deployment_id, target, revision_id, cold_response_ms, warm_response_ms, jobs, checks, checks_override, runtime, triggered_by`
+	entry, source_deployment_id, target, revision_id, cold_response_ms, warm_response_ms, jobs, checks, checks_override, runtime, triggered_by, tasks`
 
 func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 	var d models.Deployment
-	var jobs, checks []byte
+	var jobs, checks, tasks []byte
 	err := row.Scan(&d.ID, &d.ProjectID, &d.CommitSHA, &d.Branch, &d.Trigger, &d.Status, &d.BuildLog,
 		&d.S3ArtifactKey, &d.ArtifactVersion, &d.FunctionARN, &d.DeployedURL, &d.ErrorMessage, &d.CreatedAt, &d.StartedAt, &d.CompletedAt,
-		&d.Entry, &d.SourceDeploymentID, &d.Target, &d.RevisionID, &d.ColdResponseMS, &d.WarmResponseMS, &jobs, &checks, &d.ChecksOverride, &d.Runtime, &d.TriggeredBy)
+		&d.Entry, &d.SourceDeploymentID, &d.Target, &d.RevisionID, &d.ColdResponseMS, &d.WarmResponseMS, &jobs, &checks, &d.ChecksOverride, &d.Runtime, &d.TriggeredBy, &tasks)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -398,6 +398,12 @@ func scanDeployment(row pgx.Row) (*models.Deployment, error) {
 	}
 	if len(d.Jobs) == 0 {
 		d.Jobs = nil
+	}
+	if err := json.Unmarshal(tasks, &d.DeclaredTasks); err != nil {
+		return nil, fmt.Errorf("decode tasks of %s: %w", d.ID, err)
+	}
+	if len(d.DeclaredTasks) == 0 {
+		d.DeclaredTasks = nil
 	}
 	if err := json.Unmarshal(checks, &d.Checks); err != nil {
 		return nil, fmt.Errorf("decode checks of %s: %w", d.ID, err)
@@ -420,10 +426,10 @@ func insertDeployment(ctx context.Context, db interface {
 }, d *models.Deployment) error {
 	created := timestamp(d.CreatedAt)
 	_, err := db.Exec(ctx, `INSERT INTO deployments (`+deploymentColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)`,
 		d.ID, d.ProjectID, d.CommitSHA, d.Branch, d.Trigger, d.Status, d.BuildLog,
 		d.S3ArtifactKey, d.ArtifactVersion, d.FunctionARN, d.DeployedURL, d.ErrorMessage, created, d.StartedAt, d.CompletedAt,
-		d.Entry, d.SourceDeploymentID, d.Target, d.RevisionID, d.ColdResponseMS, d.WarmResponseMS, jobsJSON(d.Jobs), checksJSON(d.Checks), d.ChecksOverride, d.Runtime, d.TriggeredBy)
+		d.Entry, d.SourceDeploymentID, d.Target, d.RevisionID, d.ColdResponseMS, d.WarmResponseMS, jobsJSON(d.Jobs), checksJSON(d.Checks), d.ChecksOverride, d.Runtime, d.TriggeredBy, tasksJSON(d.DeclaredTasks))
 	return mapErr(err)
 }
 
@@ -604,8 +610,8 @@ func (s *Postgres) FinishBuild(ctx context.Context, id string, r models.BuildRes
 		completed = &t
 	}
 	return s.execOne(ctx, `UPDATE deployments SET status = $2, build_log = $3, s3_artifact_key = $4,
-		artifact_version = $5, error_message = $6, completed_at = $7, entry = $8, jobs = $9, checks = $10, runtime = $11 WHERE id = $1 AND status = 'BUILDING'`,
-		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed, r.Entry, jobsJSON(r.Jobs), checksJSON(r.Checks), r.Runtime)
+		artifact_version = $5, error_message = $6, completed_at = $7, entry = $8, jobs = $9, checks = $10, runtime = $11, tasks = $12 WHERE id = $1 AND status = 'BUILDING'`,
+		id, r.Status, r.Log, r.ArtifactKey, r.ArtifactVersion, r.Error, completed, r.Entry, jobsJSON(r.Jobs), checksJSON(r.Checks), r.Runtime, tasksJSON(r.Tasks))
 }
 
 // checksJSON encodes deploy check results for the deployments.checks column.
@@ -906,6 +912,14 @@ func (s *Postgres) DeletePreview(ctx context.Context, projectID, branch string, 
 
 // Scheduled jobs
 
+func tasksJSON(tasks []models.Task) []byte {
+	if len(tasks) == 0 {
+		return []byte("[]")
+	}
+	b, _ := json.Marshal(tasks)
+	return b
+}
+
 func jobsJSON(jobs []models.Job) []byte {
 	if len(jobs) == 0 {
 		return []byte("[]")
@@ -985,14 +999,19 @@ func (s *Postgres) InterruptJobRuns(ctx context.Context, at time.Time, errMsg st
 }
 
 func (s *Postgres) CreateTaskRun(ctx context.Context, r *models.TaskRun) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO task_runs (id, project_id, deployment_id, task, trigger, started_at) VALUES ($1, $2, $3, $4, $5, $6)`,
-		r.ID, r.ProjectID, r.DeploymentID, r.Task, r.Trigger, timestamp(r.StartedAt))
+	_, err := s.pool.Exec(ctx, `INSERT INTO task_runs (id, project_id, deployment_id, task, trigger, started_by, branch, started_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		r.ID, r.ProjectID, r.DeploymentID, r.Task, r.Trigger, r.StartedBy, r.Branch, timestamp(r.StartedAt))
 	return mapErr(err)
 }
 
-func (s *Postgres) FinishTaskRun(ctx context.Context, id string, finished time.Time, status int, errMsg, output string) error {
-	return s.execOne(ctx, `UPDATE task_runs SET finished_at = $2, http_status = $3, error = $4, output = $5 WHERE id = $1 AND finished_at IS NULL`,
-		id, timestamp(finished), status, errMsg, output)
+func (s *Postgres) FinishTaskRun(ctx context.Context, id string, finished time.Time, status int, errMsg, output string, dropped int64) error {
+	return s.execOne(ctx, `UPDATE task_runs SET finished_at = $2, http_status = $3, error = $4, output = $5, output_dropped = $6
+		WHERE id = $1 AND finished_at IS NULL`, id, timestamp(finished), status, errMsg, output, dropped)
+}
+
+func (s *Postgres) SaveTaskOutput(ctx context.Context, id, output string, dropped int64) error {
+	return s.execOne(ctx, `UPDATE task_runs SET output = $2, output_dropped = $3 WHERE id = $1 AND finished_at IS NULL`, id, output, dropped)
 }
 
 func (s *Postgres) InterruptTaskRuns(ctx context.Context, at time.Time, errMsg string) (int, error) {
@@ -1003,20 +1022,38 @@ func (s *Postgres) InterruptTaskRuns(ctx context.Context, at time.Time, errMsg s
 	return int(tag.RowsAffected()), nil
 }
 
+const taskRunColumns = `id, project_id, deployment_id, task, trigger, started_by, branch, started_at, finished_at, http_status, error, output, output_dropped`
+
+func scanTaskRun(row pgx.Row) (*models.TaskRun, error) {
+	var r models.TaskRun
+	if err := row.Scan(&r.ID, &r.ProjectID, &r.DeploymentID, &r.Task, &r.Trigger, &r.StartedBy, &r.Branch, &r.StartedAt, &r.FinishedAt,
+		&r.HTTPStatus, &r.Error, &r.Output, &r.OutputDropped); err != nil {
+		return nil, mapErr(err)
+	}
+	r.StartedAt, r.FinishedAt = r.StartedAt.UTC(), utcPtr(r.FinishedAt)
+	return &r, nil
+}
+
 func (s *Postgres) ListTaskRuns(ctx context.Context, projectID string, deploymentIDs []string) ([]*models.TaskRun, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, project_id, deployment_id, task, trigger, started_at, finished_at, http_status, error, output
-		FROM task_runs WHERE project_id = $1 AND deployment_id = ANY($2) ORDER BY started_at, id`, projectID, deploymentIDs)
+	rows, err := s.pool.Query(ctx, `SELECT `+taskRunColumns+` FROM task_runs
+		WHERE project_id = $1 AND deployment_id = ANY($2) AND trigger = 'deploy' ORDER BY started_at, id`, projectID, deploymentIDs)
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows, func(row pgx.Row) (*models.TaskRun, error) {
-		var r models.TaskRun
-		if err := row.Scan(&r.ID, &r.ProjectID, &r.DeploymentID, &r.Task, &r.Trigger, &r.StartedAt, &r.FinishedAt, &r.HTTPStatus, &r.Error, &r.Output); err != nil {
-			return nil, mapErr(err)
-		}
-		r.StartedAt, r.FinishedAt = r.StartedAt.UTC(), utcPtr(r.FinishedAt)
-		return &r, nil
-	})
+	return collect(rows, scanTaskRun)
+}
+
+func (s *Postgres) ListManualTaskRuns(ctx context.Context, projectID, task string, limit int) ([]*models.TaskRun, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+taskRunColumns+` FROM task_runs
+		WHERE project_id = $1 AND trigger = 'manual' AND ($2 = '' OR task = $2) ORDER BY started_at DESC, id DESC LIMIT $3`, projectID, task, limit)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, scanTaskRun)
+}
+
+func (s *Postgres) GetTaskRun(ctx context.Context, projectID, id string) (*models.TaskRun, error) {
+	return scanTaskRun(s.pool.QueryRow(ctx, `SELECT `+taskRunColumns+` FROM task_runs WHERE project_id = $1 AND id = $2`, projectID, id))
 }
 
 func (s *Postgres) ListJobRuns(ctx context.Context, projectID, job string, limit int) ([]*models.JobRun, error) {

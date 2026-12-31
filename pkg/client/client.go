@@ -166,6 +166,43 @@ func (c *Client) RunJob(ctx context.Context, slug, name string) (*models.JobRun,
 	return &run, nil
 }
 
+// Tasks returns the live release's tasks and recent runs by hand (of task, or
+// all).
+func (c *Client) Tasks(ctx context.Context, slug, task string) (*models.TasksInfo, error) {
+	var out models.TasksInfo
+	if err := c.do(ctx, http.MethodGet, "/api/projects/"+url.PathEscape(slug)+"/tasks?task="+url.QueryEscape(task), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RunTask starts a task on the live app, or on branch's preview.
+func (c *Client) RunTask(ctx context.Context, slug, name, branch string) (*models.TaskRun, error) {
+	body, err := json.Marshal(models.RunTaskRequest{Branch: branch})
+	if err != nil {
+		return nil, err
+	}
+	var run models.TaskRun
+	if err := c.do(ctx, http.MethodPost, "/api/projects/"+url.PathEscape(slug)+"/tasks/"+url.PathEscape(name)+"/run", body, &run); err != nil {
+		return nil, err
+	}
+	return &run, nil
+}
+
+// TaskRun returns one run, with the answer so far.
+func (c *Client) TaskRun(ctx context.Context, slug, id string) (*models.TaskRun, error) {
+	var run models.TaskRun
+	if err := c.do(ctx, http.MethodGet, "/api/projects/"+url.PathEscape(slug)+"/task-runs/"+url.PathEscape(id), nil, &run); err != nil {
+		return nil, err
+	}
+	return &run, nil
+}
+
+// CancelTaskRun ends the call of a run that was started by hand.
+func (c *Client) CancelTaskRun(ctx context.Context, slug, id string) error {
+	return c.do(ctx, http.MethodPost, "/api/projects/"+url.PathEscape(slug)+"/task-runs/"+url.PathEscape(id)+"/cancel", nil, nil)
+}
+
 // SetRootDir sets the repository subdirectory the project builds from
 // ("" for the repository root).
 func (c *Client) SetRootDir(ctx context.Context, slug, dir string) (*models.Project, error) {

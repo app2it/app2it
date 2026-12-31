@@ -11,6 +11,9 @@ to the version when releasing.
 - **Deploy tasks** run a database migration, or other work, on a new release before visitors reach it. If a task fails, the
   old release keeps serving. Declare `[[tasks]]` in `app2it.toml`. See the
   [deploy tasks guide](https://app2it.com/docs/users/deploy-tasks/).
+- **One-off runs:** `app2it tasks run <task>` runs a backfill, an import or a repair on the live app or a preview, for up to
+  15 minutes, and shows its lines as they arrive. Declare it with `trigger = "manual"`. The console's Jobs tab shows the runs
+  too. See the [one-off runs guide](https://app2it.com/docs/users/one-off-runs/).
 - **Each branch preview gets its own empty database,** so a branch can change tables without touching production. Deploy tasks run
   on it. Previews also get `APP2IT_PREVIEW`, so an app can load sample data. To keep using the production database in previews,
   set `preview = "shared"` under `[database]`. See the [previews guide](https://app2it.com/docs/users/previews/) and
@@ -33,6 +36,8 @@ to the version when releasing.
   run records stay in app2it's database. The control plane loses its permission to delete log groups, so apply Terraform after
   you upgrade.
 - `app2it admin audit` shows the newest 100 events, not the oldest.
+- The audit log records who started or cancelled a task (`task.run`, `task.cancel`) and how it ended (`task.finish`), without the
+  app's answer.
 - Upgrading the server is enough for deploy tasks. app2it adds itself to the access policy of each app's private address when it starts.
 - A project's first release has no public address until it goes live. Before, a first release that waited for
   `app2it promote` could appear at its live address after the server restarted.

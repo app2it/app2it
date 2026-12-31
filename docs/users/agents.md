@@ -127,6 +127,9 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
 - To try a database change safely, push it to a branch first. The branch's preview has its own empty database, and deploy
   tasks run on it. For sample data, keep a `sample-data.sql` with made-up rows in
   the repository, and load it in the deploy task only when `APP2IT_PREVIEW` is set and the tables are empty.
+- For work that a person starts, such as a backfill, declare a task with `trigger = "manual"` and `progress = true`. Write a line
+  per batch, end with the line `done`, and stop when the response is closed. Make it safe to run twice. Ask the person before
+  you start it on the live app with `app2it tasks run`.
 - Don't turn sign-in on or off, or change access. Ask the person.
 ````
 
