@@ -123,7 +123,8 @@ Production hosting is app2it. The `app2it` CLI is installed, and `APP2IT_API_URL
   `verify_job`), runs the migrations and then answers 200. It must be safe to run twice. Its answer appears in the deploy
   log, so never put a secret in it. Keep the old release working with the new tables.
 - To try a database change safely, push it to a branch first. The branch's preview has its own empty database, and deploy
-  tasks run on it. Load sample data only when `APP2IT_PREVIEW` is set.
+  tasks run on it. For sample data, keep a `sample-data.sql` with made-up rows in
+  the repository, and load it in the deploy task only when `APP2IT_PREVIEW` is set and the tables are empty.
 - Don't turn sign-in on or off, or change access. Ask the person.
 ````
 

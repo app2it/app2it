@@ -1,6 +1,7 @@
 # Preview databases
 
-**Status:** approved December 31, 2026, with the recommended decisions. Built; not yet tested on a real installation.
+**Status:** approved December 31, 2026, with the recommended decisions. Built, and tested on a real
+installation the same day ([results](#results-on-aws)).
 
 ## Problem
 
@@ -121,3 +122,26 @@ setting has room for it: `preview = "copy"`. It isn't built, and needs its own d
 ## Size
 
 80,000–110,000 tokens, 1 to 1.5 hours, including the tests on the demo. One database migration, no Terraform change.
+
+## Results on AWS
+
+Tested December 31, 2026, on a small installation, with a temporary Node app that used the code from the
+[sample data guide](../users/sample-data.md). The app was deleted afterwards.
+
+| Case | Result |
+|---|---|
+| Preview before the first live deploy | Created only the preview's database. The task made the tables and loaded 503 sample rows |
+| Second push to the branch | Same database, and the rows were not loaded twice |
+| First live deploy | Created the production database, with no sample rows and no `APP2IT_PREVIEW` |
+| Each side opens the other's database | Refused both ways (`42501`, permission denied) |
+| A migration that adds a required column | Failed on the sample rows. The preview went back to its previous release |
+| The same migration with a default | Worked on the preview. The live app's table never changed |
+| `app2it preview rm` | Gone in about 14 seconds, with its database. The next push made a new one |
+| A push right after `app2it preview rm` | The preview and its data stayed |
+| `preview = "shared"` | Used the production database, with a warning in the log, and ran no tasks |
+| Deleting the project with a preview left | Dropped the preview's database. The app's log groups and their lines stayed, with 90-day retention |
+
+After the upgrade, Terraform removed only the control plane's permission to delete log groups.
+
+One finding: Express answers an error with "Internal Server Error" only, so the deploy log didn't say why the migration failed. The
+guides now show how to answer with the reason.

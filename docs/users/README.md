@@ -18,6 +18,7 @@ These pages are for people who deploy applications. They assume someone else run
 | [Databases](databases.md) | The project Postgres database, TLS, and how to migrate and seed |
 | [Configuration](configuration.md) | Environment variables, tokens, and when a push deploys |
 | [Previews](previews.md) | Branch previews, private links, and verify-before-switch with `app2it promote` |
+| [Sample data for previews](sample-data.md) | Filling a branch preview's empty database with made-up data |
 | [Cold starts and cost](cold-starts.md) | What happens to a quiet app, the cold and warm timings app2it reports, and idle cost |
 | [Deploy tasks](deploy-tasks.md) | Running a migration on a new release before visitors reach it |
 | [Scheduled jobs](jobs.md) | Cron schedules that call your app, signature checks, and run history |

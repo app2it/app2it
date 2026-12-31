@@ -42,8 +42,12 @@ import { verifyJob } from './vendor/app2it-auth/index.js';
 
 app.post('/tasks/migrate', async (req, res) => {
   if (!verifyJob(req.headers, req.originalUrl)) return res.sendStatus(401);
-  const applied = await migrate(pool);
-  res.send(`applied ${applied.length} migrations`);
+  try {
+    const applied = await migrate(pool);
+    res.send(`applied ${applied.length} migrations`);
+  } catch (err) {
+    res.status(500).send(err.message);   // the deploy log shows why it failed
+  }
 });
 ```
 
@@ -56,13 +60,17 @@ from app2it_auth import verify_job
 def run_migrations(request: Request):
     if not verify_job(request.headers, "/tasks/migrate"):
         raise HTTPException(401)
-    return f"applied {migrate()} migrations"
+    try:
+        return f"applied {migrate()} migrations"
+    except Exception as err:
+        raise HTTPException(500, str(err))
 ```
 
 In Django, mark the view `@csrf_exempt`. With [app sign-in](app-sign-in.md), the SDK's middleware lets the call through as it does
 for a job. Nobody is signed in during a task.
 
-**Answer after the work is done.** Any 2xx answer means success. If `migrate` throws, let the app answer 500.
+**Answer after the work is done.** Any 2xx answer means success. If the work fails, answer 500 with the reason, as
+above. Otherwise the deploy log shows only your framework's "Internal Server Error", and the reason is in the app's own log.
 
 ## Make it safe
 
@@ -82,7 +90,7 @@ for a job. Nobody is signed in during a task.
 | [Verify-first](previews.md), or `--no-traffic` | Run when the release reaches its private address. **They change the production database before you promote** |
 | `app2it promote` | Don't run again |
 | `app2it rollback` | Don't run. The database has already moved forward |
-| A branch preview | Run on the preview's own database, so you can test a migration there. They don't run if the preview [shares the production database](previews.md#what-a-preview-shares-with-the-live-app) or has none |
+| A branch preview | Run on the preview's own database, so you can test a migration there. They don't run if the preview [shares the production database](previews.md#what-a-preview-shares-with-the-live-app) or has none. A task can also load [sample data](sample-data.md) |
 
 ## Limits
 

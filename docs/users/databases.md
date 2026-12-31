@@ -63,7 +63,7 @@ const pool = new Pool({
 ## Previews
 
 Each [branch preview](previews.md#what-a-preview-shares-with-the-live-app) gets its own empty database, unless `preview = "shared"`
-is set under `[database]`.
+is set under `[database]`. Your app can fill it with [sample data](sample-data.md).
 
 ## Migrate with a deploy task
 
