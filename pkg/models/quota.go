@@ -12,16 +12,18 @@ import (
 // organization-scope kinds may be unlimited.
 const Unlimited = -1
 
-// QuotaKind names one of the four enforced limits.
+// QuotaKind names one of the enforced limits.
 type QuotaKind string
 
 const (
 	QuotaOrgProjects       QuotaKind = "org_projects"   // non-deleted projects in an organization
 	QuotaUserProjects      QuotaKind = "user_projects"  // projects a user owns in an organization
+	QuotaUserPages         QuotaKind = "user_pages"     // pages a user owns in an organization
 	QuotaOrgBuilds         QuotaKind = "org_builds"     // active builds in an organization
 	QuotaProjectBuilds     QuotaKind = "project_builds" // active builds of a project
 	DefaultOrgProjects               = 100
 	DefaultUserProjects              = 10
+	DefaultUserPages                 = 100
 	DefaultOrgBuilds                 = 5
 	DefaultProjectBuilds             = 2
 	maxQuotaValue                    = 1_000_000
@@ -29,12 +31,12 @@ const (
 )
 
 // QuotaKinds lists every kind in display order.
-var QuotaKinds = []QuotaKind{QuotaOrgProjects, QuotaUserProjects, QuotaOrgBuilds, QuotaProjectBuilds}
+var QuotaKinds = []QuotaKind{QuotaOrgProjects, QuotaUserProjects, QuotaUserPages, QuotaOrgBuilds, QuotaProjectBuilds}
 
 // Valid reports whether k is a known kind.
 func (k QuotaKind) Valid() bool {
 	switch k {
-	case QuotaOrgProjects, QuotaUserProjects, QuotaOrgBuilds, QuotaProjectBuilds:
+	case QuotaOrgProjects, QuotaUserProjects, QuotaUserPages, QuotaOrgBuilds, QuotaProjectBuilds:
 		return true
 	}
 	return false
@@ -60,12 +62,13 @@ func (k QuotaKind) CheckValue(v int) error {
 type QuotaValues struct {
 	OrgProjects   int `json:"org_projects"`
 	UserProjects  int `json:"user_projects"`
+	UserPages     int `json:"user_pages"`
 	OrgBuilds     int `json:"org_builds"`
 	ProjectBuilds int `json:"project_builds"`
 }
 
 // DefaultQuotas are the installation defaults before an admin changes them.
-var DefaultQuotas = QuotaValues{DefaultOrgProjects, DefaultUserProjects, DefaultOrgBuilds, DefaultProjectBuilds}
+var DefaultQuotas = QuotaValues{DefaultOrgProjects, DefaultUserProjects, DefaultUserPages, DefaultOrgBuilds, DefaultProjectBuilds}
 
 // Get returns the value for k.
 func (v QuotaValues) Get(k QuotaKind) int {
@@ -74,6 +77,8 @@ func (v QuotaValues) Get(k QuotaKind) int {
 		return v.OrgProjects
 	case QuotaUserProjects:
 		return v.UserProjects
+	case QuotaUserPages:
+		return v.UserPages
 	case QuotaOrgBuilds:
 		return v.OrgBuilds
 	default:
@@ -95,6 +100,7 @@ func (v QuotaValues) Check() error {
 type QuotaOverrides struct {
 	OrgProjects   *int `json:"org_projects"`
 	UserProjects  *int `json:"user_projects"`
+	UserPages     *int `json:"user_pages"`
 	OrgBuilds     *int `json:"org_builds"`
 	ProjectBuilds *int `json:"project_builds"`
 }
@@ -106,6 +112,8 @@ func (o QuotaOverrides) Get(k QuotaKind) *int {
 		return o.OrgProjects
 	case QuotaUserProjects:
 		return o.UserProjects
+	case QuotaUserPages:
+		return o.UserPages
 	case QuotaOrgBuilds:
 		return o.OrgBuilds
 	default:
@@ -120,6 +128,8 @@ func (o *QuotaOverrides) Set(k QuotaKind, v *int) {
 		o.OrgProjects = v
 	case QuotaUserProjects:
 		o.UserProjects = v
+	case QuotaUserPages:
+		o.UserPages = v
 	case QuotaOrgBuilds:
 		o.OrgBuilds = v
 	default:
@@ -210,6 +220,7 @@ func (q *OrgQuota) EffectiveValues(defaults QuotaValues) QuotaValues {
 	return QuotaValues{
 		OrgProjects:   q.Effective(defaults, QuotaOrgProjects),
 		UserProjects:  q.Effective(defaults, QuotaUserProjects),
+		UserPages:     q.Effective(defaults, QuotaUserPages),
 		OrgBuilds:     q.Effective(defaults, QuotaOrgBuilds),
 		ProjectBuilds: q.Effective(defaults, QuotaProjectBuilds),
 	}
@@ -227,6 +238,8 @@ func (e *QuotaError) Error() string {
 	switch e.Kind {
 	case QuotaUserProjects:
 		return fmt.Sprintf("%s already owns %d of %d allowed projects in this organization", e.Scope, e.Used, e.Limit)
+	case QuotaUserPages:
+		return fmt.Sprintf("%s already owns %d of %d allowed pages in this organization", e.Scope, e.Used, e.Limit)
 	case QuotaOrgProjects:
 		return fmt.Sprintf("organization %s has %d of %d allowed projects", e.Scope, e.Used, e.Limit)
 	}

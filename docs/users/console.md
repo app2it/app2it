@@ -55,12 +55,13 @@ If this installation does not provision databases, connect GitHub, mint private 
 
 ## Usage and limits
 
-Organization owners and platform administrators see a **Usage & limits** summary on the organization page. Choose **View limits** to open the full page. To change a limit, choose **Edit** on its row; to give one member their own project limit, choose **Edit** on that member's row, and **Use per-member limit** removes it again. Four limits apply:
+Organization owners and platform administrators see a **Usage & limits** summary on the organization page. Choose **View limits** to open the full page. To change a limit, choose **Edit** on its row; to give one member their own project limit, choose **Edit** on that member's row, and **Use per-member limit** removes it again. Five limits apply:
 
 | Limit | Default | Counts |
 |---|---|---|
 | Projects in the organization | 100 (can be unlimited) | Projects in the organization that aren't deleted |
 | Projects each member may own | 10 | Projects a member owns in this organization. Projects shared with them don't count. |
+| Pages each member may own | 100 | Single pages, published with `app2it publish`. They don't count as projects. |
 | Builds running at once | 5 (can be unlimited) | Builds and releases running in the organization |
 | Builds at once per project | 2 | Builds running in one project |
 

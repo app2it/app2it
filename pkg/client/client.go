@@ -42,6 +42,39 @@ func (c *Client) Deploy(ctx context.Context, slug, ref string, noTraffic bool) (
 	return &dep, nil
 }
 
+// PublishOptions apply only to a page's first publication, except Public,
+// which is refused for a page that needs sign-in.
+type PublishOptions struct {
+	Org    string // organization slug, or "" for the default
+	Public bool   // anyone may open it
+	Reason string // why, where the installation requires sign-in
+}
+
+// publishTimeout covers a slow upload and the server's checks.
+const publishTimeout = 4 * time.Minute
+
+// Publish uploads an HTML file as the page called name, creating the page if
+// there is none.
+func (c *Client) Publish(ctx context.Context, name string, html []byte, opts PublishOptions) (*models.PublishResponse, error) {
+	query := url.Values{}
+	if opts.Org != "" {
+		query.Set("org", opts.Org)
+	}
+	if opts.Public {
+		query.Set("public", "1")
+		query.Set("reason", opts.Reason)
+	}
+	upload := *c
+	if upload.HTTP == nil {
+		upload.HTTP = &http.Client{Timeout: publishTimeout}
+	}
+	var resp models.PublishResponse
+	if err := upload.doType(ctx, http.MethodPut, "/api/pages/"+url.PathEscape(name)+"?"+query.Encode(), "text/html; charset=utf-8", html, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
 // Rollback queues a release of an earlier deployment's bundle (id, or the
 // previous release when empty) and pauses auto-deploy. With dryRun it only
 // reports the target.
@@ -376,11 +409,15 @@ type HTTPError struct {
 func (e *HTTPError) Error() string { return e.Message }
 
 func (c *Client) do(ctx context.Context, method, path string, body []byte, out any) error {
+	return c.doType(ctx, method, path, "application/json", body, out)
+}
+
+func (c *Client) doType(ctx context.Context, method, path, contentType string, body []byte, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.BaseURL, "/")+path, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}

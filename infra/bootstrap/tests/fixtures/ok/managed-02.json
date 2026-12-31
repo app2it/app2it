@@ -219,15 +219,16 @@
     {
       "Effect": "Allow",
       "Action": [
-        "rds:AddTagsToResource",
-        "rds:RemoveTagsFromResource"
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStacks",
+        "cloudformation:GetTemplate",
+        "cloudformation:TagResource",
+        "cloudformation:UntagResource"
       ],
       "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*",
-        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:app2it-acc-aurora-*",
-        "arn:aws:rds:us-east-1:123456789012:cluster:app2it-acc-aurora",
-        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer",
-        "arn:aws:rds:us-east-1:123456789012:subgrp:app2it-acc-aurora"
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-pages-oac/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-network/*",
+        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-oac/*"
       ],
       "Condition": {
         "StringEquals": {

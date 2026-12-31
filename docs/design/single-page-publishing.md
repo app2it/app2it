@@ -1,7 +1,8 @@
 # Single-page publishing
 
 **Status:** approved December 30, 2026. The [AWS test](#results-of-the-aws-test) passed the same day, and changed the
-cache setting below. The product code isn't written yet.
+cache setting below. Storage, the API, the page routes and `app2it publish` are built; the console, the guides and the
+load test come next.
 
 ## Problem
 
@@ -96,10 +97,12 @@ and write the bucket. Apps can't reach it.
 2. runs the deploy checks that apply: secrets, sign-in and owner;
 3. saves the version, and records a deployment;
 4. copies it to `live.html`;
-5. for a new page, adds its address and waits until it answers, as a first deploy does.
+5. for a new page, adds its address. The CLI waits until it answers, because it sees the CloudFront location nearest to
+   the person.
 
-Publishing takes a lock for each page, so two updates can't cross. A crash between steps 3 and 4 leaves a deployment
-that isn't finished; the control plane repeats the copy when it starts. Uploads go to disk, not memory, and at most two
+Publishing takes a lock for each page, so two updates can't cross. A crash between steps 3 and 4 leaves a
+recorded version that isn't live; the control plane repeats the copy when it starts. If the copy fails, the deployment
+is marked failed and the page keeps its last version. Uploads go to disk, not memory, and at most two
 are checked at a time, so many uploads can't exhaust a small server.
 
 S3 returns the new content as soon as a copy finishes. Files are stored with `max-age=1, must-revalidate`, so CloudFront
@@ -169,8 +172,8 @@ are already right makes 2, where it used to make about 480.
 
 - **Addresses:** the route store holds 5 MB, and an entry is about 65 bytes. Plan for 30,000 addresses until a test shows
   how much is overhead. The console should warn administrators at 80%.
-- **Many new pages at once:** the route store accepts one change at a time. The control plane must queue changes instead
-  of failing after five tries. How many it can add a minute needs a test. Updates don't use the route store.
+- **Many new pages at once:** the route store accepts one change at a time. The control plane queues changes, and
+  retries an address that failed. How many it can add a minute needs a test. Updates don't use the route store.
 
 ## Changes needed
 

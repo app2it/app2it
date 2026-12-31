@@ -39,7 +39,7 @@ class FakeS3:
         if command[0] == "app2it":
             return json.dumps(self.deleted if "--deleted" in command else self.live)
         if command[0] == "bash":
-            return "AWS_ARTIFACT_BUCKET=bundles\nGIT_BACKUP_BUCKET=backups\n"
+            return "AWS_ARTIFACT_BUCKET=bundles\nAWS_PAGES_BUCKET=pages\nGIT_BACKUP_BUCKET=backups\n"
         bucket = command[command.index("--bucket") + 1]
         if command[2] == "list-object-versions":
             prefix = command[command.index("--prefix") + 1]
@@ -68,6 +68,8 @@ class PurgeProject(unittest.TestCase):
         s3.put("bundles", "prj_a/dep_1.zip", "12-02T10:00:00")
         s3.put("bundles", "prj_a/dep_1.zip", "12-10T09:55:00", marker=True)
         s3.put("bundles", "prj_ab/dep_9.zip", "12-02T10:00:00")
+        s3.put("pages", "prj_a/live.html", "12-02T10:00:00")
+        s3.put("pages", "prj_a/live.html", "12-10T09:55:00", marker=True)
         s3.put("backups", KEY, "12-02T10:00:00")
         s3.put("backups", KEY, "12-03T10:00:00")
         s3.put("backups", KEY, "12-10T09:55:00", marker=True)
@@ -81,6 +83,7 @@ class PurgeProject(unittest.TestCase):
         s3 = self.s3()
         out = s3.purge("prj_a")
         self.assertIn("backups: 2 old versions", out)
+        self.assertIn("pages: 1 old versions", out)
         self.assertIn("Nothing was removed", out)
         self.assertEqual(s3.requests, [])
         self.assertIn("Removed.", s3.purge("prj_a", "--confirm"))

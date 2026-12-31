@@ -37,6 +37,11 @@ type Bundles interface {
 	DeleteProject(ctx context.Context, projectID string) error
 }
 
+// Pages deletes a page's files.
+type Pages interface {
+	DeleteProject(ctx context.Context, projectID string) error
+}
+
 // Repos deletes the project's git repository and its backup (the git server).
 type Repos interface {
 	DeleteRepo(ctx context.Context, slug string) error
@@ -50,6 +55,7 @@ type Cleaner struct {
 	Functions Functions
 	LogGroups LogGroups
 	Bundles   Bundles
+	Pages     Pages
 	Repos     Repos
 	Interval  time.Duration // default one minute
 	// MinAge delays teardown after deletion (default 2 minutes): longer than
@@ -118,7 +124,7 @@ func (c *Cleaner) clean(ctx context.Context, p *models.Project) (bool, error) {
 		if err := c.remove(ctx, p); err != nil {
 			return false, err
 		}
-		if c.LogGroups != nil {
+		if c.LogGroups != nil && !p.IsPage() {
 			if c.removed == nil {
 				c.removed = map[string]time.Time{}
 			}
@@ -177,6 +183,16 @@ func (c *Cleaner) remove(ctx context.Context, p *models.Project) error {
 				return fmt.Errorf("remove route %s: %w", label, err)
 			}
 		}
+	}
+	if p.IsPage() {
+		// It never had a function, logs, bundles or a repository.
+		if c.Pages == nil {
+			return errors.New("page files: this installation has no page storage")
+		}
+		if err := c.Pages.DeleteProject(ctx, p.ID); err != nil {
+			return fmt.Errorf("page files: %w", err)
+		}
+		return nil
 	}
 	steps := []struct {
 		name string

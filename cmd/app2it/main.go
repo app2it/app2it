@@ -58,6 +58,7 @@ Get started:
   app2it login                 Sign in to your app2it instance
   app2it init                  Create a project and add the "app2it" git remote
   git push app2it main         Build and deploy
+  app2it publish page.html     Put one HTML file online
   app2it logs -f               Follow live logs`,
 		Version:       version.String(),
 		SilenceUsage:  true,
@@ -82,7 +83,7 @@ Get started:
 		}
 	}
 	add("start", newLoginCmd(), newLogoutCmd(), newInfoCmd(), newInitCmd(), newTokensCmd())
-	add("deploy", newDeployCmd(), newRollbackCmd(), newPromoteCmd(), newPreviewCmd(), newDeploymentsCmd(), newLogsCmd(), newAutoDeployCmd())
+	add("deploy", newDeployCmd(), newPublishCmd(), newRollbackCmd(), newPromoteCmd(), newPreviewCmd(), newDeploymentsCmd(), newLogsCmd(), newAutoDeployCmd())
 	add("config", newEnvCmd(), newDBCmd(), newVerifyFirstCmd(), newGitHubCmd(), newRootDirCmd(), newJobsCmd(), newChecksCmd())
 	add("admin", newProjectsCmd(), newOrgsCmd(), newOrgCmd(), newTeamCmd(), newAccessCmd(), newProtectCmd(), newServiceAccountCmd(), newAdminCmd())
 	root.AddCommand(newGitCredentialCmd(), newVersionCmd())

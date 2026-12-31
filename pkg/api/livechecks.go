@@ -41,7 +41,7 @@ func (h *handler) liveChecks(ctx context.Context) (map[string]models.LiveCheckVi
 // projectChecks is GET /api/projects/{slug}/checks: the daily check of the
 // live app's packages.
 func (h *handler) projectChecks(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleViewer)
+	p := h.appAs(w, r, models.RoleViewer)
 	if p == nil {
 		return
 	}

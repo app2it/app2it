@@ -4,6 +4,88 @@
     {
       "Effect": "Allow",
       "Action": [
+        "acm:RequestCertificate"
+      ],
+      "Resource": [
+        "*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/app2it:installation": "app2it-acc",
+          "acm:ValidationMethod": "DNS",
+          "aws:RequestedRegion": [
+            "us-east-1"
+          ]
+        },
+        "ForAllValues:StringLike": {
+          "acm:DomainNames": [
+            "${*}.acc.example.com",
+            "api.acc.example.com"
+          ]
+        },
+        "Null": {
+          "acm:DomainNames": "false",
+          "acm:CertificateAuthority": "true"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateDBCluster",
+        "rds:DeleteDBClusterParameterGroup",
+        "rds:ModifyDBCluster",
+        "rds:ModifyDBClusterParameterGroup",
+        "rds:ResetDBClusterParameterGroup"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:ResourceTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:PassRole"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:role/app2it-acc-aurora-test",
+        "arn:aws:iam::123456789012:role/app2it-acc-log-forwarder",
+        "arn:aws:iam::123456789012:role/app2it-acc-network-connector",
+        "arn:aws:iam::123456789012:role/app2it-acc-webfunction-execution"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "lambda.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:DeleteOriginAccessControl",
+        "cloudfront:GetOriginAccessControl",
+        "cloudfront:GetOriginAccessControlConfig",
+        "cloudfront:UpdateOriginAccessControl"
+      ],
+      "Resource": [
+        "arn:aws:cloudfront::123456789012:origin-access-control/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:CalledViaFirst": "cloudformation.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "iam:AttachRolePolicy",
         "iam:DetachRolePolicy"
       ],
@@ -181,24 +263,6 @@
       }
     },
     {
-      "Effect": "Deny",
-      "Action": [
-        "cloudformation:TagResource"
-      ],
-      "Resource": [
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-network/*",
-        "arn:aws:cloudformation:us-east-1:123456789012:stack/app2it-acc-web-oac/*"
-      ],
-      "Condition": {
-        "Null": {
-          "aws:RequestTag/app2it:installation": "false"
-        },
-        "StringNotEquals": {
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
       "Effect": "Allow",
       "Action": [
         "wafv2:AssociateWebACL",
@@ -260,69 +324,14 @@
     {
       "Effect": "Allow",
       "Action": [
-        "cloudfront:DeleteFunction",
-        "cloudfront:DescribeFunction",
-        "cloudfront:GetFunction",
-        "cloudfront:PublishFunction",
-        "cloudfront:UpdateFunction"
+        "cloudwatch:DescribeAlarms"
       ],
       "Resource": [
-        "arn:aws:cloudfront::123456789012:function/app2it-acc-route"
+        "arn:aws:cloudwatch:us-east-1:123456789012:alarm:*"
       ],
       "Condition": {
         "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:ResourceTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "s3:AbortMultipartUpload",
-        "s3:GetObject",
-        "s3:ListMultipartUploadParts",
-        "s3:PutObject"
-      ],
-      "Resource": [
-        "arn:aws:s3:::app2it-acc-bundles-*/releases/control-plane/*.tar.gz",
-        "arn:aws:s3:::app2it-acc-bundles-*/releases/installer/*.sh"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "s3:ResourceAccount": "123456789012",
           "aws:RequestedRegion": "us-east-1"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "secretsmanager:TagResource"
-      ],
-      "Resource": [
-        "arn:aws:secretsmanager:us-east-1:123456789012:secret:app2it-acc-host-config-??????",
-        "arn:aws:secretsmanager:us-east-1:123456789012:secret:app2it-acc-log-ingest-??????"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "rds:CreateDBClusterParameterGroup"
-      ],
-      "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
         }
       }
     }

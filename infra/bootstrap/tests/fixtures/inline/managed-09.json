@@ -4,6 +4,71 @@
     {
       "Effect": "Allow",
       "Action": [
+        "iam:AddRoleToInstanceProfile",
+        "iam:CreateInstanceProfile",
+        "iam:GetInstanceProfile",
+        "iam:RemoveRoleFromInstanceProfile",
+        "iam:TagInstanceProfile",
+        "iam:UntagInstanceProfile"
+      ],
+      "Resource": [
+        "arn:aws:iam::123456789012:instance-profile/app2it-acc-control-plane-host"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AuthorizeSecurityGroupEgress",
+        "ec2:AuthorizeSecurityGroupIngress"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:123456789012:security-group-rule/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateDBInstance"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:db:app2it-acc-aurora-writer"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        },
+        "Bool": {
+          "rds:PubliclyAccessible": "false"
+        }
+      }
+    },
+    {
+      "Effect": "Deny",
+      "Action": [
+        "wafv2:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:wafv2:us-east-1:123456789012:global/webacl/app2it-acc-apps/*",
+        "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/app2it-acc-api/*"
+      ],
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "app2it:installation"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "kms:CreateAlias",
         "kms:DeleteAlias",
         "kms:UpdateAlias"
@@ -86,6 +151,25 @@
     {
       "Effect": "Allow",
       "Action": [
+        "s3:CreateBucket"
+      ],
+      "Resource": [
+        "arn:aws:s3:::app2it-acc-bundles-*",
+        "arn:aws:s3:::app2it-acc-pages-*",
+        "arn:aws:s3:::app2it-acc-repos-*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:PrincipalAccount": "123456789012"
+        },
+        "Null": {
+          "s3:LocationConstraint": "true"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
         "cloudfront:CreateOriginAccessControl",
         "cloudfront:ListOriginAccessControls",
         "lambda:ListNetworkConnectors"
@@ -97,26 +181,6 @@
         "StringEquals": {
           "aws:RequestedRegion": "us-east-1",
           "aws:CalledViaFirst": "cloudformation.amazonaws.com"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "kms:DescribeKey"
-      ],
-      "Resource": [
-        "arn:aws:kms:us-east-1:123456789012:key/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        },
-        "ForAnyValue:StringEquals": {
-          "kms:ResourceAliases": [
-            "alias/aws/rds",
-            "alias/aws/secretsmanager"
-          ]
         }
       }
     },
@@ -145,6 +209,21 @@
       ],
       "Resource": [
         "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:app2it-acc-aurora-*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1",
+          "aws:RequestTag/app2it:installation": "app2it-acc"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateDBClusterParameterGroup"
+      ],
+      "Resource": [
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:app2it-acc-aurora*"
       ],
       "Condition": {
         "StringEquals": {
@@ -253,21 +332,6 @@
     {
       "Effect": "Allow",
       "Action": [
-        "ec2:ModifySecurityGroupRules"
-      ],
-      "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:security-group-rule/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "ec2:ResourceTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
         "rds:CreateDBSubnetGroup"
       ],
       "Resource": [
@@ -296,97 +360,20 @@
       }
     },
     {
-      "Effect": "Allow",
-      "Action": [
-        "ec2:CreateInternetGateway"
-      ],
-      "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:internet-gateway/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "rds:DescribeDBClusterSnapshots",
-        "rds:ListTagsForResource"
-      ],
-      "Resource": [
-        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:app2it-acc-aurora-*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "s3:CreateBucket"
-      ],
-      "Resource": [
-        "arn:aws:s3:::app2it-acc-bundles-*",
-        "arn:aws:s3:::app2it-acc-repos-*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:PrincipalAccount": "123456789012"
-        },
-        "Null": {
-          "s3:LocationConstraint": "true"
-        }
-      }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "ec2:CreateSecurityGroup"
-      ],
-      "Resource": [
-        "arn:aws:ec2:us-east-1:123456789012:security-group/*"
-      ],
-      "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1",
-          "aws:RequestTag/app2it:installation": "app2it-acc"
-        }
-      }
-    },
-    {
       "Effect": "Deny",
       "Action": [
-        "kms:UntagResource"
+        "acm:RemoveTagsFromCertificate"
       ],
       "Resource": [
-        "arn:aws:kms:us-east-1:123456789012:key/*"
+        "arn:aws:acm:us-east-1:123456789012:certificate/*"
       ],
       "Condition": {
-        "StringEquals": {
-          "aws:RequestedRegion": "us-east-1"
-        },
         "ForAnyValue:StringEquals": {
           "aws:TagKeys": [
             "app2it:installation"
           ]
         }
       }
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "s3:DeleteObject",
-        "s3:GetObject",
-        "s3:PutObject"
-      ],
-      "Resource": [
-        "arn:aws:s3:::example-app2it-tfstate/app2it/acc/terraform.tfstate.tflock"
-      ]
     }
   ]
 }

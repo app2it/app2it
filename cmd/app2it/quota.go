@@ -17,7 +17,8 @@ import (
 // Quotas.
 
 const quotaHelp = `Kinds: org_projects (projects in the organization), user_projects (projects
-each member may own here), org_builds (builds running at once in the
+each member may own here), user_pages (pages each member may own here,
+counted apart from projects), org_builds (builds running at once in the
 organization), project_builds (builds running at once per project).
 Values: a number, "unlimited" (org_projects and org_builds only), or
 "inherit" to fall back to the ceiling.`
@@ -27,7 +28,7 @@ func parseQuotaSetting(s string, allowInherit bool) (models.QuotaKind, *int, err
 	k, v, ok := strings.Cut(s, "=")
 	kind := models.QuotaKind(strings.TrimSpace(k))
 	if !ok || !kind.Valid() {
-		return "", nil, fmt.Errorf("%q: use kind=value with kind one of org_projects, user_projects, org_builds, project_builds", s)
+		return "", nil, fmt.Errorf("%q: use kind=value with kind one of org_projects, user_projects, user_pages, org_builds, project_builds", s)
 	}
 	switch v = strings.TrimSpace(v); v {
 	case "inherit":
@@ -60,6 +61,7 @@ func printOrgQuota(q *client.OrgQuotaInfo) error {
 	used := map[models.QuotaKind]string{
 		models.QuotaOrgProjects:   strconv.Itoa(q.Usage.Projects),
 		models.QuotaUserProjects:  "per member",
+		models.QuotaUserPages:     "per member",
 		models.QuotaOrgBuilds:     strconv.Itoa(q.Usage.ActiveBuilds),
 		models.QuotaProjectBuilds: "per project",
 	}
@@ -203,6 +205,8 @@ its own ceiling.
 							d.OrgProjects = *v
 						case models.QuotaUserProjects:
 							d.UserProjects = *v
+						case models.QuotaUserPages:
+							d.UserPages = *v
 						case models.QuotaOrgBuilds:
 							d.OrgBuilds = *v
 						default:

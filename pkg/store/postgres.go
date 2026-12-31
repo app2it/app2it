@@ -211,13 +211,13 @@ func (s *Postgres) DeleteAPIToken(ctx context.Context, userID, id string) error 
 
 // owner_id is NULL for projects without an owner; the model uses "".
 const projectColumns = `id, COALESCE(owner_id, ''), org_id, slug, name, git_repo_path, default_branch, database_enabled, manual_deploy, created_at, updated_at, verify_first, github_repo, github_installation_id, root_dir, github_confirmed,
-	deleted_at, deleted_by, delete_reason, deleted_slug, cleaned_at, public_allowed, public_reason, public_request`
+	deleted_at, deleted_by, delete_reason, deleted_slug, cleaned_at, public_allowed, public_reason, public_request, kind`
 
 func scanProject(row pgx.Row) (*models.Project, error) {
 	var p models.Project
 	err := row.Scan(&p.ID, &p.OwnerID, &p.OrgID, &p.Slug, &p.Name, &p.GitRepoPath, &p.DefaultBranch,
 		&p.DatabaseEnabled, &p.ManualDeploy, &p.CreatedAt, &p.UpdatedAt, &p.VerifyFirst, &p.GitHubRepo, &p.GitHubInstallationID, &p.RootDir, &p.GitHubConfirmed,
-		&p.DeletedAt, &p.DeletedBy, &p.DeleteReason, &p.DeletedSlug, &p.CleanedAt, &p.PublicAllowed, &p.PublicReason, &p.PublicRequest)
+		&p.DeletedAt, &p.DeletedBy, &p.DeleteReason, &p.DeletedSlug, &p.CleanedAt, &p.PublicAllowed, &p.PublicReason, &p.PublicRequest, &p.Kind)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -237,14 +237,14 @@ func (s *Postgres) CreateProject(ctx context.Context, p *models.Project) error {
 		if err != nil {
 			return err
 		}
-		if err := admitProject(ctx, tx, orgID, slug, p.OwnerID, "", true); err != nil {
+		if err := admitProject(ctx, tx, orgID, slug, p.OwnerID, "", p.Kind, true); err != nil {
 			return err
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO projects (id, owner_id, slug, name, git_repo_path,
-			default_branch, database_enabled, manual_deploy, created_at, updated_at, org_id, verify_first, github_repo, github_installation_id, root_dir, github_confirmed)
-			VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13, $14, $15)`,
+			default_branch, database_enabled, manual_deploy, created_at, updated_at, org_id, verify_first, github_repo, github_installation_id, root_dir, github_confirmed, kind)
+			VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13, $14, $15, COALESCE(NULLIF($16, ''), 'app'))`,
 			p.ID, p.OwnerID, p.Slug, p.Name, p.GitRepoPath, p.DefaultBranch, p.DatabaseEnabled, p.ManualDeploy, created, orgID, p.VerifyFirst,
-			p.GitHubRepo, p.GitHubInstallationID, p.RootDir, p.GitHubConfirmed); err != nil {
+			p.GitHubRepo, p.GitHubInstallationID, p.RootDir, p.GitHubConfirmed, string(p.Kind)); err != nil {
 			return mapErr(err)
 		}
 		// After the insert, which waits for a deletion of the same slug that is

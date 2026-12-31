@@ -12,7 +12,7 @@ import (
 )
 
 func (h *handler) streamLogs(w http.ResponseWriter, r *http.Request) {
-	project := h.projectAs(w, r, models.RoleViewer)
+	project := h.appAs(w, r, models.RoleViewer)
 	if project == nil {
 		return
 	}

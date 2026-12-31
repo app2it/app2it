@@ -125,7 +125,8 @@ func (s *Postgres) TransferProject(ctx context.Context, projectID, newOwnerID st
 			return mapErr(err)
 		}
 		var orgID, current string
-		if err := tx.QueryRow(ctx, `SELECT org_id, COALESCE(owner_id, '') FROM projects WHERE id = $1`, projectID).Scan(&orgID, &current); err != nil {
+		var kind models.ProjectKind
+		if err := tx.QueryRow(ctx, `SELECT org_id, COALESCE(owner_id, ''), kind FROM projects WHERE id = $1`, projectID).Scan(&orgID, &current, &kind); err != nil {
 			return mapErr(err)
 		}
 		if current != newOwnerID {
@@ -133,7 +134,7 @@ func (s *Postgres) TransferProject(ctx context.Context, projectID, newOwnerID st
 			if err != nil {
 				return err
 			}
-			if err := admitProject(ctx, tx, orgID, slug, newOwnerID, projectID, false); err != nil {
+			if err := admitProject(ctx, tx, orgID, slug, newOwnerID, projectID, kind, false); err != nil {
 				return err
 			}
 		}

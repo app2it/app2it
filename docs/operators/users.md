@@ -106,7 +106,7 @@ are never logged; environment changes record key names only.
 | Recorded | Actions |
 |---|---|
 | In the same transaction as the change | `user.disable`, `user.enable`, `user.delete`, `user.erase`, `user.tokens.reset`, `user.sso.link`, `project.transfer`, `project.delete` (detail: original slug and reason), `deploy.rollback` (its detail records whether it paused auto-deploy) |
-| Right after the action succeeds | `user.create`, `project.create`, `project.update`, `deploy.request`, `deploy.promote`, `preview.link`, `preview.remove`, `github.connect`, `github.disconnect`, `job.run`, `git.push` (including ignored pushes), `env.set`, `env.unset`, `database.create`, `database.delete`, `database.credentials.read`, `token.create`, `token.revoke` |
+| Right after the action succeeds | `user.create`, `project.create`, `project.update`, `deploy.request`, `deploy.promote`, `page.publish`, `preview.link`, `preview.remove`, `github.connect`, `github.disconnect`, `job.run`, `git.push` (including ignored pushes), `env.set`, `env.unset`, `database.create`, `database.delete`, `database.credentials.read`, `token.create`, `token.revoke` |
 | When the export starts, even if it then fails | `project.export`, `database.export` |
 | By app2it itself | `project.removed`, when cleanup after a deletion has finished |
 

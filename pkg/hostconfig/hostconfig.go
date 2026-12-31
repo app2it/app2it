@@ -91,7 +91,7 @@ type Options struct {
 // terraformKeys are the control_plane_env output entries the host accepts;
 // anything else is refused so a mistaken file cannot override fixed settings.
 var terraformKeys = map[string]bool{
-	"DEPLOYER": true, "ARTIFACT_STORE": true, "AWS_REGION": true, "AWS_ARTIFACT_BUCKET": true,
+	"DEPLOYER": true, "ARTIFACT_STORE": true, "AWS_REGION": true, "AWS_ARTIFACT_BUCKET": true, "AWS_PAGES_BUCKET": true,
 	"AWS_EXECUTION_ROLE_ARN": true, "SECRETS_KMS_KEY_ID": true, "AWS_APPS_KMS_KEY_ARN": true, "TENANT_DB_HOST": true,
 	"TENANT_DB_SECRET_ARN": true, "TENANT_DB_SSLMODE": true, "TENANT_DB_CONNECTION_LIMIT": true, "LAMBDA_NETWORK_CONNECTOR_ARN": true,
 	"CLOUDFRONT_DISTRIBUTION_ARN": true, "CLOUDFRONT_KEY_VALUE_STORE_ARN": true,

@@ -34,6 +34,11 @@ func testLiveChecks(t *testing.T, s store.Store) {
 	if _, err := s.SoftDeleteProject(ctx, "proj_c", "", "", &models.AuditEvent{ID: "aud_del_c", Action: models.AuditProjectDelete}); err != nil {
 		t.Fatal(err)
 	}
+	// A page has no packages.
+	if err := s.CreateProject(ctx, &models.Project{ID: "proj_page", Slug: "page", Name: "page", Kind: models.KindPage}); err != nil {
+		t.Fatal(err)
+	}
+	ready("p1", "proj_page", "", 1, 2)
 	releases, err := s.ListLiveReleases(ctx)
 	if err != nil || len(releases) != 2 {
 		t.Fatalf("releases = %+v, %v", releases, err)

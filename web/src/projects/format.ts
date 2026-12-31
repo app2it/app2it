@@ -78,6 +78,7 @@ const activityTitles: Record<string, string> = {
   'deploy.request': 'Deployment requested',
   'deploy.promote': 'Release promoted',
   'deploy.rollback': 'Rolled back',
+  'page.publish': 'Page published',
   'git.push': 'Code pushed',
   'preview.link': 'Preview link created',
   'preview.remove': 'Preview removed',

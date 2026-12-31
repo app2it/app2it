@@ -25,7 +25,7 @@ func WithDatabaseDumper(d DatabaseDumper) Option { return func(o *options) { o.d
 // exportProject returns the project's settings and history. Like deleting it,
 // this is for the owner and admins.
 func (h *handler) exportProject(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleOwner)
+	p := h.appAs(w, r, models.RoleOwner)
 	if p == nil {
 		return
 	}
@@ -129,7 +129,7 @@ func (h *handler) projectExport(ctx context.Context, p *models.Project) (*models
 // after the stream has begun cuts it off, leaving a gzip file that isn't
 // valid, so a partial export can't pass for a whole one.
 func (h *handler) exportDatabase(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleOwner)
+	p := h.appAs(w, r, models.RoleOwner)
 	if p == nil {
 		return
 	}

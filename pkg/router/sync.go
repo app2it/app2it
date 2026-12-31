@@ -23,7 +23,7 @@ func (r *Router) prune(ctx context.Context, st store.Store, routes, desired map[
 		if _, live := desired[label]; live || !models.ValidSlug(label) {
 			continue
 		}
-		if id, ok := protectedRoute(value); ok {
+		if id, ok := routeOwner(value); ok {
 			// Next and preview hosts are common; only an orphan is worth a call.
 			owned, err := ownsLabel(ctx, st, label, id)
 			if err != nil {
@@ -49,7 +49,7 @@ func (r *Router) pruneLabel(ctx context.Context, st store.Store, label string) e
 			return err
 		}
 		var used bool
-		if id, ok := protectedRoute(current); ok {
+		if id, ok := routeOwner(current); ok {
 			used, err = ownsLabel(ctx, st, label, id)
 		} else if originPattern.MatchString(current) {
 			used, err = r.servesLabel(ctx, st, label, current)
@@ -103,15 +103,19 @@ func ownsLabel(ctx context.Context, st store.Store, label, id string) (bool, err
 	return false, nil
 }
 
-// protectedRoute returns the project ID of an "a:<project ID>:<domain>"
-// route value with a valid origin domain.
-func protectedRoute(value string) (string, bool) {
+// routeOwner returns the project ID in a route value that names one: a
+// project using app2it sign-in, or a page. It is false for other values and
+// for ones that aren't well formed.
+func routeOwner(value string) (string, bool) {
+	if id, ok := strings.CutPrefix(value, pagePrefix); ok {
+		return id, projectIDPattern.MatchString(id)
+	}
 	rest, ok := strings.CutPrefix(value, "a:")
 	if !ok {
 		return "", false
 	}
 	id, domain, _ := strings.Cut(rest, ":")
-	return id, projectIDPattern.MatchString(id) && originPattern.MatchString(domain)
+	return id, projectIDPattern.MatchString(id) && (originPattern.MatchString(domain) || domain == pageTarget(id))
 }
 
 // sweepEvery is how many Run ticks pass between drift sweeps, which
@@ -199,6 +203,13 @@ func (r *Router) reconcile(ctx context.Context, st store.Store, previous map[str
 		hosts := known
 		if retry[id] {
 			hosts = nil // a failed update rereads every host
+			if p.IsPage() {
+				// Its first publication may be what failed, with no host to rewrite.
+				if _, err := r.syncPage(syncCtx, st, p, nil); err != nil {
+					log.Printf("[router] publish page %s: %v", p.Slug, err)
+				}
+				continue
+			}
 		}
 		if err := r.applyProtectionKnown(syncCtx, p, hosts); err != nil {
 			log.Printf("[router] apply protection to %s: %v", p.Slug, err)
@@ -257,7 +268,7 @@ func (r *Router) syncChanged(ctx context.Context, st store.Store, id string, exi
 	if err != nil {
 		return err
 	}
-	if !existed {
+	if !existed && !p.IsPage() {
 		ep, err := r.liveEndpoint(ctx, id)
 		if err != nil || ep == nil {
 			return err

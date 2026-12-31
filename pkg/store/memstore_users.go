@@ -218,7 +218,7 @@ func (s *MemStore) TransferProject(_ context.Context, projectID, newOwnerID stri
 		return ErrAlreadyExists
 	}
 	if p.OwnerID != newOwnerID {
-		if err := s.admitProject(projectOrg(p), newOwnerID, projectID, false); err != nil {
+		if err := s.admitProject(projectOrg(p), newOwnerID, projectID, p.Kind, false); err != nil {
 			return err
 		}
 	}

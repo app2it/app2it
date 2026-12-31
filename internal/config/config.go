@@ -136,6 +136,7 @@ type Config struct {
 	AWSRegion                  string
 	AWSEndpointURL             string // Optional: for Floci / LocalStack testing
 	AWSArtifactBucket          string
+	AWSPagesBucket             string // single pages; empty turns publishing them off
 	AWSExecutionRoleARN        string
 	ProjectRolePrefix          string
 	ProjectRoleBoundaryARN     string
@@ -249,6 +250,7 @@ func Load() *Config {
 		CloudFrontDistributionARN:  getEnv("CLOUDFRONT_DISTRIBUTION_ARN", ""),
 		CloudFrontKeyValueStoreARN: getEnv("CLOUDFRONT_KEY_VALUE_STORE_ARN", ""),
 		CloudFrontDistributionID:   getEnv("CLOUDFRONT_DISTRIBUTION_ID", ""),
+		AWSPagesBucket:             getEnv("AWS_PAGES_BUCKET", ""),
 		CloudFrontWildcardDomain:   getEnv("CLOUDFRONT_WILDCARD_DOMAIN", ""),
 		TenantDBAdminURL:           getEnv("TENANT_DB_ADMIN_URL", ""),
 		TenantDBSecretARN:          getEnv("TENANT_DB_SECRET_ARN", ""),
@@ -332,6 +334,9 @@ func (c *Config) Validate() error {
 		if c.CloudFrontDistributionARN == "" || c.CloudFrontKeyValueStoreARN == "" || c.CloudFrontWildcardDomain == "" || c.Deployer != "lambdaweb" {
 			return errors.New("routing requires Lambda Web Functions, distribution ARN, KeyValueStore ARN and platform domain")
 		}
+	}
+	if c.AWSPagesBucket != "" && c.CloudFrontDistributionARN == "" {
+		return errors.New("AWS_PAGES_BUCKET requires routing, because CloudFront serves the pages")
 	}
 	switch c.StoreDriver {
 	case "memory":

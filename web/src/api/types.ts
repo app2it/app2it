@@ -35,7 +35,7 @@ export interface EnvVar {key:string;value?:string;secret:boolean}
 export interface LogEvent {id:number;time:string;source:string;message:string}
 export interface LogHistory {events:LogEvent[];next_token?:string}
 
-export type QuotaKind = 'org_projects'|'user_projects'|'org_builds'|'project_builds';
+export type QuotaKind = 'org_projects'|'user_projects'|'user_pages'|'org_builds'|'project_builds';
 export type QuotaValues = Record<QuotaKind, number>;
 export type QuotaOverrides = Record<QuotaKind, number|null>;
 export interface MemberQuota {email:string;owned:number;limit:number;member_limit:number|null}

@@ -21,6 +21,7 @@ func TestValidateStoreDriver(t *testing.T) {
 		{"local artifacts in production", with(dev(), func(c *Config) {
 			c.AppEnv, c.StoreDriver, c.DatabaseURL = "production", "postgres", "postgres://x"
 		}), true},
+		{"pages without routing", with(dev(), func(c *Config) { c.AWSPagesBucket = "pages" }), true},
 		{"s3 without bucket", with(dev(), func(c *Config) { c.ArtifactStore, c.AWSArtifactBucket = "s3", "" }), true},
 		{"unknown artifact store", with(dev(), func(c *Config) { c.ArtifactStore = "gcs" }), true},
 		{"zero concurrency", with(dev(), func(c *Config) { c.BuildConcurrency = 0 }), true},

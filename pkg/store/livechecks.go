@@ -15,7 +15,7 @@ import (
 func (s *Postgres) ListLiveReleases(ctx context.Context) ([]*models.LiveRelease, error) {
 	rows, err := s.pool.Query(ctx, `SELECT DISTINCT ON (p.slug) p.id, p.slug, p.root_dir, d.id, d.commit_sha
 		FROM projects p JOIN deployments d ON d.project_id = p.id
-		WHERE p.deleted_at IS NULL AND d.status = $1 AND d.target IN ('', $2) AND d.completed_at IS NOT NULL AND d.deployed_url <> ''
+		WHERE p.deleted_at IS NULL AND p.kind <> 'page' AND d.status = $1 AND d.target IN ('', $2) AND d.completed_at IS NOT NULL AND d.deployed_url <> ''
 		ORDER BY p.slug, d.completed_at DESC, d.created_at DESC, d.id DESC`, models.StatusReady, models.TargetLive)
 	if err != nil {
 		return nil, err
@@ -93,7 +93,7 @@ func (s *MemStore) ListLiveReleases(_ context.Context) ([]*models.LiveRelease, e
 	}
 	var out []*models.LiveRelease
 	for id, d := range latest {
-		if p := s.projects[id]; p != nil && p.DeletedAt == nil {
+		if p := s.projects[id]; p != nil && p.DeletedAt == nil && !p.IsPage() {
 			out = append(out, &models.LiveRelease{ProjectID: id, Slug: p.Slug, RootDir: p.RootDir, DeploymentID: d.ID, CommitSHA: d.CommitSHA})
 		}
 	}

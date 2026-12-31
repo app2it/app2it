@@ -169,14 +169,16 @@ func (t *APIToken) Scoped() bool { return len(t.ScopeProjects) > 0 || t.ScopeRol
 
 // Project represents an application registered on the app2it PaaS.
 type Project struct {
-	ID              string `json:"id" db:"id"`
-	OwnerID         string `json:"owner_id" db:"owner_id"` // empty for projects created before auth
-	OrgID           string `json:"org_id" db:"org_id"`     // the organization it belongs to
-	Slug            string `json:"slug" db:"slug"`
-	Name            string `json:"name" db:"name"`
-	GitRepoPath     string `json:"git_repo_path" db:"git_repo_path"`
-	DefaultBranch   string `json:"default_branch" db:"default_branch"`
-	DatabaseEnabled bool   `json:"database_enabled" db:"database_enabled"`
+	ID      string `json:"id" db:"id"`
+	OwnerID string `json:"owner_id" db:"owner_id"` // empty for projects created before auth
+	OrgID   string `json:"org_id" db:"org_id"`     // the organization it belongs to
+	Slug    string `json:"slug" db:"slug"`
+	Name    string `json:"name" db:"name"`
+	// Kind is KindApp, or KindPage for a single HTML file served from S3.
+	Kind            ProjectKind `json:"kind" db:"kind"`
+	GitRepoPath     string      `json:"git_repo_path" db:"git_repo_path"`
+	DefaultBranch   string      `json:"default_branch" db:"default_branch"`
+	DatabaseEnabled bool        `json:"database_enabled" db:"database_enabled"`
 	// ManualDeploy turns off deploy-on-push; deployments then only start from
 	// an explicit deploy request. The zero value keeps auto-deploy on.
 	ManualDeploy bool `json:"manual_deploy" db:"manual_deploy"`
@@ -212,6 +214,18 @@ type Project struct {
 	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
 }
 
+// ProjectKind says what a project's address serves.
+type ProjectKind string
+
+const (
+	KindApp ProjectKind = "app"
+	// KindPage is one HTML file, with no repository, build or function.
+	KindPage ProjectKind = "page"
+)
+
+// IsPage reports whether the project is a single page. The zero Kind is an app.
+func (p *Project) IsPage() bool { return p.Kind == KindPage }
+
 // DeploymentTrigger records what started a deployment.
 type DeploymentTrigger string
 
@@ -222,6 +236,8 @@ const (
 	TriggerRollback DeploymentTrigger = "rollback"
 	// TriggerPromote moves live traffic to the revision serving at next.
 	TriggerPromote DeploymentTrigger = "promote"
+	// TriggerPublish is a new version of a page.
+	TriggerPublish DeploymentTrigger = "publish"
 )
 
 // Deployment targets: which endpoint a deployment serves from.
@@ -387,6 +403,17 @@ type RollbackResponse struct {
 	AutoDeployPaused bool `json:"auto_deploy_paused"`
 }
 
+// PublishResponse is the reply to PUT /api/pages/{name}.
+type PublishResponse struct {
+	Project    ProjectInfo `json:"project"`
+	Deployment *Deployment `json:"deployment"`
+	URL        string      `json:"url"`
+	// Version counts the page's successful publications, including this one.
+	Version int `json:"version"`
+	// Created is true for a page's first publication.
+	Created bool `json:"created"`
+}
+
 // CreateUserRequest is the body of POST /api/admin/users.
 type CreateUserRequest struct {
 	Email string `json:"email"`
@@ -490,7 +517,7 @@ type CreateProjectRequest struct {
 // ProjectInfo is a project as returned by the API, with its git remote URL.
 type ProjectInfo struct {
 	Project
-	GitURL string `json:"git_url"`
+	GitURL string `json:"git_url,omitempty"` // empty for a page
 	// Role is the caller's role on the project (viewer to owner).
 	Role string `json:"role,omitempty"`
 	// AppProtected reports app2it sign-in protection; every member

@@ -22,7 +22,7 @@ INLINE_LIMIT = 10240  # aggregate inline-policy characters per role
 REQUIRED = {"schema_version", "account_id", "region", "name_prefix", "environment", "platform_boundary_arn",
             "project_boundary_arn", "installer_role_arn", "state_bucket", "controller_instance_id", "app_domain",
             "hosted_zone_id"}
-OPTIONAL = {"state_kms_key_arn", "artifact_bucket", "backup_bucket", "database_kms_key_arn", "data_kms_key_arn", "data_kms_key_alias", "cache_policy_id",
+OPTIONAL = {"state_kms_key_arn", "artifact_bucket", "backup_bucket", "pages_bucket", "database_kms_key_arn", "data_kms_key_arn", "data_kms_key_alias", "cache_policy_id",
             "origin_request_policy_id", "compute_profiles", "codebuild_builds", "database_engine", "api_entry", "max_managed_policies", "use_inline_policy"}
 
 
@@ -88,7 +88,7 @@ def components(config):
     for part in ("roles", "policies"):
         docs["iam-" + part] = m["installer-iam-policy"].generate(c["account_id"], c["name_prefix"], c["environment"], *iam, part)
     for part in ("storage", "operations"):
-        docs[part] = m["installer-service-policy"].generate(*values, part, *buckets, c["controller_instance_id"])
+        docs[part] = m["installer-service-policy"].generate(*values, part, *buckets, c["controller_instance_id"], c.get("pages_bucket"))
     for part in ("network-create", "network-manage", "network-tags"):
         docs[part] = m["installer-network-policy"].generate(*values, part)
     if c.get("compute_profiles"):
@@ -219,7 +219,7 @@ def simulate(config, policies):
     values = (c["account_id"], c["region"], c["name_prefix"], c["environment"])
     packed = list(policies.values())
     iam = (c["platform_boundary_arn"], c["project_boundary_arn"], c["installer_role_arn"])
-    buckets = (c.get("artifact_bucket"), c.get("backup_bucket"), c["controller_instance_id"])
+    buckets = (c.get("artifact_bucket"), c.get("backup_bucket"), c["controller_instance_id"], c.get("pages_bucket"))
     results = {}
     with packed_simulator(modules, packed):
         results["iam"] = modules["installer-iam-policy"].simulate([], c["account_id"], c["name_prefix"], c["environment"], *iam)

@@ -26,7 +26,7 @@ BUCKET_ACTIONS = [
 
 
 def generate(account, region, prefix, environment, component, artifact_bucket=None,
-             backup_bucket=None, controller_instance=None):
+             backup_bucket=None, controller_instance=None, pages_bucket=None):
     if not re.fullmatch(r"[0-9]{12}", account):
         raise ValueError("account must be twelve digits")
     if not re.fullmatch(r"[a-z]{2}-[a-z]+(?:-[a-z]+)?-[0-9]+", region) or region.startswith(("cn-", "us-gov-", "us-iso")):
@@ -49,6 +49,7 @@ def generate(account, region, prefix, environment, component, artifact_bucket=No
 
     artifact = bucket_resource(artifact_bucket, "bundles")
     backup = bucket_resource(backup_bucket, "repos")
+    pages = bucket_resource(pages_bucket, "pages")
     regional = {"StringEquals": {"aws:RequestedRegion": region}}
     owned = {"StringEquals": {"s3:ResourceAccount": account, "aws:RequestedRegion": region}}
     statements = []
@@ -65,8 +66,8 @@ def generate(account, region, prefix, environment, component, artifact_bucket=No
             location["Null"] = {"s3:LocationConstraint": "true"}
         else:
             location["StringEquals"]["s3:LocationConstraint"] = region
-        add("CreateInstallationBuckets", ["s3:CreateBucket"], [artifact, backup], location)
-        add("ManageOwnedInstallationBuckets", BUCKET_ACTIONS, [artifact, backup], owned)
+        add("CreateInstallationBuckets", ["s3:CreateBucket"], [artifact, backup, pages], location)
+        add("ManageOwnedInstallationBuckets", BUCKET_ACTIONS, [artifact, backup, pages], owned)
         add("UploadControlPlaneReleases", ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload",
                                             "s3:ListMultipartUploadParts"],
             [artifact + "/releases/control-plane/*.tar.gz", artifact + "/releases/installer/*.sh"], owned)
@@ -102,10 +103,11 @@ def generate(account, region, prefix, environment, component, artifact_bucket=No
 
 
 def simulation_cases(account, region, prefix, environment, component,
-                     artifact_bucket=None, backup_bucket=None, controller_instance=None):
+                     artifact_bucket=None, backup_bucket=None, controller_instance=None, pages_bucket=None):
     name = f"{prefix}-{environment}"
     artifact = "arn:aws:s3:::" + (artifact_bucket or f"{name}-bundles-example")
     backup = "arn:aws:s3:::" + (backup_bucket or f"{name}-repos-example")
+    pages = "arn:aws:s3:::" + (pages_bucket or f"{name}-pages-example")
     context = {"s3:ResourceAccount": account, "aws:RequestedRegion": region}
     wrong_region = "us-west-2" if region != "us-west-2" else "us-east-1"
     if component == "storage":
@@ -121,6 +123,10 @@ def simulation_cases(account, region, prefix, environment, component,
             ("create-unrelated-bucket", "s3:CreateBucket", "arn:aws:s3:::other-application", creation, "implicitDeny"),
             ("configure-artifacts", "s3:PutBucketVersioning", artifact, context, "allowed"),
             ("configure-backups", "s3:PutEncryptionConfiguration", backup, context, "allowed"),
+            ("create-pages-bucket", "s3:CreateBucket", pages, creation, "allowed"),
+            ("set-pages-bucket-policy", "s3:PutBucketPolicy", pages, context, "allowed"),
+            ("read-page", "s3:GetObject", pages + "/prj_example/live.html", context, "implicitDeny"),
+            ("replace-page", "s3:PutObject", pages + "/prj_example/live.html", context, "implicitDeny"),
             ("configure-foreign-bucket", "s3:PutBucketPolicy", artifact,
              dict(context, **{"s3:ResourceAccount": "999999999999" if account != "999999999999" else "888888888888"}), "implicitDeny"),
             ("configure-bucket-without-owner", "s3:PutBucketPolicy", artifact,
@@ -190,11 +196,12 @@ if __name__ == "__main__":
     parser.add_argument("--component", required=True, choices=["storage", "operations"])
     parser.add_argument("--artifact-bucket")
     parser.add_argument("--backup-bucket")
+    parser.add_argument("--pages-bucket")
     parser.add_argument("--controller-instance-id")
     parser.add_argument("--simulate", action="store_true")
     args = parser.parse_args()
     values = (args.account_id, args.region, args.name_prefix, args.environment, args.component,
-              args.artifact_bucket, args.backup_bucket, args.controller_instance_id)
+              args.artifact_bucket, args.backup_bucket, args.controller_instance_id, args.pages_bucket)
     try:
         policy = generate(*values)
         print(json.dumps(simulate(policy, simulation_cases(*values)) if args.simulate else policy, indent=2))

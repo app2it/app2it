@@ -203,6 +203,7 @@ app2it env unset KEY
 | `ARTIFACT_STORE` | `local` | control plane — `local` or `s3`; `local` is refused when `APP_ENV=production` |
 | `ARTIFACT_DIR` | `./data/artifacts` | control plane — local artifact store |
 | `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ARTIFACT_BUCKET` | `us-east-1`, *(AWS)*, `app2it-bundles` | control plane — S3 artifacts; set the endpoint to Floci locally |
+| `AWS_PAGES_BUCKET` | *(none)* | control plane — single pages; needs CloudFront routing. Without it, `app2it publish` is refused |
 | `DEPLOYER` | `none` | control plane — `none` (builds end `BUILT`) or `lambdaweb`; production requires `lambdaweb` |
 | `AWS_EXECUTION_ROLE_ARN` | *(none)* | control plane — one role that all apps share. `lambdaweb` needs this or the two settings below |
 | `PROJECT_EXECUTION_ROLE_PREFIX`, `PROJECT_EXECUTION_BOUNDARY_ARN` | *(none)* | control plane — name prefix and permissions boundary of the role it creates for each app |

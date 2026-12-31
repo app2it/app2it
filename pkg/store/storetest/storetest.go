@@ -132,6 +132,7 @@ func testProjects(t *testing.T, s store.Store) {
 	}
 	want := *p
 	want.UpdatedAt = base
+	want.Kind = models.KindApp
 	want.OrgID = models.DefaultOrgID // projects without one join the default organization
 	if *got != want {
 		t.Fatalf("get by id:\n got %+v\nwant %+v", *got, want)

@@ -41,6 +41,7 @@ import (
 	"github.com/app2it/app2it/pkg/jobs"
 	"github.com/app2it/app2it/pkg/livecheck"
 	"github.com/app2it/app2it/pkg/logger"
+	"github.com/app2it/app2it/pkg/pages"
 	"github.com/app2it/app2it/pkg/previews"
 	"github.com/app2it/app2it/pkg/router"
 	"github.com/app2it/app2it/pkg/secrets"
@@ -206,6 +207,7 @@ func main() {
 	var links api.PreviewLinks
 	var seals appauth.SealKeySource                                                    // nil: managed authentication answers 503 on app hosts
 	var jobDirect func(ctx context.Context, projectID string, req *http.Request) error // nil: jobs call the public URL
+	var publisher *pages.Publisher                                                     // nil: publishing pages is refused
 	var protection api.AppProtection                                                   // nil: turning on app2it sign-in is refused
 	if cfg.Deployer == "lambdaweb" {
 		d, err := deployer.New(context.Background(), cfg.AWSRegion, cfg.LambdaWebEndpointURL, deployer.Config{
@@ -232,6 +234,16 @@ func main() {
 			cancelRoutes()
 			if routeErr != nil {
 				log.Fatalf("[app2it-control-plane] Routing: %v", routeErr)
+			}
+			if cfg.AWSPagesBucket != "" {
+				client, err := builder.NewS3Client(context.Background(), cfg.AWSRegion, cfg.AWSEndpointURL)
+				if err != nil {
+					log.Fatalf("[app2it-control-plane] Pages: %v", err)
+				}
+				storage := &pages.S3{Client: client, Bucket: cfg.AWSPagesBucket}
+				publisher = &pages.Publisher{Store: st, Storage: storage, Routes: routes, Checks: checker, WorkDir: cfg.BuildWorkDir}
+				cleaner.Pages = storage
+				log.Printf("[app2it-control-plane] Publishing pages to bucket %s", cfg.AWSPagesBucket)
 			}
 			d.Routes = routes
 			reaper.Routes, links, cleaner.Routes = routes, routes, routes
@@ -277,6 +289,14 @@ func main() {
 	}
 	if protection != nil {
 		apiOpts = append(apiOpts, api.WithAppProtection(protection))
+	}
+	if publisher != nil {
+		apiOpts = append(apiOpts, api.WithPages(publisher))
+		go func() {
+			if err := publisher.Reconcile(routeRunCtx); err != nil {
+				log.Printf("[pages] ERROR: %v", err)
+			}
+		}()
 	}
 	var hostURL func(string) string = func(label string) string { return label }
 	if links != nil {

@@ -12,11 +12,12 @@ const routes = {
     demo: app,
     'demo--next': 'p:' + app,
     evil: 'a:prj_1:evil.example.org',
+    report: 'a:prj_1:s:prj_1', notice: 's:prj_2', 'bad-page': 's:../prj_1',
     _authkey: env.KEY, _authkey_prev: env.PREV, _key: 'f'.repeat(64),
 };
 let origin = null;
 const cf = { kvs: () => ({ get: async key => { if (!(key in routes)) throw Error('missing'); return routes[key]; } }),
-    updateRequestOrigin: value => { origin = value; } };
+    updateRequestOrigin: value => { origin = value; }, selectRequestOriginById: id => { origin = id; } };
 const sandbox = { cf, crypto: require('crypto'), Buffer, Date };
 vm.createContext(sandbox);
 const source = fs.readFileSync(process.argv[2], 'utf8');
@@ -133,6 +134,31 @@ const shop = 'shop.example.test';
     assert.equal(out.headers['x-app2it-edge'], undefined);
     assert.equal(origin.domainName, app);
     assert.deepEqual(Object.keys(out.cookies), ['session']);
+
+    // Pages: S3 gets one fixed object name and nothing the viewer chose.
+    const report = 'report.example.test', extras = { querystring: { versionId: { value: 'old' } }, headers: page };
+    for (const [host, uri, cookies] of [['notice.example.test', '/prj_2/live.html', {}], [report, '/prj_1/live.html', { '__Host-app2it-auth': env.PAGE }]]) {
+        for (const method of ['GET', 'HEAD']) {
+            out = await run(req(host, Object.assign({ method, cookies: Object.assign({ mine: '1' }, cookies) }, extras)));
+            assert.equal(origin, 'pages');
+            assert.equal(out.uri, uri);
+            assert.deepEqual([out.querystring, out.cookies], [{}, {}]);
+            assert.equal(out.headers['app2it-identity'], undefined);
+        }
+        for (const bad of [{ method: 'POST' }, { method: 'PUT' }, { uri: '/prj_1/live.html' }, { uri: '/prj_2/versions/dep_1.html' }, { uri: '//' }]) {
+            out = await run(req(host, Object.assign({ cookies }, extras, bad)));
+            assert.equal(out.statusCode, 404, JSON.stringify(bad));
+            assert.equal(origin, null);
+        }
+    }
+    for (const cookies of [{}, { '__Host-app2it-auth': env.VALID }]) { // none, or another host's
+        out = await run(req(report, { headers: page, cookies }));
+        assert.ok(out.statusCode >= 300, 'a private page needs its own session');
+        assert.equal(origin, null);
+    }
+    out = await run(req('bad-page.example.test', { headers: page }));
+    assert.equal(out.statusCode, 404);
+    assert.equal(origin, null);
 
     // T13: without the seal key, protected hosts and sign-in fail closed; public hosts work.
     delete routes._authkey;

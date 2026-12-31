@@ -16,7 +16,7 @@ import (
 func WithUsage(s *usage.Service) Option { return func(o *options) { o.usage = s } }
 
 func (h *handler) projectUsage(w http.ResponseWriter, r *http.Request) {
-	p := h.projectAs(w, r, models.RoleViewer)
+	p := h.appAs(w, r, models.RoleViewer)
 	if p == nil {
 		return
 	}

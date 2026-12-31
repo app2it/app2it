@@ -44,7 +44,9 @@ async function handler(event) {
     if (isPrivate) domain = domain.slice(2);
     // Route data is written only by the control plane. Check it here too so
     // corrupt data can never turn this into an arbitrary outbound proxy.
-    if (!originPattern.test(domain)) return missing();
+    var page = /^s:([a-z0-9_]{1,64})$/.exec(domain);
+    if (!page && !originPattern.test(domain)) return missing();
+    if (page && (request.uri !== '/' || !/^(GET|HEAD)$/.test(request.method))) return missing();
     if (request.uri === '/_app2it/auth' && !isPrivate) return missing();
     if (project) {
         var refused = await gate(request, host, project[1], now);
@@ -70,6 +72,15 @@ async function handler(event) {
     }
     // The app never sees app2it cookies (T11), even stale ones.
     for (var name in request.cookies) if (/^__Host-app(2)?it-/.test(name)) delete request.cookies[name];
+    if (page) {
+        // One S3 object, whatever the viewer sent.
+        delete request.headers['app2it-identity'];
+        request.cookies = {};
+        request.querystring = {};
+        request.uri = '/' + page[1] + '/live.html';
+        cf.selectRequestOriginById('pages');
+        return request;
+    }
     request.headers['x-forwarded-host'] = { value: host };
     // Inherit the OAC's always-amz-auth mode: "always" would replace viewer
     // authorization and WebFunction origins don't support it.

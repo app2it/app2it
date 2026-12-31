@@ -13,7 +13,7 @@ app2it doesn't need account administrator credentials for normal operation. Inst
 |---|---|---|
 | Your security admin | Applying the bootstrap: the roles, boundaries, state and keys | Yours. Never given to builders or stored in app2it |
 | Installer role | Reviewed Terraform changes and upgrades | This install's resource names, Region, network, buckets and hosted zone |
-| Control-plane role | Deploying apps, creating databases, moving bundles, launching build VMs or CodeBuild builds | app2it's own functions, buckets, secrets and keys |
+| Control-plane role | Deploying apps, creating databases, moving bundles, publishing pages, launching build VMs or CodeBuild builds | app2it's own functions, buckets, secrets and keys |
 | Project runtime role | Running one app | Its own log groups, with no ability to create resources |
 | Build VM, on EC2 | Untrusted build scripts | No instance profile or platform AWS credentials |
 | Build VM, on CodeBuild | Untrusted build scripts | A role that can only write build logs. Build steps are blocked from reaching it |

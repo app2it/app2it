@@ -109,6 +109,8 @@ func scopedRouteAllowed(r *http.Request) bool {
 		return true
 	case p == "/api/projects" && r.Method == http.MethodGet:
 		return true
+	case strings.HasPrefix(p, "/api/pages/"):
+		return true // the handler refuses to create a page
 	case strings.HasPrefix(p, "/api/projects/"):
 		_, rest, _ := strings.Cut(strings.TrimPrefix(p, "/api/projects/"), "/")
 		section, _, _ := strings.Cut(rest, "/")
