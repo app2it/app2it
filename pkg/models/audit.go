@@ -34,6 +34,9 @@ const (
 	AuditGitHubConnect    = "github.connect"
 	AuditGitHubDisconnect = "github.disconnect"
 	AuditJobRun           = "job.run"
+	AuditTaskRun          = "task.run"    // someone started a task
+	AuditTaskCancel       = "task.cancel" // someone cancelled a run
+	AuditTaskFinish       = "task.finish" // a task started by hand ended
 	AuditGitPush          = "git.push"
 	AuditEnvSet           = "env.set"
 	AuditEnvUnset         = "env.unset"

@@ -265,9 +265,21 @@ func (s *Scheduler) call(job models.Job) (int, string) {
 
 // liveURL is the URL of the project's latest live release.
 func liveURL(ctx context.Context, st store.Store, projectID string) (string, error) {
-	deps, err := st.ListDeploymentsByProject(ctx, projectID)
+	live, err := liveDeployment(ctx, st, projectID)
 	if err != nil {
 		return "", err
+	}
+	if live == nil {
+		return "", errors.New("nothing is live to call")
+	}
+	return live.DeployedURL, nil
+}
+
+// liveDeployment is the project's latest live release, or nil.
+func liveDeployment(ctx context.Context, st store.Store, projectID string) (*models.Deployment, error) {
+	deps, err := st.ListDeploymentsByProject(ctx, projectID)
+	if err != nil {
+		return nil, err
 	}
 	var live *models.Deployment
 	for _, d := range deps {
@@ -276,10 +288,7 @@ func liveURL(ctx context.Context, st store.Store, projectID string) (string, err
 			live = d
 		}
 	}
-	if live == nil {
-		return "", errors.New("nothing is live to call")
-	}
-	return live.DeployedURL, nil
+	return live, nil
 }
 
 // Run sweeps every Interval until ctx ends, then waits for running jobs.

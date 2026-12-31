@@ -326,7 +326,7 @@ func main() {
 	pool.JobKeys = jobKeys
 	pool.Tasks = &jobs.Tasks{Store: st, Keys: jobKeys, Direct: jobDirect}
 	scheduler := &jobs.Scheduler{Store: st, Keys: jobKeys, Direct: jobDirect}
-	apiOpts = append(apiOpts, api.WithJobs(scheduler))
+	apiOpts = append(apiOpts, api.WithJobs(scheduler), api.WithTasks(pool.Tasks))
 	jobsDone := make(chan struct{})
 	go func() { defer close(jobsDone); scheduler.Run(routeRunCtx) }()
 	previewsDone := make(chan struct{})

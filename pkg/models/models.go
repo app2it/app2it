@@ -43,6 +43,7 @@ type BuildResult struct {
 	Entry           string // detected entry file, set on success
 	Runtime         string // Web Functions runtime, such as "nodejs24.x", set on success
 	Jobs            []Job  // scheduled jobs from app2it.toml, set on success
+	Tasks           []Task // tasks from app2it.toml, set on success
 	Error           string // set on failure
 	Checks          []CheckResult
 }
@@ -283,6 +284,8 @@ type Deployment struct {
 	Jobs []Job `json:"jobs,omitempty" db:"jobs"`
 	// Checks are this deployment's deploy check results.
 	Checks []CheckResult `json:"checks,omitempty" db:"checks"`
+	// DeclaredTasks are the tasks in its app2it.toml.
+	DeclaredTasks []Task `json:"-" db:"tasks"`
 	// Tasks are the runs of its deploy tasks, in order. Filled by the API.
 	Tasks []*TaskRun `json:"tasks,omitempty" db:"-"`
 	// ChecksOverride is an admin's reason for running it past failed checks.
@@ -641,20 +644,28 @@ type App2itManifest struct {
 	} `toml:"github"`
 	// Jobs are scheduled HTTP calls to the live app ([[jobs]]).
 	Jobs []JobSpec `toml:"jobs"`
-	// Tasks are calls made to a new release before visitors reach it ([[tasks]]).
+	// Tasks are calls made to a new release before visitors reach it, or when
+	// someone starts them ([[tasks]]).
 	Tasks []TaskSpec `toml:"tasks"`
 }
 
 // TaskTriggerDeploy runs a task on each new release, before it goes live.
 const TaskTriggerDeploy = "deploy"
 
+// TaskTriggerManual runs a task only when someone starts it.
+const TaskTriggerManual = "manual"
+
 // TaskSpec is one [[tasks]] entry.
 type TaskSpec struct {
 	Name    string `toml:"name"`
 	Trigger string `toml:"trigger"`
 	Path    string `toml:"path"`
-	// Timeout is a duration such as "2m" (default 1m, at most 5m).
+	// Timeout is a duration such as "2m" (default 1m; at most 5m for deploy
+	// tasks and 15m for manual ones).
 	Timeout string `toml:"timeout"`
+	// Progress shows the answer's lines as they arrive. Its last line must
+	// then be "done".
+	Progress bool `toml:"progress"`
 }
 
 // Task is a validated task.
@@ -663,20 +674,42 @@ type Task struct {
 	Trigger        string `json:"trigger"`
 	Path           string `json:"path"`
 	TimeoutSeconds int    `json:"timeout_seconds"`
+	Progress       bool   `json:"progress,omitempty"`
 }
 
-// TaskRun is one call of a task. Output is the start of the app's answer.
+// TaskRun is one call of a task.
 type TaskRun struct {
-	ID           string     `json:"id"`
-	ProjectID    string     `json:"project_id"`
-	DeploymentID string     `json:"deployment_id"`
-	Task         string     `json:"task"`
-	Trigger      string     `json:"trigger"`
-	StartedAt    time.Time  `json:"started_at"`
-	FinishedAt   *time.Time `json:"finished_at,omitempty"`
-	HTTPStatus   int        `json:"http_status,omitempty"`
-	Error        string     `json:"error,omitempty"`
-	Output       string     `json:"output,omitempty"`
+	ID           string `json:"id"`
+	ProjectID    string `json:"project_id"`
+	DeploymentID string `json:"deployment_id"`
+	Task         string `json:"task"`
+	Trigger      string `json:"trigger"` // how it started: TaskTriggerDeploy or TaskTriggerManual
+	// StartedBy is the user who started it by hand, and Branch the preview it
+	// ran on ("" for the live app).
+	StartedBy      string     `json:"started_by,omitempty"`
+	StartedByEmail string     `json:"started_by_email,omitempty"` // filled by the API
+	Branch         string     `json:"branch,omitempty"`
+	StartedAt      time.Time  `json:"started_at"`
+	FinishedAt     *time.Time `json:"finished_at,omitempty"`
+	HTTPStatus     int        `json:"http_status,omitempty"`
+	Error          string     `json:"error,omitempty"`
+	// Output is the kept part of the app's answer: its start or, for a task
+	// that reports progress, its end. OutputDropped is how many bytes came
+	// before it.
+	Output        string `json:"output,omitempty"`
+	OutputDropped int64  `json:"output_dropped,omitempty"`
+}
+
+// TasksInfo is the live release's tasks and the project's recent runs by hand.
+type TasksInfo struct {
+	Tasks  []Task     `json:"tasks"`
+	Runs   []*TaskRun `json:"runs"`
+	Latest []*TaskRun `json:"latest"` // each task's newest run by hand on the live app
+}
+
+// RunTaskRequest starts a task on the live app, or on a branch's preview.
+type RunTaskRequest struct {
+	Branch string `json:"branch,omitempty"`
 }
 
 // JobSpec is one [[jobs]] entry: app2it calls POST <path> on the live app at

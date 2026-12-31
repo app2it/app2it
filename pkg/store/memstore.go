@@ -583,6 +583,7 @@ func (s *MemStore) FinishBuild(_ context.Context, id string, r models.BuildResul
 	d.Entry = r.Entry
 	d.Runtime = r.Runtime
 	d.Jobs = append([]models.Job(nil), r.Jobs...)
+	d.DeclaredTasks = append([]models.Task(nil), r.Tasks...)
 	d.Checks = append([]models.CheckResult(nil), r.Checks...)
 	d.ErrorMessage = r.Error
 	if r.Status.Terminal() {
@@ -958,17 +959,57 @@ func (s *MemStore) CreateTaskRun(_ context.Context, r *models.TaskRun) error {
 	return nil
 }
 
-func (s *MemStore) FinishTaskRun(_ context.Context, id string, finished time.Time, status int, errMsg, output string) error {
+func (s *MemStore) FinishTaskRun(_ context.Context, id string, finished time.Time, status int, errMsg, output string, dropped int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.taskRuns {
 		if r.ID == id && r.FinishedAt == nil {
 			f := timestamp(finished)
-			r.FinishedAt, r.HTTPStatus, r.Error, r.Output = &f, status, errMsg, output
+			r.FinishedAt, r.HTTPStatus, r.Error, r.Output, r.OutputDropped = &f, status, errMsg, output, dropped
 			return nil
 		}
 	}
 	return ErrNotFound
+}
+
+func (s *MemStore) SaveTaskOutput(_ context.Context, id, output string, dropped int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.taskRuns {
+		if r.ID == id && r.FinishedAt == nil {
+			r.Output, r.OutputDropped = output, dropped
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (s *MemStore) ListManualTaskRuns(_ context.Context, projectID, task string, limit int) ([]*models.TaskRun, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*models.TaskRun
+	for _, r := range s.taskRuns {
+		if r.ProjectID == projectID && r.Trigger == models.TaskTriggerManual && (task == "" || r.Task == task) {
+			c := *r
+			out = append(out, &c)
+		}
+	}
+	slices.SortFunc(out, func(a, b *models.TaskRun) int {
+		return cmp.Or(b.StartedAt.Compare(a.StartedAt), cmp.Compare(b.ID, a.ID))
+	})
+	return out[:min(limit, len(out))], nil
+}
+
+func (s *MemStore) GetTaskRun(_ context.Context, projectID, id string) (*models.TaskRun, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, r := range s.taskRuns {
+		if r.ProjectID == projectID && r.ID == id {
+			c := *r
+			return &c, nil
+		}
+	}
+	return nil, ErrNotFound
 }
 
 func (s *MemStore) InterruptTaskRuns(_ context.Context, at time.Time, errMsg string) (int, error) {
@@ -989,7 +1030,7 @@ func (s *MemStore) ListTaskRuns(_ context.Context, projectID string, deploymentI
 	defer s.mu.RUnlock()
 	var out []*models.TaskRun
 	for _, r := range s.taskRuns {
-		if r.ProjectID == projectID && slices.Contains(deploymentIDs, r.DeploymentID) {
+		if r.ProjectID == projectID && slices.Contains(deploymentIDs, r.DeploymentID) && r.Trigger == models.TaskTriggerDeploy {
 			c := *r
 			out = append(out, &c)
 		}

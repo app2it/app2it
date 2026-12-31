@@ -11,7 +11,7 @@ description: See what was deleted, when its backups expire, and remove them soon
 |---|---|---|
 | App, previews and execution role | Removed in minutes | None |
 | App logs | Kept in CloudWatch for your app log retention, 90 days by default | None |
-| Build logs, and the records of deployments, job runs and deploy tasks | Kept | Aurora backups, 7 days |
+| Build logs, and the records of deployments, job runs and task runs | Kept | Aurora backups, 7 days |
 | Code | Removed in minutes | Old backup versions in S3, 30 days |
 | Release bundles | Removed in minutes | Old versions in S3, 30 days |
 | Database | Removed by `app2it db destroy` | Aurora backups, 7 days |

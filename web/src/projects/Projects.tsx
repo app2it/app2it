@@ -11,6 +11,7 @@ import {localTimes, runtimeLine} from '../shared/logtime';
 import {activitySubject, activityTitle, ago, createdLabel, deploymentTarget, duration, loadedCapabilities, roleAtLeast, shortCommit, statusLabel, statusTone} from './format';
 import {AccessGrants, DatabasePanel, DeployForm, EnvironmentSection, GitHubPanel, Previews, ReleaseActions, SettingsForm} from './Operations';
 import {JobsPanel} from './Jobs';
+import {TasksPanel} from './TasksPanel';
 import {RoutedUsage} from './Usage';
 import {DeploymentChecks} from './Checks';
 import {DeploymentTasks} from './Tasks';
@@ -224,7 +225,7 @@ export function ProjectPage({slug, tab, organization, onKind}: {slug: string; ta
     case 'previews': body = caps ? <Previews slug={current.slug} canLink={caps.preview_links && roleAtLeast(role, 'viewer')}/> : <Loading/>; break;
     case 'environment': body = <EnvironmentSection slug={slug} role={role}/>; break;
     case 'database': body = caps ? <DatabasePanel slug={current.slug} role={role} enabled={caps.databases}/> : <Loading/>; break;
-    case 'jobs': body = caps ? <JobsPanel slug={current.slug} role={role} canRun={caps.jobs}/> : <Loading/>; break;
+    case 'jobs': body = caps ? <><JobsPanel slug={current.slug} role={role} canRun={caps.jobs}/>{caps.jobs ? <TasksPanel slug={current.slug} role={role}/> : null}</> : <Loading/>; break;
     case 'access': body = roleAtLeast(role, 'owner') ? <>
       <AccessCards slug={current.slug} noun={page ? 'page' : 'app'} orgID={current.org_id} onChange={protectedNow => setProtection({slug: current.slug, protected: protectedNow})}/>
     </> : <section className="card card-body"><h2>Access</h2><p>This {page ? 'page' : 'app'} is {current.app_protected ? 'protected: visitors must sign in with app2it' : 'public'}. Only project owners, organization owners and platform admins manage access.</p></section>; break;
