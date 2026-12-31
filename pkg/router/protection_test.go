@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -208,7 +209,7 @@ func TestPruneRemovesOrphanedProtectedRoutes(t *testing.T) {
 	keys.values["gone"] = "a:prj_missing:" + testOrigin // a project that no longer exists
 	keys.values["corrupt"] = "a:prj_1:"                 // not a route; left alone
 	keys.values["shopp"] = "p:" + testOrigin            // private values stay untouched
-	if err := r.prune(ctx, st, map[string]string{}); err != nil {
+	if err := r.prune(ctx, st, maps.Clone(keys.values), nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, label := range []string{"oldshop", "gone"} {

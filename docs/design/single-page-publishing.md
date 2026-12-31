@@ -161,7 +161,9 @@ with 1,000 pages.
 | Regular listing for changes made outside app2it | Hourly | Daily |
 | Regular listing with 10,000 pages, a month | $144 | $6 |
 
-This is worth doing even without pages.
+This is worth doing even without pages, so it was built first. The router's tests count the calls: with 4 projects or
+80, a new project makes none until it's deployed, and turning on sign-in makes at most 5. A restart with 80 projects that
+are already right makes 2, where it used to make about 480.
 
 **Limits:**
 
@@ -220,7 +222,7 @@ Those come with the build.
 ## Build order
 
 1. The AWS test. Done.
-2. Route sync: update only what changed. It helps apps too, and can ship alone.
+2. Route sync: update only what changed. Done; see [what it saves](#scale-and-cost).
 3. Storage, API, edge function and `app2it publish`.
 4. The console, guides and load test.
 

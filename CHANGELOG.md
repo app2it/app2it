@@ -16,6 +16,9 @@ to the version when releasing.
 - The restricted installer guide covers small installations, and names every setting each step needs.
 - The guides say plainly that every app is public until you connect single sign-on, and that older apps stay public after.
 - `scripts/install.sh <env> --check` no longer reports the host as done before it exists.
+- Adding, renaming or changing sign-in on one app no longer rechecks every app's address. AWS bills those checks, at $1
+  per 1,000 calls, so installations with many apps save the most. A restart now writes only the addresses that differ,
+  and the check for changes made outside app2it runs once a day instead of every hour.
 
 ## v0.3.1 — 2026-12-30
 

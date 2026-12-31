@@ -60,42 +60,80 @@ type Router struct {
 	// Run retries them every tick.
 	pendingMu sync.Mutex
 	pending   map[string]bool
+
+	// backfilled is the route state the last successful Backfill started
+	// from. Run compares against it, so startup syncs every project once.
+	backfilled map[string]string
 }
 
 // Backfill protects and publishes existing endpoints before workers start.
 // Projects without an endpoint acquire their route on their first deployment.
+// It lists the route store once and writes only the routes that differ.
 // A project whose protection update fails is logged and left pending for
 // Run to retry, so one project's routes cannot stop the others.
 func (r *Router) Backfill(ctx context.Context, st store.Store) error {
+	state, err := routeState(ctx, st)
+	if err != nil {
+		return fmt.Errorf("list projects for routing: %w", err)
+	}
 	projects, err := st.ListProjects(ctx)
 	if err != nil {
 		return fmt.Errorf("list projects for routing: %w", err)
 	}
+	known, err := r.listRoutes(ctx)
+	if err != nil {
+		return err
+	}
 	desired := make(map[string]string, len(projects))
 	for _, project := range projects {
 		// Next and preview hosts may exist without a live endpoint.
-		if err := r.ApplyProtection(ctx, project); err != nil {
+		if err := r.applyProtectionKnown(ctx, project, known); err != nil {
 			log.Printf("[router] apply protection to %s: %v", project.Slug, err)
 		}
-		name := deployer.FunctionName(project.ID)
-		ep, err := r.Functions.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{FunctionName: aws.String(name), EndpointName: aws.String(deployer.DefaultEndpointName)})
-		var missing *types.ResourceNotFoundException
-		if errors.As(err, &missing) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("read endpoint for %s: %w", project.Slug, err)
-		}
-		url, err := r.Publish(ctx, project.Slug, aws.ToString(ep.FunctionArn), name, deployer.DefaultEndpointName, aws.ToString(ep.DomainName), deployer.RouteAccess{ProjectID: project.ID})
+		domain, err := r.syncLive(ctx, st, project, known)
 		if err != nil {
 			return fmt.Errorf("backfill %s: %w", project.Slug, err)
 		}
-		desired[project.Slug] = aws.ToString(ep.DomainName)
-		if err := st.ReconcileDeploymentURLs(ctx, project.ID, url); err != nil {
-			return fmt.Errorf("reconcile %s URLs: %w", project.Slug, err)
+		if domain != "" {
+			desired[project.Slug] = domain
 		}
 	}
-	return r.prune(ctx, st, desired)
+	if err := r.prune(ctx, st, known, desired); err != nil {
+		return err
+	}
+	r.backfilled = state
+	return nil
+}
+
+// syncLive publishes a project's live endpoint, if it has one, and returns
+// its domain. known holds the values already read from the route store.
+func (r *Router) syncLive(ctx context.Context, st store.Store, p *models.Project, known map[string]string) (string, error) {
+	ep, err := r.liveEndpoint(ctx, p.ID)
+	if err != nil || ep == nil {
+		return "", err
+	}
+	domain := aws.ToString(ep.DomainName)
+	url, err := r.publish(ctx, p.Slug, aws.ToString(ep.FunctionArn), deployer.FunctionName(p.ID), deployer.DefaultEndpointName, domain, deployer.RouteAccess{ProjectID: p.ID}, known)
+	if err != nil {
+		return "", err
+	}
+	if err := st.ReconcileDeploymentURLs(ctx, p.ID, url); err != nil {
+		return "", fmt.Errorf("reconcile URLs: %w", err)
+	}
+	return domain, nil
+}
+
+// liveEndpoint is a project's live endpoint, or nil if it has none.
+func (r *Router) liveEndpoint(ctx context.Context, projectID string) (*lambdaweb.GetWebFunctionEndpointOutput, error) {
+	ep, err := r.Functions.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{FunctionName: aws.String(deployer.FunctionName(projectID)), EndpointName: aws.String(deployer.DefaultEndpointName)})
+	var missing *types.ResourceNotFoundException
+	if errors.As(err, &missing) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read live endpoint: %w", err)
+	}
+	return ep, nil
 }
 
 func New(ctx context.Context, region, kvsARN, distributionARN, domain string) (*Router, error) {
@@ -121,6 +159,14 @@ var originPattern = regexp.MustCompile(`^[a-z0-9.-]+\.lambda-web\.[a-z0-9-]+\.on
 // app2it sign-in needs a sealed cookie. Route mutation is atomic and
 // uses ETag retries, allowing concurrent projects.
 func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, endpoint, domain string, access deployer.RouteAccess) (string, error) {
+	return r.publish(ctx, slug, functionARN, functionName, endpoint, domain, access, nil)
+}
+
+// publish is Publish with route store values already read (nil if none). A
+// host whose value is already right isn't written again, which saves two
+// billed calls. A setting that changes later rewrites the host itself, through
+// ApplyProtection, because the host exists.
+func (r *Router) publish(ctx context.Context, slug, functionARN, functionName, endpoint, domain string, access deployer.RouteAccess, known map[string]string) (string, error) {
 	if !models.ValidSlug(slug) || !originPattern.MatchString(domain) {
 		return "", errors.New("invalid project slug or WebFunction origin")
 	}
@@ -166,6 +212,15 @@ func (r *Router) Publish(ctx context.Context, slug, functionARN, functionName, e
 		}
 		if err := wait(ctx, delay); err != nil {
 			return "", err
+		}
+	}
+	if current := known[slug]; current != "" {
+		value, _, err := r.routeValue(ctx, access, domain)
+		if err != nil {
+			return "", fmt.Errorf("publish route: %w", err)
+		}
+		if value == current {
+			return r.HostURL(slug), nil
 		}
 	}
 	// The setting can change after the value is chosen but before it is
