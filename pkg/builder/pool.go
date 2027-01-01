@@ -399,6 +399,7 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		for _, t := range art.Plan.Tasks { // manual ones too
 			req.TimeoutSeconds = max(req.TimeoutSeconds, int32(t.TimeoutSeconds))
 		}
+		req.InService = func(ctx context.Context) error { return p.refuseDisabled(ctx, dep) }
 		if len(tasks) > 0 {
 			req.Tasks = func(ctx context.Context, endpoint, url string) error {
 				return p.Tasks.RunDeploy(ctx, dep, tasks, endpoint, url, logBuf)
@@ -589,6 +590,11 @@ func (p *Pool) ensurePreviewDatabase(ctx context.Context, dep *models.Deployment
 		if v.Key == dbprov.EnvKey {
 			return dbprov.ErrEnvConflict
 		}
+	}
+	// An overridden deployment can be older than its preview's removal. Nothing
+	// would remove a database made now.
+	if _, err := p.Store.GetPreview(ctx, dep.ProjectID, dep.Branch); err != nil {
+		return fmt.Errorf("load preview of %s: %w", dep.Branch, err)
 	}
 	db, created, err := dbprov.EnsurePreview(ctx, p.Store, p.Databases, dep.ProjectID, dep.Branch)
 	if err != nil {

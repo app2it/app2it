@@ -57,6 +57,17 @@ func (h *handler) overrideChecks(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{"only a deployment stopped by checks can be overridden"})
 		return
 	}
+	if source.Target == models.TargetPreview {
+		_, err := h.store.GetPreview(r.Context(), p.ID, source.Branch)
+		if errors.Is(err, store.ErrNotFound) {
+			writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("the preview of %s was removed; push the branch again", source.Branch)})
+			return
+		}
+		if err != nil {
+			internalError(w, "look up preview", err)
+			return
+		}
+	}
 	dep := &models.Deployment{ID: ids.New("dep"), ProjectID: p.ID, CommitSHA: source.CommitSHA, Branch: source.Branch,
 		Trigger: models.TriggerManual, Status: models.StatusQueued, Target: source.Target, ChecksOverride: reason,
 		TriggeredBy: CurrentUser(r.Context()).ID}

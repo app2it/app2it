@@ -27,7 +27,7 @@ func TestOutagesCoverTheRightHostsAndComeOffCleanly(t *testing.T) {
 		if err := st.SetMaintenance(ctx, "prj_1", maintenance, nil); err != nil {
 			t.Fatal(err)
 		}
-		if err := st.SetDisabled(ctx, "prj_1", disabled, nil); err != nil {
+		if err := st.SetDisabled(ctx, "prj_1", disabled, false, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := r.ApplyProtection(ctx, p); err != nil {
@@ -77,7 +77,7 @@ func TestOutageSavedWithoutItsRoutesIsReconciled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetDisabled(ctx, "prj_1", &models.Outage{Reason: "x"}, nil); err != nil {
+	if err := st.SetDisabled(ctx, "prj_1", &models.Outage{Reason: "x"}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	after, err := routeState(ctx, st)

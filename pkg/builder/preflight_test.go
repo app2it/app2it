@@ -23,6 +23,7 @@ func TestInspect(t *testing.T) {
 		"manifest typo":      {map[string]string{"package.json": pkg(""), "server.js": listens, "app2it.toml": "[runn]\nentry = \"x\"\n"}, "unknown setting(s) runn", ""},
 		"no entry":           {map[string]string{"package.json": pkg(""), "package-lock.json": "{}", "x.js": listens}, "the entry file server.js doesn't exist", ""},
 		"entry from a build": {map[string]string{"package.json": `{"scripts":{"build":"tsc","start":"node dist/server.js"}}`, "package-lock.json": "{}", "server.ts": listens}, "", ""},
+		"entry from install": {map[string]string{"package.json": `{"scripts":{"postinstall":"tsc","start":"node dist/server.js"}}`, "package-lock.json": "{}", "server.ts": listens}, "", "unless the postinstall script makes it"},
 		"no npm lockfile":    {map[string]string{"package.json": pkg(""), "server.js": listens}, "", "no package-lock.json"},
 		"no pnpm lockfile":   {map[string]string{"package.json": pkg(pnpm), "server.js": listens}, "no pnpm-lock.yaml", ""},
 		"no yarn 4 lockfile": {map[string]string{"package.json": pkg(berry), "server.js": listens, ".yarnrc.yml": "nodeLinker: node-modules\n"}, "no yarn.lock", "no portable prune"},

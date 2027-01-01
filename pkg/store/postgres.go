@@ -656,26 +656,32 @@ func (s *Postgres) SetProjectPublic(ctx context.Context, projectID string, allow
 
 // SetMaintenance puts a project in or out of maintenance, with ev.
 func (s *Postgres) SetMaintenance(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
-	return s.setOutage(ctx, `UPDATE projects SET maintenance = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`, projectID, o, ev)
-}
-
-// SetDisabled disables or enables a project, with ev.
-func (s *Postgres) SetDisabled(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
-	return s.setOutage(ctx, `UPDATE projects SET disabled = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`, projectID, o, ev)
-}
-
-func (s *Postgres) setOutage(ctx context.Context, update, projectID string, o *models.Outage, ev *models.AuditEvent) error {
-	var value any // NULL
-	if o != nil {
-		value = o
-	}
 	return s.audited(ctx, ev, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, update, projectID, value, now())
-		if err == nil && tag.RowsAffected() == 0 {
-			err = ErrNotFound
-		}
-		return err
+		return execOneTx(ctx, tx, `UPDATE projects SET maintenance = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`, projectID, outageJSON(o), now())
 	})
+}
+
+// SetDisabled disables or enables a project, with ev. The row lock keeps the
+// admin rule true when two changes meet.
+func (s *Postgres) SetDisabled(ctx context.Context, projectID string, o *models.Outage, byAdmin bool, ev *models.AuditEvent) error {
+	return s.audited(ctx, ev, func(tx pgx.Tx) error {
+		var current *models.Outage
+		if err := tx.QueryRow(ctx, `SELECT disabled FROM projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, projectID).Scan(&current); err != nil {
+			return mapErr(err)
+		}
+		if current != nil && current.ByAdmin && !byAdmin {
+			return ErrDisabledByAdmin
+		}
+		return execOneTx(ctx, tx, `UPDATE projects SET disabled = $2, updated_at = $3 WHERE id = $1`, projectID, outageJSON(o), now())
+	})
+}
+
+// outageJSON is the column's value: NULL when o is nil.
+func outageJSON(o *models.Outage) any {
+	if o == nil {
+		return nil
+	}
+	return o
 }
 
 // SetPublicRequest records that the owner asks to make the app public, with ev.

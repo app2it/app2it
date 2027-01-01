@@ -48,10 +48,6 @@ func (h *handler) setAppDisabled(disable bool) http.HandlerFunc {
 			return
 		}
 		admin := CurrentUser(r.Context()).IsAdmin
-		if p.Disabled != nil && p.Disabled.ByAdmin && !admin {
-			writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("a platform admin disabled %s, so only a platform admin can change that: %s", p.Slug, p.Disabled.Reason)})
-			return
-		}
 		var o *models.Outage
 		action := models.AuditProjectEnable
 		if disable {
@@ -61,7 +57,11 @@ func (h *handler) setAppDisabled(disable bool) http.HandlerFunc {
 			}
 			o.BackAt, o.ByAdmin = nil, admin
 		}
-		if h.saveOutage(w, r, p, action, o, h.store.SetDisabled) {
+		// The store refuses to undo an admin's disable. p may be out of date.
+		save := func(ctx context.Context, id string, o *models.Outage, ev *models.AuditEvent) error {
+			return h.store.SetDisabled(ctx, id, o, admin, ev)
+		}
+		if h.saveOutage(w, r, p, action, o, save) {
 			p.Disabled = o
 			writeJSON(w, http.StatusOK, p)
 		}
@@ -106,6 +106,10 @@ func (h *handler) saveOutage(w http.ResponseWriter, r *http.Request, p *models.P
 	err := save(r.Context(), p.ID, o, auditEvent(r, action, "project", p.ID, detail))
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, apiError{fmt.Sprintf("project %q not found", p.Slug)})
+		return false
+	}
+	if errors.Is(err, store.ErrDisabledByAdmin) {
+		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("a platform admin disabled %s, so only a platform admin can change that", p.Slug)})
 		return false
 	}
 	if err != nil {

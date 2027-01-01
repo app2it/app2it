@@ -639,7 +639,7 @@ func TestProbeWaitsForRoutePropagation(t *testing.T) {
 	}))
 	defer server.Close()
 	d.Config.ProbeClient = server.Client()
-	if elapsed, status := d.probe(context.Background(), server.URL, "", &output); elapsed == 0 || status != 200 || calls != lastMiss+settledAnswers || strings.Contains(output.String(), "HTTP 404") {
+	if elapsed, status, err := d.probe(context.Background(), Request{}, server.URL, "", &output); err != nil || elapsed == 0 || status != 200 || calls != lastMiss+settledAnswers || strings.Contains(output.String(), "HTTP 404") {
 		t.Fatalf("calls=%d log=%s", calls, output.String())
 	}
 }
@@ -1015,5 +1015,70 @@ func TestProbeKnowsTheHoldingPage(t *testing.T) {
 	res, err := d.Deploy(context.Background(), request(), &log)
 	if err != nil || res.FirstResponse != 0 || res.ColdResponse != 0 || !strings.Contains(log.String(), "in maintenance") || strings.Contains(log.String(), "warning") {
 		t.Fatalf("res=%+v err=%v\n%s", res, err, log.String())
+	}
+}
+
+func TestDisablingAnAppStopsItsRelease(t *testing.T) {
+	for _, when := range []string{"before the tasks", "during the tasks", "at the live switch"} {
+		t.Run(when, func(t *testing.T) {
+			var disabled atomic.Bool
+			var api *fakeAPI
+			d, api, _ := deployedOnce(t, func(w http.ResponseWriter, _ *http.Request) {
+				if when == "at the live switch" && api != nil && api.weights() == "rev-2=100" {
+					disabled.Store(true)
+				}
+				if disabled.Load() { // what the edge answers, however broken the release is
+					w.Header().Set("X-App2it-Route", "disabled")
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}
+			})
+			ran := 0
+			req := request()
+			req.ProjectSlug = "shop"
+			req.InService = func(context.Context) error {
+				if disabled.Load() {
+					return errors.New("the app is disabled")
+				}
+				return nil
+			}
+			req.Tasks = func(context.Context, string, string) error {
+				ran++
+				disabled.Store(when == "during the tasks")
+				return nil
+			}
+			disabled.Store(when == "before the tasks")
+			_, err := d.Deploy(context.Background(), req, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), "the app is disabled") || api.weights() != "rev-1=100" {
+				t.Fatalf("err = %v, live = %s", err, api.weights())
+			}
+			if (ran == 0) != (when == "before the tasks") {
+				t.Fatalf("tasks ran %d times", ran)
+			}
+		})
+	}
+}
+
+// CloudFront's servers learn one by one that an app is enabled again.
+func TestADeployRightAfterEnablingWaitsForTheRoute(t *testing.T) {
+	calls := 0
+	d, api, _ := deployedOnce(t, ok)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls++; calls <= 3 {
+			w.Header().Set("X-App2it-Route", "disabled")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway) // the release is broken
+	}))
+	defer srv.Close()
+	d.Routes = &testRoutes{url: srv.URL}
+	req := request()
+	req.ProjectSlug = "shop"
+	req.InService = func(context.Context) error { return nil }
+	d.Config.ProbeClient = srv.Client()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := d.Deploy(ctx, req, io.Discard); err == nil || !strings.Contains(err.Error(), "HTTP 502") || api.weights() != "rev-1=100" {
+		t.Fatalf("err = %v, live = %s", err, api.weights())
 	}
 }

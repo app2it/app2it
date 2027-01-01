@@ -21,7 +21,7 @@ func testOutages(t *testing.T, s store.Store) {
 	if err := s.CreateDeployment(ctx, deployment("dep_1")); err != nil {
 		t.Fatalf("deploy in maintenance: %v", err)
 	}
-	if err := s.SetDisabled(ctx, "proj_1", &models.Outage{Reason: "Owner left", Since: base, By: "usr_2", ByAdmin: true}, event(models.AuditProjectDisable, "project", "proj_1")); err != nil {
+	if err := s.SetDisabled(ctx, "proj_1", &models.Outage{Reason: "Owner left", Since: base, By: "usr_2", ByAdmin: true}, true, event(models.AuditProjectDisable, "project", "proj_1")); err != nil {
 		t.Fatal(err)
 	}
 	p, err := s.GetProjectBySlug(ctx, "shop")
@@ -44,7 +44,15 @@ func testOutages(t *testing.T, s store.Store) {
 	}
 
 	// Each ends on its own, and other changes to the project keep them.
-	if err := s.SetDisabled(ctx, "proj_1", nil, nil); err != nil {
+	for _, o := range []*models.Outage{nil, {Reason: "Mine", Since: base, By: "usr_1"}} {
+		refused := event(models.AuditProjectEnable, "project", "proj_1")
+		wantErr(t, s.SetDisabled(ctx, "proj_1", o, false, refused), store.ErrDisabledByAdmin, "undo an admin's disable")
+		wantErr(t, s.AppendAuditEvent(ctx, refused), nil, "the refused change wasn't audited")
+	}
+	if p, _ = s.GetProjectByID(ctx, "proj_1"); p.Disabled == nil || p.Disabled.Reason != "Owner left" {
+		t.Fatalf("a refused change was made: %+v", p.Disabled)
+	}
+	if err := s.SetDisabled(ctx, "proj_1", nil, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if p, _ = s.GetProjectByID(ctx, "proj_1"); p.Disabled != nil || p.Maintenance == nil {
@@ -61,5 +69,5 @@ func testOutages(t *testing.T, s store.Store) {
 		t.Errorf("deploy once enabled: %v", err)
 	}
 	wantErr(t, s.SetMaintenance(ctx, "nope", maintenance, nil), store.ErrNotFound, "maintenance of no project")
-	wantErr(t, s.SetDisabled(ctx, "nope", nil, nil), store.ErrNotFound, "enable no project")
+	wantErr(t, s.SetDisabled(ctx, "nope", nil, true, nil), store.ErrNotFound, "enable no project")
 }

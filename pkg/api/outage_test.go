@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -97,5 +98,35 @@ func TestOnlyAnAdminUndoesAnAdminsDisable(t *testing.T) {
 	}
 	if rec := do(admin, http.MethodPost, "/api/projects/demo/enable", ""); rec.Code != http.StatusOK {
 		t.Fatalf("admin enable: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// bodyFunc is a request body that is read late.
+type bodyFunc func([]byte) (int, error)
+
+func (f bodyFunc) Read(p []byte) (int, error) { return f(p) }
+
+func TestARequestHeldOpenDoesNotUndoAnAdminsDisable(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	owner, admin := withToken(f.h, f.owner), withToken(f.h, f.adminToken)
+	rest := strings.NewReader(`{"reason":"mine"}`)
+	first := true
+	req := httptest.NewRequest(http.MethodPost, "/api/projects/demo/disable", bodyFunc(func(p []byte) (int, error) {
+		if first { // the server has the headers and waits for the body
+			first = false
+			if rec := do(admin, http.MethodPost, "/api/projects/demo/disable", `{"reason":"review"}`); rec.Code != http.StatusOK {
+				t.Errorf("admin disable: %d %s", rec.Code, rec.Body)
+			}
+		}
+		return rest.Read(p)
+	}))
+	rec := httptest.NewRecorder()
+	owner.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("owner's late disable: %d %s", rec.Code, rec.Body)
+	}
+	p, err := f.st.GetProjectByID(context.Background(), "prj_1")
+	if err != nil || p.Disabled == nil || !p.Disabled.ByAdmin || p.Disabled.Reason != "review" {
+		t.Fatalf("disabled = %+v, %v", p.Disabled, err)
 	}
 }

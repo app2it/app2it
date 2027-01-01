@@ -27,8 +27,12 @@ someone deleted it. And a builder had no way to tell visitors about a planned br
 address gets a prefix: `m:<back at>:<reason>:` for maintenance, or `d:::` for a disabled app. The usual value follows, so nothing else
 about the route changes. Route reconciliation restores the prefix like the rest of the route.
 
-A deployment could be queued just before the app is disabled. The build worker therefore checks again before it builds, and before it
-releases.
+A deployment could be queued just before the app is disabled. The build worker therefore checks again before it builds, before and after
+the deploy tasks, and before live traffic moves. If a new release's first request gets the disabled answer, the worker reads the setting:
+it puts the previous release back if the app is disabled, and tries again if CloudFront is only behind. Otherwise the answer would hide a
+release that can't start.
+
+The store checks the admin rule in the same transaction as the change, so a maintainer's request that overlaps an admin's can't undo it.
 
 CloudFront allows 10,240 bytes for a function, and 17 were free. Terraform now removes comments and indentation from the function when
 it uploads it. A test applies the same expression and checks the size.

@@ -1112,7 +1112,7 @@ func TestPoolReleasesNothingForADisabledApp(t *testing.T) {
 	releaser := &fakeReleaser{}
 	f.pool.Releaser = releaser
 	f.queue(t, "dep_1", models.TriggerPush, time.Now()) // queued just before
-	if err := f.st.SetDisabled(ctx, "prj_1", &models.Outage{Reason: "x"}, nil); err != nil {
+	if err := f.st.SetDisabled(ctx, "prj_1", &models.Outage{Reason: "x"}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.start(t)
