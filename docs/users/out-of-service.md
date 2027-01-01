@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-| | Maintenance | Disabled |
+| What changes | Maintenance | Disabled |
 |---|---|---|
 | For | A planned break, such as a big data change | An app that must stop: its owner left, or it leaks data |
 | Live address | A holding page with your reason | "This app is turned off" |
