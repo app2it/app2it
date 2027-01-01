@@ -70,6 +70,34 @@ func (p *Preflight) checkLockfile(dir string) {
 	p.Problems = append(p.Problems, "no "+file+": the build installs exactly what the lockfile says. Run "+pm+" install and commit "+file)
 }
 
+// installScript names a script of package.json that runs when packages are
+// installed, and so may make files, or "".
+func installScript(dir string, plan *Plan) string {
+	if plan.Runtime == "python" || !slices.ContainsFunc(plan.Steps, func(s Step) bool { return s.Name == "install" }) {
+		return ""
+	}
+	var pkg packageJSON
+	if raw, err := readSource(dir, "package.json"); err != nil || json.Unmarshal(raw, &pkg) != nil {
+		return ""
+	}
+	for _, name := range []string{"preinstall", "install", "postinstall", "prepare"} {
+		if pkg.Scripts[name] != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// missing reports a path that the release needs. It may still be made by a
+// script that runs on install.
+func (p *Preflight) missing(dir, what string) {
+	if script := installScript(dir, p.Plan); script != "" {
+		p.Warnings = append(p.Warnings, what+" doesn't exist: a deploy fails unless the "+script+" script makes it")
+		return
+	}
+	p.Problems = append(p.Problems, what+" doesn't exist, and there is no build step that could make it")
+}
+
 // checkEntry looks for the file the runtime loads, unless a build step may
 // still make it.
 func (p *Preflight) checkEntry(dir string) {
@@ -79,7 +107,7 @@ func (p *Preflight) checkEntry(dir string) {
 	switch p.Plan.Runtime {
 	case "nodejs":
 		if !exists(dir, filepath.FromSlash(p.Plan.Entry)) {
-			p.Problems = append(p.Problems, "the entry file "+p.Plan.Entry+" doesn't exist, and there is no build step that could make it")
+			p.missing(dir, "the entry file "+p.Plan.Entry)
 			return
 		}
 		p.Files = append(p.Files, p.Plan.Entry)
@@ -89,11 +117,11 @@ func (p *Preflight) checkEntry(dir string) {
 		}
 	case "static":
 		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(p.Plan.StaticDir))); err != nil || !info.IsDir() {
-			p.Problems = append(p.Problems, "[static] dir "+p.Plan.StaticDir+" doesn't exist, and there is no build step that could make it")
+			p.missing(dir, "[static] dir "+p.Plan.StaticDir)
 		}
 	case "binary":
 		if !exists(dir, filepath.FromSlash(p.Plan.Binary)) {
-			p.Problems = append(p.Problems, "the binary "+p.Plan.Binary+" doesn't exist, and there is no build step that could make it")
+			p.missing(dir, "the binary "+p.Plan.Binary)
 			return
 		}
 		p.Files = append(p.Files, p.Plan.Binary)

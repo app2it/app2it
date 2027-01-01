@@ -66,6 +66,19 @@ func TestServiceCommands(t *testing.T) {
 	}
 }
 
+func TestInventoryNamesAppsOutOfService(t *testing.T) {
+	out := &models.Outage{Reason: "x"}
+	for want, a := range map[string]models.AppInventoryItem{
+		"shop":                  {Slug: "shop"},
+		"shop (in maintenance)": {Slug: "shop", Maintenance: out},
+		"shop (disabled)":       {Slug: "shop", Maintenance: out, Disabled: out},
+	} {
+		if got := inventoryName(a); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
 func TestPrintService(t *testing.T) {
 	back := time.Now().Add(time.Hour)
 	for want, p := range map[string]*models.Project{

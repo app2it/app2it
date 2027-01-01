@@ -266,7 +266,7 @@ func (s *Postgres) GetProjectByID(ctx context.Context, id string) (*models.Proje
 }
 
 func (s *Postgres) GetProjectBySlug(ctx context.Context, slug string) (*models.Project, error) {
-	return scanProject(s.pool.QueryRow(ctx, `SELECT `+projectColumns+` FROM projects WHERE slug = $1`, slug))
+	return scanProject(s.pool.QueryRow(ctx, `SELECT `+projectColumns+` FROM projects WHERE slug = $1 AND deleted_at IS NULL`, slug))
 }
 
 func (s *Postgres) ListProjects(ctx context.Context) ([]*models.Project, error) {
@@ -298,12 +298,15 @@ func (s *Postgres) DeleteProject(ctx context.Context, id string) error {
 	return s.execOne(ctx, `DELETE FROM projects WHERE id = $1`, id)
 }
 
-func (s *Postgres) SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, ev *models.AuditEvent) (*models.Project, error) {
+func (s *Postgres) SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, byAdmin bool, ev *models.AuditEvent) (*models.Project, error) {
 	var out *models.Project
 	err := s.audited(ctx, ev, func(tx pgx.Tx) error {
 		p, err := scanProject(tx.QueryRow(ctx, `SELECT `+projectColumns+` FROM projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id))
 		if err != nil {
 			return err
+		}
+		if p.Disabled != nil && p.Disabled.ByAdmin && !byAdmin {
+			return ErrDisabledByAdmin
 		}
 		var hasDB bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM database_resources WHERE project_id = $1)`, id).Scan(&hasDB); err != nil {
@@ -421,7 +424,7 @@ func (s *Postgres) CreateDeployment(ctx context.Context, d *models.Deployment) e
 	// A deployment that slips in while the project is being disabled is
 	// stopped by the build worker.
 	var disabled bool
-	err := s.pool.QueryRow(ctx, `SELECT disabled IS NOT NULL FROM projects WHERE id = $1`, d.ProjectID).Scan(&disabled)
+	err := s.pool.QueryRow(ctx, `SELECT disabled IS NOT NULL FROM projects WHERE id = $1 AND deleted_at IS NULL`, d.ProjectID).Scan(&disabled)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -448,7 +451,7 @@ func (s *Postgres) QueueRollback(ctx context.Context, d *models.Deployment, ev *
 	paused := false
 	err := s.audited(ctx, ev, func(tx pgx.Tx) error {
 		var manual, disabled bool
-		if err := tx.QueryRow(ctx, `SELECT manual_deploy, disabled IS NOT NULL FROM projects WHERE id = $1 FOR UPDATE`, d.ProjectID).Scan(&manual, &disabled); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT manual_deploy, disabled IS NOT NULL FROM projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, d.ProjectID).Scan(&manual, &disabled); err != nil {
 			return mapErr(err)
 		}
 		if disabled {
@@ -656,26 +659,32 @@ func (s *Postgres) SetProjectPublic(ctx context.Context, projectID string, allow
 
 // SetMaintenance puts a project in or out of maintenance, with ev.
 func (s *Postgres) SetMaintenance(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
-	return s.setOutage(ctx, `UPDATE projects SET maintenance = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`, projectID, o, ev)
-}
-
-// SetDisabled disables or enables a project, with ev.
-func (s *Postgres) SetDisabled(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
-	return s.setOutage(ctx, `UPDATE projects SET disabled = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`, projectID, o, ev)
-}
-
-func (s *Postgres) setOutage(ctx context.Context, update, projectID string, o *models.Outage, ev *models.AuditEvent) error {
-	var value any // NULL
-	if o != nil {
-		value = o
-	}
 	return s.audited(ctx, ev, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, update, projectID, value, now())
-		if err == nil && tag.RowsAffected() == 0 {
-			err = ErrNotFound
-		}
-		return err
+		return execOneTx(ctx, tx, `UPDATE projects SET maintenance = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`, projectID, outageJSON(o), now())
 	})
+}
+
+// SetDisabled disables or enables a project, with ev. The row lock keeps the
+// admin rule true when two changes meet.
+func (s *Postgres) SetDisabled(ctx context.Context, projectID string, o *models.Outage, byAdmin bool, ev *models.AuditEvent) error {
+	return s.audited(ctx, ev, func(tx pgx.Tx) error {
+		var current *models.Outage
+		if err := tx.QueryRow(ctx, `SELECT disabled FROM projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, projectID).Scan(&current); err != nil {
+			return mapErr(err)
+		}
+		if current != nil && current.ByAdmin && !byAdmin {
+			return ErrDisabledByAdmin
+		}
+		return execOneTx(ctx, tx, `UPDATE projects SET disabled = $2, updated_at = $3 WHERE id = $1`, projectID, outageJSON(o), now())
+	})
+}
+
+// outageJSON is the column's value: NULL when o is nil.
+func outageJSON(o *models.Outage) any {
+	if o == nil {
+		return nil
+	}
+	return o
 }
 
 // SetPublicRequest records that the owner asks to make the app public, with ev.

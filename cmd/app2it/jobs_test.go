@@ -20,6 +20,7 @@ func TestJobRunResults(t *testing.T) {
 		{&models.JobRun{StartedAt: now}, "running since " + ago(now)},
 		{run(204, ""), "ok (HTTP 204) " + ago(now)},
 		{run(0, "no answer within 45s"), "failed: no answer within 45s"}, // once, not twice
+		{run(0, "skipped: the app is disabled"), "skipped: the app is disabled"},
 		{run(504, "<html>\n  <h1>504</h1>\n</html>\n"), "failed (HTTP 504) " + ago(now) + ": <html> <h1>504</h1> </html>"},
 		{run(500, ""), "failed (HTTP 500) " + ago(now)},
 	} {

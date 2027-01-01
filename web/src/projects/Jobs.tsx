@@ -114,6 +114,7 @@ export function JobsPanel({slug, role, canRun}: {slug: string; role?: string; ca
 // Result names a run's outcome; a 2xx answer is a success, as in the CLI.
 function Result({run}: {run: JobRun}) {
   if (!run.finished_at) return <span className="badge warn">Running</span>;
+  if (run.error?.startsWith('skipped: ')) return <span className="badge">Skipped</span>; // the app was disabled
   const status = run.http_status ?? 0;
   const code = status ? ' (HTTP ' + status + ')' : '';
   return status >= 200 && status < 300 ? <span className="badge good">Succeeded{code}</span> : <span className="badge bad">Failed{code}</span>;

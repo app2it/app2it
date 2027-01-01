@@ -226,6 +226,16 @@ type Request struct {
 	// Tasks, when set, runs the release's deploy tasks once its private
 	// endpoint serves it at url. An error keeps the release from going live.
 	Tasks func(ctx context.Context, endpoint, url string) error
+	// InService, when set, returns an error once the app is disabled. Then the
+	// release stops, and what was served before is restored.
+	InService func(ctx context.Context) error
+}
+
+func (r Request) inService(ctx context.Context) error {
+	if r.InService == nil {
+		return nil
+	}
+	return r.InService(ctx)
 }
 
 // Result describes a successful release.
@@ -446,6 +456,9 @@ func (d *Deployer) route(ctx context.Context, req Request, name string, res *Res
 				return nil, fmt.Errorf("%w; live traffic was not moved", err)
 			}
 		}
+		if err := req.inService(ctx); err != nil {
+			return nil, err
+		}
 		res.URL, res.FirstResponse, err = d.serve(ctx, req, name, res, d.endpoint(), req.ProjectSlug, false, req.FirstLive, log)
 	default:
 		return nil, fmt.Errorf("unknown deployment target %q", req.Target)
@@ -476,13 +489,15 @@ func (d *Deployer) firstEndpoint(req Request) string {
 }
 
 // runTasks runs the release's deploy tasks at endpoint, the next one or a
-// preview's. If one fails, that endpoint gets back the release it had, which
-// may be awaiting promote.
+// preview's. If one fails, or the app is disabled by then, that endpoint gets
+// back the release it had, which may be awaiting promote.
 func (d *Deployer) runTasks(ctx context.Context, req Request, name string, res *Result, endpoint, url string, log io.Writer) error {
-	if req.Tasks == nil {
-		return nil
+	failure := req.inService(ctx)
+	if failure == nil && req.Tasks != nil {
+		if failure = req.Tasks(ctx, endpoint, url); failure == nil {
+			failure = req.inService(ctx)
+		}
 	}
-	failure := req.Tasks(ctx, endpoint, url)
 	if failure == nil || len(res.replaced) == 0 {
 		return failure
 	}
@@ -526,22 +541,24 @@ func (d *Deployer) serve(ctx context.Context, req Request, name string, res *Res
 			return "", 0, fmt.Errorf("sign probe for %s: %w", label, err)
 		}
 	}
-	elapsed, status := d.probe(ctx, url, cookie, log)
+	elapsed, status, failure := d.probe(ctx, req, url, cookie, log)
 	// 502 and 504 come from the platform, not the app: it failed to start
 	// (e.g. no listen within the import limit) or to answer. Confirm, then
 	// put the previous release back instead of leaving a broken one serving.
-	for retry := 0; unhealthy(status) && retry < 2; retry++ {
+	for retry := 0; failure == nil && unhealthy(status) && retry < 2; retry++ {
 		if err := sleep(ctx, 2*time.Second); err != nil {
 			return "", 0, err
 		}
-		_, status = d.probe(ctx, url, cookie, io.Discard)
+		_, status, failure = d.probe(ctx, req, url, cookie, io.Discard)
 	}
-	if unhealthy(status) {
+	if failure == nil && unhealthy(status) {
 		hint := "listen on process.env.PORT while the entry file is imported, within about 9 seconds"
 		if d.python(req) {
 			hint = fmt.Sprintf("importing %s must succeed within about 9 seconds; the app's runtime logs show the error", req.Entry)
 		}
-		failure := fmt.Errorf("the new release answered HTTP %d: it did not start or respond in time (%s)", status, hint)
+		failure = fmt.Errorf("the new release answered HTTP %d: it did not start or respond in time (%s)", status, hint)
+	}
+	if failure != nil {
 		if len(previous) == 0 {
 			return "", 0, fmt.Errorf("%w; there is no earlier release to restore at %s", failure, endpoint)
 		}
@@ -744,15 +761,17 @@ func sameWeights(got, want []types.RevisionWeight) bool {
 // probe times the first request after traffic switches.
 // The new revision has no warm environments yet, so this approximates a
 // cold start. It returns the time and HTTP status (0 when no response
-// arrived; network problems are only logged, as they may be local).
-func (d *Deployer) probe(ctx context.Context, url, cookie string, log io.Writer) (time.Duration, int) {
+// arrived; network problems are only logged, as they may be local). The error
+// is set only when the edge answers that the app is disabled, and it is: that
+// says nothing about the release.
+func (d *Deployer) probe(ctx context.Context, release Request, url, cookie string, log io.Writer) (time.Duration, int, error) {
 	client := d.Config.ProbeClient
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return 0, 0
+		return 0, 0, nil
 	}
 	if cookie != "" {
 		req.Header.Set("Cookie", cookie)
@@ -767,24 +786,29 @@ func (d *Deployer) probe(ctx context.Context, url, cookie string, log io.Writer)
 		elapsed = time.Since(start)
 		if err != nil {
 			fmt.Fprintf(log, "# warning: first request to %s failed after %s: %v\n", url, elapsed.Round(time.Millisecond), err)
-			return 0, 0
+			return 0, 0, nil
 		}
 		resp.Body.Close()
-		if d.Routes == nil || resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-App2it-Route") != "missing" {
+		if d.Routes == nil || !staleRoute(resp) {
 			break
+		}
+		if resp.StatusCode == http.StatusServiceUnavailable {
+			if err := release.inService(ctx); err != nil {
+				return 0, resp.StatusCode, err
+			}
 		}
 		missed = true
 		if time.Now().After(deadline) {
 			fmt.Fprintln(log, "# warning: project route has not propagated to this edge yet")
-			return 0, 0
+			return 0, 0, nil
 		}
 		if err := sleep(ctx, d.poll()); err != nil {
-			return 0, 0
+			return 0, 0, nil
 		}
 	}
 	if resp.StatusCode == http.StatusServiceUnavailable && resp.Header.Get("X-App2it-Route") == "maintenance" {
 		fmt.Fprintf(log, "# the app is in maintenance: visitors see the holding page until `app2it maintenance off`, and this release wasn't tried at its live address\n")
-		return 0, resp.StatusCode
+		return 0, resp.StatusCode, nil
 	}
 	fmt.Fprintf(log, "# first request (cold start): HTTP %d in %s\n", resp.StatusCode, elapsed.Round(time.Millisecond))
 	if missed && !d.routeSettled(ctx, client, req, deadline) {
@@ -793,7 +817,15 @@ func (d *Deployer) probe(ctx context.Context, url, cookie string, log io.Writer)
 	if resp.StatusCode >= 500 && !unhealthy(resp.StatusCode) {
 		fmt.Fprintf(log, "# warning: the app answered %d; check that it listens on process.env.PORT and that %s starts it\n", resp.StatusCode, "the entry file")
 	}
-	return elapsed, resp.StatusCode
+	return elapsed, resp.StatusCode, nil
+}
+
+// staleRoute reports whether the edge, not the app, answered that there is no
+// app or that it is disabled. Soon after a route changes, both can be old.
+func staleRoute(resp *http.Response) bool {
+	route := resp.Header.Get("X-App2it-Route")
+	return resp.StatusCode == http.StatusNotFound && route == "missing" ||
+		resp.StatusCode == http.StatusServiceUnavailable && route == "disabled"
 }
 
 // settledAnswers is how many answers in a row show that a new route has
@@ -815,7 +847,7 @@ func (d *Deployer) routeSettled(ctx context.Context, client *http.Client, req *h
 			return false
 		}
 		resp.Body.Close()
-		if resp.StatusCode == http.StatusNotFound && resp.Header.Get("X-App2it-Route") == "missing" {
+		if staleRoute(resp) {
 			found = 0
 			continue
 		}

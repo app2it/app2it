@@ -233,7 +233,7 @@ func TestConcurrentPublishesAgreeWithTheRecord(t *testing.T) {
 
 func TestDeletedPageIsNotPublished(t *testing.T) {
 	p, st, _, routes, project := newPublisher(t)
-	if _, err := st.SoftDeleteProject(ctx, project.ID, "usr_1", "test", nil); err != nil {
+	if _, err := st.SoftDeleteProject(ctx, project.ID, "usr_1", "test", true, nil); err != nil {
 		t.Fatal(err)
 	}
 	page, err := p.Prepare(ctx, strings.NewReader("<h1>one</h1>"), -1)

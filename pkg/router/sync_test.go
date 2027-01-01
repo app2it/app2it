@@ -132,7 +132,7 @@ func TestDeletedProjectLosesItsRoute(t *testing.T) {
 	ctx := context.Background()
 	r, keys, _, st, state := syncedFixture(t, 4)
 	for _, id := range []string{"prj_0", "prj_1"} {
-		if _, err := st.SoftDeleteProject(ctx, id, "usr_1", "test", nil); err != nil {
+		if _, err := st.SoftDeleteProject(ctx, id, "usr_1", "test", true, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

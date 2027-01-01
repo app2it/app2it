@@ -80,12 +80,18 @@ func (s *MemStore) SetProjectPublic(_ context.Context, projectID string, allowed
 
 // SetMaintenance puts a project in or out of maintenance.
 func (s *MemStore) SetMaintenance(_ context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
-	return s.setOutage(projectID, ev, func(p *models.Project) { p.Maintenance = copyOutage(o) })
+	return s.setOutage(projectID, ev, func(p *models.Project) error { p.Maintenance = copyOutage(o); return nil })
 }
 
 // SetDisabled disables or enables a project.
-func (s *MemStore) SetDisabled(_ context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error {
-	return s.setOutage(projectID, ev, func(p *models.Project) { p.Disabled = copyOutage(o) })
+func (s *MemStore) SetDisabled(_ context.Context, projectID string, o *models.Outage, byAdmin bool, ev *models.AuditEvent) error {
+	return s.setOutage(projectID, ev, func(p *models.Project) error {
+		if p.Disabled != nil && p.Disabled.ByAdmin && !byAdmin {
+			return ErrDisabledByAdmin
+		}
+		p.Disabled = copyOutage(o)
+		return nil
+	})
 }
 
 func copyOutage(o *models.Outage) *models.Outage {
@@ -96,7 +102,7 @@ func copyOutage(o *models.Outage) *models.Outage {
 	return &c
 }
 
-func (s *MemStore) setOutage(projectID string, ev *models.AuditEvent, set func(*models.Project)) error {
+func (s *MemStore) setOutage(projectID string, ev *models.AuditEvent, set func(*models.Project) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, ok := s.liveProject(projectID)
@@ -106,7 +112,9 @@ func (s *MemStore) setOutage(projectID string, ev *models.AuditEvent, set func(*
 	if ev != nil && s.auditIDs[ev.ID] {
 		return ErrAlreadyExists
 	}
-	set(p)
+	if err := set(p); err != nil {
+		return err
+	}
 	if ev != nil {
 		return s.appendAudit(ev)
 	}

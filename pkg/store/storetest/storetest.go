@@ -1266,23 +1266,29 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	if err := s.SaveDatabaseResource(ctx, &models.DatabaseResource{ID: "db_1", ProjectID: "proj_1", DBName: "app2it_proj_1"}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "retired", event(models.AuditProjectDelete, "project", "proj_1"))
+	_, err := s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "retired", true, event(models.AuditProjectDelete, "project", "proj_1"))
 	wantErr(t, err, store.ErrHasDatabase, "delete with a database")
 	if err := s.DeleteDatabaseResource(ctx, "proj_1"); err != nil {
 		t.Fatal(err)
 	}
 
-	tomb, err := s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "retired", event(models.AuditProjectDelete, "project", "proj_1"))
+	tomb, err := s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "retired", true, event(models.AuditProjectDelete, "project", "proj_1"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if tomb.DeletedAt == nil || tomb.DeletedSlug != "shop" || tomb.Slug != models.TombstoneSlug("shop", "proj_1") || tomb.DeletedBy != "usr_admin" || tomb.DeleteReason != "retired" {
 		t.Fatalf("tombstone = %+v", tomb)
 	}
-	_, err = s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "", event(models.AuditProjectDelete, "project", "proj_1"))
+	_, err = s.SoftDeleteProject(ctx, "proj_1", "usr_admin", "", true, event(models.AuditProjectDelete, "project", "proj_1"))
 	wantErr(t, err, store.ErrNotFound, "delete twice")
 	_, err = s.GetProjectBySlug(ctx, "shop")
 	wantErr(t, err, store.ErrNotFound, "old slug")
+	_, err = s.GetProjectBySlug(ctx, tomb.Slug)
+	wantErr(t, err, store.ErrNotFound, "the tombstone's slug")
+	late := &models.Deployment{ID: "late", ProjectID: "proj_1", CommitSHA: "abc", Status: models.StatusQueued, SourceDeploymentID: "waiting", CreatedAt: base}
+	wantErr(t, s.CreateDeployment(ctx, late), store.ErrNotFound, "deploy a deleted project")
+	_, err = s.QueueRollback(ctx, late, event(models.AuditDeployRollback, "project", "proj_1"))
+	wantErr(t, err, store.ErrNotFound, "roll back a deleted project")
 	if got, err := s.GetProjectByID(ctx, "proj_1"); err != nil || got.DeletedAt == nil {
 		t.Fatalf("tombstone by ID = %+v, %v", got, err)
 	}

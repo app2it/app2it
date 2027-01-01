@@ -7,6 +7,14 @@ to the version when releasing.
 
 ## Unreleased
 
+## v0.5.0 — 2026-12-31
+
+Safer deploys: tasks before a release goes live, a database for each preview, secrets for the build only, one-off runs, a check before
+you deploy, and maintenance mode.
+
+**Administrators:** upgrade the server, then apply Terraform. The CloudFront function changes, and the control plane loses its
+permission to delete logs. Apps keep running and don't need to be deployed again.
+
 ### For builders
 - **Deploy tasks** run a database migration, or other work, on a new release before visitors reach it. If a task fails, the
   old release keeps serving. Declare `[[tasks]]` in `app2it.toml`. See the
@@ -41,7 +49,7 @@ to the version when releasing.
   machine too. With an older image, app2it still hides them in the logs it keeps.
 - **Apply Terraform for maintenance and disabling.** The CloudFront function changes. Until you apply it, an app in maintenance or
   disabled answers "Application not found" instead of the new page.
-- **If a platform admin disables an app, its owner can't enable it.** The app inventory shows apps that are out of service, and flags
+- **If a platform admin disables an app, its owner can't enable or delete it.** The app inventory shows apps that are out of service, and flags
   maintenance that is past the time given. The audit log records `project.disable`, `project.enable`, `project.maintenance.on` and
   `project.maintenance.off`.
 - Preview databases are on the same Postgres server, with 5 connections each. A project can have 8 previews.
@@ -49,6 +57,7 @@ to the version when releasing.
 - **Deleting a project no longer deletes its logs.** App logs stay in CloudWatch until your retention ends, and build logs and
   run records stay in app2it's database. The control plane loses its permission to delete log groups, so apply Terraform after
   you upgrade.
+- **A platform admin's scoped token no longer overrides deploy checks.** Before, it could, on any project.
 - `app2it admin audit` shows the newest 100 events, not the oldest.
 - The audit log records who started or cancelled a task (`task.run`, `task.cancel`) and how it ended (`task.finish`), without the
   app's answer.

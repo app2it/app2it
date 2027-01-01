@@ -135,3 +135,32 @@ func TestServiceAccounts(t *testing.T) {
 		t.Fatalf("deleted service account's token: %d", c)
 	}
 }
+
+// A scoped token of a platform admin works inside its projects, and doesn't
+// carry the admin's own powers.
+func TestAnAdminsScopedTokenIsNoAdmin(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	stoppedDeployment(t, f)
+	admin := withToken(f.h, f.adminToken)
+	res := decode[models.CreateTokenResponse](t, do(admin, http.MethodPost, "/api/tokens", `{"name":"ci","projects":["demo"]}`), http.StatusCreated)
+	ci := withToken(f.h, res.Token)
+	if rec := do(ci, http.MethodPost, "/api/projects/demo/deployments/dep_stopped/override-checks", `{"reason":"x"}`); rec.Code != http.StatusForbidden {
+		t.Errorf("override: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(admin, http.MethodPost, "/api/projects/demo/disable", `{"reason":"leak"}`); rec.Code != http.StatusOK {
+		t.Fatalf("admin disable: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(ci, http.MethodPost, "/api/projects/demo/enable", ""); rec.Code != http.StatusForbidden {
+		t.Errorf("enable: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(admin, http.MethodPost, "/api/projects/demo/enable", ""); rec.Code != http.StatusOK {
+		t.Fatalf("admin enable: %d %s", rec.Code, rec.Body)
+	}
+	// What it disables, the project's maintainers can enable.
+	if rec := do(ci, http.MethodPost, "/api/projects/demo/disable", `{"reason":"ci"}`); rec.Code != http.StatusOK {
+		t.Fatalf("disable: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(withToken(f.h, f.owner), http.MethodPost, "/api/projects/demo/enable", ""); rec.Code != http.StatusOK {
+		t.Errorf("owner enable: %d %s", rec.Code, rec.Body)
+	}
+}

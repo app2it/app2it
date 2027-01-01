@@ -11,6 +11,8 @@ import (
 var (
 	ErrNotFound      = errors.New("record not found")
 	ErrAlreadyExists = errors.New("record already exists")
+	// ErrDisabledByAdmin refuses to change what a platform admin disabled.
+	ErrDisabledByAdmin = errors.New("a platform admin disabled the project")
 	// ErrHasDatabase refuses to delete a project that still has a database.
 	ErrHasDatabase = errors.New("the project still has a database")
 	// ErrDisabled refuses a deployment of a disabled project.
@@ -178,9 +180,11 @@ type Store interface {
 	// Turning sign-in on withdraws it.
 	// SetMaintenance and SetDisabled take a project out of service, or put it
 	// back (nil), with ev. A disabled project gets no new deployments:
-	// CreateDeployment and QueueRollback return ErrDisabled.
+	// CreateDeployment and QueueRollback return ErrDisabled. Unless byAdmin is
+	// set, SetDisabled returns ErrDisabledByAdmin for one that a platform admin
+	// disabled.
 	SetMaintenance(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error
-	SetDisabled(ctx context.Context, projectID string, o *models.Outage, ev *models.AuditEvent) error
+	SetDisabled(ctx context.Context, projectID string, o *models.Outage, byAdmin bool, ev *models.AuditEvent) error
 	SetPublicRequest(ctx context.Context, projectID, reason string, ev *models.AuditEvent) error
 	SetAppGrant(ctx context.Context, g *models.AppGrant, add bool, ev *models.AuditEvent) error
 	// ListAppProtectedProjects returns the IDs of undeleted projects with
@@ -241,6 +245,7 @@ type Store interface {
 	// project with the slug is being cleaned up.
 	CreateProject(ctx context.Context, p *models.Project) error
 	GetProjectByID(ctx context.Context, id string) (*models.Project, error)
+	// GetProjectBySlug doesn't find deleted projects, which keep their builds.
 	GetProjectBySlug(ctx context.Context, slug string) (*models.Project, error)
 	ListProjects(ctx context.Context) ([]*models.Project, error)
 	ListProjectsByOwner(ctx context.Context, ownerID string) ([]*models.Project, error) // oldest first
@@ -249,10 +254,11 @@ type Store interface {
 	// SoftDeleteProject turns the project into a tombstone: it renames
 	// the slug (models.TombstoneSlug), records who deleted it and why, fails
 	// its queued deployments, and appends ev, atomically. It returns
-	// ErrHasDatabase while a database exists and ErrNotFound for unknown or
-	// already deleted projects. ListProjects and ListProjectsByOwner omit
+	// ErrHasDatabase while a database exists, ErrNotFound for unknown or
+	// already deleted projects, and, unless byAdmin is set, ErrDisabledByAdmin
+	// for one that a platform admin disabled. ListProjects and ListProjectsByOwner omit
 	// deleted projects; GetProjectByID still returns them.
-	SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, ev *models.AuditEvent) (*models.Project, error)
+	SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, byAdmin bool, ev *models.AuditEvent) (*models.Project, error)
 	// ListDeletedProjects returns tombstones whose resources are not yet
 	// cleaned up, oldest deletion first.
 	ListDeletedProjects(ctx context.Context) ([]*models.Project, error)

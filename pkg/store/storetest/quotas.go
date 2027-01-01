@@ -154,7 +154,7 @@ func testProjectQuotas(t *testing.T, s store.Store) {
 	}
 
 	// A deleted project frees its place.
-	if _, err := s.SoftDeleteProject(ctx, "b1", "usr_2", "test", event(models.AuditProjectDelete, "project", "b1")); err != nil {
+	if _, err := s.SoftDeleteProject(ctx, "b1", "usr_2", "test", true, event(models.AuditProjectDelete, "project", "b1")); err != nil {
 		t.Fatal(err)
 	}
 	if err := createOwned(s, "b2", "org_pay", "usr_2"); err != nil {

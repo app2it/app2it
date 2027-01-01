@@ -30,7 +30,7 @@ func TestJobsRunInMaintenanceAndAreSkippedWhenDisabled(t *testing.T) {
 	if len(app.calls) != 1 {
 		t.Fatalf("calls in maintenance: %v", app.calls)
 	}
-	if err := st.SetDisabled(ctx, "prj_1", &models.Outage{Reason: "x"}, nil); err != nil {
+	if err := st.SetDisabled(ctx, "prj_1", &models.Outage{Reason: "x"}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	sweep()
@@ -47,7 +47,7 @@ func TestJobsRunInMaintenanceAndAreSkippedWhenDisabled(t *testing.T) {
 	if skipped != 1 {
 		t.Fatalf("runs = %+v", runs)
 	}
-	if err := st.SetDisabled(ctx, "prj_1", nil, nil); err != nil {
+	if err := st.SetDisabled(ctx, "prj_1", nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	sweep()

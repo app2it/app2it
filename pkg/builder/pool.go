@@ -316,15 +316,24 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 
 var errDisabled = errors.New("the app is disabled, so nothing was released; enable it with app2it enable, then deploy again")
 
+// releasable returns an error for a project that gets no releases.
+func releasable(p *models.Project) error {
+	switch {
+	case p.DeletedAt != nil:
+		return errors.New("the project was deleted, so nothing was released")
+	case p.Disabled != nil:
+		return errDisabled
+	}
+	return nil
+}
+
+// refuseDisabled reads whether dep's project can still get a release.
 func (p *Pool) refuseDisabled(ctx context.Context, dep *models.Deployment) error {
 	project, err := p.Store.GetProjectByID(ctx, dep.ProjectID)
 	if err != nil {
 		return fmt.Errorf("load project: %w", err)
 	}
-	if project.Disabled != nil {
-		return errDisabled
-	}
-	return nil
+	return releasable(project)
 }
 
 // releasePoll is how often a built deployment checks whether its project's
@@ -376,8 +385,8 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		if err != nil {
 			return nil, fmt.Errorf("load project for release: %w", err)
 		}
-		if project.Disabled != nil {
-			return nil, errDisabled
+		if err := releasable(project); err != nil {
+			return nil, err
 		}
 		req := deployer.Request{
 			ProjectSlug:     project.Slug,
@@ -399,6 +408,7 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		for _, t := range art.Plan.Tasks { // manual ones too
 			req.TimeoutSeconds = max(req.TimeoutSeconds, int32(t.TimeoutSeconds))
 		}
+		req.InService = func(ctx context.Context) error { return p.refuseDisabled(ctx, dep) }
 		if len(tasks) > 0 {
 			req.Tasks = func(ctx context.Context, endpoint, url string) error {
 				return p.Tasks.RunDeploy(ctx, dep, tasks, endpoint, url, logBuf)
@@ -589,6 +599,11 @@ func (p *Pool) ensurePreviewDatabase(ctx context.Context, dep *models.Deployment
 		if v.Key == dbprov.EnvKey {
 			return dbprov.ErrEnvConflict
 		}
+	}
+	// An overridden deployment can be older than its preview's removal. Nothing
+	// would remove a database made now.
+	if _, err := p.Store.GetPreview(ctx, dep.ProjectID, dep.Branch); err != nil {
+		return fmt.Errorf("load preview of %s: %w", dep.Branch, err)
 	}
 	db, created, err := dbprov.EnsurePreview(ctx, p.Store, p.Databases, dep.ProjectID, dep.Branch)
 	if err != nil {

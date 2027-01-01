@@ -42,7 +42,7 @@ app2it enable
 `enable` brings back the release that was live. If you push while the app is disabled, app2it keeps the code but doesn't deploy it.
 Deploy it once the app is enabled.
 
-If a platform admin disabled the app, only a platform admin can enable it.
+If a platform admin disabled the app, only a platform admin can enable or delete it.
 
 **What disabling doesn't stop:**
 
@@ -58,4 +58,4 @@ Status 503, never cached. A program that asks for JSON gets this instead of the 
 ```
 
 For a disabled app, `error` is `app2it_disabled`. With a time given, and until that time, the answer also has a `Retry-After`
-header. A change can take a minute to reach every visitor.
+header. A change can take a minute to reach every visitor, and until then the old and the new answer can alternate.

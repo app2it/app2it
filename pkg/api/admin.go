@@ -25,10 +25,17 @@ const (
 	maxAuditLimit     = 1000
 )
 
+// actsAsAdmin reports whether the request has a platform admin's powers. An
+// admin's scoped token doesn't: it only works inside its projects.
+func actsAsAdmin(r *http.Request) bool {
+	u, tok := CurrentUser(r.Context()), CurrentToken(r.Context())
+	return u != nil && u.IsAdmin && (tok == nil || !tok.Scoped())
+}
+
 // requireAdmin writes 403 and returns nil unless the caller is an admin.
 func requireAdmin(w http.ResponseWriter, r *http.Request) *models.User {
 	u := CurrentUser(r.Context())
-	if u == nil || !u.IsAdmin {
+	if !actsAsAdmin(r) {
 		writeJSON(w, http.StatusForbidden, apiError{"admin access required"})
 		return nil
 	}

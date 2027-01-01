@@ -62,8 +62,8 @@ func (o *output) take(n int) {
 	case len(o.text)+len(s) > o.max:
 		all := o.text + s
 		cut := len(all) - o.max
-		if i := strings.IndexByte(all[cut:], '\n'); i >= 0 {
-			cut += i + 1 // start at a whole line
+		if i := strings.IndexByte(all[cut:], '\n'); i >= 0 && cut+i+1 < len(all) {
+			cut += i + 1 // start at a whole line, unless only the end of one fits
 		}
 		o.text = strings.ToValidUTF8(all[cut:], "")
 		o.dropped += int64(len(all) - len(o.text))

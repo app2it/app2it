@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/app2it/app2it/pkg/models"
 )
@@ -185,5 +186,28 @@ func TestAskToMakePublic(t *testing.T) {
 		if !contains(actions, want) {
 			t.Errorf("audit %v lacks %s", actions, want)
 		}
+	}
+}
+
+func TestOverrideNeedsThePreview(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, &fakeResolver{})
+	if err := f.st.CreateDeployment(ctx, &models.Deployment{ID: "dep_pv", ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40), Branch: "b",
+		Trigger: models.TriggerPush, Status: models.StatusBuilding, Target: models.TargetPreview}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.FinishBuild(ctx, "dep_pv", models.BuildResult{Status: models.StatusChecksFailed}); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/projects/demo/deployments/dep_pv/override-checks"
+	admin := withToken(f.h, f.adminToken)
+	if rec := do(admin, http.MethodPost, path, `{"reason":"x"}`); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "preview of b") {
+		t.Errorf("without a preview: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := f.st.TouchPreview(ctx, "prj_1", "demo", "b", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := do(admin, http.MethodPost, path, `{"reason":"x"}`); rec.Code != http.StatusAccepted {
+		t.Errorf("with a preview: %d %s", rec.Code, rec.Body)
 	}
 }

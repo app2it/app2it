@@ -126,7 +126,7 @@ func TestPageRoutesReconcile(t *testing.T) {
 			t.Fatalf("protected %v: routes after a rename = %v", protected, keys.values)
 		}
 
-		if _, err := st.SoftDeleteProject(ctx, p.ID, "usr_1", "test", nil); err != nil {
+		if _, err := st.SoftDeleteProject(ctx, p.ID, "usr_1", "test", true, nil); err != nil {
 			t.Fatal(err)
 		}
 		r.reconcile(ctx, st, state, false)

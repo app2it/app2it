@@ -65,3 +65,39 @@ func TestDeleteProject(t *testing.T) {
 		t.Fatalf("audit = %+v", del)
 	}
 }
+
+// Its builds are kept as logs. They mustn't be a way to bring the app back,
+// without the sign-in setting that the cleanup removed.
+func TestADeletedProjectCannotBeUsed(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, &fakeResolver{})
+	liveProject(t, f)
+	tomb, err := f.st.SoftDeleteProject(ctx, "prj_1", "usr_1", "leak", true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.PurgeProjectData(ctx, "prj_1"); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := f.st.ListDeploymentsByProject(ctx, "prj_1")
+	if len(before) == 0 {
+		t.Fatal("no deployment was kept")
+	}
+	for _, token := range []string{f.owner, f.adminToken} {
+		for _, c := range []struct{ method, path, body string }{
+			{http.MethodGet, "", ""}, {http.MethodPost, "/rollback", `{"deployment_id":"dep_live"}`}, {http.MethodPost, "/deployments", ""},
+			{http.MethodPost, "/env", `[{"key":"A","value":"b"}]`}, {http.MethodPost, "/enable", ""},
+			{http.MethodPost, "/deployments/dep_live/override-checks", `{"reason":"x"}`},
+		} {
+			if token == f.owner && strings.HasSuffix(c.path, "override-checks") {
+				continue // refused before the lookup
+			}
+			if rec := do(withToken(f.h, token), c.method, "/api/projects/"+tomb.Slug+c.path, c.body); rec.Code != http.StatusNotFound {
+				t.Errorf("%s %s: %d %s", c.method, c.path, rec.Code, rec.Body)
+			}
+		}
+	}
+	if after, _ := f.st.ListDeploymentsByProject(ctx, "prj_1"); len(after) != len(before) {
+		t.Fatalf("%d new deployments", len(after)-len(before))
+	}
+}

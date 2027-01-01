@@ -215,6 +215,11 @@ func TestOutputKeepsTheEndInWholeLines(t *testing.T) {
 	if !strings.HasPrefix(text, "line é ") || !strings.HasSuffix(text, "line é 49\n") || len(text) > 100 || int(dropped)+len(text) != total {
 		t.Fatalf("kept %q, dropped %d of %d", text, dropped, total)
 	}
+	long := &output{max: 20, tail: true}
+	fmt.Fprintf(long, "start\nfailed: %s the cause\n", strings.Repeat("x", 50))
+	if text, dropped := long.kept(); !strings.HasSuffix(text, "xx the cause\n") || len(text) != 20 || dropped != 55 {
+		t.Fatalf("a long last line: kept %q, dropped %d", text, dropped)
+	}
 	head := &output{max: 5}
 	io.WriteString(head, "abcdé\x00\xffrest")
 	head.Close()

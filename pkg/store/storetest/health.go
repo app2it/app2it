@@ -53,7 +53,7 @@ func testHealthQueries(t *testing.T, s store.Store) {
 	if err := s.UpdateDeploymentSuccess(ctx, "dep_gone", arn+"gone", "https://gone.example"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SoftDeleteProject(ctx, "proj_gone", "usr_admin", "retired", event(models.AuditProjectDelete, "project", "proj_gone")); err != nil {
+	if _, err := s.SoftDeleteProject(ctx, "proj_gone", "usr_admin", "retired", true, event(models.AuditProjectDelete, "project", "proj_gone")); err != nil {
 		t.Fatal(err)
 	}
 	// A READY deployment without a function ARN, completed last, is skipped.

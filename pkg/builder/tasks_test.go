@@ -264,3 +264,22 @@ func TestDetectChecksThePreviewSetting(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestPoolMakesNoDatabaseForARemovedPreview(t *testing.T) {
+	files := map[string]string{"app2it.toml": "[database]\nenabled = true\n"}
+	for k, v := range nodeApp {
+		files[k] = v
+	}
+	f := newPool(t, files)
+	dbs := &fakeDatabases{}
+	f.pool.Releaser, f.pool.Databases = &fakeReleaser{}, dbs
+	f.start(t)
+	if err := f.st.CreateDeployment(context.Background(), &models.Deployment{ID: "dep_1", ProjectID: "prj_1", CommitSHA: strings.Repeat("a", 40), Branch: "gone",
+		Trigger: models.TriggerManual, Target: models.TargetPreview, Status: models.StatusQueued, CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	f.pool.Notify()
+	if d := f.waitFor(t, "dep_1"); d.Status != models.StatusFailed || dbs.previews != 0 {
+		t.Fatalf("%s, made %d databases: %s", d.Status, dbs.previews, d.ErrorMessage)
+	}
+}
