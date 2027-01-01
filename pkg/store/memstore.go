@@ -267,11 +267,11 @@ func (s *MemStore) GetProjectBySlug(_ context.Context, slug string) (*models.Pro
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	id, exists := s.slugToID[slug]
-	if !exists {
+	p, ok := s.liveProject(s.slugToID[slug])
+	if !ok {
 		return nil, ErrNotFound
 	}
-	pCopy := *s.projects[id]
+	pCopy := *p
 	return &pCopy, nil
 }
 
@@ -373,10 +373,11 @@ func (s *MemStore) CreateDeployment(_ context.Context, d *models.Deployment) err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := s.requireProject(d.ProjectID); err != nil {
-		return err
+	p, ok := s.liveProject(d.ProjectID)
+	if !ok {
+		return ErrNotFound
 	}
-	if s.projects[d.ProjectID].Disabled != nil {
+	if p.Disabled != nil {
 		return ErrDisabled
 	}
 	if _, exists := s.deployments[d.ID]; exists {
@@ -392,7 +393,7 @@ func (s *MemStore) QueueRollback(_ context.Context, d *models.Deployment, ev *mo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	p, ok := s.projects[d.ProjectID]
+	p, ok := s.liveProject(d.ProjectID)
 	if !ok {
 		return false, ErrNotFound
 	}

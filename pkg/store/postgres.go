@@ -266,7 +266,7 @@ func (s *Postgres) GetProjectByID(ctx context.Context, id string) (*models.Proje
 }
 
 func (s *Postgres) GetProjectBySlug(ctx context.Context, slug string) (*models.Project, error) {
-	return scanProject(s.pool.QueryRow(ctx, `SELECT `+projectColumns+` FROM projects WHERE slug = $1`, slug))
+	return scanProject(s.pool.QueryRow(ctx, `SELECT `+projectColumns+` FROM projects WHERE slug = $1 AND deleted_at IS NULL`, slug))
 }
 
 func (s *Postgres) ListProjects(ctx context.Context) ([]*models.Project, error) {
@@ -421,7 +421,7 @@ func (s *Postgres) CreateDeployment(ctx context.Context, d *models.Deployment) e
 	// A deployment that slips in while the project is being disabled is
 	// stopped by the build worker.
 	var disabled bool
-	err := s.pool.QueryRow(ctx, `SELECT disabled IS NOT NULL FROM projects WHERE id = $1`, d.ProjectID).Scan(&disabled)
+	err := s.pool.QueryRow(ctx, `SELECT disabled IS NOT NULL FROM projects WHERE id = $1 AND deleted_at IS NULL`, d.ProjectID).Scan(&disabled)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -448,7 +448,7 @@ func (s *Postgres) QueueRollback(ctx context.Context, d *models.Deployment, ev *
 	paused := false
 	err := s.audited(ctx, ev, func(tx pgx.Tx) error {
 		var manual, disabled bool
-		if err := tx.QueryRow(ctx, `SELECT manual_deploy, disabled IS NOT NULL FROM projects WHERE id = $1 FOR UPDATE`, d.ProjectID).Scan(&manual, &disabled); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT manual_deploy, disabled IS NOT NULL FROM projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, d.ProjectID).Scan(&manual, &disabled); err != nil {
 			return mapErr(err)
 		}
 		if disabled {

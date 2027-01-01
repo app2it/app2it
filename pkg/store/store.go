@@ -245,6 +245,7 @@ type Store interface {
 	// project with the slug is being cleaned up.
 	CreateProject(ctx context.Context, p *models.Project) error
 	GetProjectByID(ctx context.Context, id string) (*models.Project, error)
+	// GetProjectBySlug doesn't find deleted projects, which keep their builds.
 	GetProjectBySlug(ctx context.Context, slug string) (*models.Project, error)
 	ListProjects(ctx context.Context) ([]*models.Project, error)
 	ListProjectsByOwner(ctx context.Context, ownerID string) ([]*models.Project, error) // oldest first

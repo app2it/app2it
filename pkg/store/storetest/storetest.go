@@ -1283,6 +1283,12 @@ func testSoftDeleteProject(t *testing.T, s store.Store) {
 	wantErr(t, err, store.ErrNotFound, "delete twice")
 	_, err = s.GetProjectBySlug(ctx, "shop")
 	wantErr(t, err, store.ErrNotFound, "old slug")
+	_, err = s.GetProjectBySlug(ctx, tomb.Slug)
+	wantErr(t, err, store.ErrNotFound, "the tombstone's slug")
+	late := &models.Deployment{ID: "late", ProjectID: "proj_1", CommitSHA: "abc", Status: models.StatusQueued, SourceDeploymentID: "waiting", CreatedAt: base}
+	wantErr(t, s.CreateDeployment(ctx, late), store.ErrNotFound, "deploy a deleted project")
+	_, err = s.QueueRollback(ctx, late, event(models.AuditDeployRollback, "project", "proj_1"))
+	wantErr(t, err, store.ErrNotFound, "roll back a deleted project")
 	if got, err := s.GetProjectByID(ctx, "proj_1"); err != nil || got.DeletedAt == nil {
 		t.Fatalf("tombstone by ID = %+v, %v", got, err)
 	}

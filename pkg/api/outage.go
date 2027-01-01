@@ -47,7 +47,7 @@ func (h *handler) setAppDisabled(disable bool) http.HandlerFunc {
 		if p == nil {
 			return
 		}
-		admin := CurrentUser(r.Context()).IsAdmin
+		admin := actsAsAdmin(r)
 		var o *models.Outage
 		action := models.AuditProjectEnable
 		if disable {

@@ -316,15 +316,24 @@ func (p *Pool) build(ctx context.Context, dep *models.Deployment) {
 
 var errDisabled = errors.New("the app is disabled, so nothing was released; enable it with app2it enable, then deploy again")
 
+// releasable returns an error for a project that gets no releases.
+func releasable(p *models.Project) error {
+	switch {
+	case p.DeletedAt != nil:
+		return errors.New("the project was deleted, so nothing was released")
+	case p.Disabled != nil:
+		return errDisabled
+	}
+	return nil
+}
+
+// refuseDisabled reads whether dep's project can still get a release.
 func (p *Pool) refuseDisabled(ctx context.Context, dep *models.Deployment) error {
 	project, err := p.Store.GetProjectByID(ctx, dep.ProjectID)
 	if err != nil {
 		return fmt.Errorf("load project: %w", err)
 	}
-	if project.Disabled != nil {
-		return errDisabled
-	}
-	return nil
+	return releasable(project)
 }
 
 // releasePoll is how often a built deployment checks whether its project's
@@ -376,8 +385,8 @@ func (p *Pool) release(ctx context.Context, dep *models.Deployment, art *Artifac
 		if err != nil {
 			return nil, fmt.Errorf("load project for release: %w", err)
 		}
-		if project.Disabled != nil {
-			return nil, errDisabled
+		if err := releasable(project); err != nil {
+			return nil, err
 		}
 		req := deployer.Request{
 			ProjectSlug:     project.Slug,

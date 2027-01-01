@@ -57,6 +57,7 @@ permission to delete logs. Apps keep running and don't need to be deployed again
 - **Deleting a project no longer deletes its logs.** App logs stay in CloudWatch until your retention ends, and build logs and
   run records stay in app2it's database. The control plane loses its permission to delete log groups, so apply Terraform after
   you upgrade.
+- **A platform admin's scoped token no longer overrides deploy checks.** Before, it could, on any project.
 - `app2it admin audit` shows the newest 100 events, not the oldest.
 - The audit log records who started or cancelled a task (`task.run`, `task.cancel`) and how it ended (`task.finish`), without the
   app's answer.

@@ -53,7 +53,7 @@ func TestSweepRemovesDeletedPages(t *testing.T) {
 	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "done", nil); err != nil {
 		t.Fatal(err)
 	}
-	c := &Cleaner{Store: st, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, Pages: rec, MinAge: time.Nanosecond}
+	c := &Cleaner{Store: st, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, Pages: rec, MinAge: -1}
 	if err := c.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if err := recent.Sweep(ctx); err != nil || len(rec.calls) != 0 {
 		t.Fatalf("swept a just-deleted project: %v %v", rec.calls, err)
 	}
-	c := &Cleaner{Store: st, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, Databases: databases{r: rec}, MinAge: time.Nanosecond}
+	c := &Cleaner{Store: st, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, Databases: databases{r: rec}, MinAge: -1}
 
 	// A build in progress finishes first.
 	if err := c.Sweep(ctx); err != nil || len(rec.calls) != 0 {
@@ -144,7 +144,7 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if _, err := st.SoftDeleteProject(ctx, "prj_3", "usr_1", "", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := (&Cleaner{Store: st, MinAge: time.Nanosecond}).Sweep(ctx); err != nil {
+	if err := (&Cleaner{Store: st, MinAge: -1}).Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if pending, _ := st.ListDeletedProjects(ctx); len(pending) != 0 {
@@ -170,7 +170,7 @@ func TestSweepSparesAProjectThatReusedTheName(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := &recorder{}
-	c := &Cleaner{Store: reusedName{st}, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, MinAge: time.Nanosecond}
+	c := &Cleaner{Store: reusedName{st}, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, MinAge: -1}
 	if err := c.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
