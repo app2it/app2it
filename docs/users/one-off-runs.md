@@ -100,7 +100,7 @@ you check `res.closed`, as above. In Python, a streaming answer stops at its nex
 
 ## What happens when
 
-| | |
+| If | Then |
 |---|---|
 | You deploy during a run | The run goes on in the old release |
 | A deploy needs a deploy task that you started by hand | The deploy fails. Deploy again when the run has ended |

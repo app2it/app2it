@@ -55,7 +55,7 @@ app2it enable --project <slug>
 
 Or open the project in the console, then **Settings**, or **Access** for a page. Nobody can open the app or its previews, its jobs are
 skipped, and it gets no deploys. Nothing is deleted. The project's members see your reason; visitors don't. **If you, as a platform
-admin, disable an app, its owner can't enable it.** The audit log records both as `project.disable` and `project.enable`.
+admin, disable an app, its owner can't enable or delete it.** The audit log records both as `project.disable` and `project.enable`.
 
 Disabling doesn't stop a task that is already running, or change the app's database password and secrets. After a leak, replace those too. See
 [Maintenance and turning an app off](../users/out-of-service.md) for the details, and for maintenance mode, which a project's own
