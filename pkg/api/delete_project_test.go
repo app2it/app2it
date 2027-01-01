@@ -72,7 +72,7 @@ func TestADeletedProjectCannotBeUsed(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, &fakeResolver{})
 	liveProject(t, f)
-	tomb, err := f.st.SoftDeleteProject(ctx, "prj_1", "usr_1", "leak", nil)
+	tomb, err := f.st.SoftDeleteProject(ctx, "prj_1", "usr_1", "leak", true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

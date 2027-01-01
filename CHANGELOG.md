@@ -49,7 +49,7 @@ permission to delete logs. Apps keep running and don't need to be deployed again
   machine too. With an older image, app2it still hides them in the logs it keeps.
 - **Apply Terraform for maintenance and disabling.** The CloudFront function changes. Until you apply it, an app in maintenance or
   disabled answers "Application not found" instead of the new page.
-- **If a platform admin disables an app, its owner can't enable it.** The app inventory shows apps that are out of service, and flags
+- **If a platform admin disables an app, its owner can't enable or delete it.** The app inventory shows apps that are out of service, and flags
   maintenance that is past the time given. The audit log records `project.disable`, `project.enable`, `project.maintenance.on` and
   `project.maintenance.off`.
 - Preview databases are on the same Postgres server, with 5 connections each. A project can have 8 previews.

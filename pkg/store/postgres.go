@@ -298,12 +298,15 @@ func (s *Postgres) DeleteProject(ctx context.Context, id string) error {
 	return s.execOne(ctx, `DELETE FROM projects WHERE id = $1`, id)
 }
 
-func (s *Postgres) SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, ev *models.AuditEvent) (*models.Project, error) {
+func (s *Postgres) SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, byAdmin bool, ev *models.AuditEvent) (*models.Project, error) {
 	var out *models.Project
 	err := s.audited(ctx, ev, func(tx pgx.Tx) error {
 		p, err := scanProject(tx.QueryRow(ctx, `SELECT `+projectColumns+` FROM projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id))
 		if err != nil {
 			return err
+		}
+		if p.Disabled != nil && p.Disabled.ByAdmin && !byAdmin {
+			return ErrDisabledByAdmin
 		}
 		var hasDB bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM database_resources WHERE project_id = $1)`, id).Scan(&hasDB); err != nil {

@@ -1070,12 +1070,15 @@ func (s *MemStore) ListJobRuns(_ context.Context, projectID, job string, limit i
 	return out, nil
 }
 
-func (s *MemStore) SoftDeleteProject(_ context.Context, id, deletedBy, reason string, ev *models.AuditEvent) (*models.Project, error) {
+func (s *MemStore) SoftDeleteProject(_ context.Context, id, deletedBy, reason string, byAdmin bool, ev *models.AuditEvent) (*models.Project, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, ok := s.projects[id]
 	if !ok || p.DeletedAt != nil {
 		return nil, ErrNotFound
+	}
+	if p.Disabled != nil && p.Disabled.ByAdmin && !byAdmin {
+		return nil, ErrDisabledByAdmin
 	}
 	if _, has := s.databases[id]; has {
 		return nil, ErrHasDatabase

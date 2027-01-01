@@ -302,7 +302,7 @@ func TestProjectDeletedWhileBeingChecked(t *testing.T) {
 	f.project("shop")
 	f.deploy("shop", "old")
 	f.scan.onScan = func() {
-		if _, err := f.st.SoftDeleteProject(ctx, "shop", "", "", nil); err != nil {
+		if _, err := f.st.SoftDeleteProject(ctx, "shop", "", "", true, nil); err != nil {
 			t.Error(err)
 		}
 	}

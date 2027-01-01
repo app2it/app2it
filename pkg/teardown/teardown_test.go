@@ -50,7 +50,7 @@ func TestSweepRemovesDeletedPages(t *testing.T) {
 	if err := st.CreateProject(ctx, &models.Project{ID: "prj_1", Slug: "report", Kind: models.KindPage}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "done", nil); err != nil {
+	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "done", true, nil); err != nil {
 		t.Fatal(err)
 	}
 	c := &Cleaner{Store: st, Routes: rec, Functions: rec, Bundles: bundles{rec}, Repos: rec, Pages: rec, MinAge: -1}
@@ -83,7 +83,7 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if err := st.CreateDeployment(ctx, building); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "done", nil); err != nil {
+	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "done", true, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -141,7 +141,7 @@ func TestSweepTearsDownDeletedProjects(t *testing.T) {
 	if err := st.CreateProject(ctx, &models.Project{ID: "prj_3", Slug: "local"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SoftDeleteProject(ctx, "prj_3", "usr_1", "", nil); err != nil {
+	if _, err := st.SoftDeleteProject(ctx, "prj_3", "usr_1", "", true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := (&Cleaner{Store: st, MinAge: -1}).Sweep(ctx); err != nil {
@@ -166,7 +166,7 @@ func TestSweepSparesAProjectThatReusedTheName(t *testing.T) {
 	if err := st.CreateProject(ctx, &models.Project{ID: "prj_1", Slug: "shop"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "", nil); err != nil {
+	if _, err := st.SoftDeleteProject(ctx, "prj_1", "usr_1", "", true, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := &recorder{}

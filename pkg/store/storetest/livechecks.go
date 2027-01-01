@@ -31,7 +31,7 @@ func testLiveChecks(t *testing.T, s store.Store) {
 	}
 	ready("b1", "proj_b", "", 1, 2)
 	ready("c1", "proj_c", "", 1, 2)
-	if _, err := s.SoftDeleteProject(ctx, "proj_c", "", "", &models.AuditEvent{ID: "aud_del_c", Action: models.AuditProjectDelete}); err != nil {
+	if _, err := s.SoftDeleteProject(ctx, "proj_c", "", "", true, &models.AuditEvent{ID: "aud_del_c", Action: models.AuditProjectDelete}); err != nil {
 		t.Fatal(err)
 	}
 	// A page has no packages.
@@ -80,7 +80,7 @@ func testLiveChecks(t *testing.T, s store.Store) {
 	for _, id := range []string{"proj_c", "missing"} {
 		wantErr(t, s.SaveLiveCheck(ctx, &models.LiveCheck{ProjectID: id}, nil), store.ErrNotFound, "check of "+id)
 	}
-	if _, err := s.SoftDeleteProject(ctx, "proj_a", "", "", &models.AuditEvent{ID: "aud_del_a", Action: models.AuditProjectDelete}); err != nil {
+	if _, err := s.SoftDeleteProject(ctx, "proj_a", "", "", true, &models.AuditEvent{ID: "aud_del_a", Action: models.AuditProjectDelete}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.PurgeProjectData(ctx, "proj_a"); err != nil {

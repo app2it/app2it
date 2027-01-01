@@ -49,7 +49,9 @@ func testOutages(t *testing.T, s store.Store) {
 		wantErr(t, s.SetDisabled(ctx, "proj_1", o, false, refused), store.ErrDisabledByAdmin, "undo an admin's disable")
 		wantErr(t, s.AppendAuditEvent(ctx, refused), nil, "the refused change wasn't audited")
 	}
-	if p, _ = s.GetProjectByID(ctx, "proj_1"); p.Disabled == nil || p.Disabled.Reason != "Owner left" {
+	_, err = s.SoftDeleteProject(ctx, "proj_1", "usr_1", "", false, event(models.AuditProjectDelete, "project", "proj_1"))
+	wantErr(t, err, store.ErrDisabledByAdmin, "delete what an admin disabled")
+	if p, _ = s.GetProjectByID(ctx, "proj_1"); p.DeletedAt != nil || p.Disabled == nil || p.Disabled.Reason != "Owner left" {
 		t.Fatalf("a refused change was made: %+v", p.Disabled)
 	}
 	if err := s.SetDisabled(ctx, "proj_1", nil, true, nil); err != nil {

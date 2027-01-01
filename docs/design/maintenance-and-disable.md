@@ -18,7 +18,7 @@ someone deleted it. And a builder had no way to tell visitors about a planned br
 | What does disabling refuse? | Deploys, promotions, rollbacks, check overrides, tasks and jobs | The app comes back as it was |
 | A push to a disabled app | The code is kept and not deployed | Refusing the push would hide work |
 | A run that is under way | It isn't stopped | app2it can't stop code in an app, and a half-done migration is worse |
-| Who may do it? | Maintainers. If a platform admin disabled the app, only a platform admin can change that | Otherwise the owner could undo an admin's decision |
+| Who may do it? | Maintainers. If a platform admin disabled the app, only a platform admin can change that, or delete the app | Otherwise the owner could undo an admin's decision, also by deleting the app and making it again under the same name |
 | Jobs that come due while disabled | Recorded as skipped | A gap in the history would look like a fault |
 
 ## How it works

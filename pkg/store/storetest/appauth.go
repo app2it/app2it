@@ -186,7 +186,7 @@ func testAppProtectedProjects(t *testing.T, s store.Store) {
 	if err := s.SetAppProtection(ctx, "prj_2", false, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SoftDeleteProject(ctx, "prj_3", "usr_admin", "test", event(models.AuditProjectDelete, "project", "prj_3")); err != nil {
+	if _, err := s.SoftDeleteProject(ctx, "prj_3", "usr_admin", "test", true, event(models.AuditProjectDelete, "project", "prj_3")); err != nil {
 		t.Fatal(err)
 	}
 	ids, err = s.ListAppProtectedProjects(ctx)

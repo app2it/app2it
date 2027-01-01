@@ -42,7 +42,7 @@ app2it enable
 `enable` brings back the release that was live. If you push while the app is disabled, app2it keeps the code but doesn't deploy it.
 Deploy it once the app is enabled.
 
-If a platform admin disabled the app, only a platform admin can enable it.
+If a platform admin disabled the app, only a platform admin can enable or delete it.
 
 **What disabling doesn't stop:**
 

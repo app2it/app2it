@@ -130,3 +130,33 @@ func TestARequestHeldOpenDoesNotUndoAnAdminsDisable(t *testing.T) {
 		t.Fatalf("disabled = %+v, %v", p.Disabled, err)
 	}
 }
+
+// Deleting it and making it again under the same name would bring it back.
+func TestOnlyAnAdminDeletesWhatAnAdminDisabled(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	owner, admin := withToken(f.h, f.owner), withToken(f.h, f.adminToken)
+	const path = "/api/projects/demo?confirm=demo"
+	if rec := do(admin, http.MethodPost, "/api/projects/demo/disable", `{"reason":"review"}`); rec.Code != http.StatusOK {
+		t.Fatalf("admin disable: %d %s", rec.Code, rec.Body)
+	}
+	res := decode[models.CreateTokenResponse](t, do(admin, http.MethodPost, "/api/tokens", `{"name":"ci","projects":["demo"]}`), http.StatusCreated)
+	for name, h := range map[string]http.Handler{"owner": owner, "an admin's scoped token": withToken(f.h, res.Token)} {
+		if rec := do(h, http.MethodDelete, path, ""); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "only a platform admin") {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if rec := do(admin, http.MethodDelete, path, ""); rec.Code != http.StatusAccepted {
+		t.Fatalf("admin: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAnOwnerDeletesWhatTheyDisabled(t *testing.T) {
+	f := newFixture(t, &fakeResolver{})
+	owner := withToken(f.h, f.owner)
+	if rec := do(owner, http.MethodPost, "/api/projects/demo/disable", `{"reason":"retired"}`); rec.Code != http.StatusOK {
+		t.Fatalf("disable: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(owner, http.MethodDelete, "/api/projects/demo?confirm=demo", ""); rec.Code != http.StatusAccepted {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+}

@@ -3,7 +3,7 @@ title: Export or delete a project
 description: Take a copy of a project's code, database and settings, and delete it.
 ---
 
-Only the project's owner, an organization owner or a platform admin can export or delete a project. Both are recorded in the audit log.
+Only the project's owner, an organization owner or a platform admin can export or delete a project. Both are recorded in the audit log. If a platform admin [disabled the app](out-of-service.md), only a platform admin can delete it.
 
 ## Export
 

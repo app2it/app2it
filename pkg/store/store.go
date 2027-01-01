@@ -254,10 +254,11 @@ type Store interface {
 	// SoftDeleteProject turns the project into a tombstone: it renames
 	// the slug (models.TombstoneSlug), records who deleted it and why, fails
 	// its queued deployments, and appends ev, atomically. It returns
-	// ErrHasDatabase while a database exists and ErrNotFound for unknown or
-	// already deleted projects. ListProjects and ListProjectsByOwner omit
+	// ErrHasDatabase while a database exists, ErrNotFound for unknown or
+	// already deleted projects, and, unless byAdmin is set, ErrDisabledByAdmin
+	// for one that a platform admin disabled. ListProjects and ListProjectsByOwner omit
 	// deleted projects; GetProjectByID still returns them.
-	SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, ev *models.AuditEvent) (*models.Project, error)
+	SoftDeleteProject(ctx context.Context, id, deletedBy, reason string, byAdmin bool, ev *models.AuditEvent) (*models.Project, error)
 	// ListDeletedProjects returns tombstones whose resources are not yet
 	// cleaned up, oldest deletion first.
 	ListDeletedProjects(ctx context.Context) ([]*models.Project, error)

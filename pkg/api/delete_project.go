@@ -41,8 +41,11 @@ func (h *handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ev := auditEvent(r, models.AuditProjectDelete, "project", p.ID, map[string]string{"reason": reason})
-	tomb, err := h.store.SoftDeleteProject(r.Context(), p.ID, CurrentUser(r.Context()).ID, reason, ev)
+	tomb, err := h.store.SoftDeleteProject(r.Context(), p.ID, CurrentUser(r.Context()).ID, reason, actsAsAdmin(r), ev)
 	switch {
+	case errors.Is(err, store.ErrDisabledByAdmin):
+		writeJSON(w, http.StatusForbidden, apiError{fmt.Sprintf("a platform admin disabled %s, so only a platform admin can delete it", p.Slug)})
+		return
 	case errors.Is(err, store.ErrHasDatabase):
 		writeJSON(w, http.StatusConflict, apiError{fmt.Sprintf("%s still has a database; delete it first with `app2it db destroy --project %s --confirm %s` (`app2it projects export %s` takes a copy)", p.Slug, p.Slug, p.Slug, p.Slug)})
 		return
